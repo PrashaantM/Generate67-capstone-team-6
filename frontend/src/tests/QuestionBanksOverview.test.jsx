@@ -945,7 +945,7 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     expect(fetchSharedWithMe).not.toHaveBeenCalled()
   })
 
-  it('lazily loads and lists shared banks with their permission badge when switching tabs', async () => {
+  it('lazily loads and lists shared banks when switching tabs', async () => {
     fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, EDIT_BANK] })
 
     renderPage()
@@ -955,7 +955,6 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
 
     expect(await screen.findByText('View Only Bank')).toBeInTheDocument()
     expect(screen.getByText('Editable Bank')).toBeInTheDocument()
-    expect(screen.getByText('View only')).toBeInTheDocument()
     expect(fetchSharedWithMe).toHaveBeenCalledTimes(1)
   })
 
@@ -968,7 +967,8 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     expect(await screen.findByText('Nothing shared with you yet')).toBeInTheDocument()
   })
 
-  it('filters shared banks by status and difficulty', async () => {
+  it('filters shared banks by status and by search text', async () => {
+    const user = userEvent.setup()
     fetchSharedWithMe.mockResolvedValue({ data: [VIEW_BANK, EDIT_BANK] })
 
     renderPage()
@@ -976,12 +976,14 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Shared With Me' }))
     await screen.findByText('View Only Bank')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archived' }))
+    await user.click(screen.getByRole('button', { name: /^Status/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Archived' }))
     expect(screen.queryByText('View Only Bank')).not.toBeInTheDocument()
     expect(screen.getByText('Editable Bank')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'All' }))
-    fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'easy' } })
+    await user.click(screen.getByRole('button', { name: /^Status/ }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'All' }))
+    await user.type(screen.getByLabelText('Search shared question banks'), 'View Only')
     expect(screen.getByText('View Only Bank')).toBeInTheDocument()
     expect(screen.queryByText('Editable Bank')).not.toBeInTheDocument()
   })

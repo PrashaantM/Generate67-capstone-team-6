@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -38,8 +39,9 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
     is_assigned: bool | None = None
-    # UR2.27: how many instructors this bank has been shared with. Only
-    # meaningful for the bank's own owner; 0 for everyone else.
+    # UR2.27: how many instructors this bank has been shared with. Populated
+    # for the bank's own owner and for share recipients (shared-with-me); 0
+    # for anyone else who happens to see the bank.
     share_count: int = 0
     # Populated on list/detail responses so the frontend can gate controls
     # from a single backend source of truth (see get_bank_access_summary).
@@ -156,6 +158,31 @@ class QuestionBankShareUpdate(BaseModel):
 
 class SharedQuestionBankResponse(QuestionBankResponse):
     permission: BankPermission
+
+
+class QuestionBankHistoryEntry(BaseModel):
+    # A synthesized "source-table"-id string (e.g. "bank-3", "tag-12"), since
+    # this merges rows from three separate tables (question_bank_history,
+    # question_tag_history, question_label_history) with independent id
+    # sequences -- see get_bank_history in routers/question_banks.py.
+    history_id: str
+    bank_id: int
+    entity_type: Literal["bank", "question", "share", "tag", "label"]
+    entity_id: int | None = None
+    entity_label_snapshot: str | None = None
+    action: str
+    field_name: str | None = None
+    old_value: str | None = None
+    new_value: str | None = None
+    changed_by_user_id: int | None = None
+    changed_by_email_snapshot: str | None = None
+    # Looked up live via changed_by_user_id, not stored -- unlike
+    # changed_by_email_snapshot (fixed at write time for this bank's own
+    # rows), this reflects the actor's *current* name and will change if
+    # they rename, or go NULL if their account is later deleted.
+    changed_by_first_name: str | None = None
+    changed_by_last_name: str | None = None
+    changed_at: datetime
 
 
 class QuestionBankImportResponse(BaseModel):

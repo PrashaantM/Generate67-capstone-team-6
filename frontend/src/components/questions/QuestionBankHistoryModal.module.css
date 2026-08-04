@@ -1,0 +1,153 @@
+.bankNameTag {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.filters {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin: 0 0 0.9rem;
+}
+
+.filterChip {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filterChip:hover {
+  background: var(--surface-hover);
+}
+
+.filterChipOn,
+.filterChipOn:hover {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+}
+
+.error {
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.9rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+}
+
+.loading {
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.feed {
+  display: flex;
+  flex-direction: column;
+}
+
+.dateHeading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 0.85rem 0 0.4rem;
+}
+
+.entry {
+  display: flex;
+  gap: 0.65rem;
+  align-items: flex-start;
+  padding: 0.45rem 0.3rem;
+  border-radius: var(--radius-sm);
+}
+
+.entry:hover {
+  background: var(--surface-hover);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  margin-top: 7px;
+  background: var(--text-3);
+}
+
+.dot.bank { background: var(--primary); }
+.dot.question { background: var(--green); }
+.dot.share { background: var(--amber); }
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary-mid);
+  color: var(--primary-h);
+  font-size: 0.66rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.entryBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.entryLine {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.entryLine del {
+  color: var(--text-3);
+  text-decoration-color: var(--border-strong);
+  font-weight: 500;
+}
+
+.entryLine strong {
+  font-weight: 600;
+}
+
+.timestamp {
+  font-size: 0.74rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+
+.loadMoreButton {
+  width: 100%;
+  padding: 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loadMoreButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.loadMoreButton:disabled {
+  color: var(--text-3);
+  cursor: default;
+}

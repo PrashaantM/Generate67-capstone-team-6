@@ -28,11 +28,12 @@ import QuestionBankExportModal from '../components/questions/QuestionBankExportM
 import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
 import Modal from '../components/common/Modal'
 import EmptyState from '../components/common/EmptyState'
-import QuestionBankShareModal, { PERMISSION_LABELS } from '../components/questions/QuestionBankShareModal'
+import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import styles from './QuestionBanks.module.css'
 import ws from './QuestionBanksOverview.module.css'
 
 const VIEW_MODE_STORAGE_KEY = 'questionBanksOverview.viewMode'
+const SHARED_VIEW_MODE_STORAGE_KEY = 'questionBanksOverview.sharedViewMode'
 
 // Bank topics are plain strings (unlike real question labels, which are
 // {label_id, name, color} objects) — CollapsedLabels expects the latter
@@ -44,6 +45,14 @@ function topicsAsLabels (topics) {
 function loadStoredViewMode () {
   try {
     return window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) === 'card' ? 'card' : 'table'
+  } catch {
+    return 'table'
+  }
+}
+
+function loadStoredSharedViewMode () {
+  try {
+    return window.localStorage.getItem(SHARED_VIEW_MODE_STORAGE_KEY) === 'card' ? 'card' : 'table'
   } catch {
     return 'table'
   }
@@ -293,34 +302,157 @@ function BankCard ({
 }
 
 // UR2.27: a bank another instructor shared with the caller. Lives outside
-// any course the caller belongs to, so it renders with its permission
-// level instead of assign/archive controls.
-function SharedBankCard({ bank, navigate, onOpenCopyModal }) {
+// any course the caller belongs to, so no course/offering/assign controls
+// apply — mirrors BankCard's skeleton (title/actions, meta row, labels,
+// footer) with that row swapped for difficulty + learning outcome instead.
+function SharedBankCard({ bank, navigate, onExport, onOpenCopyModal }) {
+  const outcome = (bank.learning_outcomes || [])[0] || null
+
+  function openBank (e) {
+    e?.stopPropagation()
+    navigate(`/banks/${bank.bank_id}?courseId=${bank.course_id}`)
+  }
+
   return (
-    <div
-      className={styles.bankCard}
-      onClick={() => navigate(`/banks/${bank.bank_id}?courseId=${bank.course_id}`)}
-    >
-      <div className={styles.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
-      {bank.description && <div className={styles.cardDesc}>{bank.description}</div>}
-      {bank.difficulty && <div className={styles.cardMeta}>Difficulty: {bank.difficulty}</div>}
-      <div className={styles.cardMeta}>
-        {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-      </div>
-      <div className={`${styles.cardFooter} ${styles.bankCardFooter}`}>
-        <span className={styles.permissionBadge}>{PERMISSION_LABELS[bank.permission]}</span>
-        <div className={styles.cardFooterActions}>
+    <div className={ws.card} onClick={openBank}>
+      <div className={ws.cardTopRow}>
+        <div className={ws.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
+        <div className={ws.cardTitleActions}>
           {bank.can_copy && (
-            <button
-              type="button"
-              className={styles.secondary}
+            <IconButton
+              icon="duplicate"
+              label="Copy to My Course"
+              tooltipPosition="bottom"
               onClick={(e) => { e.stopPropagation(); onOpenCopyModal(bank) }}
-            >
-              Copy to My Course
-            </button>
+            />
           )}
+          <IconButton
+            icon="export"
+            label="Export Question Bank"
+            tooltipPosition="bottom"
+            onClick={(e) => { e.stopPropagation(); onExport(bank) }}
+          />
         </div>
       </div>
+
+      <div className={ws.cardMetaRow}>
+        <StatusBadge status={bank.status} />
+        <span className={ws.countChip}>
+          {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+        </span>
+        {bank.share_count > 0 && (
+          <span
+            className={styles.shareBadge}
+            title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+          >
+            👥 {bank.share_count}
+          </span>
+        )}
+      </div>
+
+      <div className={ws.cardLabelsSlot} data-row-selection-ignore>
+        <CollapsedLabels labels={topicsAsLabels(bank.topics)} emptyText="No labels" />
+      </div>
+
+      <div className={ws.cardOfferingRow}>
+        <span className={ws.cardCourseName}>
+          Difficulty: {bank.difficulty || 'n/a'}
+        </span>
+        <span
+          className={`${ws.offeringBadge} ${outcome ? ws.offeringBadgeAssigned : ws.offeringBadgeUnassigned}`}
+        >
+          {outcome || 'No outcome'}
+        </span>
+      </div>
+
+      <div className={ws.cardFooter} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
+        <button type="button" className={`${styles.primary} ${ws.openBtn}`} onClick={openBank}>
+          Open
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SharedBankTableRow ({ bank, navigate, onExport, onOpenCopyModal }) {
+  const outcome = (bank.learning_outcomes || [])[0] || null
+
+  function openBank (e) {
+    e?.stopPropagation()
+    navigate(`/banks/${bank.bank_id}?courseId=${bank.course_id}`)
+  }
+
+  return (
+    <tr onClick={openBank}>
+      <td className={ws.tableNameCell}>
+        <div className={ws.tableNameText}>
+          {bank.bank_name}
+          {bank.share_count > 0 && (
+            <span
+              className={styles.shareBadge}
+              title={`Shared with ${bank.share_count} instructor${bank.share_count === 1 ? '' : 's'}`}
+            >
+              👥 {bank.share_count}
+            </span>
+          )}
+        </div>
+        {bank.description && <div className={ws.tableOfferingName}>{bank.description}</div>}
+      </td>
+      <td>{bank.question_count ?? 0}</td>
+      <td><StatusBadge status={bank.status} /></td>
+      <td data-row-selection-ignore><CollapsedLabels labels={topicsAsLabels(bank.topics)} /></td>
+      <td>{outcome || 'No outcome'}</td>
+      <td className={ws.tableActionsCell} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
+        <div className={ws.tableActionsCellInner}>
+          <button type="button" className={`${styles.primary} ${ws.tableActionBtn}`} onClick={openBank}>
+            Open
+          </button>
+          {bank.can_copy && (
+            <IconButton
+              icon="duplicate"
+              label="Copy to My Course"
+              tooltipPosition="bottom"
+              onClick={() => onOpenCopyModal(bank)}
+            />
+          )}
+          <IconButton
+            icon="export"
+            label="Export Question Bank"
+            tooltipPosition="bottom"
+            onClick={() => onExport(bank)}
+          />
+        </div>
+      </td>
+    </tr>
+  )
+}
+
+function SharedBankTable ({ entries, navigate, onExport, onOpenCopyModal }) {
+  return (
+    <div className={ws.tableWrap}>
+      <table className={ws.table}>
+        <thead>
+          <tr>
+            <th>Bank</th>
+            <th>Questions</th>
+            <th>Status</th>
+            <th>Labels</th>
+            <th>Outcome</th>
+            <th className={ws.tableActionsHeader}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((bank) => (
+            <SharedBankTableRow
+              key={bank.bank_id}
+              bank={bank}
+              navigate={navigate}
+              onExport={onExport}
+              onOpenCopyModal={onOpenCopyModal}
+            />
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -630,7 +762,19 @@ export default function QuestionBanksOverview () {
   const [sharedLoading, setSharedLoading] = useState(false)
   const [sharedError, setSharedError] = useState('')
   const [sharedStatusFilter, setSharedStatusFilter] = useState('all')
-  const [sharedDifficultyFilter, setSharedDifficultyFilter] = useState('all')
+  const [sharedLabelFilter, setSharedLabelFilter] = useState([])
+  const [sharedLabelMatchMode, setSharedLabelMatchMode] = useState('any')
+  const [sharedOutcomeFilter, setSharedOutcomeFilter] = useState('all')
+  const [sharedSearch, setSharedSearch] = useState('')
+  const [sharedViewMode, setSharedViewMode] = useState(loadStoredSharedViewMode)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SHARED_VIEW_MODE_STORAGE_KEY, sharedViewMode)
+    } catch {
+      // localStorage unavailable (e.g. private browsing) — view choice just won't persist.
+    }
+  }, [sharedViewMode])
 
   const [copyBank, setCopyBank] = useState(null)
   const [copyCourses, setCopyCourses] = useState([])
@@ -719,13 +863,60 @@ export default function QuestionBanksOverview () {
     }
   }
 
+  const sharedLabelOptions = Array.from(new Set(sharedBanks.flatMap((bank) => bank.topics || []))).sort()
+  const sharedOutcomeOptions = Array.from(
+    new Set(sharedBanks.flatMap((bank) => bank.learning_outcomes || []))
+  ).sort()
+
+  function toggleSharedLabelFilter (label) {
+    setSharedLabelFilter((current) =>
+      current.includes(label)
+        ? current.filter((item) => item !== label)
+        : [...current, label]
+    )
+  }
+
+  function matchesSharedFilters (bank) {
+    if (sharedStatusFilter !== 'all' && bank.status !== sharedStatusFilter) return false
+    if (sharedLabelFilter.length > 0) {
+      const bankLabels = bank.topics || []
+      const matches = sharedLabelMatchMode === 'all'
+        ? sharedLabelFilter.every((label) => bankLabels.includes(label))
+        : sharedLabelFilter.some((label) => bankLabels.includes(label))
+      if (!matches) return false
+    }
+    if (sharedOutcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(sharedOutcomeFilter)) return false
+
+    const query = sharedSearch.trim().toLowerCase()
+    if (query) {
+      const haystack = [bank.bank_name, bank.description, ...(bank.topics || [])]
+        .filter(Boolean).join(' ').toLowerCase()
+      if (!haystack.includes(query)) return false
+    }
+    return true
+  }
+
   const filteredSharedBanks = sharedBanks
-    .filter((bank) => {
-      if (sharedStatusFilter !== 'all' && bank.status !== sharedStatusFilter) return false
-      if (sharedDifficultyFilter !== 'all' && bank.difficulty !== sharedDifficultyFilter) return false
-      return true
-    })
+    .filter(matchesSharedFilters)
     .sort((a, b) => a.bank_name.localeCompare(b.bank_name))
+
+  const hasActiveSharedFilters =
+    sharedStatusFilter !== 'all' ||
+    sharedOutcomeFilter !== 'all' ||
+    sharedLabelFilter.length > 0 ||
+    sharedSearch.trim() !== ''
+
+  function clearAllSharedFilters () {
+    setSharedStatusFilter('all')
+    setSharedOutcomeFilter('all')
+    setSharedLabelFilter([])
+    setSharedSearch('')
+  }
+
+  const sharedOutcomeFilterOptions = [
+    { value: 'all', label: 'All' },
+    ...sharedOutcomeOptions.map((o) => ({ value: o, label: o })),
+  ]
 
   const [courseGroups, setCourseGroups] = useState([])
   const [loading, setLoading] = useState(true)
@@ -1031,6 +1222,13 @@ export default function QuestionBanksOverview () {
     setExportBankModalState(null)
   }
 
+  // Shared banks have no `course` object in scope (they live outside any
+  // course the caller belongs to) — synthesize the minimal shape the export
+  // modal needs (course_id, for the bulk-export endpoint) from the bank row.
+  function openSharedExportModal (bank) {
+    setExportBankModalState({ course: { course_id: bank.course_id }, bank })
+  }
+
   function handleSelectOffering (newOfferingId) {
     if (!assignModalState) return
     const { course, bank, mode, currentOfferingId } = assignModalState
@@ -1263,54 +1461,117 @@ export default function QuestionBanksOverview () {
             <p className={styles.error} role="alert">{sharedError}</p>
           )}
 
-          <div className={styles.filters}>
-            {['all', 'active', 'archived'].map((f) => (
-              <button
-                key={f}
-                className={`${styles.filterBtn} ${sharedStatusFilter === f ? styles.active : ''}`}
-                onClick={() => setSharedStatusFilter(f)}
-              >
-                {f.charAt(0).toUpperCase() + f.slice(1)}
-              </button>
-            ))}
-
-            <select
-              aria-label="Difficulty"
-              className={styles.filterBtn}
-              value={sharedDifficultyFilter}
-              onChange={(e) => setSharedDifficultyFilter(e.target.value)}
-            >
-              <option value="all">All difficulties</option>
-              {['easy', 'medium', 'hard'].map((d) => (
-                <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
-              ))}
-            </select>
-          </div>
-
           {sharedLoading ? (
             <p className={styles.empty}>Loading shared question banks...</p>
-          ) : filteredSharedBanks.length === 0 ? (
+          ) : sharedBanks.length === 0 ? (
             <EmptyState
-              title={sharedBanks.length === 0 ? 'Nothing shared with you yet' : 'No question banks match these filters'}
-              description={
-                sharedBanks.length === 0
-                  ? 'When another instructor shares a question bank with you, it will show up here.'
-                  : undefined
-              }
+              title="Nothing shared with you yet"
+              description="When another instructor shares a question bank with you, it will show up here."
             />
           ) : (
-            <div className={styles.grid}>
-              {filteredSharedBanks.map((bank) => (
-                <SharedBankCard
-                  key={bank.bank_id}
-                  bank={bank}
+            <>
+              <div className={ws.toolbar}>
+                <div className={ws.searchBox}>
+                  <span className={ws.searchIcon} aria-hidden="true">⌕</span>
+                  <input
+                    type="search"
+                    className={ws.searchInput}
+                    aria-label="Search shared question banks"
+                    placeholder="Search name, description…"
+                    value={sharedSearch}
+                    onChange={(e) => setSharedSearch(e.target.value)}
+                  />
+                </div>
+
+                <FilterChip label="Status" value={sharedStatusFilter} options={statusOptions} onChange={setSharedStatusFilter} />
+                {sharedLabelOptions.length > 0 && (
+                  <LabelsFilterChip
+                    labelOptions={sharedLabelOptions}
+                    labelFilter={sharedLabelFilter}
+                    onToggleLabel={toggleSharedLabelFilter}
+                    labelMatchMode={sharedLabelMatchMode}
+                    onSetMatchMode={setSharedLabelMatchMode}
+                    onClear={() => setSharedLabelFilter([])}
+                  />
+                )}
+                {sharedOutcomeOptions.length > 0 && (
+                  <FilterChip
+                    label="Outcome"
+                    value={sharedOutcomeFilter}
+                    options={sharedOutcomeFilterOptions}
+                    onChange={setSharedOutcomeFilter}
+                  />
+                )}
+
+                <button
+                  type="button"
+                  className={ws.clearFiltersBtn}
+                  onClick={clearAllSharedFilters}
+                  disabled={!hasActiveSharedFilters}
+                >
+                  Clear filters
+                </button>
+
+                <div className={ws.toolbarSpacer} />
+
+                <div className={ws.viewToggleGroup} role="group" aria-label="Choose view">
+                  <button
+                    type="button"
+                    className={`${ws.viewToggleBtn} ${sharedViewMode === 'table' ? ws.viewToggleBtnActive : ''}`}
+                    aria-pressed={sharedViewMode === 'table'}
+                    onClick={() => setSharedViewMode('table')}
+                  >
+                    ▦ Table
+                  </button>
+                  <button
+                    type="button"
+                    className={`${ws.viewToggleBtn} ${sharedViewMode === 'card' ? ws.viewToggleBtnActive : ''}`}
+                    aria-pressed={sharedViewMode === 'card'}
+                    onClick={() => setSharedViewMode('card')}
+                  >
+                    ⊞ Cards
+                  </button>
+                </div>
+              </div>
+
+              {filteredSharedBanks.length === 0 ? (
+                <div className={ws.emptyState}>
+                  <p className={ws.emptyStateTitle}>
+                    {sharedSearch.trim() ? 'No banks match your search' : 'No question banks match these filters'}
+                  </p>
+                  <p>
+                    {sharedSearch.trim()
+                      ? `Nothing found for "${sharedSearch.trim()}". Try a different term or clear filters.`
+                      : 'Try adjusting or clearing the filters above.'}
+                  </p>
+                  <div className={ws.emptyStateActions}>
+                    <button type="button" className={ws.clearFiltersBtn} onClick={clearAllSharedFilters}>
+                      Clear filters
+                    </button>
+                  </div>
+                </div>
+              ) : sharedViewMode === 'table' ? (
+                <SharedBankTable
+                  entries={filteredSharedBanks}
                   navigate={navigate}
+                  onExport={openSharedExportModal}
                   onOpenCopyModal={openCopyModal}
                 />
-              ))}
-            </div>
+              ) : (
+                <div className={ws.cardGrid}>
+                  {filteredSharedBanks.map((bank) => (
+                    <SharedBankCard
+                      key={bank.bank_id}
+                      bank={bank}
+                      navigate={navigate}
+                      onExport={openSharedExportModal}
+                      onOpenCopyModal={openCopyModal}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
-
         </>
       ) : activeTab === 'manage' ? (
         <>

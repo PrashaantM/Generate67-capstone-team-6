@@ -17,6 +17,7 @@ import {
   fetchOfferingBanks,
   assignBankToOffering,
   removeBankFromOffering,
+  fetchBankHistory,
 } from '../api/question_bank'
 
 beforeEach(() => {
@@ -59,5 +60,13 @@ describe('question_bank api client', () => {
     await removeBankFromOffering(9, 5)
 
     expect(mockDelete).toHaveBeenCalledWith('/offerings/9/banks/5')
+  })
+
+  it('fetchBankHistory calls the history endpoint with course_id, limit, and offset', async () => {
+    await fetchBankHistory(5, 9, { limit: 20, offset: 40 })
+
+    expect(mockGet).toHaveBeenCalledWith('/banks/5/history', {
+      params: { course_id: 9, limit: 20, offset: 40 },
+    })
   })
 })

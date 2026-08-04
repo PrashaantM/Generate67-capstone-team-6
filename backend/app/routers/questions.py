@@ -40,6 +40,7 @@ from app.schemas.questions import (
 from app.services import question_labels
 from app.services.audit_log import write_audit_log
 from app.services.bank_access import can_edit_bank, can_view_bank
+from app.services.question_bank_history import get_actor_email, record_field_diffs, record_history
 
 
 router = APIRouter(prefix="/banks", tags=["questions"])
@@ -636,6 +637,18 @@ async def create_question(
             instructor_id=instructor_id,
         )
 
+        actor_email = await get_actor_email(db, instructor_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="question",
+            entity_id=result["question_id"],
+            entity_label=payload.question_text[:255],
+            action="question.create",
+            changed_by_user_id=instructor_id,
+            changed_by_email=actor_email,
+        )
+
     await _recalculate_bank_stats(db, bank_id)
 
     await write_audit_log(
@@ -721,6 +734,18 @@ async def import_questions(
                     label_names=label_names,
                 )
 
+            if rows:
+                actor_email = await get_actor_email(db, instructor_id)
+                await record_history(
+                    db,
+                    bank_id=bank_id,
+                    entity_type="question",
+                    action="question.import",
+                    entity_label=f"added={len(rows)}",
+                    changed_by_user_id=instructor_id,
+                    changed_by_email=actor_email,
+                )
+
         if rows:
             await _recalculate_bank_stats(db, bank_id)
             await write_audit_log(
@@ -788,6 +813,17 @@ async def import_questions(
                 source_meta=block.source_meta,
                 instructor_id=instructor_id,
             )
+
+        actor_email = await get_actor_email(db, instructor_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="question",
+            action="question.import",
+            entity_label=f"added={len(valid_blocks)}",
+            changed_by_user_id=instructor_id,
+            changed_by_email=actor_email,
+        )
 
     await _recalculate_bank_stats(db, bank_id)
     await write_audit_log(
@@ -867,6 +903,8 @@ async def update_question(
             instructor_id,
             require_mutable=True,
         )
+
+        old_snapshot = dict(question_row)
 
         is_unarchive = (
             question_row["status"] == "archived"
@@ -985,7 +1023,13 @@ async def update_question(
                     ),
                 )
 
+        old_option_rows = None
         if replace_options:
+            old_option_rows = await db.fetch(
+                "SELECT option_text, is_correct FROM answer_option WHERE question_id = $1 ORDER BY answer_option_id",
+                question_id,
+            )
+
             await db.execute(
                 "DELETE FROM answer_option WHERE question_id = $1",
                 question_id,
@@ -1059,6 +1103,62 @@ async def update_question(
             # course_status from _get_owned_question that later code (the
             # label-scope check below) still needs.
             question_row = {**question_row, **dict(updated_row)}
+
+        # Fired for either kind of change -- a request that only replaces
+        # answer_options (no question_text/difficulty/... change) must still
+        # be recorded, not just ones that touch the `question` row's own
+        # columns.
+        actor_email = await get_actor_email(db, instructor_id) if (updates or replace_options) else None
+        entity_label = question_row.get("question_text", "")[:255]
+
+        if updates:
+            await record_field_diffs(
+                db,
+                bank_id=bank_id,
+                entity_type="question",
+                entity_id=question_id,
+                entity_label=entity_label,
+                action="question.update",
+                old_row=old_snapshot,
+                new_row=question_row,
+                fields=["question_text", "difficulty", "topic", "learning_outcome", "status", "question_type"],
+                changed_by_user_id=instructor_id,
+                changed_by_email=actor_email,
+            )
+
+        if replace_options:
+            if effective_type in ("short_answer", "cloze"):
+                option_field_name = "accepted_answers"
+                old_options_summary = "; ".join(
+                    row["option_text"] for row in old_option_rows
+                ) if old_option_rows else None
+                new_options_summary = "; ".join(
+                    accepted.answer_text for accepted in (payload.accepted_answers or [])
+                ) or None
+            else:
+                option_field_name = "answer_options"
+                new_correct_indices = set(payload.correct_option_indices or [])
+                old_options_summary = "; ".join(
+                    f"{'✓' if row['is_correct'] else ''}{row['option_text']}" for row in old_option_rows
+                ) if old_option_rows else None
+                new_options_summary = "; ".join(
+                    f"{'✓' if index in new_correct_indices else ''}{option.option_text}"
+                    for index, option in enumerate(payload.answer_options or [])
+                ) or None
+
+            await record_history(
+                db,
+                bank_id=bank_id,
+                entity_type="question",
+                entity_id=question_id,
+                entity_label=entity_label,
+                action="question.update",
+                field_name=option_field_name,
+                old_value=old_options_summary,
+                new_value=new_options_summary,
+                changed_by_user_id=instructor_id,
+                changed_by_email=actor_email,
+            )
 
         answer_option_rows = await db.fetch(
             """
@@ -1193,14 +1293,30 @@ async def archive_question(
     )
     _ensure_question_course_is_active(question_row)
 
-    await db.execute(
-        """
-        UPDATE question
-        SET status = 'archived'
-        WHERE question_id = $1
-        """,
-        question_id,
-    )
+    async with db.transaction():
+        await db.execute(
+            """
+            UPDATE question
+            SET status = 'archived'
+            WHERE question_id = $1
+            """,
+            question_id,
+        )
+
+        actor_email = await get_actor_email(db, instructor_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="question",
+            entity_id=question_id,
+            entity_label=question_row.get("question_text", "")[:255],
+            action="question.archive",
+            field_name="status",
+            old_value=question_row["status"],
+            new_value="archived",
+            changed_by_user_id=instructor_id,
+            changed_by_email=actor_email,
+        )
 
     await write_audit_log(
         db,

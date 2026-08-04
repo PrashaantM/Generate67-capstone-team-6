@@ -37,6 +37,7 @@ from app.services.bank_access import (
     require_bank_share_manager,
     share_access_from_permission,
 )
+from app.services.question_bank_history import get_actor_email, record_field_diffs, record_history
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
@@ -58,6 +59,8 @@ async def list_shared_with_me(
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
                ) AS question_count,
+               (SELECT COUNT(*) FROM question_bank_share qbs2
+                WHERE qbs2.bank_id = qb.bank_id) AS share_count,
                qbs.permission, qbs.can_manage_shares
         FROM question_bank_share qbs
             INNER JOIN question_bank qb ON qb.bank_id = qbs.bank_id
@@ -158,24 +161,39 @@ async def add_bank_share(
     if existing_share is not None:
         raise HTTPException(status_code=409, detail="This instructor already has access to this question bank")
 
-    try:
-        await db.execute(
-            """
-            INSERT INTO question_bank_share (bank_id, user_id, permission, can_manage_shares)
-            VALUES ($1, $2, $3, $4)
-            """,
-            bank_id,
-            invitee["user_id"],
-            payload.permission,
-            payload.can_manage_shares,
+    async with db.transaction():
+        try:
+            await db.execute(
+                """
+                INSERT INTO question_bank_share (bank_id, user_id, permission, can_manage_shares)
+                VALUES ($1, $2, $3, $4)
+                """,
+                bank_id,
+                invitee["user_id"],
+                payload.permission,
+                payload.can_manage_shares,
+            )
+        except asyncpg.UniqueViolationError as exc:
+            if getattr(exc, "constraint_name", None) != _SHARE_UNIQUE_CONSTRAINT:
+                raise
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This instructor already has access to this question bank",
+            ) from exc
+
+        actor_email = await get_actor_email(db, user_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="share",
+            entity_id=invitee["user_id"],
+            entity_label=invitee["email"],
+            action="share.add",
+            field_name="permission",
+            new_value=payload.permission,
+            changed_by_user_id=user_id,
+            changed_by_email=actor_email,
         )
-    except asyncpg.UniqueViolationError as exc:
-        if getattr(exc, "constraint_name", None) != _SHARE_UNIQUE_CONSTRAINT:
-            raise
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This instructor already has access to this question bank",
-        ) from exc
 
     await write_audit_log(
         db,
@@ -223,26 +241,53 @@ async def update_bank_share(
         )
     new_can_manage_shares = payload.can_manage_shares if actor_is_creator else None
 
-    updated = await db.fetchrow(
-        """
-        UPDATE question_bank_share
-        SET permission = $3,
-            can_manage_shares = COALESCE($4, can_manage_shares)
-        WHERE bank_id = $1 AND user_id = $2
-        RETURNING user_id, can_manage_shares
-        """,
-        bank_id,
-        user_id,
-        payload.permission,
-        new_can_manage_shares,
-    )
-    if updated is None:
-        raise HTTPException(status_code=404, detail="This instructor does not have access to this question bank")
+    async with db.transaction():
+        old_share = await db.fetchrow(
+            """
+            SELECT permission, can_manage_shares
+            FROM question_bank_share
+            WHERE bank_id = $1 AND user_id = $2
+            FOR UPDATE
+            """,
+            bank_id,
+            user_id,
+        )
+        if old_share is None:
+            raise HTTPException(status_code=404, detail="This instructor does not have access to this question bank")
 
-    invitee = await db.fetchrow(
-        'SELECT user_id, email, first_name, last_name FROM "user" WHERE user_id = $1',
-        user_id,
-    )
+        updated = await db.fetchrow(
+            """
+            UPDATE question_bank_share
+            SET permission = $3,
+                can_manage_shares = COALESCE($4, can_manage_shares)
+            WHERE bank_id = $1 AND user_id = $2
+            RETURNING user_id, permission, can_manage_shares
+            """,
+            bank_id,
+            user_id,
+            payload.permission,
+            new_can_manage_shares,
+        )
+
+        invitee = await db.fetchrow(
+            'SELECT user_id, email, first_name, last_name FROM "user" WHERE user_id = $1',
+            user_id,
+        )
+
+        actor_email = await get_actor_email(db, actor_id)
+        await record_field_diffs(
+            db,
+            bank_id=bank_id,
+            entity_type="share",
+            entity_id=user_id,
+            entity_label=invitee["email"] if invitee else None,
+            action="share.update",
+            old_row=dict(old_share),
+            new_row=dict(updated),
+            fields=["permission", "can_manage_shares"],
+            changed_by_user_id=actor_id,
+            changed_by_email=actor_email,
+        )
 
     await write_audit_log(
         db,
@@ -272,17 +317,37 @@ async def remove_bank_share(
     actor_id = int(current_user["sub"])
     await require_bank_share_manager(db, bank_id, actor_id)
 
-    deleted = await db.fetchrow(
-        """
-        DELETE FROM question_bank_share
-        WHERE bank_id = $1 AND user_id = $2
-        RETURNING share_id
-        """,
-        bank_id,
-        user_id,
-    )
-    if deleted is None:
-        raise HTTPException(status_code=404, detail="This instructor does not have access to this question bank")
+    async with db.transaction():
+        deleted = await db.fetchrow(
+            """
+            DELETE FROM question_bank_share
+            WHERE bank_id = $1 AND user_id = $2
+            RETURNING share_id, permission, can_manage_shares
+            """,
+            bank_id,
+            user_id,
+        )
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="This instructor does not have access to this question bank")
+
+        invitee = await db.fetchrow(
+            'SELECT email FROM "user" WHERE user_id = $1',
+            user_id,
+        )
+
+        actor_email = await get_actor_email(db, actor_id)
+        await record_history(
+            db,
+            bank_id=bank_id,
+            entity_type="share",
+            entity_id=user_id,
+            entity_label=invitee["email"] if invitee else None,
+            action="share.remove",
+            field_name="permission",
+            old_value=deleted["permission"],
+            changed_by_user_id=actor_id,
+            changed_by_email=actor_email,
+        )
 
     await write_audit_log(
         db,
