@@ -28,6 +28,10 @@ export function fetchCourseOfferings(courseId) {
   return client.get(`/courses/${courseId}/offerings`)
 }
 
+export function fetchTermTemplates(year) {
+  return client.get('/courses/term-templates', { params: { year } })
+}
+
 export function createCourseOffering(courseId, data) {
   return client.post(`/courses/${courseId}/offerings`, data)
 }

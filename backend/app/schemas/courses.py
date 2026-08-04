@@ -93,6 +93,12 @@ class CourseResponse(BaseModel):
     status: Literal["active", "archived"]
 
 
+class TermTemplateResponse(BaseModel):
+    term: str
+    start_date: date
+    end_date: date
+
+
 class CourseOfferingCreate(BaseModel):
     course_id: int = Field(..., gt=0)
     start_date: Optional[date] = None

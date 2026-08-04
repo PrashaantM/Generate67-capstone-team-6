@@ -343,6 +343,35 @@ def test_list_courses():
     assert data[0]["course_code"] == "COSC310"
 
 
+def test_list_term_templates():
+    response = client.get("/api/v1/courses/term-templates?year=2026", headers=auth_headers())
+
+    assert response.status_code == 200
+    data = response.json()
+    terms = [entry["term"] for entry in data]
+    assert terms == [
+        "Winter Term 1",
+        "Winter Term 2",
+        "Summer Term 1",
+        "Summer Term 2",
+        "Summer Term 1 and Summer Term 2",
+    ]
+    for entry in data:
+        assert entry["start_date"] <= entry["end_date"]
+
+    winter_term_1 = data[0]
+    assert winter_term_1["start_date"].startswith("2026-09")
+
+    winter_term_2 = data[1]
+    assert winter_term_2["start_date"].startswith("2027-01")
+
+
+def test_list_term_templates_requires_auth():
+    response = client.get("/api/v1/courses/term-templates?year=2026")
+
+    assert response.status_code == 403
+
+
 def test_get_course():
     response = client.get("/api/v1/courses/1", headers=auth_headers())
 
