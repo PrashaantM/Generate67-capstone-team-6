@@ -25,6 +25,15 @@ Daily breakdown (Clockify):
   * Team meeting and finishing (Jul 31)
       * Wrapped freeze week follow ups, cleared the open log reviews, and aligned that the next individual push should close the missing FR items from the testing sheet once the new dashboard direction was clearer.
 
+  * Feat: lettered short answer and cloze Add option UI (FR3.5 / PR#587)
+      * Built on Prashaant’s #570 question form shell so short answer and cloze use lettered A to E style slots with Add option / Add blank, closer to how MC is edited in the new UI. Also carried the `/courses` redirect and create course modal state so banks overview does not strand instructors when they need a course first. Opened against `dev` with an explicit depends on #570 note for reviewers.
+
+  * Feat: paginate admin audit logs past 200 rows (FR1.4 / PR#588)
+      * Closed the peer testing gap where the admin audit viewer stopped at the first page of events. Backend list now exposes `offset` and `total`, and the UI gets Prev / Next paging so admins can walk the full history. Opened against `dev` as a sibling of the other missing FR partials.
+
+  * Feat: collaborator history on Courses Dashboard (UR2.20 / PR#589)
+      * Added `GET /courses/{id}/members/history` and a History toggle on the new Courses Dashboard so instructors can see past collaborator membership, not only the live roster. Opened against `dev` with the same #570 dependency callout.
+
 ## 7/24 - 7/30
 
 ### Timesheet
