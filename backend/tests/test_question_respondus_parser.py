@@ -437,11 +437,10 @@ class TestParseQuestionRespondusAnswersList:
 
 
 class TestParseQuestionRespondusDiscardedContent:
-    def test_title_and_points_lines_are_discarded(self):
+    def test_title_line_is_discarded(self):
         content = _rd(
             "1. What is 2+2?",
             "Title: Basic Math",
-            "Points: 5",
             "A. 3",
             "*B. 4",
         )
@@ -450,7 +449,10 @@ class TestParseQuestionRespondusDiscardedContent:
         assert blocks[0].payload is not None
         assert blocks[0].payload.question_text == "What is 2+2?"
 
-    def test_feedback_lines_are_discarded(self):
+    def test_feedback_lines_without_a_space_after_the_symbol_are_not_captured(self):
+        # Per the Respondus format, ~/@ need at least one space before the
+        # feedback text to count -- without one, the line is still stripped
+        # out of the question content but contributes no feedback text.
         content = _rd(
             "1. What is 2+2?",
             "A. 3",
@@ -462,6 +464,10 @@ class TestParseQuestionRespondusDiscardedContent:
 
         assert blocks[0].payload is not None
         assert [o.option_text for o in blocks[0].payload.answer_options] == ["3", "4"]
+        assert blocks[0].payload.general_feedback_correct is None
+        assert blocks[0].payload.general_feedback_incorrect is None
+        assert blocks[0].payload.answer_options[0].feedback is None
+        assert blocks[0].payload.answer_options[1].feedback is None
 
     def test_img_tag_without_alt_is_removed_and_warns(self):
         content = _rd(
@@ -525,6 +531,166 @@ class TestParseQuestionRespondusDiscardedContent:
         assert [o.option_text for o in blocks[0].payload.answer_options] == [
             "Stack", "Queue", "Hash Table",
         ]
+
+
+class TestParseQuestionRespondusFeedbackAndPoints:
+    def test_general_feedback_before_options_is_captured(self):
+        content = _rd(
+            "3) Who determined the exact speed of light?",
+            "~ Yes. Albert Michelson won the Nobel Prize for Physics.",
+            "@ No. The correct answer is Albert Michelson.",
+            "a. Albert Einstein",
+            "*b. Albert Michelson",
+            "c. Thomas Edison",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.general_feedback_correct == (
+            "Yes. Albert Michelson won the Nobel Prize for Physics."
+        )
+        assert blocks[0].payload.general_feedback_incorrect == (
+            "No. The correct answer is Albert Michelson."
+        )
+
+    def test_multiple_general_feedback_lines_of_the_same_kind_are_joined(self):
+        content = _rd(
+            "1. What is 2+2?",
+            "~ Correct.",
+            "~ Well done.",
+            "A. 3",
+            "*B. 4",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.general_feedback_correct == "Correct. Well done."
+
+    def test_per_option_feedback_attaches_to_the_choice_it_follows(self):
+        content = _rd(
+            "Type: MR",
+            "3) Which of the following are sorting algorithms?",
+            "a. Binary Search",
+            "@ No. Binary search is a search algorithm.",
+            "*b. Merge Sort",
+            "@ Yes.",
+            "*c. Quick Sort",
+            "d. Hash Table",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        feedback_by_text = {
+            option.option_text: option.feedback
+            for option in blocks[0].payload.answer_options
+        }
+        assert feedback_by_text["Binary Search"] == "No. Binary search is a search algorithm."
+        assert feedback_by_text["Merge Sort"] == "Yes."
+        assert feedback_by_text["Quick Sort"] is None
+        assert feedback_by_text["Hash Table"] is None
+
+    def test_per_option_feedback_only_supports_at_symbol_not_tilde(self):
+        content = _rd(
+            "1. What is 2+2?",
+            "A. 3",
+            "~ This would be an odd note here.",
+            "*B. 4",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.answer_options[0].feedback is None
+
+    def test_tf_question_keeps_per_option_feedback_on_canonicalized_choices(self):
+        content = _rd(
+            "1. The sky is blue.",
+            "*A. True",
+            "@ Correct, the sky appears blue.",
+            "B. False",
+            "@ Incorrect, try again.",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.question_type == "tf"
+        assert blocks[0].payload.answer_options[0].feedback == "Correct, the sky appears blue."
+        assert blocks[0].payload.answer_options[1].feedback == "Incorrect, try again."
+
+    def test_points_applies_to_the_question_it_precedes_and_every_question_after(self):
+        content = _rd(
+            "Points: 2.5",
+            "3. Who determined the exact speed of light?",
+            "A. Albert Einstein",
+            "*B. Albert Michelson",
+            "4. Who determined the exact speed of sound?",
+            "A. Isaac Newton",
+            "*B. Robert Boyle",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 2.5
+        assert blocks[1].payload is not None
+        assert blocks[1].payload.points == 2.5
+
+    def test_a_new_points_line_changes_the_value_for_later_questions_only(self):
+        content = _rd(
+            "Points: 1",
+            "1. First question?",
+            "A. a",
+            "*B. b",
+            "Points: 5",
+            "2. Second question?",
+            "A. a",
+            "*B. b",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 1
+        assert blocks[1].payload is not None
+        assert blocks[1].payload.points == 5
+
+    def test_question_with_no_points_line_has_no_points_value(self):
+        content = _rd(
+            "1. What is 2+2?",
+            "A. 3",
+            "*B. 4",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+
+    def test_malformed_points_line_is_warned_and_does_not_set_a_value(self):
+        content = _rd(
+            "Points: not-a-number",
+            "1. What is 2+2?",
+            "A. 3",
+            "*B. 4",
+        )
+        blocks, _, file_warnings = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any(
+            "no valid numeric value" in warning.message for warning in file_warnings
+        )
+
+    def test_type_f_question_ignores_feedback_but_keeps_points(self):
+        content = _rd(
+            "Points: 3",
+            "Type: F",
+            "1. The capital of France is ___.",
+            "~ This would not apply here.",
+            "a. Paris",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.question_type == "short_answer"
+        assert blocks[0].payload.points == 3
+        assert blocks[0].payload.general_feedback_correct is None
 
 
 class TestParseQuestionRespondusUnsupportedTypes:
@@ -959,10 +1125,12 @@ class TestParseQuestionRespondusAnswersListDuplicateAndOrphanEntries:
 
 class TestParseQuestionRespondusSampleBankFixtures:
     def test_sample_respondus_is_eight_valid_questions(self):
-        # Title:/Points:/feedback (~ @), [img: ...], and [HTML]...[/HTML]
-        # must all be discarded without corrupting the questions around
-        # them -- in particular, Q5's image and Q6's HTML tag used to merge
-        # the following question into them (see Q5/Q6 below).
+        # Title:/[img: ...]/[HTML]...[/HTML] must all be discarded without
+        # corrupting the questions around them -- in particular, Q5's image
+        # and Q6's HTML tag used to merge the following question into them
+        # (see Q5/Q6 below). Points: 2.5 (set once, before Q1) and
+        # feedback (~/@) are no longer discarded -- they're captured onto
+        # every question that follows, see Q1/Q3 below.
         fixture_path = RESPONDUS_TEST_FIXTURES_DIR / "sample_respondus.txt"
         blocks, file_errors, file_warnings = parse_question_respondus(
             fixture_path.read_bytes(), {}
@@ -974,15 +1142,34 @@ class TestParseQuestionRespondusSampleBankFixtures:
         assert all(block.payload is not None for block in blocks)
         assert all(block.issues == [] for block in blocks)
 
-        # Q1 MC, correct B. Title:/Points:/feedback lines discarded.
+        # Every question is worth the single Points: 2.5 declared before Q1.
+        assert all(block.payload.points == 2.5 for block in blocks)
+
+        # Q1 MC, correct B. Title: discarded; general feedback captured.
         assert blocks[0].payload.correct_option_indices == [1]
+        assert blocks[0].payload.general_feedback_correct == (
+            "Yes. Albert Michelson won the Nobel Prize for Physics."
+        )
+        assert blocks[0].payload.general_feedback_incorrect == (
+            "No. The correct answer is Albert Michelson."
+        )
         assert blocks[0].warnings == []
 
         # Q2 TF, correct True (True listed first).
         assert blocks[1].payload.correct_option_indices == [0]
 
-        # Q3 MR, correct B/C (Merge Sort / Quick Sort).
+        # Q3 MR, correct B/C (Merge Sort / Quick Sort). Each choice's own
+        # "@" feedback is captured onto that choice, not treated as general.
         assert blocks[2].payload.correct_option_indices == [1, 2]
+        feedback_by_text = {
+            option.option_text: option.feedback
+            for option in blocks[2].payload.answer_options
+        }
+        assert feedback_by_text["Binary Search"] == "No. Binary search is a search algorithm."
+        assert feedback_by_text["Merge Sort"] == "Yes."
+        assert feedback_by_text["Quick Sort"] is None
+        assert feedback_by_text["Hash Table"] is None
+        assert blocks[2].payload.general_feedback_correct is None
 
         # Q4 MA (Type: MA is a synonym for MR), correct B/C/D (GET/PUT/DELETE).
         assert blocks[3].payload.correct_option_indices == [1, 2, 3]

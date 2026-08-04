@@ -78,16 +78,23 @@ class FakeQuestionDB:
                 "learning_outcome": args[3],
                 "status": args[4],
                 "question_type": args[5] if len(args) > 5 else "mc",
+                "general_feedback_correct": args[6] if len(args) > 6 else None,
+                "general_feedback_incorrect": args[7] if len(args) > 7 else None,
+                "points": args[8] if len(args) > 8 else None,
             }
 
         if "INSERT INTO answer_option" in query:
+            # MC/MA/TF branch: (question_id, option_text, default_label,
+            # is_correct, feedback) -- is_displayed/blank_key are SQL
+            # literals (TRUE/NULL) for this branch, not placeholders.
             option_row = {
                 "answer_option_id": len(self.created_options) + 1,
                 "option_text": args[1],
                 "default_label": args[2],
                 "is_correct": args[3],
-                "is_displayed": args[4] if len(args) > 4 else True,
-                "blank_key": args[5] if len(args) > 5 else None,
+                "is_displayed": True,
+                "blank_key": None,
+                "feedback": args[4] if len(args) > 4 else None,
             }
             self.created_options.append(option_row)
             return option_row
@@ -194,14 +201,18 @@ class FakeQuestionEditDB:
             return "DELETE 2"
 
         if "INSERT INTO answer_option" in query:
+            # MC/MA/TF branch: (question_id, option_text, default_label,
+            # is_correct, feedback) -- is_displayed/blank_key are SQL
+            # literals (TRUE/NULL) for this branch, not placeholders.
             self.options.append(
                 {
                     "answer_option_id": len(self.options) + 1,
                     "option_text": args[1],
                     "default_label": args[2],
                     "is_correct": args[3],
-                    "is_displayed": args[4] if len(args) > 4 else True,
-                    "blank_key": args[5] if len(args) > 5 else None,
+                    "is_displayed": True,
+                    "blank_key": None,
+                    "feedback": args[4] if len(args) > 4 else None,
                 }
             )
             return "INSERT 0 1"

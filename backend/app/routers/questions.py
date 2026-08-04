@@ -145,6 +145,9 @@ async def _get_owned_question(
             q.learning_outcome,
             q.status,
             q.question_type,
+            q.general_feedback_correct,
+            q.general_feedback_incorrect,
+            q.points,
             qb.status AS bank_status,
             c.status AS course_status,
             c.course_id AS course_id
@@ -310,9 +313,12 @@ async def _persist_question(
             topic,
             learning_outcome,
             status,
-            question_type
+            question_type,
+            general_feedback_correct,
+            general_feedback_incorrect,
+            points
         )
-        VALUES ($1, $2, $3, $4, $5, $6)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING
             question_id,
             question_text,
@@ -320,7 +326,10 @@ async def _persist_question(
             topic,
             learning_outcome,
             status,
-            question_type
+            question_type,
+            general_feedback_correct,
+            general_feedback_incorrect,
+            points
         """,
         payload.question_text,
         payload.difficulty,
@@ -328,6 +337,9 @@ async def _persist_question(
         payload.learning_outcome,
         payload.status,
         question_type,
+        payload.general_feedback_correct,
+        payload.general_feedback_incorrect,
+        payload.points,
     )
 
     question_id = question_row["question_id"]
@@ -391,21 +403,24 @@ async def _persist_question(
                     default_label,
                     is_correct,
                     is_displayed,
-                    blank_key
+                    blank_key,
+                    feedback
                 )
-                VALUES ($1, $2, $3, $4, TRUE, NULL)
+                VALUES ($1, $2, $3, $4, TRUE, NULL, $5)
                 RETURNING
                     answer_option_id,
                     option_text,
                     default_label,
                     is_correct,
                     is_displayed,
-                    blank_key
+                    blank_key,
+                    feedback
                 """,
                 question_id,
                 answer_option.option_text,
                 _default_label(index),
                 index in correct_indices,
+                answer_option.feedback,
             )
             answer_option_rows.append(dict(answer_option_row))
 
@@ -512,6 +527,9 @@ async def list_questions(
             q.learning_outcome,
             q.status,
             q.question_type,
+            q.general_feedback_correct,
+            q.general_feedback_incorrect,
+            q.points,
             COUNT(DISTINCT eq.exam_id) FILTER (
                 WHERE e.exam_id IS NOT NULL
                   AND e.status <> 'archived'
@@ -545,7 +563,10 @@ async def list_questions(
             q.topic,
             q.learning_outcome,
             q.status,
-            q.question_type
+            q.question_type,
+            q.general_feedback_correct,
+            q.general_feedback_incorrect,
+            q.points
         ORDER BY q.question_id
         """,
         *args,
@@ -569,7 +590,8 @@ async def list_questions(
                 default_label,
                 is_correct,
                 COALESCE(is_displayed, TRUE) AS is_displayed,
-                blank_key
+                blank_key,
+                feedback
             FROM answer_option
             WHERE question_id = $1
             ORDER BY answer_option_id
@@ -1066,14 +1088,16 @@ async def update_question(
                             default_label,
                             is_correct,
                             is_displayed,
-                            blank_key
+                            blank_key,
+                            feedback
                         )
-                        VALUES ($1, $2, $3, $4, TRUE, NULL)
+                        VALUES ($1, $2, $3, $4, TRUE, NULL, $5)
                         """,
                         question_id,
                         answer_option.option_text,
                         _default_label(index),
                         index in correct_indices,
+                        answer_option.feedback,
                     )
 
         if updates:
@@ -1093,7 +1117,10 @@ async def update_question(
                     topic,
                     learning_outcome,
                     status,
-                    question_type
+                    question_type,
+                    general_feedback_correct,
+                    general_feedback_incorrect,
+                    points
                 """,
                 question_id,
                 *updates.values(),
@@ -1168,7 +1195,8 @@ async def update_question(
                 default_label,
                 is_correct,
                 COALESCE(is_displayed, TRUE) AS is_displayed,
-                blank_key
+                blank_key,
+                feedback
             FROM answer_option
             WHERE question_id = $1
             ORDER BY answer_option_id
