@@ -297,6 +297,7 @@ class FakeExamQuestionMutationDB:
         eligible_question_ids=None,
         existing_exam_questions=None,
         delete_returns_row: bool = True,
+        question_points=None,
     ):
         self.exam_exists = exam_exists
         self.exam_owner_id = exam_owner_id
@@ -306,6 +307,10 @@ class FakeExamQuestionMutationDB:
             if eligible_question_ids is not None
             else {12, 18}
         )
+        # Maps question_id -> points, for bulk-add's marks fallback when a
+        # question payload omits marks. Defaults to no points set (None),
+        # matching a question that was never imported with a Points: value.
+        self.question_points = question_points or {}
         self.exam_questions = (
             list(existing_exam_questions)
             if existing_exam_questions is not None
@@ -470,7 +475,11 @@ class FakeExamQuestionMutationDB:
         if "SELECT DISTINCT q.question_id" in query:
             requested_question_ids = set(args[1])
             return [
-                {"question_id": question_id}
+                {
+                    "question_id": question_id,
+                    "points": self.question_points.get(question_id),
+                    "difficulty": "easy",
+                }
                 for question_id in sorted(
                     requested_question_ids & self.eligible_question_ids
                 )
@@ -676,6 +685,52 @@ def test_instructor_can_bulk_add_valid_questions_to_draft_exam():
     assert [row["marks"] for row in body] == [2.0, 3.0]
     assert body[0]["bank_name"] == "COSC 121 Midterm Bank"
     assert body[1]["bank_name"] == "COSC 121 Final Bank"
+
+
+def test_bulk_add_falls_back_to_question_points_when_marks_omitted():
+    db = FakeExamQuestionMutationDB(
+        eligible_question_ids={12, 18}, question_points={12: 5}
+    )
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1},
+                {"question_id": 18, "question_number": 2, "marks": 3},
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    # Question 12 has no explicit marks but has points=5 -- that wins over
+    # the difficulty default. Question 18 has an explicit marks=3, which is
+    # used as-is regardless of its (unset) points.
+    assert [row["marks"] for row in body] == [5.0, 3.0]
+
+
+def test_bulk_add_falls_back_to_difficulty_default_when_no_marks_or_points():
+    db = FakeExamQuestionMutationDB(eligible_question_ids={12, 18})
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1},
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    # No marks and no points -- falls all the way back to the difficulty
+    # default (the fake always reports "easy" -> 1).
+    assert body[0]["marks"] == 1.0
 
 
 def test_cannot_add_question_from_another_course_bank():

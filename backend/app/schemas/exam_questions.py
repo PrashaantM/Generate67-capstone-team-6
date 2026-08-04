@@ -29,7 +29,10 @@ class AvailableQuestionResponse(BaseModel):
 class ExamQuestionCreate(BaseModel):
     question_id: int = Field(..., gt=0)
     question_number: int = Field(..., gt=0)
-    marks: float = Field(..., gt=0)
+    # Optional: when omitted, the router falls back to the question's own
+    # points (if set) and then the difficulty-based default -- see
+    # resolve_default_marks in app.services.exam_auto_generation.
+    marks: float | None = Field(default=None, gt=0)
     is_mandatory: bool = False
     is_excluded: bool = False
     grading_mode: Literal[

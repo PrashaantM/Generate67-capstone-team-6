@@ -14,6 +14,7 @@ from app.services.exam_auto_generation import (
     apply_difficulty_distribution,
     calculate_marks_by_difficulty,
     normalize_distribution,
+    resolve_default_marks,
 )
 
 
@@ -45,6 +46,38 @@ class TestDistributionHelpers:
     def test_calculate_marks_by_difficulty_uses_custom_map(self):
         custom = {"easy": Decimal("2.5"), "medium": Decimal("4"), "hard": Decimal("6")}
         assert calculate_marks_by_difficulty("medium", custom) == Decimal("4")
+
+
+class TestResolveDefaultMarks:
+    def test_falls_back_to_difficulty_default_with_no_points_or_override(self):
+        assert resolve_default_marks(None, "medium") == DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+
+    def test_uses_points_when_no_override_is_given(self):
+        assert resolve_default_marks(Decimal("2.5"), "easy") == Decimal("2.5")
+
+    def test_uses_points_when_marks_by_difficulty_is_none(self):
+        assert resolve_default_marks(Decimal("4"), "hard", None) == Decimal("4")
+
+    def test_explicit_override_for_this_difficulty_wins_over_points(self):
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(Decimal("2.5"), "easy", override) == Decimal("9")
+
+    def test_points_wins_when_override_does_not_cover_this_difficulty(self):
+        # A partial marks_by_difficulty override (only "easy" here) doesn't
+        # count as an explicit decision for "medium" -- points still applies.
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(Decimal("2.5"), "medium", override) == Decimal("2.5")
+
+    def test_preserves_calculate_marks_by_difficulty_flat_one_fallback(self):
+        # With no points and a partial override that doesn't cover "medium",
+        # this must fall through to calculate_marks_by_difficulty's existing
+        # behavior -- a flat 1, not DEFAULT_MARKS_BY_DIFFICULTY["medium"] -- so
+        # this is a deliberately preserved quirk, not a regression.
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(None, "medium", override) == Decimal("1")
+
+    def test_accepts_a_float_points_value(self):
+        assert resolve_default_marks(2.5, "easy") == Decimal("2.5")
 
 
 class TestApplyDifficultyDistribution:

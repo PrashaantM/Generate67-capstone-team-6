@@ -139,6 +139,33 @@ def calculate_marks_by_difficulty(
     return lookup.get(difficulty, Decimal("1"))
 
 
+def resolve_default_marks(
+    points: Decimal | float | None,
+    difficulty: str,
+    marks_by_difficulty: dict[str, Decimal] | None = None,
+) -> Decimal:
+    """Resolves the marks value for a question that has no explicit
+    per-question override, in priority order:
+
+    1. An instructor-supplied marks_by_difficulty entry for this exact
+       difficulty (an explicit, in-the-moment decision for this exam).
+    2. The question's own suggested points (e.g. imported from a
+       Respondus "Points:" line) -- a bank-level default.
+    3. calculate_marks_by_difficulty's usual difficulty-based fallback.
+
+    Delegates to calculate_marks_by_difficulty for (1) and (3) so its
+    existing fallback quirks (e.g. a partial marks_by_difficulty override
+    falling back to a flat 1, not DEFAULT_MARKS_BY_DIFFICULTY, for a
+    difficulty it doesn't cover) are preserved rather than reimplemented.
+    """
+    has_explicit_override = (
+        marks_by_difficulty is not None and difficulty in marks_by_difficulty
+    )
+    if points is not None and not has_explicit_override:
+        return Decimal(str(points))
+    return calculate_marks_by_difficulty(difficulty, marks_by_difficulty)
+
+
 def apply_difficulty_distribution(
     available_by_difficulty: dict[str, list[dict[str, Any]]],
     distribution: dict[str, int],
@@ -319,7 +346,8 @@ async def _fetch_available_questions_from_pools(
             q.question_id,
             q.question_text,
             q.difficulty,
-            q.usage_count
+            q.usage_count,
+            q.points
         FROM exam_question_pool ep
         JOIN exam e ON e.exam_id = ep.exam_id
         JOIN course_offering co ON co.offering_id = e.offering_id
@@ -514,14 +542,13 @@ async def select_questions_by_criteria(
     except InsufficientQuestionsError as exc:
         raise InsufficientQuestionsError(exc.required, exc.available) from exc
 
-    marks_lookup = marks_by_difficulty or DEFAULT_MARKS_BY_DIFFICULTY
     for row in sampled:
         difficulty = row["difficulty"]
         selections.append(
             QuestionSelection(
                 question_id=row["question_id"],
                 difficulty=difficulty,
-                marks=calculate_marks_by_difficulty(difficulty, marks_lookup),
+                marks=resolve_default_marks(row.get("points"), difficulty, marks_by_difficulty),
                 is_mandatory=False,
                 question_text=row.get("question_text"),
             )
@@ -1133,7 +1160,9 @@ async def apply_reconciliation(
             # case where an ON CONFLICT DO NOTHING skip occurs.
             question_ids = [row["question_id"] for _, row in to_insert]
             question_numbers = [next_number + offset for offset in range(len(to_insert))]
-            marks_list = [calculate_marks_by_difficulty(level) for level, _ in to_insert]
+            marks_list = [
+                resolve_default_marks(row.get("points"), level) for level, row in to_insert
+            ]
             inserted_rows = await db.fetch(
                 """
                 INSERT INTO exam_question (

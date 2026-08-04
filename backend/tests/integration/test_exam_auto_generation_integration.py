@@ -3,6 +3,7 @@
 import json
 import os
 import uuid
+from decimal import Decimal
 from unittest.mock import patch
 
 import asyncpg
@@ -10,6 +11,7 @@ import pytest
 import pytest_asyncio
 
 from app.services.exam_auto_generation import (
+    DEFAULT_MARKS_BY_DIFFICULTY,
     ExistingNonMandatoryQuestionsError,
     InsufficientQuestionsError,
     MandatoryProtectionError,
@@ -265,6 +267,95 @@ async def test_auto_generate_attaches_questions_updates_usage_and_syncs_total_ma
     )
     assert all(row["usage_count"] >= 1 for row in usage_rows)
     assert all(row["last_used_in_exam_id"] == exam_id for row in usage_rows)
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_uses_question_points_over_the_difficulty_default(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    # Every easy question in the pool gets the same points value, so the
+    # test doesn't depend on which specific ones the seeded RNG samples.
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE question q
+            SET points = 5
+            FROM question_bank_question qbq
+            WHERE qbq.bank_id = %s AND qbq.question_id = q.question_id AND q.difficulty = 'easy'
+            """,
+            (bank_id,),
+        )
+    db_connection.commit()
+
+    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+    result = await auto_generate_exam_questions(async_db, exam_id, seed=42)
+
+    # Easy questions use their own points (5) instead of the difficulty
+    # default (1); medium/hard are untouched and still use the default.
+    assert result["total_marks"] == 2 * 5 + 3 * 2 + 1 * 3
+
+    easy_marks = await async_db.fetch(
+        """
+        SELECT eq.marks
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1 AND q.difficulty = 'easy'
+        """,
+        exam_id,
+    )
+    assert [row["marks"] for row in easy_marks] == [5, 5]
+
+
+@pytest.mark.asyncio
+async def test_auto_generate_marks_by_difficulty_override_wins_over_points(
+    async_db, db_connection, instructor_user, offering_id
+):
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT course_id FROM course_offering WHERE offering_id = %s",
+            (offering_id,),
+        )
+        course_id = cursor.fetchone()[0]
+
+    bank_id = _create_bank_with_questions(db_connection, instructor_user, course_id)
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            UPDATE question q
+            SET points = 5
+            FROM question_bank_question qbq
+            WHERE qbq.bank_id = %s AND qbq.question_id = q.question_id AND q.difficulty = 'easy'
+            """,
+            (bank_id,),
+        )
+    db_connection.commit()
+
+    exam_id = _create_exam_with_config(db_connection, instructor_user, offering_id)
+    _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+    # An explicit marks_by_difficulty override for "easy" wins over the
+    # easy questions' own points (5).
+    result = await auto_generate_exam_questions(
+        async_db,
+        exam_id,
+        seed=42,
+        marks_by_difficulty={
+            "easy": Decimal("7"),
+            "medium": DEFAULT_MARKS_BY_DIFFICULTY["medium"],
+            "hard": DEFAULT_MARKS_BY_DIFFICULTY["hard"],
+        },
+    )
+    assert result["total_marks"] == 2 * 7 + 3 * 2 + 1 * 3
 
 
 @pytest.mark.asyncio
