@@ -1,3 +1,92 @@
+## 7/31 - 8/03
+
+### Timesheet
+Clockify report
+![alt text](kohei-18-clockify.png)
+[Clockify report from here PDF](Clockify_Time_Report_Summary_07_31_2026-08_03_2026.pdf)
+- Total hours this cycle: 09:57:47
+
+### Current Tasks (Provide sufficient detail)
+
+  * #571 fix: Adding detailed information for the coverage frequency (00:06:10)
+      * The question bank did not show which exams a question had been used in. Opened this issue and worked on it through PR#584 (Fix/571/add history question). This cycle the remaining work was finished and the PR was merged, closing the issue.
+
+  * #573 Feature: Showing history of editing question bank (01:53:03)
+      * Shared question banks did not show who changed what. Added a Question Bank History feature: a new question_bank_history table and a paginated GET /banks/{bank_id}/history endpoint that also merges in the existing tag/label history, plus a History modal on the bank detail page. It records bank metadata edits, questions added/edited/archived, tag/label changes, and share grants. History writes are transactional with the mutation they record, so a failed write rolls back the whole change instead of being dropped, and share entries are only visible to users who can manage that bank's shares. Also included a redesign of the Shared With Me tab to match the My Banks tab. Backend pytest 1448 passed and frontend Vitest 1231 passed, including regression tests for the rollback and the share visibility gate. Opened as PR#597, waiting for review.
+
+  * #574 Feature: Support AIKEN, Blackboard, and Respondus formats for import questions inside QB (03:45:57)
+      * Questions could only be imported into an existing bank from CSV. Extended POST /banks/{bank_id}/questions/import to also accept AIKEN, Blackboard, and Respondus (text/RTF/DOCX) files, reusing the format detection and parsing logic from the bank creation import endpoint. Invalid blocks are skipped so the rest of the file still imports, and CSV behaviour is unchanged. On the frontend, added a shared preview table, result panel, and manual format picker, and redesigned the import modal with a drag and drop zone and per format reference tabs with downloadable starter templates. Also redesigned the bank detail page header and added bulk Archive/Activate to the question selection toolbar. Opened as PR#594. It currently has a merge conflict in QuestionBankDetailPage.jsx that needs to be resolved before review.
+
+  * Review: PR#570 Feature/workspace views and question editor (00:12:37)
+      * Reviewed Prashaant's Courses Dashboard workspace and question editor PR after Thanmay's routing fixes were pushed. Confirmed the /courses redirects and the create course handoff were in place, approved, and merged into dev.
+
+  * Team meeting: Presentation Preparation (04:00:00)
+      * Built the presentation slides based on the project requirements, splitting the slides across the team, then went through each other's slides and redesigned them for consistency.
+
+### Progress Update (since [7/31])
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>#571 Fix: Adding detailed information for the coverage frequency</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>#573 Feature: Showing history of editing question bank</td>
+        <td>In progress</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>#574 Feature: Support AIKEN, Blackboard, and Respondus formats for import questions inside QB</td>
+        <td>In progress</td>
+        <td>L</td>
+    </tr>
+    <tr>
+        <td>Review: #570 Feature/workspace views and question editor</td>
+        <td>Completed</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Team meeting: Presentation Preparation</td>
+        <td>Completed</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+**What was done**
+
+A short cycle (7/31 to 8/3) split between presentation preparation and the question bank issues that came out of last cycle's requirements review. The team built the presentation slides from the requirements, split them across members, and then redesigned each other's slides for consistency. I finished and merged #571, and took #573 (question bank edit history) and #574 (AIKEN/Blackboard/Respondus import into an existing bank) from Todo to review in the same cycle. I also reviewed and merged Prashaant's #570.
+
+**What went well**
+
+Good pace for a four day cycle: #571 merged, and both #573 and #574 reached review. #573 also went in with regression tests for the history rollback and the share visibility gate rather than being rushed to open the PR.
+
+**What didn't go well**
+
+The UI changes from peer testing feedback did not get done. Prashaant took on a large scale UI change first (#570) and reviewing that took time, so the individual UI fixes had to wait for it to land. Each PR still carries its own UI improvements in the meantime.
+
+#574 ended the cycle with a merge conflict in QuestionBankDetailPage.jsx, because #570 changed the same page while my branch was open. I knew that would happen and did not act on it.
+
+**Retrospective**
+
+Last cycle's lesson was that separately built features collide at the seam, and I already had an answer for it: stacking branches so the later work sits on top of the earlier one. This cycle I could see the collision coming and still ran #570 and #574 in parallel. The cost was small, but it means the fix is not a habit yet, only something I reach for when the ordering is obvious.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+- Presentation: rehearse
+- UI changes from peer testing feedback
+- Finish #573 Showing history of editing question bank (in review)
+- Finish #574 Support AIKEN, Blackboard and Respondus formats for import questions inside QB (in review)
+
+---
+
 ## 7/24 - 7/30
 
 ### Timesheet
