@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { formatCorrectAnswerLabel } from './correctAnswerLabels'
 import QuestionLabelPicker from './QuestionLabelPicker'
 import DifficultySelector from './DifficultySelector'
@@ -16,6 +16,119 @@ function padToMinOptions (options) {
   while (next.length < MIN_OPTION_SLOTS) next.push('')
   return next
 }
+
+const MIN_FILL_IN_OPTIONS = 2
+const MAX_FILL_IN_OPTIONS = 12
+const MAX_CLOZE_BLANKS = 8
+
+function letterLabel (index) {
+  return String.fromCharCode(65 + index)
+}
+
+function blankLetter (index) {
+  return String.fromCharCode(97 + index)
+}
+
+// Prefer the lowest unused a-z letter so removing a middle blank
+// (a,b,c → remove b → add) does not recreate a duplicate "c".
+function nextUnusedBlankLetter (blanks) {
+  const used = new Set((blanks || []).map((blank) => blank.letter))
+  for (let i = 0; i < 26; i++) {
+    const letter = blankLetter(i)
+    if (!used.has(letter)) return letter
+  }
+  return null
+}
+
+// Cloze blanks must be referenced in the prompt (e.g. "(a)") so students
+// can tell which blank maps to which answer set.
+function promptReferencesBlank (promptText, letter) {
+  const escaped = String(letter || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped) return false
+  return new RegExp(`\\(\\s*${escaped}\\s*\\)`, 'i').test(promptText || '')
+}
+
+// Derive blank letters from markers already typed in the prompt, in first
+// appearance order. This keeps the blank cards tied to the question text.
+function extractBlankLettersFromPrompt (promptText) {
+  const letters = []
+  const seen = new Set()
+  const matches = String(promptText || '').matchAll(/\(\s*([a-zA-Z])\s*\)/g)
+  for (const match of matches) {
+    const letter = match[1].toLowerCase()
+    if (seen.has(letter)) continue
+    seen.add(letter)
+    letters.push(letter)
+    if (letters.length >= MAX_CLOZE_BLANKS) break
+  }
+  return letters
+}
+
+function syncClozeBlanksFromLetters (letters, currentBlanks) {
+  const byLetter = new Map((currentBlanks || []).map((blank) => [blank.letter, blank]))
+  return (letters || []).map((letter) => {
+    const existing = byLetter.get(letter)
+    return existing
+      ? { letter, answers: [...existing.answers] }
+      : { letter, answers: defaultShortAnswerOptions() }
+  })
+}
+
+function stripBlankMarkerFromPrompt (promptText, letter) {
+  const escaped = String(letter || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped) return promptText
+  return String(promptText || '')
+    .replace(new RegExp(`\\(\\s*${escaped}\\s*\\)`, 'gi'), '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim()
+}
+
+function defaultShortAnswerOptions () {
+  return Array.from({ length: MIN_FILL_IN_OPTIONS }, () => '')
+}
+
+function defaultClozeBlanks () {
+  return [{ letter: 'a', answers: defaultShortAnswerOptions() }]
+}
+
+function shortAnswersFromInitial (acceptedAnswers) {
+  const texts = (acceptedAnswers || [])
+    .map((entry) => (entry?.text || '').trim())
+    .filter(Boolean)
+  if (texts.length === 0) return defaultShortAnswerOptions()
+  if (texts.length >= MIN_FILL_IN_OPTIONS) return texts
+  return [...texts, ...Array(MIN_FILL_IN_OPTIONS - texts.length).fill('')]
+}
+
+function clozeBlanksFromInitial (acceptedAnswers) {
+  const groups = new Map()
+  for (const entry of acceptedAnswers || []) {
+    const letter = ((entry?.blankKey || 'a').trim() || 'a').toLowerCase()
+    if (!groups.has(letter)) groups.set(letter, [])
+    groups.get(letter).push(entry?.text || '')
+  }
+  if (groups.size === 0) return defaultClozeBlanks()
+  return [...groups.entries()].map(([letter, answers]) => {
+    const cleaned = answers.length >= MIN_FILL_IN_OPTIONS
+      ? answers
+      : [...answers, ...Array(MIN_FILL_IN_OPTIONS - answers.length).fill('')]
+    return { letter, answers: cleaned }
+  })
+}
+
+function flattenClozeBlanks (blanks) {
+  const accepted = []
+  for (const blank of blanks) {
+    for (const text of blank.answers) {
+      const trimmed = (text || '').trim()
+      if (!trimmed) continue
+      accepted.push({ text: trimmed, blankKey: blank.letter })
+    }
+  }
+  return accepted
+}
+
 
 function TrashIcon () {
   return (
@@ -57,8 +170,11 @@ export default function QuestionForm ({
       : padToMinOptions(initial?.options)
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
-  const [acceptedAnswers, setAcceptedAnswers] = useState(
-    initial?.acceptedAnswers ?? [{ text: '', blankKey: '' }]
+  const [shortAnswerOptions, setShortAnswerOptions] = useState(() =>
+    shortAnswersFromInitial(initial?.acceptedAnswers)
+  )
+  const [clozeBlanks, setClozeBlanks] = useState(() =>
+    clozeBlanksFromInitial(initial?.acceptedAnswers)
   )
   const [difficulty, setDifficulty] = useState(
     initial?.difficulty ?? ''
@@ -67,17 +183,30 @@ export default function QuestionForm ({
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
+  // Keep cloze blank cards in sync with (a)/(b)/… markers in the prompt so
+  // instructors cannot define answers for blanks the question text never shows.
+  useEffect(() => {
+    if (questionType !== 'cloze') return undefined
+    const letters = extractBlankLettersFromPrompt(prompt)
+    setClozeBlanks((current) => {
+      const next = syncClozeBlanksFromLetters(letters, current)
+      if (
+        next.length === current.length &&
+        next.every((blank, index) => blank.letter === current[index].letter)
+      ) {
+        return current
+      }
+      return next
+    })
+    return undefined
+  }, [prompt, questionType])
+
   const isFillIn =
     questionType === 'short_answer' || questionType === 'cloze'
 
   /* Validation */
   const normalizedPrompt = prompt.trim()
   const trimmedOptions = options.map(option => option.trim())
-  const trimmedAccepted = acceptedAnswers.map((entry) => ({
-    text: (entry.text || '').trim(),
-    blankKey: (entry.blankKey || '').trim(),
-  }))
-
   const promptMissing = normalizedPrompt.length === 0
   const promptTooLong = prompt.length > 5000
   const promptOK = !promptMissing && !promptTooLong
@@ -105,12 +234,40 @@ export default function QuestionForm ({
           Boolean(trimmedOptions[index])
         )
 
-  const filledAccepted = trimmedAccepted.filter((entry) => entry.text)
-  const clozeBlankKeysConsistent =
-    questionType !== 'cloze' ||
-    filledAccepted.every((entry) => entry.blankKey) ||
-    filledAccepted.every((entry) => !entry.blankKey)
-  const acceptedOK = filledAccepted.length > 0 && clozeBlankKeysConsistent
+  const trimmedShortAnswers = shortAnswerOptions.map((text) => (text || '').trim())
+  const filledShortAnswers = trimmedShortAnswers.filter(Boolean)
+  const shortAnswersUnique =
+    new Set(filledShortAnswers).size === filledShortAnswers.length
+  const shortAnswerOK =
+    filledShortAnswers.length >= MIN_FILL_IN_OPTIONS && shortAnswersUnique
+
+  const clozeBlankErrors = clozeBlanks.map((blank) => {
+    const filled = blank.answers.map((text) => (text || '').trim()).filter(Boolean)
+    if (filled.length < MIN_FILL_IN_OPTIONS) {
+      return `Blank (${blank.letter}) needs at least ${MIN_FILL_IN_OPTIONS} possible answers.`
+    }
+    if (new Set(filled).size !== filled.length) {
+      return `Blank (${blank.letter}) has duplicate answers.`
+    }
+    return null
+  })
+  const clozeLetters = clozeBlanks.map((blank) => blank.letter)
+  const clozeLettersUnique = new Set(clozeLetters).size === clozeLetters.length
+  const clozePromptGaps = clozeLetters.filter(
+    (letter) => !promptReferencesBlank(normalizedPrompt, letter)
+  )
+  const clozeOK =
+    clozeBlanks.length >= 1 &&
+    clozeLettersUnique &&
+    clozeBlankErrors.every((error) => error == null) &&
+    clozePromptGaps.length === 0
+
+  const filledAccepted =
+    questionType === 'cloze'
+      ? flattenClozeBlanks(clozeBlanks)
+      : filledShortAnswers.map((text) => ({ text, blankKey: '' }))
+
+  const acceptedOK = questionType === 'cloze' ? clozeOK : shortAnswerOK
 
   const difficultyOK = difficulty !== ''
 
@@ -120,15 +277,24 @@ export default function QuestionForm ({
 
   const acceptedAnswersError = (() => {
     if (!saveAttempted || !isFillIn || acceptedOK) return null
-    if (filledAccepted.length < 1) {
-      return questionType === 'cloze'
-        ? 'Add at least one accepted answer in the Answer field.'
-        : 'Add at least one accepted answer.'
+    if (questionType === 'short_answer') {
+      if (filledShortAnswers.length < MIN_FILL_IN_OPTIONS) {
+        return `Add at least ${MIN_FILL_IN_OPTIONS} accepted answers (A, B, …).`
+      }
+      if (!shortAnswersUnique) return 'Accepted answers must be unique.'
     }
-    if (!clozeBlankKeysConsistent) {
-      return 'Cloze blank keys must be set on all accepted answers, or on none of them.'
+    if (questionType === 'cloze') {
+      if (clozeBlanks.length === 0) {
+        return 'Add at least one blank marker such as (a) in the question text.'
+      }
+      if (!clozeLettersUnique) return 'Each cloze blank must use a unique letter.'
+      const firstBlankError = clozeBlankErrors.find(Boolean)
+      if (firstBlankError) return firstBlankError
+      if (clozePromptGaps.length > 0) {
+        return `Blank (${clozePromptGaps[0]}) is defined but not referenced in the prompt`
+      }
     }
-    return 'Add at least one accepted answer.'
+    return 'Add lettered options for this question.'
   })()
 
   /* Option helpers */
@@ -269,7 +435,37 @@ export default function QuestionForm ({
                   // Only reset accepted answers when entering fill-in from MC/MA/TF.
                   // Switching SA↔cloze (or staying in fill-in) keeps what the user typed.
                   if (nextIsFillIn && !wasFillIn) {
-                    setAcceptedAnswers([{ text: '', blankKey: '' }])
+                    setShortAnswerOptions(defaultShortAnswerOptions())
+                    setClozeBlanks(defaultClozeBlanks())
+                    if (
+                      nextType === 'cloze' &&
+                      extractBlankLettersFromPrompt(prompt).length === 0
+                    ) {
+                      setPrompt((current) => {
+                        const trimmed = current.trimEnd()
+                        return trimmed ? `${trimmed} (a)` : '(a)'
+                      })
+                    }
+                  } else if (nextType === 'short_answer' && questionType === 'cloze') {
+                    const flattened = flattenClozeBlanks(clozeBlanks).map((entry) => entry.text)
+                    setShortAnswerOptions(
+                      flattened.length >= MIN_FILL_IN_OPTIONS
+                        ? flattened
+                        : defaultShortAnswerOptions()
+                    )
+                  } else if (nextType === 'cloze' && questionType === 'short_answer') {
+                    setClozeBlanks([{
+                      letter: 'a',
+                      answers: shortAnswerOptions.length >= MIN_FILL_IN_OPTIONS
+                        ? [...shortAnswerOptions]
+                        : defaultShortAnswerOptions(),
+                    }])
+                    if (extractBlankLettersFromPrompt(prompt).length === 0) {
+                      setPrompt((current) => {
+                        const trimmed = current.trimEnd()
+                        return trimmed ? `${trimmed} (a)` : '(a)'
+                      })
+                    }
                   }
                   if (nextType === 'tf') {
                     setOptions(['True', 'False'])
@@ -345,89 +541,181 @@ export default function QuestionForm ({
             {isFillIn ? (
               <div className={`${styles.section} ${styles.fillInAnswers}`}>
                 <label className={styles.label}>
-                  ACCEPTED ANSWERS
+                  {questionType === 'cloze' ? 'CLOZE BLANKS' : 'ACCEPTED ANSWERS'}
                 </label>
                 <p className={styles.helpText}>
                   {questionType === 'cloze'
-                    ? 'Type the answer text in the wide field. Leave Blank key empty for a single blank; use a, b, … only for multi-blank cloze.'
-                    : 'Add each accepted synonym (e.g. Paris, paris).'}
+                    ? 'Type markers like (a) and (b) in the question text. Blank cards are created from those markers automatically. Each blank needs at least two possible answers.'
+                    : 'Add lettered accepted answers (A, B, …). At least two are required. Use + Add option for more synonyms.'}
                 </p>
-                {questionType === 'cloze' && (
-                  <div className={styles.acceptedHeader} aria-hidden="true">
-                    <span>Answer</span>
-                    <span>Blank</span>
-                    <span />
-                  </div>
-                )}
-                {acceptedAnswers.map((entry, index) => (
-                  <div
-                    key={index}
-                    className={
-                      questionType === 'cloze'
-                        ? `${styles.acceptedRow} ${styles.acceptedRowCloze}`
-                        : styles.acceptedRow
-                    }
-                  >
-                    <input
-                      className={styles.input}
-                      placeholder="Accepted answer text"
-                      value={entry.text}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        setAcceptedAnswers((current) =>
-                          current.map((row, i) =>
-                            i === index ? { ...row, text: value } : row
-                          )
-                        )
-                      }}
-                      aria-label={`Accepted answer ${index + 1}`}
-                    />
-                    {questionType === 'cloze' && (
-                      <input
-                        className={`${styles.input} ${styles.blankKeyInput}`}
-                        placeholder="a"
-                        maxLength={8}
-                        value={entry.blankKey}
-                        onChange={(event) => {
-                          const value = event.target.value
-                          setAcceptedAnswers((current) =>
-                            current.map((row, i) =>
-                              i === index ? { ...row, blankKey: value } : row
+
+                {questionType === 'short_answer' && (
+                  <>
+                    {shortAnswerOptions.map((option, index) => (
+                      <div key={index} className={styles.optionRow}>
+                        <span className={styles.optionLabel}>
+                          {letterLabel(index)}
+                        </span>
+                        <input
+                          className={styles.input}
+                          placeholder="Accepted answer text"
+                          value={option}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setShortAnswerOptions((current) =>
+                              current.map((row, i) => (i === index ? value : row))
                             )
-                          )
-                        }}
-                        aria-label={`Blank key ${index + 1}`}
-                      />
+                          }}
+                          aria-label={`Accepted answer ${letterLabel(index)}`}
+                        />
+                        <button
+                          type="button"
+                          className={styles.trashButton}
+                          onClick={() =>
+                            setShortAnswerOptions((current) =>
+                              current.length <= MIN_FILL_IN_OPTIONS
+                                ? current
+                                : current.filter((_, i) => i !== index)
+                            )
+                          }
+                          aria-label={`Remove accepted answer ${letterLabel(index)}`}
+                          disabled={shortAnswerOptions.length <= MIN_FILL_IN_OPTIONS}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </div>
+                    ))}
+                    {shortAnswerOptions.length < MAX_FILL_IN_OPTIONS && (
+                      <button
+                        type="button"
+                        className={styles.addButton}
+                        onClick={() =>
+                          setShortAnswerOptions((current) => [...current, ''])
+                        }
+                      >
+                        + Add option
+                      </button>
                     )}
-                    <button
-                      type="button"
-                      className={styles.trashButton}
-                      onClick={() =>
-                        setAcceptedAnswers((current) =>
-                          current.length <= 1
-                            ? current
-                            : current.filter((_, i) => i !== index)
-                        )
-                      }
-                      aria-label={`Remove accepted answer ${index + 1}`}
-                      disabled={acceptedAnswers.length <= 1}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className={styles.addButton}
-                  onClick={() =>
-                    setAcceptedAnswers((current) => [
-                      ...current,
-                      { text: '', blankKey: '' },
-                    ])
-                  }
-                >
-                  + Add accepted answer
-                </button>
+                  </>
+                )}
+
+                {questionType === 'cloze' && (
+                  <>
+                    {clozeBlanks.map((blank, blankIndex) => (
+                      <div key={blank.letter} className={styles.clozeBlankCard}>
+                        <div className={styles.clozeBlankHeader}>
+                          <strong>Blank ({blank.letter})</strong>
+                          <button
+                            type="button"
+                            className={styles.trashButton}
+                            onClick={() =>
+                              setPrompt((current) =>
+                                stripBlankMarkerFromPrompt(current, blank.letter)
+                              )
+                            }
+                            aria-label={`Remove blank ${blank.letter}`}
+                            disabled={clozeBlanks.length <= 1}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </div>
+                        {blank.answers.map((answer, answerIndex) => (
+                          <div key={answerIndex} className={styles.optionRow}>
+                            <span className={styles.optionLabel}>
+                              {letterLabel(answerIndex)}
+                            </span>
+                            <input
+                              className={styles.input}
+                              placeholder="Possible answer"
+                              value={answer}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                setClozeBlanks((current) =>
+                                  current.map((row, i) => {
+                                    if (i !== blankIndex) return row
+                                    const answers = row.answers.map((item, j) =>
+                                      j === answerIndex ? value : item
+                                    )
+                                    return { ...row, answers }
+                                  })
+                                )
+                              }}
+                              aria-label={`Blank ${blank.letter} answer ${letterLabel(answerIndex)}`}
+                            />
+                            <button
+                              type="button"
+                              className={styles.trashButton}
+                              onClick={() =>
+                                setClozeBlanks((current) =>
+                                  current.map((row, i) => {
+                                    if (i !== blankIndex) return row
+                                    if (row.answers.length <= MIN_FILL_IN_OPTIONS) {
+                                      return row
+                                    }
+                                    return {
+                                      ...row,
+                                      answers: row.answers.filter((_, j) => j !== answerIndex),
+                                    }
+                                  })
+                                )
+                              }
+                              aria-label={`Remove blank ${blank.letter} answer ${letterLabel(answerIndex)}`}
+                              disabled={blank.answers.length <= MIN_FILL_IN_OPTIONS}
+                            >
+                              <TrashIcon />
+                            </button>
+                          </div>
+                        ))}
+                        {blank.answers.length < MAX_FILL_IN_OPTIONS && (
+                          <button
+                            type="button"
+                            className={styles.addButton}
+                            onClick={() =>
+                              setClozeBlanks((current) =>
+                                current.map((row, i) =>
+                                  i === blankIndex
+                                    ? { ...row, answers: [...row.answers, ''] }
+                                    : row
+                                )
+                              )
+                            }
+                          >
+                            + Add option
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {clozeBlanks.length === 0 && (
+                      <p className={styles.helpText}>
+                        Add (a), (b), … in the question text, or use + Add blank to insert the next marker.
+                      </p>
+                    )}
+                    {clozeBlanks.length < MAX_CLOZE_BLANKS && (
+                      <button
+                        type="button"
+                        className={styles.addButton}
+                        onClick={() => {
+                          const letter = nextUnusedBlankLetter(
+                            extractBlankLettersFromPrompt(prompt).map((value) => ({
+                              letter: value,
+                            }))
+                          )
+                          if (!letter) return
+                          setPrompt((current) => {
+                            const trimmed = current.trimEnd()
+                            const spacer = trimmed.length === 0 || /\s$/.test(current)
+                              ? ''
+                              : ' '
+                            return `${trimmed}${spacer}(${letter})`
+                          })
+                        }}
+                      >
+                        + Add blank
+                      </button>
+                    )}
+                  </>
+                )}
+
                 {acceptedAnswersError && (
                   <p className={styles.error} role="alert">
                     {acceptedAnswersError}
@@ -691,14 +979,29 @@ export default function QuestionForm ({
 
               {isFillIn ? (
                 <div className={styles.previewOptions}>
-                  {filledAccepted.map((entry, index) => (
-                    <div key={index} className={styles.previewOption}>
-                      <span className={styles.previewLetter}>
-                        {entry.blankKey ? `${entry.blankKey}:` : '•'}
-                      </span>
-                      <span>{entry.text}</span>
-                    </div>
-                  ))}
+                  {questionType === 'cloze'
+                    ? clozeBlanks.map((blank) => (
+                      <div key={blank.letter} className={styles.previewOption}>
+                        <span className={styles.previewLetter}>
+                          ({blank.letter})
+                        </span>
+                        <span>
+                          {blank.answers
+                            .map((text) => text.trim())
+                            .filter(Boolean)
+                            .map((text, index) => `${letterLabel(index)}. ${text}`)
+                            .join(' · ') || '—'}
+                        </span>
+                      </div>
+                    ))
+                    : filledShortAnswers.map((text, index) => (
+                      <div key={index} className={styles.previewOption}>
+                        <span className={styles.previewLetter}>
+                          {letterLabel(index)}.
+                        </span>
+                        <span>{text}</span>
+                      </div>
+                    ))}
                 </div>
               ) : (
                 <>
