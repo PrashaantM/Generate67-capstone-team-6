@@ -1,11 +1,13 @@
 import React from 'react'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import CoursesDashboard from '../pages/CoursesDashboard'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 import {
   addCourseMember,
   archiveCourse,
@@ -21,7 +23,7 @@ import {
   unarchiveCourseOffering,
   updateCourseOffering,
 } from '../api/courses'
-import { fetchExams } from '../api/client'
+import { fetchExams, updateExam } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 
 vi.mock('../api/courses', () => ({
@@ -42,6 +44,7 @@ vi.mock('../api/courses', () => ({
 
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
+  updateExam: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
 }))
 
@@ -153,13 +156,17 @@ const OTHER_COURSE_EXAM = {
 function renderDashboard(initialEntries = ['/']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
-      <CoursesDashboard />
+      <NotificationProvider>
+        <CoursesDashboard />
+        <NotificationViewport />
+      </NotificationProvider>
     </MemoryRouter>
   )
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('confirm', vi.fn(() => true))
   window.localStorage.clear()
   currentUser = { user_id: 1, email: 'owner@example.com' }
   fetchCourses.mockResolvedValue({ data: courses })
@@ -445,9 +452,139 @@ it('shows a Graded badge on a card marked Graded', async () => {
 
   expect(within(workspace).queryByText('Graded')).not.toBeInTheDocument()
 
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[0])
+  // Quiz 3 (finalized) is the second card — Midterm 1 is still a draft and
+  // can't be marked Graded until it's finalized (see test below).
+  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[1])
 
   expect(within(workspace).getByText('Graded')).toBeInTheDocument()
+})
+
+it('walks a finalized exam through Ongoing/Graded to a real completion', async () => {
+  const user = userEvent.setup()
+  updateExam.mockResolvedValue({
+    data: {
+      exam_id: 502,
+      offering_id: 10,
+      created_by_user_id: 1,
+      exam_title: 'Quiz 3',
+      exam_date: '2026-10-24',
+      instructions: null,
+      total_marks: 20,
+      status: 'completed',
+      created_at: '2026-06-01T00:00:00Z',
+    },
+  })
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Ongoing' }))
+  expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
+
+  // Marking it Graded clears the Ongoing mark (mutually exclusive) and
+  // replaces the Ongoing toggle slot with Mark Complete.
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
+  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
+  expect(within(quizCard).getByText('Graded')).toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
+  expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
+
+  // Mark Complete is the real backend action (same as Manage Exams' Exam
+  // Complete) -- it calls PATCH /exams/{id} with status: 'completed'.
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
+  expect(updateExam).toHaveBeenCalledWith(502, { status: 'completed' })
+
+  // Once really completed, the card shows a static Completed indicator and
+  // drops the cosmetic Ongoing/Graded controls entirely (the exam is done).
+  await waitFor(() => {
+    expect(within(quizCard).queryByRole('button', { name: '✓ Graded' })).not.toBeInTheDocument()
+  })
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Graded' })).not.toBeInTheDocument()
+  expect(
+    quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
+  ).toBe('Completed')
+})
+
+it('blocks marking an exam complete when it has no generated variants', async () => {
+  const user = userEvent.setup()
+  // Quiz 3 (exam_id 502, finalized) is the only exam eligible for Mark
+  // Complete in this fixture set -- force its variant_count to 0.
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], variant_count: 0 },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Quiz 3')
+
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
+  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
+
+  expect(
+    await screen.findByText(/at least one exam variant must be generated/i)
+  ).toBeInTheDocument()
+  expect(updateExam).not.toHaveBeenCalled()
+})
+
+it('reorders exam cards via drag-and-drop and persists the order in localStorage', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  const initialOrder = ['Midterm 1', 'Quiz 3', 'Midterm 2']
+    .map((title) => workspace.textContent.indexOf(title))
+  expect(initialOrder).toEqual([...initialOrder].sort((a, b) => a - b))
+
+  const handles = within(workspace).getAllByLabelText('Drag to reorder')
+  expect(handles).toHaveLength(3)
+
+  const midterm1Card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
+  fireEvent.dragStart(handles[0])
+  fireEvent.dragOver(screen.getByText('Quiz 3').closest('div[class^="_card_"]'))
+  fireEvent.drop(screen.getByText('Quiz 3').closest('div[class^="_card_"]'))
+
+  expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
+    workspace.textContent.indexOf('Midterm 1')
+  )
+  expect(midterm1Card).toBeInTheDocument()
+
+  const stored = JSON.parse(window.localStorage.getItem('courseDashboard.examOrder'))
+  expect(stored['1']).toEqual([502, 501, 503])
+})
+
+it('blocks marking a draft exam Ongoing or Graded until it is finalized', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // Midterm 1 (the first card) is still a draft.
+  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[0])
+
+  expect(
+    await screen.findByText('Finalize this exam before marking it Ongoing or Graded.')
+  ).toBeInTheDocument()
+  expect(within(workspace).queryByText('Ongoing')).not.toBeInTheDocument()
 })
 
 it('embeds the existing Student Roster component with the selected course and its current offering', async () => {

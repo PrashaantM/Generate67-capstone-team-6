@@ -5,12 +5,51 @@
 }
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   overflow: hidden;
+}
+
+.card.dragging {
+  opacity: 0.45;
+}
+
+.dragHandle {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.dragHandle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card:hover .dragHandle {
+  opacity: 1;
+}
+
+.dragHandle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
 }
 
 .cardMain {
@@ -125,6 +164,20 @@
   border-color: var(--primary);
   background: var(--primary-light);
   color: var(--primary-h);
+}
+
+.overrideTogglePurple {
+  border-color: var(--status-completed-text);
+  color: var(--status-completed-text);
+}
+.overrideTogglePurple:hover {
+  background: var(--status-completed-bg);
+}
+
+.overrideTogglePurpleActive {
+  border-color: var(--status-completed-text);
+  background: var(--status-completed-bg);
+  color: var(--status-completed-text);
 }
 
 .muted {

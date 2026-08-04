@@ -11,12 +11,15 @@ import {
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { removeExamResults } from '../api/results'
 import styles from './ExamListView.module.css'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
 import Tooltip from '../components/common/Tooltip'
 import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
 import ContextMenu from '../components/common/ContextMenu'
+import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
+import useExamCompletion from '../hooks/useExamCompletion'
 
 function formatOfferingLabel (offering) {
   const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
@@ -64,7 +67,6 @@ export default function ExamListView () {
 
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
-  const offeringId = searchParams.get('offeringId')
   const statusParam = searchParams.get('status')
   const [exams, setExams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -75,7 +77,7 @@ export default function ExamListView () {
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [completionBlockedExam, setCompletionBlockedExam] = useState(null)
+  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const [examsOpen, setExamsOpen] = useState(true)
 
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
@@ -526,18 +528,13 @@ export default function ExamListView () {
 
   async function handleExamComplete (exam) {
     if (saving) return
-    if (exam.variant_count === 0) {
-      setCompletionBlockedExam(exam)
-      return
-    }
-    if (!window.confirm('Mark this exam as complete?')) return
-
     setSaving(true)
     setError('')
     setSuccess('')
 
     try {
-      await updateExam(exam.exam_id, { status: 'completed' })
+      const updated = await completeExam(exam)
+      if (!updated) return
       setSuccess('Exam marked complete.')
       await loadExams()
     } catch (requestError) {
@@ -605,14 +602,13 @@ export default function ExamListView () {
 
   return (
     <div className={styles.page}>
-      {courseId && offeringId && (
-        <button
-          type="button"
-          className={styles.backLink}
-          onClick={() => navigate(`/?course=${courseId}`)}
-        >
-          Back to Course Offering
-        </button>
+      {courseId && (
+        <Breadcrumbs
+          items={[
+            { label: 'Course Details', to: `/?course=${courseId}` },
+            { label: 'Manage Exams' },
+          ]}
+        />
       )}
       <div className={styles.header}>
         <div>
@@ -1057,23 +1053,11 @@ export default function ExamListView () {
         )}
       </section>
 
-      <Modal
-        open={Boolean(completionBlockedExam)}
-        onClose={() => setCompletionBlockedExam(null)}
-        title="Generate a variant first"
-        footer={(
-          <>
-            <button type="button" className={styles.secondary} onClick={() => setCompletionBlockedExam(null)}>Close</button>
-            <button type="button" className={styles.primary} onClick={() => {
-              const examId = completionBlockedExam?.exam_id
-              setCompletionBlockedExam(null)
-              if (examId) navigate(`/exams/${examId}`)
-            }}>Open Exam</button>
-          </>
-        )}
-      >
-        <p>At least one exam variant must be generated before this exam can be marked complete.</p>
-      </Modal>
+      <ExamCompletionBlockedModal
+        exam={completionBlockedExam}
+        onClose={closeCompletionBlocked}
+        onOpenExam={(examId) => navigate(`/exams/${examId}`)}
+      />
       <Modal
         open={Boolean(duplicateDialogExam)}
         onClose={() => setDuplicateDialogExam(null)}

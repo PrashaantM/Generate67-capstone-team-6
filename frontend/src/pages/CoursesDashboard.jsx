@@ -18,11 +18,15 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
+import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
+import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
+import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
+import useExamCompletion from '../hooks/useExamCompletion'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
@@ -30,6 +34,7 @@ import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
 const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
+const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
 const MAX_SIDEBAR_WIDTH = 560
@@ -79,6 +84,25 @@ function saveExamOverrides(overrides) {
   }
 }
 
+// Manual drag order per course, keyed by course_id -> ordered exam_id list.
+// Same cosmetic, localStorage-only treatment as examOverrides above.
+function loadExamOrder() {
+  try {
+    const raw = window.localStorage.getItem(EXAM_ORDER_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveExamOrder(order) {
+  try {
+    window.localStorage.setItem(EXAM_ORDER_STORAGE_KEY, JSON.stringify(order))
+  } catch {
+    // Ignore storage failures — the custom order just won't persist across reloads.
+  }
+}
+
 function pickCurrentOffering(offerings) {
   if (!offerings || offerings.length === 0) return null
   const active = offerings.filter((offering) => offering.status === 'active')
@@ -101,6 +125,8 @@ const emptyForm = { course_code: '', course_name: '' }
 
 export default function CoursesDashboard() {
   const { user } = useAuth()
+  const notify = useNotify()
+  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -183,6 +209,7 @@ export default function CoursesDashboard() {
   const [examsError, setExamsError] = useState('')
   const [performanceMap, setPerformanceMap] = useState({})
   const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
+  const [examOrder, setExamOrder] = useState(() => loadExamOrder())
 
   const [offerings, setOfferings] = useState([])
   const [offeringsLoading, setOfferingsLoading] = useState(false)
@@ -598,6 +625,7 @@ export default function CoursesDashboard() {
     navigate('/exams/new', {
       state: {
         offeringId: currentOffering.offering_id,
+        courseId: selectedCourseId,
         offeringLabel: course
           ? `${course.course_code} · ${currentOffering.term} ${currentOffering.year} · Section ${currentOffering.section}`
           : '',
@@ -605,17 +633,64 @@ export default function CoursesDashboard() {
     })
   }
 
-  function handleToggleExamOverride(examId, key) {
+  function handleAssignQuestionBank() {
+    navigate(`/courses/${selectedCourseId}/banks`)
+  }
+
+  // Ongoing and Graded are mutually exclusive (an exam is one or the other,
+  // never both), so setting either one clears the other.
+  function handleToggleExamOverride(exam, key) {
+    if (exam.status === 'draft') {
+      notify.error('Finalize this exam before marking it Ongoing or Graded.')
+      return
+    }
     setExamOverrides((current) => {
-      const existing = current[examId] || {}
-      const next = { ...current, [examId]: { ...existing, [key]: !existing[key] } }
+      const existing = current[exam.exam_id] || {}
+      const nextEntry = key === 'ongoing'
+        ? (existing.ongoing ? { ongoing: false, graded: false } : { ongoing: true, graded: false })
+        : (existing.graded ? { ongoing: false, graded: false } : { ongoing: false, graded: true })
+      const next = { ...current, [exam.exam_id]: nextEntry }
       saveExamOverrides(next)
       return next
     })
   }
 
+  // "Mark Complete" is the same backend action as "Exam Complete" on Manage
+  // Exams (PATCH status: 'completed', gated on having a generated variant) —
+  // shared via useExamCompletion so the two entry points can't drift.
+  async function handleMarkExamComplete(exam) {
+    try {
+      const updated = await completeExam(exam)
+      if (!updated) return
+      setCourseExams((current) =>
+        current.map((item) => (item.exam_id === exam.exam_id ? { ...item, ...updated } : item))
+      )
+      // The cosmetic Ongoing/Graded override no longer applies once the exam
+      // is really completed -- the status badge now reflects that directly.
+      setExamOverrides((current) => {
+        if (!current[exam.exam_id]) return current
+        const next = { ...current }
+        delete next[exam.exam_id]
+        saveExamOverrides(next)
+        return next
+      })
+      notify.success('Exam marked complete.')
+    } catch (err) {
+      notify.error(getBackendErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
+    }
+  }
+
   function handleOpenExam(exam) {
     navigate(`/exams/${exam.exam_id}`)
+  }
+
+  function handleReorderExams(nextExamIds) {
+    if (!selectedCourseId) return
+    setExamOrder((current) => {
+      const next = { ...current, [selectedCourseId]: nextExamIds }
+      saveExamOrder(next)
+      return next
+    })
   }
 
   const analyticsExams = useMemo(
@@ -771,6 +846,15 @@ export default function CoursesDashboard() {
             </div>
 
             <div className={styles.viewTabs}>
+              <button
+                type="button"
+                className={`${styles.viewTabBtn}${activeView === 'banks' ? ' ' + styles.active : ''}`}
+                disabled={!selectedCourseId}
+                aria-pressed={activeView === 'banks'}
+                onClick={() => setActiveView('banks')}
+              >
+                Question Banks
+              </button>
               <button
                 type="button"
                 className={`${styles.viewTabBtn}${activeView === 'roster' ? ' ' + styles.active : ''}`}
@@ -944,6 +1028,8 @@ export default function CoursesDashboard() {
               <h3>Select a course to get started</h3>
               <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
             </div>
+          ) : activeView === 'banks' ? (
+            <CourseQuestionBanksPanel courseId={selectedCourseId} />
           ) : activeView === 'roster' ? (
             currentOffering ? (
               <OfferingRoster
@@ -996,6 +1082,9 @@ export default function CoursesDashboard() {
           ) : (
             <div className={styles.examsView}>
               <div className={styles.examsViewHeader}>
+                <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
+                  Assign Question Bank
+                </button>
                 {currentOffering ? (
                   <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
                     Create Exam
@@ -1015,10 +1104,13 @@ export default function CoursesDashboard() {
                 performanceMap={performanceMap}
                 overrides={examOverrides}
                 onToggleOverride={handleToggleExamOverride}
+                onMarkComplete={handleMarkExamComplete}
                 onOpenExam={handleOpenExam}
+                order={examOrder[selectedCourseId] || []}
+                onReorder={handleReorderExams}
               />
               {!examsLoading && !examsError && courseExams.length > 0 && (
-                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate('/exams')}>
+                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate(`/exams?courseId=${selectedCourseId}`)}>
                   View all exams →
                 </button>
               )}
@@ -1078,6 +1170,12 @@ export default function CoursesDashboard() {
           onSubmit={handleSaveOffering}
         />
       )}
+
+      <ExamCompletionBlockedModal
+        exam={completionBlockedExam}
+        onClose={closeCompletionBlocked}
+        onOpenExam={(examId) => navigate(`/exams/${examId}`)}
+      />
     </div>
   )
 }

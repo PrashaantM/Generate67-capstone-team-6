@@ -233,27 +233,21 @@ beforeEach(() => {
 })
 
 describe('QuestionBankDetailPage', () => {
-  it('renders a breadcrumb to Courses and the bank\'s Question Banks list', async () => {
+  it('renders a breadcrumb to Course Details and the bank\'s Question Banks list', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('link', { name: 'Courses' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('includes the offering in the breadcrumb when arriving from an offering context', async () => {
-    fetchCourseOfferings.mockResolvedValue({
-      data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }],
-    })
-
+  it('keeps the Course Details label in the breadcrumb when arriving from an offering context', async () => {
     renderPage('/banks/7?offering=132')
     await screen.findByText('Existing question')
 
-    expect(fetchCourseOfferings).toHaveBeenCalledWith(3)
-    const offeringCrumb = await screen.findByRole('link', { name: 'Fall 2026 · Section A' })
-    expect(offeringCrumb).toHaveAttribute('href', '/?course=3')
-
+    expect(fetchCourseOfferings).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks?offeringId=132')
   })
 
@@ -265,12 +259,11 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByRole('link', { name: 'Courses' })).not.toBeInTheDocument()
   })
 
-  it('does not let a stale offering lookup from the previous bank leak into the breadcrumb after navigating cross-course without remounting', async () => {
-    // Regression test: navigating from /banks/:bankId straight to another
+  it('updates the breadcrumb after navigating cross-course without remounting', async () => {
+    // Regression coverage: navigating from /banks/:bankId straight to another
     // /banks/:bankId (e.g. after Copy to Another Course) doesn't remount the
-    // page, so an in-flight fetchCourseOfferings call for the bank we left
-    // must not clobber state once we've moved on to a bank in another
-    // course with no offering context.
+    // page, so the breadcrumb must reflect the newly loaded bank's course,
+    // not the one we left.
     fetchQuestionBank.mockImplementation((id) =>
       Promise.resolve({
         data:
@@ -278,13 +271,6 @@ describe('QuestionBankDetailPage', () => {
             ? { bank_id: 7, course_id: 3, bank_name: 'Midterm Bank', created_by_user_id: 1, ...FULL_ACCESS }
             : { bank_id: 99, course_id: 5, bank_name: 'Copied Bank', created_by_user_id: 1, ...FULL_ACCESS },
       })
-    )
-
-    let resolveOfferings
-    fetchCourseOfferings.mockImplementation((id) =>
-      String(id) === '3'
-        ? new Promise((resolve) => { resolveOfferings = resolve })
-        : Promise.resolve({ data: [] })
     )
 
     render(
@@ -306,21 +292,13 @@ describe('QuestionBankDetailPage', () => {
     )
 
     await screen.findByText('Midterm Bank', { selector: 'span' })
+    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
 
-    // Navigate to a bank in a different course, with no offering, before
-    // the course-3 offerings request resolves.
+    // Navigate to a bank in a different course, with no offering.
     fireEvent.click(screen.getByText('Go to bank 99'))
     await screen.findByText('Copied Bank', { selector: 'span' })
 
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/5/banks')
-
-    // The stale course-3 offerings request finally resolves.
-    resolveOfferings({ data: [{ offering_id: 132, term: 'Fall', year: 2026, section: 'A' }] })
-
-    // Give the resolved promise's state update a chance to land, then
-    // confirm it did not resurrect the old offering breadcrumb.
-    await waitFor(() => expect(screen.getByText('Copied Bank', { selector: 'span' })).toBeInTheDocument())
-    expect(screen.queryByRole('link', { name: 'Fall 2026 · Section A' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=5')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/5/banks')
   })
 

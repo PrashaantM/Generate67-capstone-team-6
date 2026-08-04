@@ -96,25 +96,23 @@ beforeEach(() => {
 })
 
 describe('QuestionBanks breadcrumb', () => {
-  it('shows Courses > Question Banks when no offeringId is in the URL', async () => {
+  it('shows a Course Details link back to the originating course', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     renderPage('/courses/1/banks')
     await screen.findByText('Midterm Bank')
 
-    expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Course Details' })
+    expect(link).toBeInTheDocument()
+    expect(link).toHaveAttribute('href', '/?course=1')
     expect(screen.getByText('Question Banks', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('shows Courses > Offering > Question Banks when offeringId is in the URL', async () => {
+  it('still shows the Course Details link when offeringId is in the URL', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchCourseOfferings.mockResolvedValue({
-      data: [{ offering_id: 1, term: 'Fall', year: 2026, section: 'A' }],
-    })
     renderPage('/courses/1/banks?offeringId=1')
     await screen.findByText('Midterm Bank')
 
-    expect(fetchCourseOfferings).toHaveBeenCalledWith('1')
-    expect(screen.getByRole('link', { name: 'Fall 2026 · Section A' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Course Details' })).toBeInTheDocument()
   })
 })
 
