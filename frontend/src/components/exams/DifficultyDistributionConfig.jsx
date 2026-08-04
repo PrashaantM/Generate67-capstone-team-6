@@ -103,7 +103,7 @@ export default function DifficultyDistributionConfig({
                 </div>
                 {availability?.available_by_difficulty && (
                   <span className={`${styles.meta} ${styles.availabilityMeta}`}>
-                    <span>{availability.available_by_difficulty[level] ?? 0} available ·</span>
+                    <span>{availability.available_by_difficulty[level] ?? 0} available</span>
                     <span>{availability.required_by_difficulty?.[level] ?? 0} required</span>
                   </span>
                 )}
