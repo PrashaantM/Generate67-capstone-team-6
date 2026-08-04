@@ -1,5 +1,95 @@
 # **Weekly Team Log**
 
+# 31st July, 2026 (Friday) - 3rd August, 2026 (Monday)
+
+### Timesheet
+
+![alt text](Khushi(31stJuly-3rdAugust).png)
+
+**Total Time:** **06:23:49**
+
+### Current Tasks
+
+* Prepare the final project presentation:
+    * Plan the presentation structure and divide content among team members.
+    * Refine slides to clearly communicate the project problem, solution, and value proposition.
+    * Prepare slides explaining the implemented system and instructor workflow.
+    * Document technical challenges, lessons learned, and project outcomes.
+    * Review slide content for consistency, readability, and presentation timing.
+    * Coordinate with team members to reduce repeated content and ensure all major features are represented.
+
+* Continue the Analysis and Visualization functionality:
+    * Integrate course-level performance analysis into the frontend.
+    * Display exam performance across different offerings, terms, sections, and years.
+    * Connect the existing course-performance backend endpoint to the instructor-facing interface.
+    * Present historical exam statistics in a clear trend visualization.
+    * Handle exams without processed result data so they are not represented as genuine zero-percent scores.
+    * Add appropriate loading, empty, and error states.
+    * Add or update frontend tests for the historical performance analysis workflow.
+
+* Participate in final project coordination:
+    * Attend team meetings to coordinate the final presentation and remaining development work.
+    * Review the current state of the application and identify unfinished functionality.
+    * Discuss responsibilities for final testing, documentation, and presentation preparation.
+
+### Progress Update
+
+| **TASK/ISSUE #** | **STATUS** | **SIZE** |
+|------------------|------------|----------|
+| Final Project Presentation | In Progress | L |
+| [UBCO-COSC499-S2026/capstone-team-6#513](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/513) – Historical Performance Analysis | In Progress | S |
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+    * I made substantial progress on the final project presentation by helping organize the slide structure and clearly communicate the problem, implemented solution, major functionality, technical challenges, and lessons learned.
+    * The presentation work helped consolidate the project into a clear narrative and identify the most important features and outcomes to demonstrate.
+    * I reviewed the existing Analysis and Visualization implementation and began working on the remaining historical performance analysis functionality endpoint.
+    * The backend course-performance endpoint and supporting frontend components already provide a useful foundation for comparing exam performance across different years and course offerings.
+    * Team coordination helped clarify the remaining work required for the presentation, application stabilization, and final submission.
+
+* **What was done:**
+    * Worked on the final presentation structure and slide content.
+    * Prepared and refined slides covering:
+        * The project introduction and problem statement.
+        * The unique value proposition and implemented solution.
+        * The instructor workflow and major application features.
+        * Technical challenges encountered during development.
+        * Lessons learned from communication, pull-request reviews, planning, and integration.
+        * The overall project outcome and final reflection.
+    * Reviewed slide formatting and wording to keep the presentation concise and suitable for oral delivery.
+    * Coordinated presentation responsibilities with team members and discussed how individual sections would connect.
+    * Continued working on the Analysis Tools functionality for comparing exam performance across different offerings and years.
+    * Reviewed the existing course-performance API integration and the historical performance visualization components.
+    * Worked on connecting historical performance data to the appropriate instructor workflow.
+    * Investigated handling for exams without processed results so missing data is not incorrectly displayed as a zero-percent performance result.
+    * Participated in a team meeting to discuss final presentation preparation and remaining project responsibilities.
+
+* **What didn't go well:**
+    * The historical performance analysis was not completed during this period.
+    * Although the backend endpoint and parts of the frontend implementation already existed, additional integration work was required to make the feature accessible from the intended instructor workflow.
+    * The implementation also required careful handling of exams with no processed student results because displaying these exams as zero-percent scores would create a misleading performance trend.
+    * Most of the available time was required for final presentation preparation, leaving less development time for completing and testing the historical analysis feature.
+    * Coordinating presentation content across multiple contributors required several revisions to avoid repetition and maintain a consistent narrative.
+
+* **Process Retrospective:**
+    * Preparing the presentation before all remaining functionality was finalized helped identify gaps that still needed development or clearer explanation.
+    * Presentation responsibilities should be divided early, but the complete deck should still be reviewed as one narrative to prevent repeated information and inconsistent terminology.
+    * Reusing the existing backend course-performance endpoint and frontend visualization components is more efficient than developing a separate historical-analysis workflow.
+    * Missing result data must be distinguished from genuine zero-percent performance data to ensure analytics remain accurate and meaningful.
+    * Balancing presentation preparation with unfinished development work requires explicit prioritization so that essential functionality is completed without reducing presentation quality.
+
+### Next Cycle Goals (Personal plan for next week)
+
+* Complete the historical performance analysis interface for comparing exams across offerings and years.
+* Connect the course-performance data and trend visualization to the instructor workflow.
+* Add loading, error, empty, and zero-result handling for historical performance data.
+* Add or update frontend tests for the completed performance-analysis workflow.
+* Finalize presentation slides, rehearse the assigned sections, and adjust content based on timing and team feedback.
+* Assist with final regression testing, documentation updates, and project submission preparation.
+
+---
+
 ## 24th July, 2026 (Friday) - 30th July, 2026 (Thursday)
 
 ### Timesheet
