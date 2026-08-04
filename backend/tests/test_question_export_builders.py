@@ -215,6 +215,41 @@ class TestBuildRespondusTxt:
         assert tf_block.payload.correct_option_indices == [1]
         assert ma_block.payload.correct_option_indices == [0, 2]
 
+    def test_round_trips_points_and_feedback_through_the_respondus_txt_import_parser(self):
+        question = _mc_question()
+        question["points"] = 2.5
+        question["general_feedback_correct"] = "Yes, that's right."
+        question["general_feedback_incorrect"] = "No, try again."
+        question["answer_options"][1]["feedback"] = "Correct choice."
+
+        text, skipped = build_respondus_txt([question])
+
+        assert skipped == 0
+        assert "Points: 2.5" in text
+
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            text.encode("utf-8"), difficulties={1: "easy"}
+        )
+
+        assert file_errors == []
+        assert file_warnings == []
+        assert len(blocks) == 1
+        assert blocks[0].issues == []
+        payload = blocks[0].payload
+        assert payload.points == 2.5
+        assert payload.general_feedback_correct == "Yes, that's right."
+        assert payload.general_feedback_incorrect == "No, try again."
+        assert payload.answer_options[1].feedback == "Correct choice."
+        assert payload.answer_options[0].feedback is None
+
+    def test_omits_points_and_feedback_lines_when_not_set(self):
+        text, skipped = build_respondus_txt([_mc_question()])
+
+        assert skipped == 0
+        assert "Points:" not in text
+        assert "~" not in text
+        assert "@" not in text
+
 
 class TestBuildRespondusRtf:
     def test_round_trips_through_rtf_extraction_and_the_respondus_parser(self):
@@ -336,6 +371,33 @@ class TestBuildRespondusCsv:
         assert mc_block.payload.correct_option_indices == [1]
         assert tf_block.payload.correct_option_indices == [1]
         assert ma_block.payload.correct_option_indices == [0, 2]
+
+    def test_writes_points_and_choice_feedback_columns(self):
+        question = _mc_question()
+        question["points"] = 5
+        question["general_feedback_correct"] = "Correct!"
+        question["answer_options"][0]["feedback"] = "Feedback for A"
+        question["answer_options"][1]["feedback"] = "Feedback for B"
+        csv_bytes, skipped = build_respondus_csv([question])
+
+        assert skipped == 0
+        fields = next(csv.reader(io.StringIO(csv_bytes.decode("utf-8"))))
+        # Type,Title,Points,Wording,Correct,Choice1-10(5..14),
+        # Feedback1-10(15..24),Topic,Difficulty,Meta1-4
+        assert fields[2] == "5"
+        assert fields[15] == "Feedback for A"
+        assert fields[16] == "Feedback for B"
+        assert fields[17] == ""
+        # General (~/@) feedback has no column in this fixed layout -- only
+        # per-choice feedback round-trips through CSV.
+        assert "Correct!" not in fields
+
+    def test_omits_points_when_not_set(self):
+        csv_bytes, skipped = build_respondus_csv([_mc_question()])
+
+        assert skipped == 0
+        fields = next(csv.reader(io.StringIO(csv_bytes.decode("utf-8"))))
+        assert fields[2] == ""
 
     def test_neutralizes_formula_like_values_to_prevent_csv_injection(self):
         question = _mc_question(text="=cmd|'/c calc'!A0")
