@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { formatCorrectAnswerLabel } from './correctAnswerLabels'
 import QuestionLabelPicker from './QuestionLabelPicker'
 import DifficultySelector from './DifficultySelector'
@@ -46,6 +46,42 @@ function promptReferencesBlank (promptText, letter) {
   const escaped = String(letter || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   if (!escaped) return false
   return new RegExp(`\\(\\s*${escaped}\\s*\\)`, 'i').test(promptText || '')
+}
+
+// Derive blank letters from markers already typed in the prompt, in first
+// appearance order. This keeps the blank cards tied to the question text.
+function extractBlankLettersFromPrompt (promptText) {
+  const letters = []
+  const seen = new Set()
+  const matches = String(promptText || '').matchAll(/\(\s*([a-zA-Z])\s*\)/g)
+  for (const match of matches) {
+    const letter = match[1].toLowerCase()
+    if (seen.has(letter)) continue
+    seen.add(letter)
+    letters.push(letter)
+    if (letters.length >= MAX_CLOZE_BLANKS) break
+  }
+  return letters
+}
+
+function syncClozeBlanksFromLetters (letters, currentBlanks) {
+  const byLetter = new Map((currentBlanks || []).map((blank) => [blank.letter, blank]))
+  return (letters || []).map((letter) => {
+    const existing = byLetter.get(letter)
+    return existing
+      ? { letter, answers: [...existing.answers] }
+      : { letter, answers: defaultShortAnswerOptions() }
+  })
+}
+
+function stripBlankMarkerFromPrompt (promptText, letter) {
+  const escaped = String(letter || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!escaped) return promptText
+  return String(promptText || '')
+    .replace(new RegExp(`\\(\\s*${escaped}\\s*\\)`, 'gi'), '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim()
 }
 
 function defaultShortAnswerOptions () {
@@ -147,6 +183,24 @@ export default function QuestionForm ({
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
 
+  // Keep cloze blank cards in sync with (a)/(b)/… markers in the prompt so
+  // instructors cannot define answers for blanks the question text never shows.
+  useEffect(() => {
+    if (questionType !== 'cloze') return undefined
+    const letters = extractBlankLettersFromPrompt(prompt)
+    setClozeBlanks((current) => {
+      const next = syncClozeBlanksFromLetters(letters, current)
+      if (
+        next.length === current.length &&
+        next.every((blank, index) => blank.letter === current[index].letter)
+      ) {
+        return current
+      }
+      return next
+    })
+    return undefined
+  }, [prompt, questionType])
+
   const isFillIn =
     questionType === 'short_answer' || questionType === 'cloze'
 
@@ -230,6 +284,9 @@ export default function QuestionForm ({
       if (!shortAnswersUnique) return 'Accepted answers must be unique.'
     }
     if (questionType === 'cloze') {
+      if (clozeBlanks.length === 0) {
+        return 'Add at least one blank marker such as (a) in the question text.'
+      }
       if (!clozeLettersUnique) return 'Each cloze blank must use a unique letter.'
       const firstBlankError = clozeBlankErrors.find(Boolean)
       if (firstBlankError) return firstBlankError
@@ -380,6 +437,15 @@ export default function QuestionForm ({
                   if (nextIsFillIn && !wasFillIn) {
                     setShortAnswerOptions(defaultShortAnswerOptions())
                     setClozeBlanks(defaultClozeBlanks())
+                    if (
+                      nextType === 'cloze' &&
+                      extractBlankLettersFromPrompt(prompt).length === 0
+                    ) {
+                      setPrompt((current) => {
+                        const trimmed = current.trimEnd()
+                        return trimmed ? `${trimmed} (a)` : '(a)'
+                      })
+                    }
                   } else if (nextType === 'short_answer' && questionType === 'cloze') {
                     const flattened = flattenClozeBlanks(clozeBlanks).map((entry) => entry.text)
                     setShortAnswerOptions(
@@ -394,6 +460,12 @@ export default function QuestionForm ({
                         ? [...shortAnswerOptions]
                         : defaultShortAnswerOptions(),
                     }])
+                    if (extractBlankLettersFromPrompt(prompt).length === 0) {
+                      setPrompt((current) => {
+                        const trimmed = current.trimEnd()
+                        return trimmed ? `${trimmed} (a)` : '(a)'
+                      })
+                    }
                   }
                   if (nextType === 'tf') {
                     setOptions(['True', 'False'])
@@ -473,7 +545,7 @@ export default function QuestionForm ({
                 </label>
                 <p className={styles.helpText}>
                   {questionType === 'cloze'
-                    ? 'Use letters in the prompt like (a) and (b). Each blank needs at least two possible answers. Add more blanks or answers as needed.'
+                    ? 'Type markers like (a) and (b) in the question text. Blank cards are created from those markers automatically. Each blank needs at least two possible answers.'
                     : 'Add lettered accepted answers (A, B, …). At least two are required. Use + Add option for more synonyms.'}
                 </p>
 
@@ -537,10 +609,8 @@ export default function QuestionForm ({
                             type="button"
                             className={styles.trashButton}
                             onClick={() =>
-                              setClozeBlanks((current) =>
-                                current.length <= 1
-                                  ? current
-                                  : current.filter((_, i) => i !== blankIndex)
+                              setPrompt((current) =>
+                                stripBlankMarkerFromPrompt(current, blank.letter)
                               )
                             }
                             aria-label={`Remove blank ${blank.letter}`}
@@ -615,23 +685,30 @@ export default function QuestionForm ({
                         )}
                       </div>
                     ))}
+                    {clozeBlanks.length === 0 && (
+                      <p className={styles.helpText}>
+                        Add (a), (b), … in the question text, or use + Add blank to insert the next marker.
+                      </p>
+                    )}
                     {clozeBlanks.length < MAX_CLOZE_BLANKS && (
                       <button
                         type="button"
                         className={styles.addButton}
-                        onClick={() =>
-                          setClozeBlanks((current) => {
-                            const letter = nextUnusedBlankLetter(current)
-                            if (!letter) return current
-                            return [
-                              ...current,
-                              {
-                                letter,
-                                answers: defaultShortAnswerOptions(),
-                              },
-                            ]
+                        onClick={() => {
+                          const letter = nextUnusedBlankLetter(
+                            extractBlankLettersFromPrompt(prompt).map((value) => ({
+                              letter: value,
+                            }))
+                          )
+                          if (!letter) return
+                          setPrompt((current) => {
+                            const trimmed = current.trimEnd()
+                            const spacer = trimmed.length === 0 || /\s$/.test(current)
+                              ? ''
+                              : ' '
+                            return `${trimmed}${spacer}(${letter})`
                           })
-                        }
+                        }}
                       >
                         + Add blank
                       </button>

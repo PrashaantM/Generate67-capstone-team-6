@@ -503,20 +503,21 @@ describe('QuestionForm', () => {
     expect(screen.queryByLabelText('Option A')).not.toBeInTheDocument()
   })
 
-  it('saves a cloze payload with lettered blanks and possible answers per blank', () => {
+  it('saves a cloze payload with lettered blanks and possible answers per blank', async () => {
     const { onSave } = renderForm({ courseId: '5' })
 
     fireEvent.change(screen.getByLabelText(/question type/i), {
       target: { value: 'cloze' },
     })
     enterQuestion('(a) is the capital of (b).')
+    expect(await screen.findByText('Blank (a)')).toBeInTheDocument()
+    expect(await screen.findByText('Blank (b)')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Blank a answer A'), {
       target: { value: 'Paris' },
     })
     fireEvent.change(screen.getByLabelText('Blank a answer B'), {
       target: { value: 'paris' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
     fireEvent.change(screen.getByLabelText('Blank b answer A'), {
       target: { value: 'France' },
     })
@@ -545,17 +546,18 @@ describe('QuestionForm', () => {
     })
   })
 
-  it('reuses the lowest unused cloze blank letter after removing a middle blank', () => {
+  it('derives cloze blank cards from prompt markers and reuses letters after middle remove', async () => {
     renderForm()
 
     fireEvent.change(screen.getByLabelText(/question type/i), {
       target: { value: 'cloze' },
     })
+    expect(await screen.findByText('Blank (a)')).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
     fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
-    expect(screen.getByText('Blank (a)')).toBeInTheDocument()
-    expect(screen.getByText('Blank (b)')).toBeInTheDocument()
-    expect(screen.getByText('Blank (c)')).toBeInTheDocument()
+    expect(await screen.findByText('Blank (b)')).toBeInTheDocument()
+    expect(await screen.findByText('Blank (c)')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove blank b' }))
     expect(screen.queryByText('Blank (b)')).not.toBeInTheDocument()
@@ -563,20 +565,18 @@ describe('QuestionForm', () => {
     expect(screen.getByText('Blank (c)')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '+ Add blank' }))
-    expect(screen.getByText('Blank (b)')).toBeInTheDocument()
+    expect(await screen.findByText('Blank (b)')).toBeInTheDocument()
     expect(screen.getAllByText(/Blank \([abc]\)/)).toHaveLength(3)
-    expect(
-      screen.queryByText('Each cloze blank must use a unique letter.')
-    ).not.toBeInTheDocument()
   })
 
-  it('rejects cloze when a blank has fewer than two possible answers', () => {
+  it('rejects cloze when a blank has fewer than two possible answers', async () => {
     const { onSave } = renderForm()
 
     fireEvent.change(screen.getByLabelText(/question type/i), {
       target: { value: 'cloze' },
     })
     enterQuestion('(a) capital')
+    expect(await screen.findByLabelText('Blank a answer A')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Blank a answer A'), {
       target: { value: 'Paris' },
     })
@@ -591,26 +591,21 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
-  it('rejects cloze when a blank letter is not referenced in the prompt', () => {
+  it('rejects cloze when the prompt has no blank markers', async () => {
     const { onSave } = renderForm()
 
     fireEvent.change(screen.getByLabelText(/question type/i), {
       target: { value: 'cloze' },
     })
     enterQuestion('What is the capital of France?')
-    fireEvent.change(screen.getByLabelText('Blank a answer A'), {
-      target: { value: 'Paris' },
-    })
-    fireEvent.change(screen.getByLabelText('Blank a answer B'), {
-      target: { value: 'paris' },
-    })
+    expect(screen.queryByText('Blank (a)')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
 
     attemptSave()
 
     expect(onSave).not.toHaveBeenCalled()
     expect(
-      screen.getByText('Blank (a) is defined but not referenced in the prompt')
+      screen.getByText('Add at least one blank marker such as (a) in the question text.')
     ).toBeInTheDocument()
   })
 
