@@ -1,7 +1,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 28px;
   padding: 2rem;
 }
 
@@ -20,9 +20,13 @@
 
 .hubActions {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   margin-left: auto;
 }
+
+.headerActionButton { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 38px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.headerActionButton svg { width: 18px; height: 18px; }
+.headerActionButton:hover { border-color: var(--primary); color: var(--primary); }
 
 .title {
   font-size: 22px;
@@ -38,7 +42,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 24px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
@@ -267,9 +271,11 @@
   height: 24px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 15px;
+  border: 1px solid var(--border-strong);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-size: 18px;
+  font-weight: 900;
   line-height: 1;
 }
 
@@ -287,10 +293,11 @@
 .modeActive,
 .modeLocked {
   border: none;
-  padding: 0.5rem 0.9rem;
+  min-width: 9.5rem;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
   font: inherit;
-  font-weight: 600;
-  font-size: 0.85rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -991,11 +998,16 @@
 
 .acknowledgement {
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.65rem;
   font-weight: 600;
   color: var(--text);
+  line-height: 1.4;
 }
+
+.acknowledgement input { flex: 0 0 auto; margin: 0; }
+.finalizeConfirmation { display: grid; gap: 0.85rem; margin-top: 1.25rem; }
+.finalizeConfirmation p { margin: 0; }
 
 .freshSplitGrid {
   display: grid;

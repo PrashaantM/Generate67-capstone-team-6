@@ -70,6 +70,8 @@ export default function ExamQuestionSelectionPanel ({
   // used to restore the dropdown on return visits and to avoid re-POSTing a
   // link that's already there.
   const [linkedPools, setLinkedPools] = useState([])
+  const [poolsRevision, setPoolsRevision] = useState(0)
+  const [unlinkingBankId, setUnlinkingBankId] = useState(null)
   // The bank Manual Selection's dropdown is actually linked to right now
   // (null when none is linked yet) -- distinct from `selectedBankId`, which
   // tracks whatever the dropdown is showing, including a pending pick that
@@ -121,6 +123,8 @@ export default function ExamQuestionSelectionPanel ({
     bankSelectionTouchedRef.current = false
     setSelectedBankId('')
     setLinkedPools([])
+    setPoolsRevision(0)
+    setUnlinkingBankId(null)
     setManualLinkedBankId(null)
     setBankReconciling(false)
     setAvailableBanks([])
@@ -185,7 +189,7 @@ export default function ExamQuestionSelectionPanel ({
   // Only updates the dropdown's local selection -- in Manual Selection mode
   // this is a pending change like any other in this panel (marks,
   // mandatory, exclude, order) and isn't persisted until Save Draft calls
-  // reconcileBankSelection below. "Generate Variants" mode is unaffected:
+  // reconcileBankSelection below. Auto-generation mode is unaffected:
   // ExamAutoGenerationPanel links additively and immediately on its own.
   function handleBankSelectionChange (value) {
     bankSelectionTouchedRef.current = true
@@ -217,7 +221,7 @@ export default function ExamQuestionSelectionPanel ({
   // all the same operation -- reconcile the one pool this dropdown owns
   // against whatever it's currently showing. Pools are re-fetched fresh
   // right before acting (rather than trusting local `linkedPools`) so a
-  // bank the "Generate Variants" tab linked in the meantime doesn't trigger
+  // bank the Auto-generation tab linked in the meantime doesn't trigger
   // a redundant, 409-raising link call here.
   async function reconcileBankSelection () {
     const targetBankId = selectedBankId ? Number(selectedBankId) : null
@@ -240,6 +244,43 @@ export default function ExamQuestionSelectionPanel ({
     } catch (error) {
       onError(getBackendErrorMessage(error, 'Unable to update the linked question bank.'))
       return false
+    }
+  }
+
+  async function handleAutoPoolsChanged () {
+    try {
+      const response = await fetchExamQuestionPools(examId)
+      setLinkedPools(response.data || [])
+    } catch {
+      // ExamAutoGenerationPanel already reports the link error. Keep the
+      // last known list here rather than replacing it with misleading data.
+    }
+    onPoolsChanged()
+  }
+
+  async function handleUnlinkBank (bankId) {
+    if (unlinkingBankId != null) return
+
+    setUnlinkingBankId(bankId)
+    onError('')
+    try {
+      const currentResponse = await fetchExamQuestionPools(examId)
+      const pool = (currentResponse.data || []).find(item => item.bank_id === bankId)
+      if (pool) await unlinkExamQuestionPool(examId, pool.pool_id)
+
+      const finalResponse = await fetchExamQuestionPools(examId)
+      setLinkedPools(finalResponse.data || [])
+      if (String(selectedBankId) === String(bankId)) {
+        bankSelectionTouchedRef.current = true
+        setSelectedBankId('')
+      }
+      if (manualLinkedBankId === bankId) setManualLinkedBankId(null)
+      setPoolsRevision(current => current + 1)
+      onPoolsChanged()
+    } catch (error) {
+      onError(getBackendErrorMessage(error, 'Unable to unlink the question bank.'))
+    } finally {
+      setUnlinkingBankId(null)
     }
   }
 
@@ -299,6 +340,11 @@ export default function ExamQuestionSelectionPanel ({
   const selectedBank = useMemo(
     () => availableBanks.find(bank => String(bank.bank_id) === String(selectedBankId)),
     [availableBanks, selectedBankId]
+  )
+
+  const linkedBankIds = useMemo(
+    () => new Set(linkedPools.map(pool => pool.bank_id)),
+    [linkedPools]
   )
 
   const bankAttachedQuestions = useMemo(
@@ -619,7 +665,7 @@ export default function ExamQuestionSelectionPanel ({
           aria-expanded={!panelCollapsed}
         >
           <span className={styles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
-          Select Your Questions
+          Select Question(s)
         </button>
 
         <div className={styles.bankPicker}>
@@ -637,6 +683,9 @@ export default function ExamQuestionSelectionPanel ({
               value={selectedBankId}
               onChange={handleBankSelectionChange}
               onPreview={handlePreviewBank}
+              linkedBankIds={linkedBankIds}
+              onUnlink={handleUnlinkBank}
+              unlinkingBankId={unlinkingBankId}
             />
           )}
         </div>
@@ -658,15 +707,15 @@ export default function ExamQuestionSelectionPanel ({
             className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
             onClick={() => setSelectionMode('auto')}
           >
-            Generate Variants
+            Auto-generation
           </button>
         </div>
 
         <div className={styles.headerSpacer} aria-hidden="true" />
 
-        {!panelCollapsed && selectionMode === 'manual' && (
+        {!panelCollapsed && (
           <div className={styles.headerActions}>
-            {availableLabelOptions.length > 0 && (
+            {selectionMode === 'manual' && availableLabelOptions.length > 0 && (
               <Dropdown
                 trigger={({ toggle, open }) => (
                   <button
@@ -697,7 +746,7 @@ export default function ExamQuestionSelectionPanel ({
                 )}
               </Dropdown>
             )}
-            {bankAttachedQuestions.length > 0 && (
+            {selectionMode === 'manual' && bankAttachedQuestions.length > 0 && (
               <label className={styles.toggleChip}>
                 <input
                   type="checkbox"
@@ -1075,7 +1124,8 @@ export default function ExamQuestionSelectionPanel ({
           attachedQuestions={attachedQuestions}
           onGenerated={onAutoGenerated}
           onError={onError}
-          onPoolsChanged={onPoolsChanged}
+          onPoolsChanged={handleAutoPoolsChanged}
+          poolsRevision={poolsRevision}
           targetTotalMarks={targetTotalMarks}
           disabled={saving}
           onPeekNextQuestionNumberBase={onPeekNextQuestionNumberBase}

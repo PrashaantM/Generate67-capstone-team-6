@@ -31,7 +31,7 @@ import {
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 
 function renderPanel (props = {}) {
-  return render(<ExamParametersPanel examId="5" examStatus="draft" {...props} />)
+  return render(<ExamParametersPanel examId="5" examStatus="draft" defaultExpanded {...props} />)
 }
 
 const BASE_CONFIG = {
@@ -70,6 +70,26 @@ beforeEach(() => {
   // Save Changes / Apply Changes now generate a fresh seed as part of the
   // commit itself (it's no longer a separate user-facing action).
   generateExamRandomizationSeed.mockResolvedValue({ data: { randomization_seed: 'generated-seed-value' } })
+})
+
+describe('ExamParametersPanel collapse control', () => {
+  it('starts collapsed by default and toggles the parameter controls', async () => {
+    render(<ExamParametersPanel examId="5" examStatus="draft" />)
+
+    const toggle = await screen.findByRole('button', { name: 'Exam Parameters' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Edit Parameters' })).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('button', { name: 'Edit Parameters' })).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Edit Parameters' })).not.toBeInTheDocument()
+  })
 })
 
 async function openEditing () {
@@ -644,6 +664,7 @@ describe('ExamParametersPanel reconciliation on Save', () => {
 
     expect(await screen.findByRole('heading', { name: 'Re-include previously excluded questions?' })).toBeInTheDocument()
     expect(screen.getByText(/Old Excluded Question/)).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: /Old Excluded Question/ })).toBeChecked()
     expect(applyReconciliation).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))

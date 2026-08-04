@@ -10,6 +10,7 @@ vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
   fetchExamQuestions: vi.fn(),
+  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   fetchQuestions: vi.fn(() => Promise.resolve({ data: [] })),
   getBackendErrorMessage: vi.fn((error, fallback) => {
     const detail = error?.response?.data?.detail
@@ -57,8 +58,10 @@ import {
   deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamById,
+  fetchExamQuestionPools,
   fetchExamQuestions,
   reorderExamQuestions,
+  unlinkExamQuestionPool,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
@@ -521,7 +524,7 @@ describe('ExamDetailPage', () => {
 
     expect(await screen.findByText('Attached question')).toBeInTheDocument()
     expect(screen.getByText('Available question')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Select Your Questions/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Select Question\(s\)/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -873,23 +876,49 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {
+  it('switches to the auto-generation panel when the Auto-generation tab is clicked on a draft exam', async () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     const manualTab = screen.getByRole('tab', { name: 'Manual Selection' })
-    const generateTab = screen.getByRole('tab', { name: /Generate Variants/ })
+    const generateTab = screen.getByRole('tab', { name: 'Auto-generation' })
     expect(generateTab).not.toHaveAttribute('aria-disabled')
     expect(manualTab).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.click(generateTab)
 
-    expect(generateTab).toHaveAttribute('aria-selected', 'true')
-    expect(manualTab).toHaveAttribute('aria-selected', 'false')
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Auto-generation' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'false')
+    })
     expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
+  })
+
+  it('unlinks a bank from the shared selector while using auto-generation', async () => {
+    let bankLinked = true
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }] : [],
+    }))
+    unlinkExamQuestionPool.mockImplementation(() => {
+      bankLinked = false
+      return Promise.resolve({ data: {} })
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
+    await screen.findByRole('heading', { name: 'Generation Configuration' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink Question1' }))
+
+    await waitFor(() => {
+      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
+    })
+    expect(await screen.findByText(/Choose a question bank above/i)).toBeInTheDocument()
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

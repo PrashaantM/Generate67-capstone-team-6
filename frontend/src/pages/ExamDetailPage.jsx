@@ -7,13 +7,14 @@ import {
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestions,
+  fetchExams,
   getBackendErrorMessage,
   reorderExamQuestions,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
 import Breadcrumbs from '../components/common/Breadcrumbs'
-import IconButton from '../components/common/IconButton'
+import IconButton, { ICONS } from '../components/common/IconButton'
 import StatusBadge from '../components/common/StatusBadge'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -272,6 +273,15 @@ export default function ExamDetailPage () {
     setSuccess('')
 
     try {
+      const existing = await fetchExams({ offering_id: Number(exam.offering_id) })
+      const duplicate = (existing.data || []).some(item =>
+        String(item.exam_id) !== String(examId) &&
+        item.exam_title?.trim().toLocaleLowerCase() === title.toLocaleLowerCase()
+      )
+      if (duplicate) {
+        setError('An exam with this title already exists for this course offering.')
+        return false
+      }
       const response = await updateExam(examId, {
         exam_title: title,
         exam_date: form.exam_date || null,
@@ -760,13 +770,13 @@ export default function ExamDetailPage () {
       <div className={styles.titleRow}>
         <h1 className={styles.title}>{exam.exam_title} Details</h1>
         <StatusBadge status={exam.status} />
-        {!isDraft && (
-          <div className={styles.hubActions}>
-            {canManageExam && <IconButton
-              icon="export"
-              label="Export Exam"
-              onClick={() => navigate(`/exports?examId=${examId}`)}
-            />}
+        <div className={styles.hubActions}>
+          {canManageExam && <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
+            Export Exam
+          </button>}
+          {!isDraft && (
+            <>
             {canManageExam && exam.status === 'completed' && (
               <IconButton
                 icon="upload"
@@ -792,8 +802,9 @@ export default function ExamDetailPage () {
                 onClick={() => navigate(`/exams/${examId}/analysis`)}
               />
             )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
         {canManageExam && isFreshlyCreatedDraft && isDraft && (
           <div className={styles.freshDraftActions}>
             <button
@@ -836,15 +847,13 @@ export default function ExamDetailPage () {
         onRetryTotalMarksSync={handleRetryTotalMarksSync}
       />
 
-      {canManageExam && <section className={styles.panel}>
-        <ExamParametersPanel
-          examId={examId}
-          examStatus={exam.status}
-          attachedQuestions={attachedQuestions}
-          poolsVersion={poolsVersion}
-          onReconciled={handleReconciled}
-        />
-      </section>}
+      {canManageExam && <ExamParametersPanel
+        examId={examId}
+        examStatus={exam.status}
+        attachedQuestions={attachedQuestions}
+        poolsVersion={poolsVersion}
+        onReconciled={handleReconciled}
+      />}
 
       {canManageExam && isDraft && (
         <ExamQuestionSelectionPanel

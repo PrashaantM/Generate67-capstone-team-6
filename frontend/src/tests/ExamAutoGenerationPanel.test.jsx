@@ -50,6 +50,8 @@ const baseAvailability = {
   errors: [],
 }
 
+const REPLACEMENT_PROMPT = 'Generating replaces non-mandatory questions. Continue?'
+
 function renderPanel (props = {}) {
   return render(
     <ExamAutoGenerationPanel
@@ -69,6 +71,7 @@ function renderPanel (props = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('confirm', vi.fn(() => true))
   fetchExamConstructionConfig.mockResolvedValue({
     data: {
       number_of_versions: 1,
@@ -124,7 +127,7 @@ describe('ExamAutoGenerationPanel', () => {
     renderPanel({ selectedBankId: '' })
 
     expect(
-      await screen.findByText(/Choose your Question Bank on the right/i)
+      await screen.findByText(/Choose a question bank above/i)
     ).toBeInTheDocument()
     expect(linkExamQuestionPool).not.toHaveBeenCalled()
   })
@@ -176,7 +179,7 @@ describe('ExamAutoGenerationPanel', () => {
     expect(unlinkExamQuestionPool).not.toHaveBeenCalled()
   })
 
-  it('unlinks a pooled bank only when its explicit Unlink button is clicked', async () => {
+  it('does not render a redundant linked-question-banks card', async () => {
     fetchExamQuestionPools.mockResolvedValue({
       data: [
         { pool_id: 1, bank_id: 3, bank_name: 'Bank A' },
@@ -187,17 +190,8 @@ describe('ExamAutoGenerationPanel', () => {
     renderPanel()
 
     await screen.findByText(/Generating from/i)
-    const pooledBankRow = (await screen.findByText('Bank B')).closest('div')
-
-    fetchExamQuestionPools.mockResolvedValueOnce({
-      data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A' }],
-    })
-
-    fireEvent.click(within(pooledBankRow).getByRole('button', { name: 'Unlink' }))
-
-    await waitFor(() => {
-      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 2)
-    })
+    expect(screen.queryByRole('heading', { name: 'Linked Question Banks' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Unlink' })).not.toBeInTheDocument()
   })
 
   it('uses pool capacity as starting defaults when no construction config is saved yet, and persists them on Generate', async () => {
@@ -232,7 +226,7 @@ describe('ExamAutoGenerationPanel', () => {
     // explicit Preview/Generate click persists the configuration.
     expect(saveExamConstructionConfig).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam' }))
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
@@ -268,7 +262,7 @@ describe('ExamAutoGenerationPanel', () => {
 
     await screen.findByText(/Generating from/i)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Generate exam draft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate exam' }))
 
     await waitFor(() => {
       expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
@@ -330,6 +324,45 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
+  it('cancels direct generation when replacement of non-mandatory questions is declined', async () => {
+    window.confirm.mockReturnValueOnce(false)
+    renderPanel({
+      attachedQuestions: [
+        { question_id: 10, exam_question_id: 90, is_mandatory: false, is_excluded: false },
+      ],
+    })
+
+    const generateButton = await screen.findByRole('button', { name: 'Generate exam' })
+    expect(screen.queryByText(/Generating replaces non-mandatory/i)).not.toBeInTheDocument()
+
+    fireEvent.click(generateButton)
+
+    expect(window.confirm).toHaveBeenCalledWith(REPLACEMENT_PROMPT)
+    expect(autoGenerateExamQuestions).not.toHaveBeenCalled()
+  })
+
+  it('continues direct generation when replacement of non-mandatory questions is confirmed', async () => {
+    const onGenerated = vi.fn()
+    renderPanel({
+      attachedQuestions: [
+        { question_id: 10, exam_question_id: 90, is_mandatory: false, is_excluded: false },
+      ],
+      onGenerated,
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam' }))
+
+    expect(window.confirm).toHaveBeenCalledWith(REPLACEMENT_PROMPT)
+    await waitFor(() => {
+      expect(autoGenerateExamQuestions).toHaveBeenCalledWith('5', {
+        randomization_seed: null,
+        clear_existing_non_mandatory: true,
+        marks_by_difficulty: { easy: 1, medium: 2, hard: 3 },
+      })
+      expect(onGenerated).toHaveBeenCalledWith({ total_marks: 18 })
+    })
+  })
+
   it('does not surface a blocking error just from loading a known-invalid availability', async () => {
     const onError = vi.fn()
     fetchPoolAvailability.mockResolvedValue({
@@ -344,14 +377,14 @@ describe('ExamAutoGenerationPanel', () => {
     )
     // A known-invalid availability (as opposed to one that just hasn't been
     // re-checked yet after an edit) does disable the buttons directly.
-    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Generate exam' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
   })
 
   it('does not block Preview/Generate just because an edit has not been re-checked yet', async () => {
     renderPanel()
 
-    const generateButton = await screen.findByRole('button', { name: 'Generate exam draft' })
+    const generateButton = await screen.findByRole('button', { name: 'Generate exam' })
     expect(generateButton).toBeEnabled()
 
     // Editing only "easy" temporarily makes the distribution not add up to
@@ -482,7 +515,7 @@ describe('ExamAutoGenerationPanel', () => {
       'Not enough questions: need 1 more hard. Reduce this count in Generation Configuration or link banks with more hard questions.'
     )
     expect(screen.getByRole('button', { name: 'Preview selection' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Generate exam draft' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Generate exam' })).toBeDisabled()
     expect(previewExamSelection).not.toHaveBeenCalled()
     expect(autoGenerateExamQuestions).not.toHaveBeenCalled()
   })
@@ -503,7 +536,7 @@ describe('ExamAutoGenerationPanel', () => {
 
     renderPanel({ onError })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam draft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam' }))
 
     expect(await screen.findByText(/Not enough questions: need 6 more easy and 1 more hard/i)).toHaveTextContent(
       'Reduce these counts in Generation Configuration or link banks with more easy and hard questions.'
@@ -536,7 +569,7 @@ describe('ExamAutoGenerationPanel', () => {
   it('preserves randomization settings when generating an exam', async () => {
     renderPanel()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam draft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam' }))
 
     await waitFor(() => {
       expect(saveExamConstructionConfig).toHaveBeenCalledWith(
@@ -570,7 +603,7 @@ describe('ExamAutoGenerationPanel', () => {
       })
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('button', { name: 'Generate exam draft' })
+      await screen.findByRole('button', { name: 'Generate exam' })
     ).toBeDisabled()
     expect(onError).toHaveBeenCalledWith('Unable to load auto-generation settings.')
   })

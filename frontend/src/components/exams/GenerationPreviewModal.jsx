@@ -33,7 +33,7 @@ export default function GenerationPreviewModal({
           <>
             <p>
               {preview.is_valid
-                ? 'This configuration can generate an exam draft.'
+                ? 'This configuration can generate the exam.'
                 : 'Fix the issues below before generating.'}
             </p>
 
@@ -91,7 +91,7 @@ export default function GenerationPreviewModal({
                 onClick={onConfirm}
                 disabled={!preview.is_valid}
               >
-                Generate exam draft
+                Generate exam
               </button>
               <button type="button" className={styles.secondary} onClick={onClose}>
                 Back to configuration

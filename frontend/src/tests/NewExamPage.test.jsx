@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
   createExam: vi.fn(),
+  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
 }))
 
-import { createExam } from '../api/client'
+import { createExam, fetchExams } from '../api/client'
 import NewExamPage from '../pages/NewExamPage'
 
 function renderPage (locationState) {
@@ -59,6 +60,15 @@ describe('NewExamPage', () => {
       })
     })
     expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
+  })
+
+  it('blocks a duplicate title in the same course offering', async () => {
+    fetchExams.mockResolvedValueOnce({ data: [{ exam_id: 7, exam_title: ' Midterm 1 ' }] })
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'midterm 1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('An exam with this title already exists for this course offering.')).toBeInTheDocument()
+    expect(createExam).not.toHaveBeenCalled()
   })
 
   it('surfaces a backend error and does not navigate away', async () => {

@@ -81,14 +81,13 @@ export default function DifficultyDistributionConfig({
         <div className={styles.configurationGroup}>
           <h4>Question Counts</h4>
 
-          <div className={styles.field}>
-            <div className={styles.fieldRow}>
-              <label htmlFor="questions-per-exam">Questions per exam</label>
-              <Stepper id="questions-per-exam" ariaLabel="questions per exam" min="1" value={questionsPerExam} onChange={onQuestionsPerExamChange} />
-            </div>
-          </div>
-
           <div className={styles.configurationFieldGrid}>
+            <div className={styles.field}>
+              <div className={styles.fieldRow}>
+                <label htmlFor="questions-per-exam">Questions per exam</label>
+                <Stepper id="questions-per-exam" ariaLabel="questions per exam" min="1" value={questionsPerExam} onChange={onQuestionsPerExamChange} />
+              </div>
+            </div>
             {DIFFICULTY_LEVELS.map((level) => (
               <div key={level} className={styles.field}>
                 <div className={styles.fieldRow}>

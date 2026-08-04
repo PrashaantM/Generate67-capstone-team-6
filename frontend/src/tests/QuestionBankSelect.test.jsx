@@ -54,4 +54,24 @@ describe('QuestionBankSelect', () => {
     expect(onPreview).toHaveBeenCalledWith(1, expect.any(HTMLElement))
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('shows linked banks and lets the user unlink one from the list', () => {
+    const onUnlink = vi.fn()
+    render(
+      <QuestionBankSelect
+        banks={BANKS}
+        value="1"
+        onChange={vi.fn()}
+        onPreview={vi.fn()}
+        linkedBankIds={new Set([1])}
+        onUnlink={onUnlink}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    expect(screen.getByText('Linked')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Midterm Bank' }))
+
+    expect(onUnlink).toHaveBeenCalledWith(1)
+  })
 })

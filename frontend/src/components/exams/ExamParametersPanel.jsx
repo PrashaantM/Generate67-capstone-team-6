@@ -190,13 +190,22 @@ function formatPresetSummary (configuration) {
   return parts.length ? parts.join(' · ') : 'Blank template'
 }
 
-export default function ExamParametersPanel({ examId, examStatus, attachedQuestions = [], poolsVersion = 0, onReconciled = () => {} }) {
+export default function ExamParametersPanel({
+  examId,
+  examStatus,
+  attachedQuestions = [],
+  poolsVersion = 0,
+  onReconciled = () => {},
+  defaultExpanded = false,
+}) {
   const [config, setConfig] = useState(DEFAULTS)
   const [draft, setDraft] = useState(DEFAULTS)
   const [history, setHistory] = useState([])
   const [presets, setPresets] = useState([])
   const [editing, setEditing] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [expanded, setExpanded] = useState(defaultExpanded)
+  const defaultExpandedRef = useRef(defaultExpanded)
   const [busy, setBusy] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -324,6 +333,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
   }
 
   useEffect(() => { load() }, [examId])
+  useEffect(() => { setExpanded(defaultExpandedRef.current) }, [examId])
 
   // Keeps unsaved parameter edits around in sessionStorage so they survive
   // navigating away (e.g. to edit a question bank) and back.
@@ -1076,14 +1086,41 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
     reader.readAsText(file)
   }
 
+  function toggleExpanded() {
+    if (expanded) {
+      setShowHistory(false)
+      setConfigMenuOpen(false)
+      setLoadPresetOpen(false)
+      setPreviewPresetId(null)
+    }
+    setExpanded((current) => !current)
+  }
+
   if (busy) return <p className={styles.muted}>Loading parameter controls...</p>
 
   return (
-    <section className={styles.panel} aria-labelledby="parameter-controls-heading">
+    <section
+      className={`${styles.panel} ${expanded ? '' : styles.panelCollapsed}`}
+      aria-labelledby="parameter-controls-heading"
+    >
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <h2 id="parameter-controls-heading">Exam Parameters</h2>
-          <div className={styles.presetToolbar}>
+          <button
+            type="button"
+            className={styles.sectionToggle}
+            onClick={toggleExpanded}
+            aria-expanded={expanded}
+            aria-label="Exam Parameters"
+          >
+            <span className={styles.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+            <span id="parameter-controls-heading">Exam Parameters</span>
+            {!expanded && (
+              <span className={styles.collapsedSummary}>
+                {displayQuestionsPerExam} questions · {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}
+              </span>
+            )}
+          </button>
+          {expanded && <div className={styles.presetToolbar}>
             {!finalized && (
               <>
                 <span className={styles.actionWithInfo}>
@@ -1119,9 +1156,9 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
               <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to a JSON file." />
             </span>
             <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
-          </div>
+          </div>}
         </div>
-        <Tooltip content="Show a log of who changed each parameter and when.">
+        {expanded && <Tooltip content="Show a log of who changed each parameter and when.">
           <button
             type="button"
             className={`${styles.tintButton} ${styles.tintNeutral}`}
@@ -1129,9 +1166,10 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
           >
             {showHistory ? 'Hide History' : 'View History'}
           </button>
-        </Tooltip>
+        </Tooltip>}
       </div>
 
+      {expanded && <>
       {loadError && <p className={styles.error} role="alert">{loadError}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {message && <p className={styles.success} role="status">{message}</p>}
@@ -1459,6 +1497,7 @@ export default function ExamParametersPanel({ examId, examStatus, attachedQuesti
         onClose={handleFreshQuestionsCancel}
         onConfirm={handleFreshQuestionsConfirm}
       />
+      </>}
     </section>
   )
 }

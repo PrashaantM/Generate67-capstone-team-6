@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
@@ -10,7 +10,6 @@ import {
   linkExamQuestionPool,
   previewExamSelection,
   saveExamConstructionConfig,
-  unlinkExamQuestionPool,
 } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
@@ -64,6 +63,7 @@ export default function ExamAutoGenerationPanel({
   onGenerated,
   onError,
   onPoolsChanged = () => {},
+  poolsRevision = 0,
   targetTotalMarks = 0,
   disabled = false,
   onPeekNextQuestionNumberBase,
@@ -97,6 +97,7 @@ export default function ExamAutoGenerationPanel({
   const [busy, setBusy] = useState(false)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [configNeedsSaving, setConfigNeedsSaving] = useState(true)
+  const appliedPoolsRevisionRef = useRef(0)
 
   // Only a confirmed-invalid availability (fetched at load time, or
   // refreshed by an explicit Preview/Generate click via persistConfig())
@@ -309,12 +310,50 @@ export default function ExamAutoGenerationPanel({
     loadPanelData()
   }, [loadPanelData])
 
+  useEffect(() => {
+    appliedPoolsRevisionRef.current = 0
+  }, [examId])
+
+  useEffect(() => {
+    if (loading || poolsRevision === 0 || appliedPoolsRevisionRef.current === poolsRevision) return undefined
+    appliedPoolsRevisionRef.current = poolsRevision
+
+    let cancelled = false
+
+    async function refreshExternalPools() {
+      try {
+        const poolsResponse = await fetchExamQuestionPools(examId)
+        if (cancelled) return
+
+        const nextPools = poolsResponse.data || []
+        setLinkedPools(nextPools)
+        if (nextPools.length === 0) {
+          setCapacity({ easy: 0, medium: 0, hard: 0 })
+          setAvailability(null)
+          return
+        }
+
+        const availabilityResponse = await fetchPoolAvailability(examId)
+        if (cancelled) return
+        setCapacity(normalizeCapacity(availabilityResponse.data.capacity_by_difficulty))
+        setAvailability(configNeedsSaving ? null : availabilityResponse.data)
+      } catch (error) {
+        if (!cancelled) onError(getBackendErrorMessage(error, 'Unable to refresh linked question banks.'))
+      }
+    }
+
+    refreshExternalPools()
+
+    return () => { cancelled = true }
+  }, [configNeedsSaving, examId, loading, onError, poolsRevision])
+
   // Link whichever bank is picked in the "Choose your Question Bank"
   // dropdown shared with Manual Selection, in addition to any pools already
   // linked — an instructor can pool several banks together (e.g. to satisfy
   // a difficulty distribution no single bank can meet on its own), so
   // switching the dropdown must never silently unlink an existing pool.
-  // Removing a pool is a separate, explicit action (see handleUnlinkPool).
+  // Removing a pool remains an explicit action in the shared question-bank
+  // dropdown above this panel.
   useEffect(() => {
     if (loading || !selectedBankId) return undefined
 
@@ -342,19 +381,6 @@ export default function ExamAutoGenerationPanel({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBankId, loading])
-
-  async function handleUnlinkPool(poolId) {
-    setBusy(true)
-    onError('')
-    try {
-      await unlinkExamQuestionPool(examId, poolId)
-      await refreshPoolsAfterChange()
-    } catch (error) {
-      onError(getBackendErrorMessage(error, 'Unable to unlink the question bank.'))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   function updateDistribution(level, value) {
     setConfigNeedsSaving(true)
@@ -550,7 +576,7 @@ export default function ExamAutoGenerationPanel({
   async function handlePreviewConfirm() {
     if (nonMandatoryAttachedCount > 0) {
       const confirmed = window.confirm(
-        `This exam already has ${nonMandatoryAttachedCount} non-mandatory question(s). Replace them with a new auto-generated set?`
+        'Generating replaces non-mandatory questions. Continue?'
       )
       if (!confirmed) return
       await handleGenerate({ clearExistingNonMandatory: true })
@@ -560,6 +586,14 @@ export default function ExamAutoGenerationPanel({
     await handleGenerate()
   }
 
+  async function handleGenerateClick() {
+    if (nonMandatoryAttachedCount > 0) {
+      const confirmed = window.confirm('Generating replaces non-mandatory questions. Continue?')
+      if (!confirmed) return
+    }
+    await handleGenerate({ clearExistingNonMandatory: true })
+  }
+
   if (loading) {
     return <p className={styles.meta}>Loading auto-generation settings...</p>
   }
@@ -567,7 +601,7 @@ export default function ExamAutoGenerationPanel({
   if (!selectedBankId) {
     return (
       <p className={styles.meta}>
-        Choose your Question Bank on the right to configure variant generation.
+        Choose a question bank above to configure auto-generation.
       </p>
     )
   }
@@ -601,28 +635,6 @@ export default function ExamAutoGenerationPanel({
         Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
         {busy ? ' — syncing…' : ''}
       </p>
-
-      {linkedPools.length > 0 && (
-        <section className={styles.section} aria-labelledby="pools-heading">
-          <h3 id="pools-heading">Linked Question Banks</h3>
-          <p>Questions are pooled from every bank linked below.</p>
-          <div className={styles.poolList}>
-            {linkedPools.map((pool) => (
-              <div key={pool.pool_id} className={styles.poolRow}>
-                <span>{banksById.get(pool.bank_id)?.bank_name || `Bank #${pool.bank_id}`}</span>
-                <button
-                  type="button"
-                  className={styles.danger}
-                  onClick={() => handleUnlinkPool(pool.pool_id)}
-                  disabled={disabled || busy}
-                >
-                  Unlink
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {(availability || configErrors.length > 0) && (
         <section className={styles.section} aria-labelledby="availability-heading">
@@ -681,12 +693,6 @@ export default function ExamAutoGenerationPanel({
 
       {capacityIssue && <p className={styles.errorText} role="alert">{capacityIssue}</p>}
 
-      {nonMandatoryAttachedCount > 0 && (
-        <p className={styles.warningText}>
-          Generating replaces non-mandatory draft questions.
-        </p>
-      )}
-
       <div className={styles.actions}>
         <button
           type="button"
@@ -708,7 +714,7 @@ export default function ExamAutoGenerationPanel({
         <button
           type="button"
           className={styles.primary}
-          onClick={() => handleGenerate({ clearExistingNonMandatory: true })}
+          onClick={handleGenerateClick}
           disabled={
             disabled ||
             busy ||
@@ -722,7 +728,7 @@ export default function ExamAutoGenerationPanel({
             !targetMarksSatisfied
           }
         >
-          {busy ? 'Generating...' : 'Generate exam draft'}
+          {busy ? 'Generating...' : 'Generate exam'}
         </button>
       </div>
 
