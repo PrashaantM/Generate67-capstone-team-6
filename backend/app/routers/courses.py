@@ -740,23 +740,26 @@ async def get_course_offering(
     db=Depends(get_db),
 ):
     user_id = get_current_user_id(current_user)
-    await require_offering_access(db, offering_id, user_id)
-    offering = await db.fetchrow(
-        """
-        SELECT
-            offering_id, course_id, start_date, end_date, section, term, year, status,
-            user_can_access_offering(offering_id, $2, 'exams') AS can_view_exams,
-            user_can_access_offering(offering_id, $2, 'roster') AS can_view_roster,
-            user_can_access_offering(offering_id, $2, 'results') AS can_view_results,
-            user_can_access_offering(offering_id, $2, 'analytics') AS can_view_analytics
-        FROM course_offering
-        WHERE offering_id = $1
-        """,
-        offering_id,
-        user_id,
-    )
+    if current_user.get("role") == "ta":
+        await require_offering_access(db, offering_id, user_id)
+        offering = await db.fetchrow(
+            """
+            SELECT
+                offering_id, course_id, start_date, end_date, section, term, year, status,
+                user_can_access_offering(offering_id, $2, 'exams') AS can_view_exams,
+                user_can_access_offering(offering_id, $2, 'roster') AS can_view_roster,
+                user_can_access_offering(offering_id, $2, 'results') AS can_view_results,
+                user_can_access_offering(offering_id, $2, 'analytics') AS can_view_analytics
+            FROM course_offering
+            WHERE offering_id = $1
+            """,
+            offering_id,
+            user_id,
+        )
+    else:
+        offering = await get_owned_offering_or_404(offering_id, user_id, db)
 
-    if offering["course_id"] != course_id:
+    if offering is None or offering["course_id"] != course_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Course offering not found",
