@@ -1,3 +1,18 @@
+## 7/31 - 8/3
+
+### Timesheet
+Clockify report
+![alt text](thanmay-13-clockify.png)
+- Total hours this cycle: 10:25:04
+
+Daily breakdown (Clockify):
+  * Fri Jul 31: 02:46:12 (meeting and finishing open follow ups)
+  * Sat Aug 1: 00:00:00
+  * Sun Aug 2: 03:43:52 (missing FR individual work)
+  * Mon Aug 3: 03:55:00 (video and testing review)
+
+### Current Tasks (Provide sufficient detail)
+
 ## 7/24 - 7/30
 
 ### Timesheet
