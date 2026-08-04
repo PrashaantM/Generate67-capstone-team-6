@@ -48,10 +48,22 @@ function renderPage() {
   )
 }
 
+function mockLogsResponse(logs, { total = logs.length, limit = 50, offset = 0 } = {}) {
+  return {
+    data: {
+      logs,
+      count: logs.length,
+      total,
+      limit,
+      offset,
+    },
+  }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useRealTimers()
-  client.get.mockResolvedValue({ data: { logs: SAMPLE_LOGS, count: 2 } })
+  client.get.mockResolvedValue(mockLogsResponse(SAMPLE_LOGS))
 })
 
 afterEach(() => {
@@ -67,10 +79,12 @@ it('loads and displays audit logs', async () => {
   expect(screen.getByText('admin@example.com')).toBeInTheDocument()
   expect(screen.getByText('Success')).toBeInTheDocument()
   expect(screen.getByText('Failure')).toBeInTheDocument()
-  expect(screen.getByText('2 shown')).toBeInTheDocument()
+  expect(screen.getByText('1–2 of 2')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
 
   expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
-    params: { limit: 50 },
+    params: { limit: 50, offset: 0 },
     signal: expect.any(AbortSignal),
   })
 })
@@ -79,9 +93,7 @@ it('filters by action preset', async () => {
   renderPage()
   await screen.findByRole('heading', { name: 'Audit Logs' })
 
-  client.get.mockResolvedValue({
-    data: { logs: [SAMPLE_LOGS[0]], count: 1 },
-  })
+  client.get.mockResolvedValue(mockLogsResponse([SAMPLE_LOGS[0]]))
 
   fireEvent.change(screen.getByLabelText('Filter by action'), {
     target: { value: 'auth.login.success' },
@@ -89,7 +101,7 @@ it('filters by action preset', async () => {
 
   await waitFor(() => {
     expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
-      params: { limit: 50, action: 'auth.login.success' },
+      params: { limit: 50, offset: 0, action: 'auth.login.success' },
       signal: expect.any(AbortSignal),
     })
   })
@@ -116,7 +128,63 @@ it('waits for custom action text before fetching', async () => {
   await waitFor(
     () => {
       expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
-        params: { limit: 100, action: 'exam.delete' },
+        params: { limit: 100, offset: 0, action: 'exam.delete' },
+        signal: expect.any(AbortSignal),
+      })
+    },
+    { timeout: 1500 },
+  )
+})
+
+it('pages forward with Next when more rows exist', async () => {
+  client.get.mockResolvedValue(
+    mockLogsResponse(SAMPLE_LOGS, { total: 75, limit: 50, offset: 0 }),
+  )
+  renderPage()
+  await screen.findByText('1–2 of 75')
+
+  client.get.mockResolvedValue(
+    mockLogsResponse([SAMPLE_LOGS[0]], { total: 75, limit: 50, offset: 50 }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
+      params: { limit: 50, offset: 50 },
+      signal: expect.any(AbortSignal),
+    })
+  })
+  expect(await screen.findByText('51–51 of 75')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
+})
+
+it('resets offset when custom action text changes on a later page', async () => {
+  client.get.mockResolvedValue(
+    mockLogsResponse(SAMPLE_LOGS, { total: 75, limit: 50, offset: 0 }),
+  )
+  renderPage()
+  await screen.findByText('1–2 of 75')
+
+  client.get.mockResolvedValue(
+    mockLogsResponse([SAMPLE_LOGS[0]], { total: 75, limit: 50, offset: 50 }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  await screen.findByText('51–51 of 75')
+
+  fireEvent.change(screen.getByLabelText('Filter by action'), {
+    target: { value: '__custom__' },
+  })
+  client.get.mockResolvedValue(
+    mockLogsResponse([SAMPLE_LOGS[0]], { total: 3, limit: 50, offset: 0 }),
+  )
+  fireEvent.change(await screen.findByLabelText('Custom action filter'), {
+    target: { value: 'exam.delete' },
+  })
+
+  await waitFor(
+    () => {
+      expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
+        params: { limit: 50, offset: 0, action: 'exam.delete' },
         signal: expect.any(AbortSignal),
       })
     },

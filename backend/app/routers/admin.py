@@ -473,6 +473,7 @@ async def get_admin_stats(
 @router.get("/audit-logs", response_model=AuditLogListResponse)
 async def list_audit_logs(
     limit: int = 50,
+    offset: int = 0,
     action: str | None = None,
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
@@ -481,10 +482,17 @@ async def list_audit_logs(
     Admin-only audit log viewer.
 
     Audit records capture authentication events and privileged/destructive actions.
+    Supports pagination via limit (max 200) and offset so the full history is
+    reachable beyond a single page.
     """
     bounded_limit = max(1, min(limit, 200))
+    bounded_offset = max(0, offset)
 
     if action:
+        total = await db.fetchval(
+            "SELECT COUNT(*) FROM audit_log WHERE action = $1",
+            action,
+        )
         rows = await db.fetch(
             """
             SELECT
@@ -501,12 +509,14 @@ async def list_audit_logs(
             FROM audit_log
             WHERE action = $1
             ORDER BY created_at DESC, audit_id DESC
-            LIMIT $2
+            LIMIT $2 OFFSET $3
             """,
             action,
             bounded_limit,
+            bounded_offset,
         )
     else:
+        total = await db.fetchval("SELECT COUNT(*) FROM audit_log")
         rows = await db.fetch(
             """
             SELECT
@@ -522,10 +532,17 @@ async def list_audit_logs(
                 created_at
             FROM audit_log
             ORDER BY created_at DESC, audit_id DESC
-            LIMIT $1
+            LIMIT $1 OFFSET $2
             """,
             bounded_limit,
+            bounded_offset,
         )
 
     logs = [AuditLogResponse(**dict(row)) for row in rows]
-    return {"logs": logs, "count": len(logs)}
+    return {
+        "logs": logs,
+        "count": len(logs),
+        "total": int(total or 0),
+        "limit": bounded_limit,
+        "offset": bounded_offset,
+    }

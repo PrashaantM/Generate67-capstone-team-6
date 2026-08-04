@@ -56,6 +56,12 @@
   flex-wrap: wrap;
 }
 
+.pager {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .field {
   display: flex;
   flex-direction: column;

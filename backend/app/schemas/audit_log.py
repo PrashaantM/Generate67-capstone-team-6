@@ -24,8 +24,12 @@ class AuditLogResponse(BaseModel):
 class AuditLogListResponse(BaseModel):
     logs: list[AuditLogResponse]
     count: int
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
 
 
 class AuditLogQueryParams(BaseModel):
     limit: int = Field(default=50, ge=1, le=200)
+    offset: int = Field(default=0, ge=0)
     action: Optional[str] = None
