@@ -1,3 +1,150 @@
+## 7/31 - 8/3
+
+### Timesheet
+Clockify report
+![alt text](thanmay-13-clockify.png)
+- Total hours this cycle: 10:25:04
+
+Daily breakdown (Clockify):
+  * Fri Jul 31: 02:46:12 (meeting and finishing open follow ups)
+  * Sat Aug 1: 00:00:00
+  * Sun Aug 2: 03:43:52 (missing FR individual work)
+  * Mon Aug 3: 03:55:00 (video and testing review)
+
+### Current Tasks (Provide sufficient detail)
+
+  * Review: Prashaant workspace views and question editor (PR#570)
+      * Jul 31 first pass. Flagged that QuestionBanksOverview still called navigate to `/courses` after those pages were removed, and that old `/courses` and `/courses/:courseId` bookmarks had no redirect onto the new Courses Dashboard at `/`. Requested changes so the shell redesign would not leave dead links.
+
+  * Review: Ishaan cohort score distribution chart (PR#579)
+      * Approved the chart readability fix for the analysis cohort view and left notes so the follow up stayed tied to issue #576.
+
+  * Review: teammate Week 13 logs
+      * Reviewed and approved Ishaan (#575), Kohei (#577), and the team log (#582) updates targeting `logs`.
+
+  * Team meeting and finishing (Jul 31)
+      * Wrapped freeze week follow ups, cleared the open log reviews, and aligned that the next individual push should close the missing FR items from the testing sheet once the new dashboard direction was clearer.
+
+  * Feat: lettered short answer and cloze Add option UI (FR3.5 / PR#587)
+      * Built on Prashaant’s #570 question form shell so short answer and cloze use lettered A to E style slots with Add option / Add blank, closer to how MC is edited in the new UI. Also carried the `/courses` redirect and create course modal state so banks overview does not strand instructors when they need a course first. Opened against `dev` with an explicit depends on #570 note for reviewers.
+
+  * Feat: paginate admin audit logs past 200 rows (FR1.4 / PR#588)
+      * Closed the peer testing gap where the admin audit viewer stopped at the first page of events. Backend list now exposes `offset` and `total`, and the UI gets Prev / Next paging so admins can walk the full history. Opened against `dev` as a sibling of the other missing FR partials.
+
+  * Feat: collaborator history on Courses Dashboard (UR2.20 / PR#589)
+      * Added `GET /courses/{id}/members/history` and a History toggle on the new Courses Dashboard so instructors can see past collaborator membership, not only the live roster. Opened against `dev` with the same #570 dependency callout.
+
+  * Review: Prashaant workspace views and question editor follow up (PR#570)
+      * Aug 3 retested after the route fix commit. Confirmed `/courses` redirects to `/`, `/courses/:courseId` lands on `/?course=<id>`, create course from banks overview uses `/` with `openCreate`, and focused frontend tests (223) passed. Approved #570 as the base shell for #587 / #588 / #589.
+
+  * Review: Kohei exam usage / history question (PR#584)
+      * Approved after checking the #571 follow up against the focused backend and frontend suites (9 backend + 53 frontend tests in the review notes).
+
+  * Review: Ishaan cohort chart reaffirm (PR#579)
+      * Reaffirmed the earlier approval on Aug 3 so the readability fix stayed unblocked while other analysis work continued.
+
+  * Local stack testing of new UI plus missing FR partials (Aug 3)
+      * Combined #570 with #587 / #588 / #589 on a local test branch, ran focused QuestionForm, routing, dashboard, and audit API tests, and checked that Exam usage coverage plus short answer / cloze bank storage still behave under the new dashboard shell. Spent the rest of the block on video and testing review against the peer testing leftovers sheet.
+
+### Progress Update (since 7/31)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Workspace views / question editor (PR #570)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Lettered short answer and cloze UI (FR3.5, PR #587)
+        </td>
+        <td>In Progress (Open PR)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Audit log pagination (FR1.4, PR #588)
+        </td>
+        <td>In Progress (Open PR)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Collaborator history on dashboard (UR2.20, PR #589)
+        </td>
+        <td>In Progress (Open PR)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Exam usage / history question (PR #584)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Cohort chart readability (PR #579)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Week 13 teammate / team logs
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Local stack testing (new UI + missing FR partials)
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Team meeting and finishing (Jul 31)
+        </td>
+        <td>Completed
+        </td>
+        <td>S
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle was short (Fri through Mon) and focused on the leftovers that were still open after the peer testing freeze. What went well was turning three concrete sheet gaps into reviewable PRs (#587 lettered short answer and cloze, #588 audit paging, #589 collaborator history) that sit on Prashaant’s Courses Dashboard instead of fighting the old Courses pages. The #570 review loop stayed useful too: the Jul 31 pass caught real dead navigation, and the Aug 3 pass could approve once redirects, openCreate, and the routing tests were in.
+
+What was harder was the dependency story. Diffs on #587 to #589 look large until #570 merges, so the PR writeups had to spell out checkout order clearly for teammates. Clockify for this cycle is attached (`thanmay-13-clockify.png`, 10:25:04). Next work is waiting on #570 to land so those partials can rebase cleanly onto `dev`, plus keeping reviews moving and finishing any remaining video / testing polish from the Aug 3 pass.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Rebase and shrink #587 / #588 / #589 after #570 merges into `dev`
+  * Smoke test Courses Dashboard plus lettered short answer / cloze and collaborator history end to end in Docker
+  * Keep teammate reviews moving on analysis and exam usage follow ups
+  * Keep individual logs current each cycle with renamed Clockify evidence
+
+---
+
 ## 7/24 - 7/30
 
 ### Timesheet
