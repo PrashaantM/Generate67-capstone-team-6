@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -38,8 +39,9 @@ class QuestionBankResponse(BaseModel):
     learning_outcomes: list[str] | None = None
     question_count: int = 0
     is_assigned: bool | None = None
-    # UR2.27: how many instructors this bank has been shared with. Only
-    # meaningful for the bank's own owner; 0 for everyone else.
+    # UR2.27: how many instructors this bank has been shared with. Populated
+    # for the bank's own owner and for share recipients (shared-with-me); 0
+    # for anyone else who happens to see the bank.
     share_count: int = 0
     # Populated on list/detail responses so the frontend can gate controls
     # from a single backend source of truth (see get_bank_access_summary).
@@ -156,6 +158,21 @@ class QuestionBankShareUpdate(BaseModel):
 
 class SharedQuestionBankResponse(QuestionBankResponse):
     permission: BankPermission
+
+
+class QuestionBankHistoryEntry(BaseModel):
+    history_id: int
+    bank_id: int
+    entity_type: Literal["bank", "question", "share"]
+    entity_id: int | None = None
+    entity_label_snapshot: str | None = None
+    action: str
+    field_name: str | None = None
+    old_value: str | None = None
+    new_value: str | None = None
+    changed_by_user_id: int | None = None
+    changed_by_email_snapshot: str | None = None
+    changed_at: datetime
 
 
 class QuestionBankImportResponse(BaseModel):
