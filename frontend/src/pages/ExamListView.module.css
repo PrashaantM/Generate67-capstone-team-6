@@ -541,18 +541,3 @@
 .createExamPopover .formActions {
   padding-top: 0;
 }
-
-.backLink {
-  width: fit-content;
-  border: none;
-  background: transparent;
-  color: var(--primary);
-  font-weight: 700;
-  cursor: pointer;
-  padding: 0;
-  margin-bottom: 1rem;
-}
-
-.backLink:hover {
-  text-decoration: underline;
-}

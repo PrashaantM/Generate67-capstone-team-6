@@ -11,6 +11,7 @@ import {
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { removeExamResults } from '../api/results'
 import styles from './ExamListView.module.css'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import StatusBadge from '../components/common/StatusBadge'
 import IconButton from '../components/common/IconButton'
 import Tooltip from '../components/common/Tooltip'
@@ -66,7 +67,6 @@ export default function ExamListView () {
 
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
-  const offeringId = searchParams.get('offeringId')
   const statusParam = searchParams.get('status')
   const [exams, setExams] = useState([])
   const [loading, setLoading] = useState(true)
@@ -602,14 +602,13 @@ export default function ExamListView () {
 
   return (
     <div className={styles.page}>
-      {courseId && offeringId && (
-        <button
-          type="button"
-          className={styles.backLink}
-          onClick={() => navigate(`/?course=${courseId}`)}
-        >
-          Back to Course Offering
-        </button>
+      {courseId && (
+        <Breadcrumbs
+          items={[
+            { label: 'Course Details', to: `/?course=${courseId}` },
+            { label: 'Manage Exams' },
+          ]}
+        />
       )}
       <div className={styles.header}>
         <div>

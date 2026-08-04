@@ -1110,7 +1110,7 @@ export default function CoursesDashboard() {
                 onReorder={handleReorderExams}
               />
               {!examsLoading && !examsError && courseExams.length > 0 && (
-                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate('/exams')}>
+                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate(`/exams?courseId=${selectedCourseId}`)}>
                   View all exams →
                 </button>
               )}
