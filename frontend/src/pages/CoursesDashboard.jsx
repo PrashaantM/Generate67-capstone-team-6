@@ -967,8 +967,10 @@ export default function CoursesDashboard() {
                     <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
                   </svg>
                 </div>
-                <div className={styles.featureTitle}>Analytics</div>
-                <div className={styles.featureDesc}>Trends across quizzes, midterms and finals</div>
+                <div className={styles.featureText}>
+                  <div className={styles.featureTitle}>Analytics</div>
+                  <div className={styles.featureDesc}>Trends across quizzes, midterms and finals</div>
+                </div>
                 <span className={styles.featureArrow} aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
@@ -987,8 +989,10 @@ export default function CoursesDashboard() {
                     <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
                   </svg>
                 </div>
-                <div className={styles.featureTitle}>Student Roster</div>
-                <div className={styles.featureDesc}>Manage the students enrolled in this offering</div>
+                <div className={styles.featureText}>
+                  <div className={styles.featureTitle}>Student Roster</div>
+                  <div className={styles.featureDesc}>Manage the students enrolled in this offering</div>
+                </div>
                 <span className={styles.featureArrow} aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
@@ -1134,70 +1138,64 @@ export default function CoursesDashboard() {
             <Breadcrumbs items={workspaceBreadcrumbItems} />
           )}
           {!selectedCourseId ? (
-            <div className={`${styles.embeddedCard} ${styles.workspaceEmptyState}`}>
+            <div className={styles.workspaceEmptyState}>
               <div className={styles.workspaceEmptyIcon} aria-hidden="true">📁</div>
               <h3>Select a course to get started</h3>
               <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
             </div>
           ) : activeView === 'roster' ? (
-            <div className={styles.embeddedCard}>
-              {currentOffering ? (
-                <OfferingRoster
-                  embedded
-                  offeringId={currentOffering.offering_id}
-                  courseId={selectedCourseId}
-                  onOpenReports={() => setActiveView('reports')}
-                />
-              ) : (
-                <EmptyState
-                  title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                  description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                  actionLabel={offeringsLoading ? undefined : '+ New Offering'}
-                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
-                />
-              )}
-            </div>
+            currentOffering ? (
+              <OfferingRoster
+                embedded
+                offeringId={currentOffering.offering_id}
+                courseId={selectedCourseId}
+                onOpenReports={() => setActiveView('reports')}
+              />
+            ) : (
+              <EmptyState
+                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
+                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+              />
+            )
           ) : activeView === 'reports' ? (
-            <div className={styles.embeddedCard}>
-              {currentOffering ? (
-                <StudentReportsPage
-                  embedded
-                  offeringId={currentOffering.offering_id}
-                  courseId={selectedCourseId}
-                />
-              ) : (
-                <EmptyState
-                  title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                  description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
-                  actionLabel={offeringsLoading ? undefined : '+ New Offering'}
-                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
-                />
-              )}
-            </div>
+            currentOffering ? (
+              <StudentReportsPage
+                embedded
+                offeringId={currentOffering.offering_id}
+                courseId={selectedCourseId}
+              />
+            ) : (
+              <EmptyState
+                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
+                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+              />
+            )
           ) : activeView === 'analytics' ? (
-            <div className={styles.embeddedCard}>
-              <div className={styles.analyticsView}>
-                <p className={styles.analyticsBanner} role="status">
-                  Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
-                  trends on all quizzes, midterms, and final.
-                </p>
-                <CourseExamCards
-                  exams={analyticsExams}
-                  loading={examsLoading}
-                  error={examsError}
-                  performanceMap={performanceMap}
-                  overrides={examOverrides}
-                  onToggleOverride={handleToggleExamOverride}
-                  onOpenExam={handleOpenExam}
-                  showOverrideControls={false}
-                  emptyTitle="No analytics available yet"
-                  emptyDescription="Exams with processed results and analytics will appear here."
-                />
-              </div>
+            <div className={styles.analyticsView}>
+              <p className={styles.analyticsBanner} role="status">
+                Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
+                trends on all quizzes, midterms, and final.
+              </p>
+              <CourseExamCards
+                exams={analyticsExams}
+                loading={examsLoading}
+                error={examsError}
+                performanceMap={performanceMap}
+                overrides={examOverrides}
+                onToggleOverride={handleToggleExamOverride}
+                onOpenExam={handleOpenExam}
+                showOverrideControls={false}
+                emptyTitle="No analytics available yet"
+                emptyDescription="Exams with processed results and analytics will appear here."
+              />
             </div>
           ) : (
             <div className={styles.bottomSplit}>
-              <div className={styles.splitCard}>
+              <div className={styles.bottomSplitPane}>
                 <div className={styles.splitCardHeader}>
                   <span className={styles.collaboratorsLabel}>Exams</span>
                   {currentOffering ? (
@@ -1231,7 +1229,7 @@ export default function CoursesDashboard() {
                 )}
               </div>
 
-              <div className={styles.splitCard}>
+              <div className={`${styles.bottomSplitPane} ${styles.bottomSplitPaneDivider}`}>
                 <div className={styles.splitCardHeader}>
                   <span className={styles.collaboratorsLabel}>Question Banks</span>
                   <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
