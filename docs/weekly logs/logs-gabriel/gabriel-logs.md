@@ -526,14 +526,14 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 
 ### Time Reporting
 
-* **Total Hours this Cycle:** TBD
+* **Total Hours this Cycle:** 14:00:00
 
 | Date | Task / Activity | Associated Project Area | Time | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| July 31 | Planned concurrent-user validation and reviewed load-test coverage | Performance testing | TBD | In Progress |
-| August 1 | Compared authenticated-user load at 2, 10, and 50 virtual users | Grafana k6 / capacity validation | TBD | Completed baseline |
-| August 2 | Prepared reusable roster, question-bank, exam-config, and results fixtures | End-to-end workflow testing | TBD | Completed |
-| August 3 | Reviewed TA/scoped-access requirements and outlined a simplified exam workflow | Access control / workflow integration | TBD | WIP / starting next |
+| July 31 | Planned concurrent-user validation and reviewed load-test coverage | Performance testing | 01:30 | In Progress |
+| August 1 | Compared authenticated-user load at 2, 10, and 50 virtual users | Grafana k6 / capacity validation | 01:30 | Completed baseline |
+| August 2 | Prepared reusable workflow fixtures and held the final-presentation planning meeting | Presentation / end-to-end testing | 04:00 | Completed |
+| August 3 | Reviewed teammate PRs, TA/scoped-access requirements, and the simplified exam workflow | Code review / access control / workflow integration | 07:00 | WIP / starting next |
 
 ### July 31, 2026 — Daily Log
 
@@ -543,7 +543,7 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 - Identified mixed interactive and heavy-workflow load as the next performance
   validation step.
 - **Status:** Work in Progress.
-- **Time:** TBD.
+- **Time:** 01:30.
 
 ### August 1, 2026 — Daily Log
 
@@ -553,7 +553,7 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 - Confirmed that higher concurrency causes significant latency degradation and
   that account distribution alone does not explain the capacity limit.
 - **Status:** Baseline completed; mixed-load follow-up remains.
-- **Time:** TBD.
+- **Time:** 01:30.
 
 ### August 2, 2026 — Daily Log
 
@@ -570,17 +570,18 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 - Verified support for multiple roster sizes, question counts, import formats,
   exam names, variants, answer keys, and dynamic question columns.
 - **Status:** Completed.
-- **Time:** 04:00:00 meeting; additional presentation and testing-review time TBD.
+- **Time:** 04:00:00.
 
 ### August 3, 2026 — Daily Log
 
 - **Focus:** TA/scoped access and simplified exam workflow planning.
+- Reviewed teammates’ pull requests as part of the current integration review.
 - Reviewed the requirement that TAs see only exams and rosters shared with
   them, and scoped the related role and authorization work.
 - Outlined the simplified course/offering → roster → question bank → exam →
   variants → results → analytics workflow.
 - **Status:** TA access is WIP; simplified workflow is ready to start.
-- **Time:** TBD.
+- **Time:** 07:00:00.
 
 ### Individual Tasks and Progress
 
