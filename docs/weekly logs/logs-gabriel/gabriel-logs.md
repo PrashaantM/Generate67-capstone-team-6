@@ -558,12 +558,19 @@ This cycle focused on reviewing and strengthening the exam-construction workflow
 ### August 2, 2026 — Daily Log
 
 - **Focus:** End-to-end workflow test data.
+- Met with Khushi and Kohei for four hours to create the first draft of the
+  final group presentation.
+- Decided which screenshots, visual styles, and project items should be
+  included in the presentation.
+- Used Canva manually to assemble and refine the draft presentation.
+- Reviewed and analyzed the peer-testing results to select the most relevant
+  usability findings for the presentation.
 - Reviewed generators for rosters, question banks, exam configurations, and
   exam-aware results files.
 - Verified support for multiple roster sizes, question counts, import formats,
   exam names, variants, answer keys, and dynamic question columns.
 - **Status:** Completed.
-- **Time:** TBD.
+- **Time:** 04:00:00 meeting; additional presentation and testing-review time TBD.
 
 ### August 3, 2026 — Daily Log
 
