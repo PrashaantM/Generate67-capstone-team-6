@@ -384,7 +384,11 @@ it('loads collaborator history when History is toggled open', async () => {
   expect(await screen.findByText(/added jane@example.com/)).toBeInTheDocument()
   expect(screen.getByText(/by owner@example.com/)).toBeInTheDocument()
 
+  // Opening the Add Collaborator popover dismisses the History popover
+  // (it's an outside click as far as History's popover is concerned).
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
+  expect(screen.queryByText(/added jane@example.com/)).not.toBeInTheDocument()
+
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   addCourseMember.mockResolvedValue({})
   fetchCourseMemberHistory.mockClear()
@@ -402,9 +406,14 @@ it('loads collaborator history when History is toggled open', async () => {
   })
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
+  await waitFor(() => expect(addCourseMember).toHaveBeenCalled())
+
+  // Re-opening History picks up the refreshed member list.
+  await user.click(screen.getByRole('button', { name: 'History' }))
   await waitFor(() =>
     expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
   )
+  expect(await screen.findByText(/added newperson@example.com/)).toBeInTheDocument()
 })
 
 it('collapses collaborators beyond the visible count behind read more / show less', async () => {
@@ -425,7 +434,7 @@ it('collapses collaborators beyond the visible count behind read more / show les
   await screen.findByText('Member0 Test')
   expect(screen.queryByText('Member6 Test')).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'read more...' }))
+  await user.click(screen.getByRole('button', { name: '+2 more' }))
   expect(screen.getByText('Member6 Test')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'show less' }))
@@ -793,7 +802,7 @@ it('edits the selected offering via the offering actions menu', async () => {
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
@@ -806,7 +815,7 @@ it('archives the selected offering via the offering actions menu', async () => {
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
@@ -826,6 +835,21 @@ it('creates an exam scoped to the selected course and its current offering', asy
     '/exams/new',
     expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
   )
+})
+
+it('sends Create Question Bank to the main Question Banks page with the course and offering preselected', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByRole('button', { name: 'Create Question Bank' })
+  await user.click(within(workspace).getByRole('button', { name: 'Create Question Bank' }))
+
+  expect(mockNavigate).toHaveBeenCalledWith('/question-banks', {
+    state: { openCreateBank: true, courseId: '1', offeringId: 10 },
+  })
 })
 
 it('prompts to create an offering first when a course has no offerings, instead of Create Exam', async () => {

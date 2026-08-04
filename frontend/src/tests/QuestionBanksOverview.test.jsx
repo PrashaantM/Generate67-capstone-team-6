@@ -106,6 +106,18 @@ function renderPage() {
   )
 }
 
+function renderPageWithState(state) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: '/question-banks', state }]}>
+      <Routes>
+        <Route path="/question-banks" element={<QuestionBanksOverview />} />
+        <Route path="/banks/:bankId" element={<BankDetailStub />} />
+        <Route path="/" element={<CoursesDashboardStub />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
 function getIndex() {
   return screen.getByRole('navigation', { name: /courses and question banks index/i })
 }
@@ -660,6 +672,33 @@ describe('QuestionBanksOverview manual bank creation', () => {
     // Form closes and the whole list reloads after a successful create.
     await waitFor(() => expect(screen.queryByPlaceholderText('Bank Name')).not.toBeInTheDocument())
     expect(fetchQuestionBanks.mock.calls.length).toBeGreaterThan(2)
+  })
+
+  it('opens the create panel with the course and offering preselected when arriving via a deep link', async () => {
+    const OFFERING_FALL = { offering_id: 100, term: 'Fall', year: 2026, section: 'A', status: 'active' }
+    fetchCourseOfferings.mockImplementation((courseId) =>
+      Promise.resolve({ data: Number(courseId) === 2 ? [OFFERING_FALL] : [] })
+    )
+
+    renderPageWithState({ openCreateBank: true, courseId: 2, offeringId: 100 })
+    await screen.findAllByText('Quiz Bank')
+
+    expect(await screen.findByPlaceholderText('Bank Name')).toBeInTheDocument()
+    expect(screen.getByLabelText('New bank course')).toHaveValue('2')
+    expect(
+      await screen.findByLabelText('New bank course offering (optional)')
+    ).toHaveValue('100')
+  })
+
+  it('does not preselect an offering that does not belong to the deep-linked course', async () => {
+    fetchCourseOfferings.mockResolvedValue({ data: [] })
+
+    renderPageWithState({ openCreateBank: true, courseId: 1, offeringId: 999 })
+    await screen.findAllByText('Midterm Bank')
+
+    expect(await screen.findByPlaceholderText('Bank Name')).toBeInTheDocument()
+    expect(screen.getByLabelText('New bank course')).toHaveValue('1')
+    expect(screen.getByLabelText('New bank course offering (optional)')).toHaveValue('')
   })
 
   it('includes the offering_id when a course offering is selected for the new bank', async () => {

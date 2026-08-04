@@ -416,7 +416,7 @@ export default function OfferingRoster({
             onClick={openAddRow}
             disabled={isArchived}
           >
-            + Add a Student
+            Add a Student
           </button>
           {onOpenReports && (
             <button
@@ -614,7 +614,7 @@ export default function OfferingRoster({
                 onClick={openAddRow}
                 disabled={isArchived}
               >
-                + Add a Student
+                Add a Student
               </button>
             )
           ))}

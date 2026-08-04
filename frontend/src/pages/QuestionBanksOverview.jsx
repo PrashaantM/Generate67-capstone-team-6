@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchCourses, fetchCourseOfferings } from '../api/courses'
 import {
   fetchQuestionBanks,
@@ -754,6 +754,7 @@ function CourseIndexSidebar ({
 
 export default function QuestionBanksOverview () {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState('mine')
 
@@ -1051,6 +1052,10 @@ export default function QuestionBanksOverview () {
   const [createOfferingOptions, setCreateOfferingOptions] = useState([])
   const [createOfferingId, setCreateOfferingId] = useState('')
   const [createOfferingsError, setCreateOfferingsError] = useState('')
+  // Set (once) from nav state when arriving via a "Create Question Bank"
+  // deep link (e.g. from the Courses Dashboard) so the offering can be
+  // preselected once its options finish loading below.
+  const pendingCreateOfferingIdRef = useRef(null)
 
   const [assignModalState, setAssignModalState] = useState(null)
 
@@ -1132,7 +1137,15 @@ export default function QuestionBanksOverview () {
     fetchCourseOfferings(createCourseId)
       .then((res) => {
         if (stale) return // a later course selection superseded this request
-        setCreateOfferingOptions(res.data.filter(o => o.status === 'active'))
+        const active = res.data.filter(o => o.status === 'active')
+        setCreateOfferingOptions(active)
+        const pendingOfferingId = pendingCreateOfferingIdRef.current
+        if (pendingOfferingId != null) {
+          pendingCreateOfferingIdRef.current = null
+          if (active.some((o) => String(o.offering_id) === String(pendingOfferingId))) {
+            setCreateOfferingId(String(pendingOfferingId))
+          }
+        }
       })
       .catch((err) => {
         if (stale) return
@@ -1140,6 +1153,22 @@ export default function QuestionBanksOverview () {
       })
     return () => { stale = true }
   }, [createCourseId])
+
+  // One-time deep-link intent: arriving from e.g. the Courses Dashboard's
+  // "Create Question Bank" button opens this panel with that course (and
+  // offering, once loaded above) preselected. Mirrors the openCreate nav
+  // -state pattern used by CoursesDashboard's own Create Course modal.
+  useEffect(() => {
+    const state = location.state
+    if (!state?.openCreateBank || !state?.courseId) return
+    pendingCreateOfferingIdRef.current = state.offeringId ?? null
+    setActiveTab('mine')
+    setShowCreateForm(true)
+    setCreateMode('manual')
+    setCreateCourseId(String(state.courseId))
+    navigate(location.pathname, { replace: true, state: {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function handleBankImported () {
     setImportCourseId('')

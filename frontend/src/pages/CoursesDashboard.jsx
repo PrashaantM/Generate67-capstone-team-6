@@ -23,6 +23,7 @@ import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
+import PopoverCard from '../components/common/PopoverCard'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
@@ -206,6 +207,8 @@ export default function CoursesDashboard() {
   const [memberEmail, setMemberEmail] = useState('')
   const [addingMember, setAddingMember] = useState(false)
   const [removingMemberId, setRemovingMemberId] = useState(null)
+  const [historyAnchor, setHistoryAnchor] = useState(null)
+  const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
 
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createForm, setCreateForm] = useState(emptyForm)
@@ -599,29 +602,29 @@ export default function CoursesDashboard() {
 
   const isCourseArchived = course?.status === 'archived'
 
-  const offeringMenuItems = currentOffering
-    ? currentOffering.status === 'archived'
+  function getOfferingMenuItems(offering) {
+    return offering.status === 'archived'
       ? [
           {
             label: 'Unarchive Offering',
-            onClick: () => handleUnarchiveOffering(currentOffering.offering_id),
+            onClick: () => handleUnarchiveOffering(offering.offering_id),
             disabled: savingOffering || isCourseArchived,
           },
         ]
       : [
           {
             label: 'Edit Offering',
-            onClick: () => openEditOfferingModal(currentOffering),
+            onClick: () => openEditOfferingModal(offering),
             disabled: savingOffering || isCourseArchived,
           },
           {
             label: 'Archive Offering',
-            onClick: () => handleArchiveOffering(currentOffering.offering_id),
+            onClick: () => handleArchiveOffering(offering.offering_id),
             disabled: savingOffering || isCourseArchived,
             danger: true,
           },
         ]
-    : []
+  }
 
   async function handleArchiveCourse() {
     if (!selectedCourseId) return
@@ -669,7 +672,13 @@ export default function CoursesDashboard() {
   }
 
   function handleAssignQuestionBank() {
-    navigate(`/courses/${selectedCourseId}/banks`)
+    navigate('/question-banks', {
+      state: {
+        openCreateBank: true,
+        courseId: selectedCourseId,
+        offeringId: currentOffering?.offering_id ?? null,
+      },
+    })
   }
 
   // Called by CourseExamCards the first time a finalized exam's date
@@ -882,16 +891,146 @@ export default function CoursesDashboard() {
                 <p className={styles.collaboratorsHint} role="alert">{courseActionError}</p>
               )}
             </div>
+
+            {selectedCourseId && (
+              <div className={styles.collaboratorsInline}>
+                <span className={styles.collaboratorsLabel}>Collaborators</span>
+
+                {membersLoading ? (
+                  <span className={styles.collaboratorsHint}>Loading...</span>
+                ) : members.length === 0 ? (
+                  <span className={styles.collaboratorsHint}>No collaborators yet.</span>
+                ) : (
+                  <div className={styles.chipRow}>
+                    {visibleMembers.map((member) => (
+                      <span key={`${member.role}-${member.user_id}`} className={styles.chip}>
+                        <span className={styles.chipAvatar}>{getInitials(member)}</span>
+                        {member.first_name} {member.last_name}
+                        {isCourseOwner && member.role === 'co_instructor' && (
+                          <button
+                            type="button"
+                            className={styles.chipRemove}
+                            aria-label={`Remove ${member.first_name} ${member.last_name}`}
+                            disabled={removingMemberId === member.user_id}
+                            onClick={() => handleRemoveMember(member.user_id)}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    {!collaboratorsExpanded && hiddenMemberCount > 0 && (
+                      <button
+                        type="button"
+                        className={styles.expandToggle}
+                        onClick={() => setCollaboratorsExpanded(true)}
+                      >
+                        +{hiddenMemberCount} more
+                      </button>
+                    )}
+                    {collaboratorsExpanded && hiddenMemberCount > 0 && (
+                      <button
+                        type="button"
+                        className={styles.expandToggle}
+                        onClick={() => setCollaboratorsExpanded(false)}
+                      >
+                        show less
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  ref={setHistoryAnchor}
+                  className={styles.addCollaboratorBtn}
+                  onClick={() => setShowMemberHistory((current) => !current)}
+                >
+                  {showMemberHistory ? 'Hide History' : 'History'}
+                </button>
+                {isCourseOwner && (
+                  <button
+                    type="button"
+                    ref={setAddCollaboratorAnchor}
+                    className={styles.addCollaboratorAction}
+                    onClick={() => setShowAddForm((current) => !current)}
+                  >
+                    Add Collaborator
+                  </button>
+                )}
+
+                {membersError && (
+                  <p className={styles.collaboratorsHint} role="alert">{membersError}</p>
+                )}
+              </div>
+            )}
           </div>
+
+          <PopoverCard
+            open={showAddForm}
+            onClose={() => setShowAddForm(false)}
+            anchorEl={addCollaboratorAnchor}
+          >
+            <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
+              <input
+                type="email"
+                placeholder="instructor2@example.com"
+                aria-label="Collaborator email"
+                value={memberEmail}
+                onChange={(event) => setMemberEmail(event.target.value)}
+                required
+              />
+              <button
+                type="submit"
+                className={styles.addCollaboratorAction}
+                disabled={addingMember || !memberEmail.trim()}
+              >
+                {addingMember ? 'Adding...' : 'Add'}
+              </button>
+            </form>
+          </PopoverCard>
+
+          <PopoverCard
+            open={showMemberHistory}
+            onClose={() => setShowMemberHistory(false)}
+            anchorEl={historyAnchor}
+          >
+            <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
+              {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
+              {memberHistoryLoading ? (
+                <p className={styles.collaboratorsHint}>Loading history...</p>
+              ) : memberHistory.length === 0 ? (
+                <p className={styles.collaboratorsHint}>
+                  No collaborator changes recorded yet.
+                </p>
+              ) : (
+                <ul className={styles.memberHistoryList}>
+                  {memberHistory.map((entry) => (
+                    <li key={entry.audit_id} className={styles.memberHistoryItem}>
+                      <span className={styles.memberHistoryAction}>
+                        {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
+                      </span>
+                      <span className={styles.memberHistoryDetails}>
+                        {entry.details || 'collaborator'}
+                        {entry.actor_email ? ` by ${entry.actor_email}` : ''}
+                      </span>
+                      <span className={styles.memberHistoryTime}>
+                        {entry.created_at
+                          ? new Date(entry.created_at).toLocaleString()
+                          : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </PopoverCard>
 
           {selectedCourseId && (
             <div className={styles.detailsBodyRow}>
               <div className={styles.offeringRow}>
                 <div className={styles.offeringRowTopLine}>
                   <span className={styles.collaboratorsLabel}>Offering</span>
-                  {currentOffering && (
-                    <OverflowMenu label="Offering actions" items={offeringMenuItems} />
-                  )}
                 </div>
                 {offeringsLoading ? (
                   <span className={styles.collaboratorsHint}>Loading offerings...</span>
@@ -903,21 +1042,31 @@ export default function CoursesDashboard() {
                     {offerings.map((offering) => {
                       const isSelected = String(offering.offering_id) === String(selectedOfferingId)
                       return (
-                        <button
+                        <div
                           key={offering.offering_id}
-                          type="button"
                           className={`${styles.offeringCard}${isSelected ? ' ' + styles.selected : ''}`}
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedOfferingId(offering.offering_id)}
                         >
-                          <div className={styles.offeringCardTerm}>
-                            {offering.term} {offering.year}
+                          <button
+                            type="button"
+                            className={styles.offeringCardMain}
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedOfferingId(offering.offering_id)}
+                          >
+                            <div className={styles.offeringCardTerm}>
+                              {offering.term} {offering.year}
+                            </div>
+                            <div className={styles.offeringCardSection}>
+                              Section {offering.section}
+                              {offering.status === 'archived' ? ' · Archived' : ''}
+                            </div>
+                          </button>
+                          <div className={styles.offeringCardMenu}>
+                            <OverflowMenu
+                              label={`${offering.term} ${offering.year} offering actions`}
+                              items={getOfferingMenuItems(offering)}
+                            />
                           </div>
-                          <div className={styles.offeringCardSection}>
-                            Section {offering.section}
-                            {offering.status === 'archived' ? ' · Archived' : ''}
-                          </div>
-                        </button>
+                        </div>
                       )
                     })}
                     <button
@@ -966,136 +1115,6 @@ export default function CoursesDashboard() {
               </div>
             </div>
           )}
-
-          <div className={styles.collaboratorsRow}>
-            <div className={styles.collaboratorsTopLine}>
-              <span className={styles.collaboratorsLabel}>Collaborators</span>
-              <div className={styles.collaboratorActions}>
-                {selectedCourseId && (
-                  <button
-                    type="button"
-                    className={styles.addCollaboratorBtn}
-                    onClick={() => setShowMemberHistory((current) => !current)}
-                  >
-                    {showMemberHistory ? 'Hide History' : 'History'}
-                  </button>
-                )}
-                {selectedCourseId && isCourseOwner && (
-                  <button
-                    type="button"
-                    className={styles.addCollaboratorAction}
-                    onClick={() => setShowAddForm((current) => !current)}
-                  >
-                    Add Collaborator
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {!selectedCourseId ? (
-              <p className={styles.collaboratorsHint}>Select a course to manage collaborators.</p>
-            ) : (
-              <>
-                {membersError && <p role="alert">{membersError}</p>}
-
-                {showAddForm && (
-                  <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
-                    <input
-                      type="email"
-                      placeholder="instructor2@example.com"
-                      aria-label="Collaborator email"
-                      value={memberEmail}
-                      onChange={(event) => setMemberEmail(event.target.value)}
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className={styles.addCollaboratorAction}
-                      disabled={addingMember || !memberEmail.trim()}
-                    >
-                      {addingMember ? 'Adding...' : 'Add'}
-                    </button>
-                  </form>
-                )}
-
-                {membersLoading ? (
-                  <p className={styles.collaboratorsHint}>Loading collaborators...</p>
-                ) : members.length === 0 ? (
-                  <p className={styles.collaboratorsHint}>No collaborators yet.</p>
-                ) : (
-                  <div className={styles.chipRow}>
-                    {visibleMembers.map((member) => (
-                      <span key={`${member.role}-${member.user_id}`} className={styles.chip}>
-                        <span className={styles.chipAvatar}>{getInitials(member)}</span>
-                        {member.first_name} {member.last_name}
-                        {isCourseOwner && member.role === 'co_instructor' && (
-                          <button
-                            type="button"
-                            className={styles.chipRemove}
-                            aria-label={`Remove ${member.first_name} ${member.last_name}`}
-                            disabled={removingMemberId === member.user_id}
-                            onClick={() => handleRemoveMember(member.user_id)}
-                          >
-                            ×
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                    {!collaboratorsExpanded && hiddenMemberCount > 0 && (
-                      <button
-                        type="button"
-                        className={styles.expandToggle}
-                        onClick={() => setCollaboratorsExpanded(true)}
-                      >
-                        read more...
-                      </button>
-                    )}
-                    {collaboratorsExpanded && hiddenMemberCount > 0 && (
-                      <button
-                        type="button"
-                        className={styles.expandToggle}
-                        onClick={() => setCollaboratorsExpanded(false)}
-                      >
-                        show less
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {showMemberHistory && (
-                  <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
-                    {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
-                    {memberHistoryLoading ? (
-                      <p className={styles.collaboratorsHint}>Loading history...</p>
-                    ) : memberHistory.length === 0 ? (
-                      <p className={styles.collaboratorsHint}>
-                        No collaborator changes recorded yet.
-                      </p>
-                    ) : (
-                      <ul className={styles.memberHistoryList}>
-                        {memberHistory.map((entry) => (
-                          <li key={entry.audit_id} className={styles.memberHistoryItem}>
-                            <span className={styles.memberHistoryAction}>
-                              {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
-                            </span>
-                            <span className={styles.memberHistoryDetails}>
-                              {entry.details || 'collaborator'}
-                              {entry.actor_email ? ` by ${entry.actor_email}` : ''}
-                            </span>
-                            <span className={styles.memberHistoryTime}>
-                              {entry.created_at
-                                ? new Date(entry.created_at).toLocaleString()
-                                : ''}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
         </div>
 
         <div className={styles.workspaceContent} aria-label="Course workspace">

@@ -55,13 +55,15 @@
   cursor: grabbing;
 }
 
+/* Header row on top, meta row always directly beneath it -- a fixed
+   two-row stack so the date/question/variant/score line never shifts
+   sideways or wraps to an unpredictable spot depending on card width. */
 .cardMain {
   flex: 1 1 260px;
   min-width: 0;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 20px;
+  flex-direction: column;
+  gap: 6px;
   text-align: left;
   border: none;
   background: none;
@@ -115,8 +117,6 @@
 }
 
 .cardMeta {
-  flex: 1;
-  min-width: 220px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;

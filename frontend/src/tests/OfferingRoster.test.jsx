@@ -175,7 +175,7 @@ describe('archived course', () => {
       await screen.findByText('Archived course offering cannot be edited')
     ).toBeInTheDocument()
     expect(screen.queryByText('Archived course cannot be edited')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add a Student' })).toBeDisabled()
     expect(screen.getByLabelText('Student roster CSV file')).toBeDisabled()
   })
 
@@ -188,7 +188,7 @@ describe('archived course', () => {
     expect(
       screen.queryByText('Archived course offering cannot be edited')
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add a Student' })).toBeDisabled()
   })
 
   it('does not show the archived notice for an active offering', async () => {
@@ -199,7 +199,7 @@ describe('archived course', () => {
     expect(
       screen.queryByText('Archived course offering cannot be edited')
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '+ Add a Student' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add a Student' })).not.toBeDisabled()
   })
 })
 
@@ -209,14 +209,14 @@ describe('add a student row', () => {
     await screen.findByText('Ada')
 
     expect(screen.queryByLabelText('New student number')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
     expect(screen.getByLabelText('New student number')).toBeInTheDocument()
   })
 
   it('does not render an Issues column for the add-a-student row', async () => {
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     expect(screen.queryByText('Issues')).not.toBeInTheDocument()
   })
@@ -224,7 +224,7 @@ describe('add a student row', () => {
   it('surfaces validation issues under each field and blocks adding', async () => {
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '999' } })
     fireEvent.change(screen.getByLabelText('New student email'), { target: { value: 'not-an-email' } })
@@ -245,7 +245,7 @@ describe('add a student row', () => {
   it('clears a field error as soon as that field is corrected', async () => {
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '999' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
@@ -269,7 +269,7 @@ describe('add a student row', () => {
     })
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
@@ -285,7 +285,7 @@ describe('add a student row', () => {
   it('adds a student and reloads roster, then collapses the row', async () => {
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
@@ -310,7 +310,7 @@ describe('add a student row', () => {
   it('cancels without adding a student', async () => {
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -325,7 +325,7 @@ describe('add a student row', () => {
     })
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
@@ -344,7 +344,7 @@ describe('add a student row', () => {
     })
     renderPage()
     await screen.findByText('Ada')
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a Student' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Student' }))
 
     fireEvent.change(screen.getByLabelText('New student number'), { target: { value: '87654321' } })
     fireEvent.change(screen.getByLabelText('New student first name'), { target: { value: 'Grace' } })
@@ -630,16 +630,16 @@ describe('csv import preview', () => {
     renderPage()
     await screen.findByText('Ada')
 
-    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a Student' })).toBeInTheDocument()
 
     selectRosterFile('student_number,first_name,last_name,email\n55667788,Grace,Hopper,grace@example.com')
     await screen.findByText('Grace')
 
-    expect(screen.queryByRole('button', { name: '+ Add a Student' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add a Student' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove selected file' }))
 
-    expect(screen.getByRole('button', { name: '+ Add a Student' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a Student' })).toBeInTheDocument()
   })
 
   it('lets a user cancel the import without saving', async () => {
