@@ -188,7 +188,8 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddHHmmss")
-$outputPath = Join-Path $OutputDirectory "valid-results-exam-$ExamId-$timestamp.csv"
+$safeExamTitle = (($exam.exam_title -replace '[^A-Za-z0-9]+', '-').Trim('-'))
+$outputPath = Join-Path $OutputDirectory "valid-results-exam-$ExamId-$safeExamTitle-$timestamp.csv"
 $rows | Export-Csv -Path $outputPath -NoTypeInformation -Encoding UTF8
 
 Write-Output "Exam: $ExamId ($($exam.exam_title))"

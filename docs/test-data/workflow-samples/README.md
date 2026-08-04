@@ -114,6 +114,16 @@ The selected exam must have generated variants and a non-empty roster. A
 generic results file cannot work across arbitrary exams because question count,
 roster identity, variant IDs, generation IDs, and answer keys differ.
 
+To generate results for every accessible completed exam:
+
+```powershell
+.\scripts\New-WorkflowTestData.ps1 -AllCompletedExams
+```
+
+Each output filename includes the exam ID and exam name. Exams without a
+usable roster or generated variants will fail validation and should be skipped
+or completed before rerunning.
+
 ## Why a result upload can still be rejected
 
 - The exam must be Completed or Analytics Available.
