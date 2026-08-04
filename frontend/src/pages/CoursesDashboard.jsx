@@ -23,6 +23,7 @@ import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
+import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
@@ -778,6 +779,15 @@ export default function CoursesDashboard() {
             <div className={styles.viewTabs}>
               <button
                 type="button"
+                className={`${styles.viewTabBtn}${activeView === 'banks' ? ' ' + styles.active : ''}`}
+                disabled={!selectedCourseId}
+                aria-pressed={activeView === 'banks'}
+                onClick={() => setActiveView('banks')}
+              >
+                Question Banks
+              </button>
+              <button
+                type="button"
                 className={`${styles.viewTabBtn}${activeView === 'roster' ? ' ' + styles.active : ''}`}
                 disabled={!selectedCourseId}
                 aria-pressed={activeView === 'roster'}
@@ -949,6 +959,8 @@ export default function CoursesDashboard() {
               <h3>Select a course to get started</h3>
               <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
             </div>
+          ) : activeView === 'banks' ? (
+            <CourseQuestionBanksPanel courseId={selectedCourseId} />
           ) : activeView === 'roster' ? (
             currentOffering ? (
               <OfferingRoster
