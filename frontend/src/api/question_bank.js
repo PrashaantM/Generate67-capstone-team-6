@@ -59,6 +59,12 @@ export function fetchSharedWithMe() {
   return client.get('/banks/shared-with-me')
 }
 
+export function fetchBankHistory(bankId, courseId, { limit, offset } = {}) {
+  return client.get(`/banks/${bankId}/history`, {
+    params: { course_id: courseId, limit, offset },
+  })
+}
+
 export function fetchOfferingBanks(offeringId, filters = {}) {
   return client.get(`/offerings/${offeringId}/banks`, { params: filters }).then((res) => res.data)
 }

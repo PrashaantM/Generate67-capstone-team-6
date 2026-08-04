@@ -29,6 +29,7 @@ import Modal from '../components/common/Modal'
 import QuestionAppendImportPanel from '../components/questions/QuestionAppendImportPanel'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
+import QuestionBankHistoryModal from '../components/questions/QuestionBankHistoryModal'
 import styles from './QuestionBankDetailPage.module.css'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
@@ -170,6 +171,7 @@ export default function QuestionBankDetailPage () {
   const [statusFilter, setStatusFilter] = useState('active')
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
+  const [historyModalOpen, setHistoryModalOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
@@ -765,6 +767,17 @@ export default function QuestionBankDetailPage () {
                       Share with instructors
                     </button>
                   )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.moreMenuItem}
+                    onClick={() => {
+                      setHistoryModalOpen(true)
+                      close()
+                    }}
+                  >
+                    History
+                  </button>
                 </div>
               )}
             </Dropdown>
@@ -830,6 +843,14 @@ export default function QuestionBankDetailPage () {
           </div>
         </form>
       </Modal>
+
+      <QuestionBankHistoryModal
+        open={historyModalOpen}
+        bankId={bankId}
+        courseId={bank?.course_id}
+        bankName={bank?.bank_name}
+        onClose={() => setHistoryModalOpen(false)}
+      />
 
       <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
         <form className={styles.modalBody} onSubmit={handleCopySubmit}>
