@@ -6,6 +6,146 @@
 
 ## Date Range
 
+July 31st, 2026 - August 3rd, 2026
+
+---
+
+## Testing Reports
+
+[Backend Testing Report](./Testing_Report/backend-ci-summary.md)
+
+[Frontend Testing Report](./Testing_Report/frontend-ci-summary.md)
+
+---
+
+## Features in the Project Plan Cycle
+
+Following the completion of Peer Testing Event 2 and the majority of Feature Set 2 implementation, this short cycle focused on final project presentation preparation, completing the remaining Functional Requirement and User Requirement gaps, addressing final review feedback, stabilizing the redesigned instructor workspace, and preparing the application for the final demonstration and submission.
+
+| Team Work Area | Main Contributor / Owner | Focus During This Cycle |
+|---|---|---|
+| Analysis & Visualization | Khushi Lakshmi Kishan | Historical performance analysis, frontend analytics integration, presentation preparation, and dashboard review |
+| Workflow Verification & Testing | Gabriel Sofekun | Load testing, concurrent-user validation, workflow planning, teammate PR review, presentation preparation, and TA/scoped-access analysis |
+| Question Bank & Import Workflows | Kohei Sawabe | Question-bank history, import workflow expansion, coverage history, UI improvements, and parser integration |
+| Student Reporting & Requirements Verification | Ishaan Singh Yadav | Frontend fixes, Testing Report updates, requirements verification, pull-request reviews, and final documentation |
+| Results Workflow & Remaining Requirements | Thanmay Gopal | Remaining Functional Requirement implementation, audit history improvements, collaborator history, and review support |
+| Instructor Workspace & Navigation | Prashaant Mudgala | Instructor dashboard redesign, navigation improvements, usability fixes, authentication cleanup, and workflow polish |
+
+---
+
+## Remaining Work / Next Steps
+
+As the project approaches final submission, the remaining work centers on completing the last implementation gaps, resolving outstanding review comments, final regression testing, presentation rehearsal, and preparing the final release.
+
+| Area | Remaining Work | Assigned To |
+|---|---|---|
+| Historical performance analysis | Complete frontend integration, finalize workflow access, and finish remaining review feedback | Khushi Lakshmi Kishan |
+| Workflow validation & performance | Continue concurrent-user validation, finalize workflow planning, complete TA/scoped-access review, and support final integration testing | Gabriel Sofekun |
+| Question bank | Merge remaining Question Bank History and import enhancements, resolve merge conflicts, and complete peer-testing UI feedback | Kohei Sawabe |
+| Requirements verification | Complete remaining frontend fixes, re-test partially implemented requirements, update Testing Report evidence, and finalize project documentation | Ishaan Singh Yadav |
+| Instructor workspace | Merge dashboard redesign, complete remaining UI polish, and address remaining bug backlog | Prashaant Mudgala |
+| Remaining Functional Requirements | Rebase and complete remaining FR implementation pull requests after dashboard integration | Thanmay Gopal |
+| Final regression testing & release | Complete end-to-end testing, presentation rehearsal, documentation updates, and final submission preparation | All members |
+
+---
+
+## Times for Team / Individual
+
+| Team Member | Logged Hours |
+|---|---:|
+| Gabriel Sofekun | 14:00:00 |
+| Ishaan Singh Yadav | 07:18:00 |
+| Kohei Sawabe | 09:57:47 |
+| Prashaant Mudgala | 10:21:00 |
+| Khushi Lakshmi Kishan | 06:23:49 |
+| Thanmay Gopal | 10:25:04 |
+
+---
+
+## Completed Tasks
+
+| Task / PR | Description | Completed By |
+|---|---|---|
+| Final presentation preparation | Prepared and refined presentation structure, instructor workflow slides, technical challenges, lessons learned, and coordinated presentation content across the team | Khushi Lakshmi Kishan |
+| Historical performance analysis | Continued integrating course-level performance analysis into the frontend, reviewed workflow integration, and investigated handling of exams without processed results | Khushi Lakshmi Kishan |
+| Frontend fixes & Testing Report | Continued frontend usability fixes identified during peer testing, updated the Testing Report, verified remaining requirements, and prepared final project documentation | Ishaan Singh Yadav |
+| PR reviews | Reviewed PRs #584, #587, #588, and #589, requested changes where needed, re-verified fixes, and approved completed implementations after focused testing, full test suites, and production-build verification | Ishaan Singh Yadav |
+| Workflow validation & presentation | Collaborated on the final presentation, analyzed peer-testing results, planned the simplified instructor workflow, and reviewed teammate integration work | Gabriel Sofekun |
+| Performance & load testing | Conducted Grafana k6 load-testing analysis, evaluated authenticated-user performance under concurrent workloads, reviewed TA/scoped-access requirements, and planned additional workflow validation | Gabriel Sofekun |
+| Issue #571 / PR #584 | Completed detailed question coverage history showing where questions have been used across exams | Kohei Sawabe |
+| Issue #573 / PR #597 | Implemented Question Bank History with transactional audit records, history endpoint, frontend history modal, and shared-bank history visibility | Kohei Sawabe |
+| Issue #574 / PR #594 | Expanded question import into existing banks to support AIKEN, Blackboard, and Respondus formats with shared preview workflows and UI redesign | Kohei Sawabe |
+| PR #570 review | Reviewed and approved the redesigned instructor workspace after verifying routing, navigation, and workflow behaviour | Kohei Sawabe |
+| Instructor dashboard redesign | Continued the instructor workspace redesign with breadcrumb improvements, navigation cleanup, resizable workspace, QuestionForm restoration, authentication fixes, and route compatibility improvements | Prashaant Mudgala |
+| Authentication & routing fixes | Removed token exposure through export URLs, fixed cross-tab remember-me behaviour, restored semantic navigation links, and added redirect compatibility for legacy routes | Prashaant Mudgala |
+| FR3.5 / PR #587 | Implemented lettered short-answer and cloze editing interface integrated with the redesigned instructor workspace | Thanmay Gopal |
+| FR1.4 / PR #588 | Added pagination support for administrator audit logs to allow browsing complete audit history | Thanmay Gopal |
+| UR2.20 / PR #589 | Implemented collaborator membership history within the redesigned Courses Dashboard | Thanmay Gopal |
+| PR reviews | Reviewed and approved PR #570, PR #584, PR #579, teammate weekly logs, and verified integration after requested changes | Thanmay Gopal |
+| Presentation preparation | Collaborated on the final presentation, reviewed slides for consistency, and coordinated demonstration planning | All members |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area | Description | Assigned To |
+|---|---|---|
+| Historical performance analysis | Complete frontend integration, workflow navigation, visualization, and regression tests | Khushi Lakshmi Kishan |
+| Frontend fixes & requirements verification | Complete remaining frontend fixes, re-test partially implemented requirements, update Testing Report evidence, and finalize project documentation | Ishaan Singh Yadav |
+| Workflow validation & load testing | Continue concurrent-user validation, complete TA/scoped-access review, finalize simplified instructor workflow planning, and support integration testing | Gabriel Sofekun |
+| Final presentation | Continue rehearsals, timing adjustments, and final slide refinements | All members |
+| Question Bank History | Complete review and merge PR #597 | Kohei Sawabe |
+| Existing-bank import | Resolve merge conflict and complete PR #594 | Kohei Sawabe |
+| Instructor dashboard redesign | Complete remaining review feedback, UI polish, and merge into `dev` | Prashaant Mudgala |
+| Remaining Functional Requirement PRs | Rebase PR #587, PR #588, and PR #589 after dashboard merge | Thanmay Gopal |
+| Final regression testing | Continue validating backend/frontend workflows, requirements coverage, and release readiness | All members |
+
+---
+
+## Test Report / Testing Status
+
+This short cycle emphasized validating the nearly completed system, reviewing remaining Functional Requirement implementations, rehearsing the final demonstration, and preparing the application for final submission.
+
+| Area | Evidence |
+|---|---|
+| Historical analysis validation | Reviewed historical performance workflow integration, endpoint connectivity, visualization behaviour, and handling of exams without processed results |
+| Question bank testing | Added regression tests for Question Bank History, transactional rollback, import workflows, parser integration, and shared-bank visibility |
+| Instructor workspace testing | Verified routing compatibility, breadcrumb navigation, authentication behaviour, QuestionForm functionality, and focused frontend regression tests |
+| Requirements verification | Updated the Testing Report, re-tested partially implemented requirements, verified frontend fixes, and validated implementation through focused tests, full test suites, and production builds |
+| Workflow & performance validation | Reviewed teammate pull requests, analyzed concurrent-user load-testing results, evaluated authenticated-user performance, and continued workflow and scoped-access validation |
+| Pull-request verification | Reviewed implementation correctness, regression impact, mergeability, focused backend/frontend tests, and requested review changes where necessary |
+| Presentation & workflow verification | Reviewed instructor workflows, final demonstration sequence, application usability, and outstanding Functional Requirement gaps before final submission |
+
+---
+
+## Overview
+
+This short cycle focused primarily on preparing the project for its final presentation and submission while addressing the remaining Functional Requirement gaps identified during the final requirements review. Rather than introducing major new functionality, the team's effort centered on polishing existing workflows, completing outstanding implementation work, reviewing remaining pull requests, validating application behaviour, and preparing a cohesive demonstration of the finished system.
+
+Khushi concentrated on preparing the final project presentation while continuing work on the remaining Analysis and Visualization functionality. She refined the presentation narrative, coordinated slide content across the team, documented technical challenges and lessons learned, and continued integrating historical course-performance analysis into the instructor-facing analytics dashboard. She also reviewed the remaining frontend analysis workflow, including handling exams without processed results to prevent misleading historical performance trends.
+
+Ishaan concentrated on completing the remaining frontend corrections while verifying the project against the outstanding User Requirements and Functional Requirements. He updated the Testing Report, re-evaluated partially implemented requirements, and performed focused testing, full backend/frontend test-suite verification, and production-build validation. He also reviewed PRs #584, #587, #588, and #589, requesting additional changes where necessary, verifying the corrected implementations, and helping prepare the project's final testing evidence and documentation.
+
+Gabriel focused on final integration quality, workflow validation, and project readiness. He reviewed teammate pull requests, analyzed concurrent-user behaviour through Grafana k6 load-testing results, compared authenticated-user performance under multiple virtual-user loads, and continued planning the simplified instructor workflow spanning course offerings through analytics. He also reviewed scoped-access requirements for teaching assistants, collaborated on the team's final presentation, and analyzed peer-testing observations to support the final demonstration and overall system validation.
+
+Kohei focused on completing the remaining Question Bank functionality identified during the final requirements review. He finished detailed question coverage history, implemented comprehensive Question Bank History with transactional audit records and frontend history views, expanded importing into existing question banks to support AIKEN, Blackboard, and Respondus formats, and continued refining the Question Bank user interface. He also reviewed and approved the redesigned instructor workspace after validating navigation and workflow behaviour.
+
+Prashaant continued refining the redesigned instructor workspace through a large self-review improvement cycle. His work restored semantic navigation links, reorganized the dashboard layout, introduced a resizable workspace, improved breadcrumb consistency, restored QuestionForm functionality, corrected authentication and routing issues, eliminated token exposure during exports, and strengthened session handling across browser tabs. These improvements significantly polished the instructor experience while maintaining compatibility with existing workflows.
+
+Thanmay focused on implementing several remaining Functional Requirement gaps discovered during final verification. He completed the lettered short-answer and cloze editing interface, added administrator audit-log pagination, implemented collaborator membership history within the Courses Dashboard, reviewed multiple teammate pull requests, and validated integration after the redesigned workspace changes. Local end-to-end testing was also performed to verify that the remaining Functional Requirement implementations behaved correctly alongside the new instructor dashboard.
+
+As development neared completion, the team's priorities shifted almost entirely toward integration quality, presentation readiness, regression prevention, and final verification. Considerable effort was spent reviewing outstanding pull requests, validating workflow behaviour, rehearsing the final demonstration, confirming Functional Requirement coverage, and preparing the project for successful final submission.
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-10.png)
+
+---
+
+## Date Range
+
 July 24th, 2026 - July 30th, 2026
 
 ---
