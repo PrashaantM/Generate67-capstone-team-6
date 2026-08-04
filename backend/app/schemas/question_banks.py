@@ -161,9 +161,13 @@ class SharedQuestionBankResponse(QuestionBankResponse):
 
 
 class QuestionBankHistoryEntry(BaseModel):
-    history_id: int
+    # A synthesized "source-table"-id string (e.g. "bank-3", "tag-12"), since
+    # this merges rows from three separate tables (question_bank_history,
+    # question_tag_history, question_label_history) with independent id
+    # sequences -- see get_bank_history in routers/question_banks.py.
+    history_id: str
     bank_id: int
-    entity_type: Literal["bank", "question", "share"]
+    entity_type: Literal["bank", "question", "share", "tag", "label"]
     entity_id: int | None = None
     entity_label_snapshot: str | None = None
     action: str
@@ -172,6 +176,12 @@ class QuestionBankHistoryEntry(BaseModel):
     new_value: str | None = None
     changed_by_user_id: int | None = None
     changed_by_email_snapshot: str | None = None
+    # Looked up live via changed_by_user_id, not stored -- unlike
+    # changed_by_email_snapshot (fixed at write time for this bank's own
+    # rows), this reflects the actor's *current* name and will change if
+    # they rename, or go NULL if their account is later deleted.
+    changed_by_first_name: str | None = None
+    changed_by_last_name: str | None = None
     changed_at: datetime
 
 

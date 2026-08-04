@@ -901,22 +901,103 @@ async def get_bank_history(
     """Paginated, newest-first. The caller can tell there's another page by
     getting back exactly `limit` rows (no separate has_more/total_count -- no
     existing endpoint in this codebase carries either, so this doesn't
-    introduce one either)."""
+    introduce one either).
+
+    Merges three tables at read time: question_bank_history (this bank's own
+    metadata/question/share diffs) plus the pre-existing question_tag_history
+    and question_label_history tables (scoped to questions currently linked
+    to this bank via question_bank_question). The tag/label tables predate
+    this feature and are written to independently by app/services/question_labels.py
+    and the tag endpoints in questions.py -- merged here at read time rather
+    than duplicating writes into question_bank_history. Their rows don't carry
+    an email snapshot (unlike question_bank_history's own rows), so the actor's
+    *current* email is looked up live; it can go stale/NULL after a rename or
+    account deletion, whereas question_bank_history's own rows survive that
+    unaffected."""
     user_id = int(current_user["sub"])
     if not await can_view_bank(db, bank_id, user_id, course_id):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     rows = await db.fetch(
         """
-        SELECT history_id, bank_id, entity_type, entity_id, entity_label_snapshot,
-               action, field_name, old_value, new_value,
-               changed_by_user_id, changed_by_email_snapshot, changed_at
-        FROM question_bank_history
-        WHERE bank_id = $1
-        ORDER BY changed_at DESC, history_id DESC
-        LIMIT $2 OFFSET $3
+        SELECT
+            combined.history_id,
+            combined.bank_id,
+            combined.entity_type,
+            combined.entity_id,
+            combined.entity_label_snapshot,
+            combined.action,
+            combined.field_name,
+            combined.old_value,
+            combined.new_value,
+            combined.changed_by_user_id,
+            COALESCE(combined.changed_by_email_snapshot, u.email) AS changed_by_email_snapshot,
+            u.first_name AS changed_by_first_name,
+            u.last_name AS changed_by_last_name,
+            combined.changed_at
+        FROM (
+            SELECT
+                'bank-' || h.history_id::text AS history_id,
+                h.bank_id,
+                h.entity_type,
+                h.entity_id,
+                h.entity_label_snapshot,
+                h.action,
+                h.field_name,
+                h.old_value,
+                h.new_value,
+                h.changed_by_user_id,
+                h.changed_by_email_snapshot,
+                h.changed_at
+            FROM question_bank_history h
+            WHERE h.bank_id = $1
+
+            UNION ALL
+
+            SELECT
+                'tag-' || t.question_tag_history_id::text AS history_id,
+                $1 AS bank_id,
+                'tag' AS entity_type,
+                t.question_id AS entity_id,
+                LEFT(q1.question_text, 255) AS entity_label_snapshot,
+                CASE WHEN t.action = 'added' THEN 'question.tag.add' ELSE 'question.tag.remove' END AS action,
+                'tag' AS field_name,
+                CASE WHEN t.action = 'removed' THEN t.tag END AS old_value,
+                CASE WHEN t.action = 'added' THEN t.tag END AS new_value,
+                t.changed_by_user_id,
+                NULL::varchar AS changed_by_email_snapshot,
+                t.changed_at
+            FROM question_tag_history t
+            JOIN question_bank_question qbq1 ON qbq1.question_id = t.question_id AND qbq1.bank_id = $1
+            JOIN question q1 ON q1.question_id = t.question_id
+
+            UNION ALL
+
+            SELECT
+                'label-' || l.question_label_history_id::text AS history_id,
+                $1 AS bank_id,
+                'label' AS entity_type,
+                l.question_id AS entity_id,
+                LEFT(q2.question_text, 255) AS entity_label_snapshot,
+                CASE WHEN l.action = 'added' THEN 'question.label.add' ELSE 'question.label.remove' END AS action,
+                'label' AS field_name,
+                CASE WHEN l.action = 'removed' THEN l.label_name_snapshot END AS old_value,
+                CASE WHEN l.action = 'added' THEN l.label_name_snapshot END AS new_value,
+                l.changed_by_user_id,
+                NULL::varchar AS changed_by_email_snapshot,
+                l.changed_at
+            FROM question_label_history l
+            JOIN question_bank_question qbq2 ON qbq2.question_id = l.question_id AND qbq2.bank_id = $1
+            JOIN question q2 ON q2.question_id = l.question_id
+            WHERE l.label_scope_snapshot = 'global'
+               OR (l.label_scope_snapshot = 'course' AND l.course_id_snapshot = $2)
+        ) combined
+        LEFT JOIN "user" u ON u.user_id = combined.changed_by_user_id
+        ORDER BY combined.changed_at DESC, combined.history_id DESC
+        LIMIT $3 OFFSET $4
         """,
         bank_id,
+        course_id,
         limit,
         offset,
     )

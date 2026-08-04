@@ -77,6 +77,8 @@ def test_rename_bank_records_field_level_history(
     assert entry["old_value"] == "History Bank"
     assert entry["new_value"] == "Renamed Bank"
     assert entry["changed_by_user_id"] == instructor_user
+    assert entry["changed_by_first_name"] == "Instructor"
+    assert entry["changed_by_last_name"] == "User"
 
 
 def test_archive_bank_records_status_history(
@@ -145,6 +147,49 @@ def test_question_create_update_archive_record_history(
     archive_entry = next(e for e in question_entries if e["action"] == "question.archive")
     assert archive_entry["field_name"] == "status"
     assert archive_entry["new_value"] == "archived"
+
+
+def test_answer_options_only_edit_records_history(
+    api_client, history_bank_fixture, instructor_user
+):
+    """Regression: a PATCH that only replaces answer_options (no question_text/
+    difficulty/... change) used to write nothing at all, because history was
+    only recorded inside the `if updates:` branch -- see update_question."""
+    course_id, bank_id = history_bank_fixture
+    headers = auth_headers(instructor_user)
+
+    create_response = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "What is 2 + 2?",
+            "difficulty": "easy",
+            "answer_options": [{"option_text": "3"}, {"option_text": "4"}],
+            "correct_option_indices": [1],
+        },
+    )
+    assert create_response.status_code == 201
+    question_id = create_response.json()["question_id"]
+
+    update_response = api_client.patch(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}",
+        headers=headers,
+        json={
+            "answer_options": [{"option_text": "3"}, {"option_text": "5"}],
+            "correct_option_indices": [0],
+        },
+    )
+    assert update_response.status_code == 200
+
+    entries = _get_history(api_client, bank_id, course_id, instructor_user)
+    option_entries = [
+        e for e in entries if e["entity_id"] == question_id and e["field_name"] == "answer_options"
+    ]
+    assert len(option_entries) == 1
+    entry = option_entries[0]
+    assert entry["action"] == "question.update"
+    assert entry["old_value"] == "3; ✓4"
+    assert entry["new_value"] == "✓3; 5"
 
 
 def test_share_add_update_remove_record_history(
@@ -221,6 +266,91 @@ def test_history_ordered_most_recent_first(
     # Most recent change first.
     assert description_entries[0]["new_value"] == "Second edit"
     assert description_entries[1]["new_value"] == "First edit"
+
+
+def test_tag_and_label_changes_are_merged_into_history(
+    api_client, history_bank_fixture, instructor_user
+):
+    """question_tag_history and question_label_history predate this feature
+    and are written to independently -- GET /banks/{bank_id}/history merges
+    them in at read time rather than duplicating writes into
+    question_bank_history (see get_bank_history)."""
+    course_id, bank_id = history_bank_fixture
+    headers = auth_headers(instructor_user)
+
+    create_response = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "What is 2 + 2?",
+            "difficulty": "easy",
+            "answer_options": [{"option_text": "3"}, {"option_text": "4"}],
+            "correct_option_indices": [1],
+        },
+    )
+    assert create_response.status_code == 201
+    question_id = create_response.json()["question_id"]
+
+    tag_add = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/tags",
+        headers=headers,
+        json={"tag": "arithmetic"},
+    )
+    assert tag_add.status_code == 201
+
+    tag_remove = api_client.delete(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/tags/arithmetic",
+        headers=headers,
+    )
+    assert tag_remove.status_code == 200
+
+    label_response = api_client.post(
+        f"/api/v1/courses/{course_id}/labels",
+        headers=headers,
+        json={"name": "Needs Review"},
+    )
+    assert label_response.status_code == 201
+    label_id = label_response.json()["label_id"]
+
+    label_assign = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels",
+        headers=headers,
+        json={"label_id": label_id},
+    )
+    assert label_assign.status_code == 201
+
+    label_remove = api_client.delete(
+        f"/api/v1/banks/{bank_id}/questions/{question_id}/labels/{label_id}",
+        headers=headers,
+    )
+    assert label_remove.status_code == 200
+
+    entries = _get_history(api_client, bank_id, course_id, instructor_user)
+    tag_entries = [e for e in entries if e["entity_type"] == "tag"]
+    label_entries = [e for e in entries if e["entity_type"] == "label"]
+
+    assert {e["action"] for e in tag_entries} == {"question.tag.add", "question.tag.remove"}
+    tag_add_entry = next(e for e in tag_entries if e["action"] == "question.tag.add")
+    assert tag_add_entry["new_value"] == "arithmetic"
+    assert tag_add_entry["entity_label_snapshot"] == "What is 2 + 2?"
+    assert tag_add_entry["entity_id"] == question_id
+    tag_remove_entry = next(e for e in tag_entries if e["action"] == "question.tag.remove")
+    assert tag_remove_entry["old_value"] == "arithmetic"
+
+    assert {e["action"] for e in label_entries} == {"question.label.add", "question.label.remove"}
+    label_add_entry = next(e for e in label_entries if e["action"] == "question.label.add")
+    assert label_add_entry["new_value"] == "Needs Review"
+    label_remove_entry = next(e for e in label_entries if e["action"] == "question.label.remove")
+    assert label_remove_entry["old_value"] == "Needs Review"
+
+    # history_id is synthesized across three source tables -- must still be
+    # unique so the frontend can key a list on it.
+    assert len({e["history_id"] for e in entries}) == len(entries)
+
+    # Labels are course-scoped (FK to course), so this must be cleaned up
+    # before history_bank_fixture's teardown deletes the course, or that
+    # teardown fails with a ForeignKeyViolation.
+    api_client.delete(f"/api/v1/labels/{label_id}", headers=headers)
 
 
 def test_history_pagination_limit_and_offset(
