@@ -84,6 +84,17 @@ banks for 5, 10, 20, and 50 questions in all three supported formats.
 
 Generated filenames include the question count and format.
 
+To include valid results files for existing completed exams, pass their IDs in
+the same command. The script reads each exam's actual roster, variants, answer
+keys, and question count:
+
+```powershell
+.\scripts\New-WorkflowTestData.ps1 -ExamIds 123,456,789
+```
+
+For example, pass the IDs of your 3-, 5-, 10-, 20-, and 50-question exams.
+The generated results files are valid only for those specific exam IDs.
+
 ## Why a result upload can still be rejected
 
 - The exam must be Completed or Analytics Available.
