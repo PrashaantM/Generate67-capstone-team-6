@@ -89,7 +89,7 @@ function BankDetailStub() {
   )
 }
 
-function CoursesStub() {
+function CoursesDashboardStub() {
   const location = useLocation()
   return <h1>Courses{location.state?.openCreate ? ' (create open)' : ''}</h1>
 }
@@ -100,7 +100,7 @@ function renderPage() {
       <Routes>
         <Route path="/question-banks" element={<QuestionBanksOverview />} />
         <Route path="/banks/:bankId" element={<BankDetailStub />} />
-        <Route path="/courses" element={<CoursesStub />} />
+        <Route path="/" element={<CoursesDashboardStub />} />
       </Routes>
     </MemoryRouter>
   )

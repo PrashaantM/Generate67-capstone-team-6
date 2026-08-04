@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import Papa from 'papaparse'
 import {
   addRosterStudent,
@@ -11,6 +11,7 @@ import {
 import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import EditableText from '../components/common/EditableText'
@@ -38,10 +39,16 @@ function formatEnrolledDate(value) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-export default function OfferingRoster() {
-  const { offeringId } = useParams()
+// `offeringId`/`courseId` props let this page be embedded directly inside
+// the Courses Dashboard workspace (Section 2), where it isn't mounted at
+// its own /offerings/:offeringId/roster route so useParams() has nothing
+// to read. Standalone route usage is unaffected — the props simply fall
+// back to the route/search params it already relied on.
+export default function OfferingRoster({ offeringId: offeringIdProp, courseId: courseIdProp, embedded = false } = {}) {
+  const params = useParams()
   const [searchParams] = useSearchParams()
-  const courseId = searchParams.get('courseId')
+  const offeringId = offeringIdProp ?? params.offeringId
+  const courseId = courseIdProp ?? searchParams.get('courseId')
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
@@ -321,6 +328,39 @@ export default function OfferingRoster() {
     }
   }
 
+  // Embedded-mode top action bar: opens the (already-open-by-default) CSV
+  // panel and clicks its existing hidden file input, rather than
+  // duplicating the file-selection/parsing logic here.
+  function handleTopImportCsvClick() {
+    setCsvPanelOpen(true)
+    window.requestAnimationFrame(() => {
+      document.getElementById('roster-csv-input')?.click()
+    })
+  }
+
+  function handleExportRoster() {
+    const header = ['Student Number', 'First Name', 'Last Name', 'Email', 'Enrolled']
+    const rows = students.map((student) => [
+      student.student_number,
+      student.first_name,
+      student.last_name,
+      student.email,
+      student.enrolled_at || '',
+    ])
+    const csvText = [header, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\r\n')
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `roster-offering-${offeringId}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
   const csvStructuralChecks = useMemo(
     () => (csvPreview ? buildRosterStructuralChecks(csvPreview.headers, csvPreview.totalRowCount) : []),
     [csvPreview]
@@ -344,36 +384,63 @@ export default function OfferingRoster() {
 
   return (
     <div className={styles.page}>
-      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-        <NavLink to="/courses" className={styles.breadcrumbLink}>
-          Courses
-        </NavLink>
-        {courseId && selectedOffering && (
-          <>
-            <span className={styles.breadcrumbSeparator}>{'>'}</span>
-            <NavLink
-              to={`/courses/${courseId}?offering=${offeringId}`}
-              className={styles.breadcrumbLink}
-            >
-              {selectedOffering.term} {selectedOffering.year} · Section {selectedOffering.section}
-            </NavLink>
-          </>
-        )}
-        <span className={styles.breadcrumbSeparator}>{'>'}</span>
-        <span className={styles.breadcrumbCurrent}>Roster</span>
-      </nav>
+      {!embedded && (
+        <Breadcrumbs
+          items={[
+            { label: 'Courses', to: '/' },
+            ...(courseId && selectedOffering
+              ? [{
+                  label: `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`,
+                  to: `/?course=${courseId}`,
+                }]
+              : []),
+            { label: 'Roster' },
+          ]}
+        />
+      )}
 
       <div className={styles.pageHeader}>
-        <div>
-          <h1 className={styles.title}>Student Roster</h1>
-          <p className={styles.subtitle}>{offeringLabel}</p>
-        </div>
+        {!embedded && (
+          <div>
+            <h1 className={styles.title}>Student Roster</h1>
+            <p className={styles.subtitle}>{offeringLabel}</p>
+          </div>
+        )}
         {isArchived && (
           <div className={`${styles.alert} ${styles.alertError}`} role="alert">
             {archivedMessage}
           </div>
         )}
       </div>
+
+      {embedded && (
+        <div className={styles.embeddedActionBar}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnPrimary}`}
+            onClick={openAddRow}
+            disabled={isArchived}
+          >
+            + Add Student
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={handleTopImportCsvClick}
+            disabled={isArchived}
+          >
+            Import CSV
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={handleExportRoster}
+            disabled={students.length === 0}
+          >
+            Export
+          </button>
+        </div>
+      )}
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`} role="alert">{loadError}</div>}
       {successMessage && (
@@ -549,14 +616,16 @@ export default function OfferingRoster() {
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              className={styles.addStudentToggle}
-              onClick={openAddRow}
-              disabled={isArchived}
-            >
-              + Add a Student
-            </button>
+            !embedded && (
+              <button
+                type="button"
+                className={styles.addStudentToggle}
+                onClick={openAddRow}
+                disabled={isArchived}
+              >
+                + Add a Student
+              </button>
+            )
           ))}
         </CsvImportPanel>
       </section>

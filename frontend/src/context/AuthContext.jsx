@@ -1,5 +1,5 @@
 import React from "react"
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useRef } from 'react'
 
 const AuthContext = createContext(null)
 
@@ -13,14 +13,33 @@ function isTokenExpired(token) {
   }
 }
 
+// "Remember me" persists the session in localStorage (survives closing the
+// tab/browser) instead of the default sessionStorage (cleared when the tab
+// closes, and scoped per-tab). sessionStorage is checked first: if this tab
+// already has its own session (remembered or not), that always wins over
+// whatever a *different* tab has since put in the shared localStorage — a
+// fresh tab with no sessionStorage of its own is the only case that falls
+// through to inherit a remembered login from localStorage.
+function readStored(key) {
+  return sessionStorage.getItem(key) ?? localStorage.getItem(key)
+}
+
+// Tracks which storage *this tab's* session actually lives in, so login()
+// and logout() only ever touch that one. localStorage is shared by every
+// tab, so blindly clearing "the other" storage (the original bug here) or
+// clearing both on logout wipes out a remembered session that belongs to a
+// completely different tab/account the moment either of them logs in or out.
+function detectStorageType() {
+  if (sessionStorage.getItem('token')) return 'session'
+  if (localStorage.getItem('token')) return 'local'
+  return null
+}
+
 export function AuthProvider({ children }) {
-  // sessionStorage (not localStorage) so each browser tab holds its own
-  // session — logging in as a different role/user in another tab doesn't
-  // clobber this one.
-  const [token, setToken] = useState(() => sessionStorage.getItem('token'))
-  const [role, setRole] = useState(() => sessionStorage.getItem('role'))
+  const [token, setToken] = useState(() => readStored('token'))
+  const [role, setRole] = useState(() => readStored('role'))
   const [user, setUser] = useState(() => {
-    const stored = sessionStorage.getItem('user')
+    const stored = readStored('user')
     if (!stored) return null
     try {
       return JSON.parse(stored)
@@ -28,6 +47,7 @@ export function AuthProvider({ children }) {
       return null
     }
   })
+  const storageTypeRef = useRef(detectStorageType())
 
   useEffect(() => {
     if (token && isTokenExpired(token)) {
@@ -35,19 +55,23 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  function login(newToken, newRole, newUser = null) {
-    sessionStorage.setItem('token', newToken)
-    sessionStorage.setItem('role', newRole)
-    sessionStorage.setItem('user', JSON.stringify(newUser))
+  function login(newToken, newRole, newUser = null, rememberMe = false) {
+    const storage = rememberMe ? localStorage : sessionStorage
+    storage.setItem('token', newToken)
+    storage.setItem('role', newRole)
+    storage.setItem('user', JSON.stringify(newUser))
+    storageTypeRef.current = rememberMe ? 'local' : 'session'
     setToken(newToken)
     setRole(newRole)
     setUser(newUser)
   }
 
   function logout() {
-    sessionStorage.removeItem('token')
-    sessionStorage.removeItem('role')
-    sessionStorage.removeItem('user')
+    const storage = storageTypeRef.current === 'local' ? localStorage : sessionStorage
+    storage.removeItem('token')
+    storage.removeItem('role')
+    storage.removeItem('user')
+    storageTypeRef.current = null
     setToken(null)
     setRole(null)
     setUser(null)

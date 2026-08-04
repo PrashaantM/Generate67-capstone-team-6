@@ -15,6 +15,7 @@ import {
 } from "../api/reports";
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
+import Breadcrumbs from "../components/common/Breadcrumbs";
 import styles from "./StudentReportsPage.module.css";
 
 
@@ -138,11 +139,21 @@ function SortableHeader({
 }
 
 
-export default function StudentReportsPage() {
-  const { offeringId } = useParams();
+// `offeringId`/`courseId` props let this page be embedded directly inside
+// the Courses Dashboard workspace (Section 2), where it isn't mounted at
+// its own /offerings/:offeringId/reports route so useParams() has nothing
+// to read. Standalone route usage is unaffected — the props simply fall
+// back to the route/search params it already relied on.
+export default function StudentReportsPage({
+  offeringId: offeringIdProp,
+  courseId: courseIdProp,
+  embedded = false,
+} = {}) {
+  const params = useParams();
+  const offeringId = offeringIdProp ?? params.offeringId;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const courseIdFromUrl = searchParams.get("courseId");
+  const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
   const requestedExamId = searchParams.get("examId");
 
   const [availability, setAvailability] = useState(null);
@@ -473,9 +484,7 @@ export default function StudentReportsPage() {
 
   const courseId =
     courseIdFromUrl || availability?.course_id || overview?.context?.course_id;
-  const courseReturnUrl = courseId
-    ? `/courses/${courseId}?offering=${offeringId}`
-    : "/courses";
+  const courseReturnUrl = courseId ? `/?course=${courseId}` : "/";
 
   useEffect(() => {
     if (studentGroupMode === "selected" && selectedIds.length === 0) {
@@ -629,19 +638,20 @@ export default function StudentReportsPage() {
 
   return (
     <main className={styles.page}>
-      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-        <NavLink to="/courses" className={styles.breadcrumbLink}>
-          Courses
-        </NavLink>
-        <span className={styles.breadcrumbSeparator}>{">"}</span>
-        <NavLink to={courseReturnUrl} className={styles.breadcrumbLink}>
-          {availability
-            ? `${availability.term} ${availability.year} · Section ${availability.section}`
-            : "Course offering"}
-        </NavLink>
-        <span className={styles.breadcrumbSeparator}>{">"}</span>
-        <span className={styles.breadcrumbCurrent}>Student Reports</span>
-      </nav>
+      {!embedded && (
+        <Breadcrumbs
+          items={[
+            { label: 'Courses', to: '/' },
+            {
+              label: availability
+                ? `${availability.term} ${availability.year} · Section ${availability.section}`
+                : 'Course offering',
+              to: courseReturnUrl,
+            },
+            { label: 'Student Reports' },
+          ]}
+        />
+      )}
 
       <header className={styles.header}>
         <div>

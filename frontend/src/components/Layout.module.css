@@ -47,16 +47,9 @@
   white-space: nowrap;
 }
 
-.topNav {
+.topNavInline {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.topNav::-webkit-scrollbar { display: none; }
 
 .navItem {
   display: flex;
@@ -95,6 +88,7 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .profileTrigger {
@@ -151,9 +145,9 @@
 
 .logoutBtn {
   padding: 6px 12px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--red, #e53e3e);
   border-radius: 6px;
-  color: var(--text-2);
+  color: var(--red, #e53e3e);
   background: transparent;
   cursor: pointer;
   font-family: var(--font);
@@ -163,9 +157,75 @@
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .logoutBtn:hover {
+  background: var(--red, #e53e3e);
+  color: #fff;
+}
+
+/* ==================== HAMBURGER MENU ==================== */
+.hamburgerBtn {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+  flex-shrink: 0;
+}
+.hamburgerBtn:hover {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: var(--text-3);
+}
+.hamburgerBtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.hamburgerMenu {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+}
+
+.hamburgerItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  width: 100%;
+}
+.hamburgerItem:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.hamburgerItem.active {
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 600;
+}
+.hamburgerItem .navIcon {
+  opacity: 0.75;
+}
+
+.hamburgerDivider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
 }
 
 /* ==================== BODY: contextual sidebar + content ==================== */
@@ -215,32 +275,51 @@
 }
 
 
-.breadcrumb {
+.breadcrumbBox {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 8px;
 }
 
 .breadcrumbItem {
   display: flex;
 }
 
-.breadcrumbLink {
+.breadcrumbBtn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: var(--font);
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text-3);
-  text-decoration: none;
-  padding: 4px 0;
-}
-.breadcrumbLink:hover {
+  font-weight: 600;
   color: var(--primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.breadcrumbBtn:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary-h);
 }
 
 .breadcrumbCurrent {
+  display: block;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text);
-  padding: 4px 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
 }
 
 .sidebarSection {

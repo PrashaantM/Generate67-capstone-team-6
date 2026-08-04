@@ -6,6 +6,17 @@ import DifficultyBadge from './DifficultyBadge'
 import Tooltip from '../common/Tooltip'
 import styles from './QuestionForm.module.css'
 
+// Answer options start at a fixed A-E bubble-sheet layout; unused slots
+// (e.g. D/E) can stay blank and are dropped on save. Options A-E can never
+// be removed, but more can be added (up to 26) for questions that need them.
+const MIN_OPTION_SLOTS = 5
+
+function padToMinOptions (options) {
+  const next = options ? [...options] : []
+  while (next.length < MIN_OPTION_SLOTS) next.push('')
+  return next
+}
+
 function TrashIcon () {
   return (
     <svg
@@ -40,8 +51,10 @@ export default function QuestionForm ({
     initial?.questionType ?? 'mc'
   )
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
-  const [options, setOptions] = useState(
-    initial?.options ?? ['', '', '', '']
+  const [options, setOptions] = useState(() =>
+    questionType === 'tf'
+      ? (initial?.options ?? ['True', 'False'])
+      : padToMinOptions(initial?.options)
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
   const [acceptedAnswers, setAcceptedAnswers] = useState(
@@ -60,9 +73,6 @@ export default function QuestionForm ({
   /* Validation */
   const normalizedPrompt = prompt.trim()
   const trimmedOptions = options.map(option => option.trim())
-  const normalizedOptions = trimmedOptions.map(option =>
-    option.toLowerCase()
-  )
   const trimmedAccepted = acceptedAnswers.map((entry) => ({
     text: (entry.text || '').trim(),
     blankKey: (entry.blankKey || '').trim(),
@@ -72,15 +82,13 @@ export default function QuestionForm ({
   const promptTooLong = prompt.length > 5000
   const promptOK = !promptMissing && !promptTooLong
 
-  const optionCountOK = options.length >= 2 && options.length <= 26
-  const allOptionsFilled = trimmedOptions.every(Boolean)
-  const optionsUnique =
-    new Set(normalizedOptions).size === normalizedOptions.length
+  const filledOptions = trimmedOptions.filter(Boolean)
+  const filledOptionsNormalized = filledOptions.map(option => option.toLowerCase())
+  const hasEnoughFilledOptions = filledOptions.length >= 2
+  const filledOptionsUnique =
+    new Set(filledOptionsNormalized).size === filledOptionsNormalized.length
 
-  const optionsOK =
-    optionCountOK &&
-    allOptionsFilled &&
-    optionsUnique
+  const optionsOK = hasEnoughFilledOptions && filledOptionsUnique
 
   const correctOK =
     questionType === 'ma'
@@ -144,7 +152,7 @@ export default function QuestionForm ({
   }
 
   function removeOption (index) {
-    if (options.length <= 2) return
+    if (index < MIN_OPTION_SLOTS) return
 
     setOptions(current =>
       current.filter((_, optionIndex) => optionIndex !== index)
@@ -185,11 +193,26 @@ export default function QuestionForm ({
 
     if (!canSave) return
 
+    // Blank option slots (e.g. an unused D/E) are dropped before saving;
+    // correct-answer indexes are remapped to match the filtered list so
+    // they still point at the right saved option.
+    const filledIndices = trimmedOptions
+      .map((option, index) => (option ? index : -1))
+      .filter(index => index !== -1)
+    const savedOptions = isFillIn
+      ? trimmedOptions
+      : filledIndices.map(index => trimmedOptions[index])
+    const savedCorrect = isFillIn
+      ? correct
+      : correct
+        .map(index => filledIndices.indexOf(index))
+        .filter(index => index !== -1)
+
     onSave({
       prompt: normalizedPrompt,
       questionType,
-      options: trimmedOptions,
-      correct,
+      options: savedOptions,
+      correct: savedCorrect,
       acceptedAnswers: filledAccepted,
       difficulty,
       labels,
@@ -198,10 +221,9 @@ export default function QuestionForm ({
     })
   }
 
-  const previewOptions = trimmedOptions.map((text, index) => ({
-    text,
-    index,
-  }))
+  const previewOptions = trimmedOptions
+    .map((text, index) => ({ text, index }))
+    .filter(({ text }) => text)
 
   const correctAnswerLabel = formatCorrectAnswerLabel(correct)
   const hasCorrectSelection = correct.length > 0
@@ -252,6 +274,12 @@ export default function QuestionForm ({
                   if (nextType === 'tf') {
                     setOptions(['True', 'False'])
                     setCorrect([0])
+                  } else if (questionType === 'tf') {
+                    // Leaving the fixed True/False layout — start fresh with
+                    // the standard 5-slot A-E layout instead of carrying
+                    // over "True"/"False".
+                    setOptions(padToMinOptions([]))
+                    setCorrect([])
                   }
                 }}
               >
@@ -412,6 +440,11 @@ export default function QuestionForm ({
                 ANSWER OPTIONS
               </label>
 
+              <p className={styles.helpText}>
+                Leave unused options (e.g. D and E) blank — they are ignored
+                when this question is saved.
+              </p>
+
               <div className={styles.optionsHeader}>
                 <span />
                 <span />
@@ -421,7 +454,7 @@ export default function QuestionForm ({
 
               {options.map((option, index) => {
                 const label = String.fromCharCode(65 + index)
-                const cannotDelete = options.length <= 2
+                const cannotDelete = index < MIN_OPTION_SLOTS
 
                 return (
                   <div
@@ -441,9 +474,6 @@ export default function QuestionForm ({
                       placeholder="Option text"
                       value={option}
                       aria-label={`Option ${label}`}
-                      aria-invalid={
-                        saveAttempted && !trimmedOptions[index]
-                      }
                       readOnly={questionType === 'tf'}
                       onChange={event =>
                         updateOption(index, event.target.value)
@@ -469,7 +499,7 @@ export default function QuestionForm ({
                     <Tooltip
                       content={
                         cannotDelete
-                          ? 'A question must have at least two options'
+                          ? 'Options A–E cannot be removed'
                           : `Delete option ${label}`
                       }
                     >
@@ -515,13 +545,13 @@ export default function QuestionForm ({
                 {correctAnswerLabel}
               </p>
 
-              {saveAttempted && !allOptionsFilled && (
+              {saveAttempted && !hasEnoughFilledOptions && (
                 <p className={styles.error} role="alert">
-                  Every answer option must contain text.
+                  At least 2 answer options must contain text.
                 </p>
               )}
 
-              {saveAttempted && !optionsUnique && (
+              {saveAttempted && !filledOptionsUnique && (
                 <p className={styles.error} role="alert">
                   Answer options must be unique.
                 </p>
