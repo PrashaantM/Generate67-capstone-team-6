@@ -760,23 +760,24 @@ export default function ExamDetailPage () {
 
   return (
     <div className={styles.page}>
-      <Breadcrumbs
-        items={[
-          { label: 'Back to Course Details', to: `/?course=${exam.course_id}` },
-          { label: exam.exam_title },
-        ]}
-      />
+      <div className={styles.topNavigationRow}>
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Course Details', to: `/?course=${exam.course_id}` },
+            { label: exam.exam_title },
+          ]}
+        />
+        {canManageExam && <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Export Exam
+        </button>}
+      </div>
 
       <div className={styles.titleRow}>
         <h1 className={styles.title}>{exam.exam_title} Details</h1>
         <StatusBadge status={exam.status} />
-        <div className={styles.hubActions}>
-          {canManageExam && <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
-            Export Exam
-          </button>}
-          {!isDraft && (
-            <>
+        {!isDraft && (
+          <div className={styles.hubActions}>
             {canManageExam && exam.status === 'completed' && (
               <IconButton
                 icon="upload"
@@ -802,9 +803,8 @@ export default function ExamDetailPage () {
                 onClick={() => navigate(`/exams/${examId}/analysis`)}
               />
             )}
-            </>
-          )}
-        </div>
+          </div>
+        )}
         {canManageExam && isFreshlyCreatedDraft && isDraft && (
           <div className={styles.freshDraftActions}>
             <button

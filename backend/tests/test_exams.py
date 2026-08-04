@@ -448,7 +448,7 @@ def test_update_exam_rejects_duplicate_title(client):
 
 def _title_unique_violation():
     exc = asyncpg.UniqueViolationError("duplicate key value violates unique constraint")
-    exc.constraint_name = "exam_title_unique_per_offering_owner"
+    exc.constraint_name = "exam_title_unique_per_offering"
     return exc
 
 

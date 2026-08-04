@@ -12,6 +12,17 @@
   flex-wrap: wrap;
 }
 
+.topNavigationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+@media (max-width: 600px) {
+  .topNavigationRow { align-items: flex-start; flex-direction: column; }
+}
+
 .freshDraftActions {
   display: flex;
   gap: 8px;

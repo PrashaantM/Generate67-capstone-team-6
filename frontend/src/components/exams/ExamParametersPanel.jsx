@@ -1116,7 +1116,7 @@ export default function ExamParametersPanel({
             <span id="parameter-controls-heading">Exam Parameters</span>
             {!expanded && (
               <span className={styles.collapsedSummary}>
-                {displayQuestionsPerExam} questions · {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}
+                {displayQuestionsPerExam} questions · Easy {displayDistribution.easy || 0} · Medium {displayDistribution.medium || 0} · Hard {displayDistribution.hard || 0} · {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}
               </span>
             )}
           </button>

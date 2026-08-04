@@ -263,12 +263,10 @@ async def _ensure_exam_title_is_unique(
             SELECT exam_id
             FROM exam
             WHERE offering_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($2))
               AND status != 'archived'
             """,
             offering_id,
-            user_id,
             exam_title,
         )
     else:
@@ -277,13 +275,11 @@ async def _ensure_exam_title_is_unique(
             SELECT exam_id
             FROM exam
             WHERE offering_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
-              AND exam_id != $4
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($2))
+              AND exam_id != $3
               AND status != 'archived'
             """,
             offering_id,
-            user_id,
             exam_title,
             exam_id,
         )
@@ -300,7 +296,7 @@ async def _ensure_exam_title_is_unique(
 #: TOCTOU race under concurrent requests. The pre-check above stays (it gives
 #: a fast, friendly error before attempting a write); this is the actual
 #: guard for the race window between that check and the write.
-_TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering_owner"
+_TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering"
 
 
 def _is_title_conflict(exc: asyncpg.UniqueViolationError) -> bool:

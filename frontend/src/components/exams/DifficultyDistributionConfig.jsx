@@ -78,28 +78,39 @@ export default function DifficultyDistributionConfig({
   return (
     <section className={`${styles.section} ${compact ? styles.compactSection : ''}`} aria-label="Difficulty Distribution">
       <div className={styles.configurationRows}>
-        <div className={styles.configurationGroup}>
-          <h4>Question Counts</h4>
+        <div className={`${styles.configurationGroup} ${styles.questionsPerExamGroup}`}>
+          <h4>Questions per Exam</h4>
 
           <div className={styles.configurationFieldGrid}>
             <div className={styles.field}>
               <div className={styles.fieldRow}>
-                <label htmlFor="questions-per-exam">Questions per exam</label>
+                <label className={styles.visuallyHidden} htmlFor="questions-per-exam">Questions per exam</label>
                 <Stepper id="questions-per-exam" ariaLabel="questions per exam" min="1" value={questionsPerExam} onChange={onQuestionsPerExamChange} />
               </div>
             </div>
+          </div>
+          <p className={styles.configurationTotal}>Total selected: {total} / {questionsPerExam}</p>
+        </div>
+
+        <div className={styles.configurationGroup}>
+          <h4>Question Counts</h4>
+          <div className={styles.configurationFieldGrid}>
             {DIFFICULTY_LEVELS.map((level) => (
               <div key={level} className={styles.field}>
                 <div className={styles.fieldRow}>
                   <label htmlFor={`distribution-${level}`}>{level.charAt(0).toUpperCase() + level.slice(1)}</label>
                   <Stepper id={`distribution-${level}`} ariaLabel={`${level} question count`} min="0" value={distribution[level] ?? 0} onChange={(value) => onDistributionChange(level, value)} />
                 </div>
-                {availability?.available_by_difficulty && <span className={styles.meta}>{availability.available_by_difficulty[level] ?? 0} available · {availability.required_by_difficulty?.[level] ?? 0} required</span>}
+                {availability?.available_by_difficulty && (
+                  <span className={`${styles.meta} ${styles.availabilityMeta}`}>
+                    <span>{availability.available_by_difficulty[level] ?? 0} available ·</span>
+                    <span>{availability.required_by_difficulty?.[level] ?? 0} required</span>
+                  </span>
+                )}
               </div>
             ))}
           </div>
 
-          <p className={styles.configurationTotal}>Total selected: {total} / {questionsPerExam}</p>
         </div>
 
         {marksByDifficulty && (
