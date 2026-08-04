@@ -138,7 +138,7 @@ it('waits for custom action text before fetching', async () => {
 
 it('pages forward with Next when more rows exist', async () => {
   client.get.mockResolvedValue(
-    mockLogsResponse(SAMPLE_LOGS, { total: 75, limit: 0, limit: 0 }),
+    mockLogsResponse(SAMPLE_LOGS, { total: 75, limit: 50, offset: 0 }),
   )
   renderPage()
   await screen.findByText('1–2 of 75')
