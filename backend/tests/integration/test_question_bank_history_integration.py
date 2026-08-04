@@ -192,6 +192,101 @@ def test_answer_options_only_edit_records_history(
     assert entry["new_value"] == "✓3; 5"
 
 
+def test_history_hides_share_entries_from_non_share_managers(
+    api_client, db_connection, history_bank_fixture, instructor_user, other_instructor
+):
+    """Regression: GET /banks/{bank_id}/history only gated on can_view_bank,
+    so a plain view-only share recipient (who cannot see GET /shares) could
+    read who else the bank was shared with, and their permission changes,
+    through the merged history feed instead."""
+    course_id, bank_id = history_bank_fixture
+    headers = auth_headers(instructor_user)
+
+    rename_response = api_client.patch(
+        f"/api/v1/banks/{bank_id}",
+        headers=headers,
+        params={"course_id": course_id},
+        json={"bank_name": "Renamed For Leak Test"},
+    )
+    assert rename_response.status_code == 200
+
+    with db_connection.cursor() as cursor:
+        cursor.execute('SELECT email FROM "user" WHERE user_id = %s', (other_instructor,))
+        invitee_email = cursor.fetchone()[0]
+
+    share_response = api_client.post(
+        f"/api/v1/banks/{bank_id}/shares",
+        headers=headers,
+        json={"email": invitee_email, "permission": "view"},
+    )
+    assert share_response.status_code == 201
+
+    # The creator sees everything, including who the bank is shared with.
+    creator_entries = _get_history(api_client, bank_id, course_id, instructor_user)
+    assert any(e["entity_type"] == "share" for e in creator_entries)
+    assert any(e["field_name"] == "bank_name" for e in creator_entries)
+
+    # The view-only recipient can see the bank was renamed (they can view
+    # the bank) but must not see the share entry -- they can't call
+    # GET /shares themselves, so this feed can't hand it to them either.
+    viewer_entries = _get_history(api_client, bank_id, course_id, other_instructor)
+    assert any(e["field_name"] == "bank_name" for e in viewer_entries)
+    assert not any(e["entity_type"] == "share" for e in viewer_entries)
+
+
+def test_history_orders_same_transaction_diffs_numerically_not_lexically(
+    api_client, db_connection, history_bank_fixture, instructor_user
+):
+    """Regression: the ORDER BY tiebreak used to compare the *display*
+    history_id ("bank-99" vs "bank-100") as text, which sorts wrong across a
+    digit-count boundary. A single PATCH that changes two fields writes two
+    rows in the same transaction with an identical changed_at (Postgres fixes
+    CURRENT_TIMESTAMP per-transaction), so the tiebreak is the only thing
+    that determines their order -- pad the sequence so this PATCH's two rows
+    straddle a boundary (e.g. ...99 / ...100) and confirm they still come
+    back in true insertion order."""
+    course_id, bank_id = history_bank_fixture
+    headers = auth_headers(instructor_user)
+
+    with db_connection.cursor() as cursor:
+        cursor.execute("SELECT nextval('question_bank_history_history_id_seq')")
+        next_id = cursor.fetchone()[0]
+        boundary = 10 ** len(str(next_id))
+        # Land the last padding row on boundary-2, so this test's two real
+        # rows (inserted right after) fall on boundary-1 and boundary.
+        padding_needed = max(0, (boundary - 2) - next_id)
+        if padding_needed:
+            cursor.execute(
+                """
+                INSERT INTO question_bank_history (bank_id, entity_type, action, changed_by_user_id)
+                SELECT %s, 'bank', 'bank.update', %s FROM generate_series(1, %s)
+                """,
+                (bank_id, instructor_user, padding_needed),
+            )
+    db_connection.commit()
+
+    response = api_client.patch(
+        f"/api/v1/banks/{bank_id}",
+        headers=headers,
+        params={"course_id": course_id},
+        json={"bank_name": "Boundary Bank", "description": "Boundary description"},
+    )
+    assert response.status_code == 200
+
+    entries = _get_history(api_client, bank_id, course_id, instructor_user)
+    relevant = [e for e in entries if e["field_name"] in ("bank_name", "description")]
+    assert len(relevant) >= 2
+    # Both rows came from the same transaction.
+    assert relevant[0]["changed_at"] == relevant[1]["changed_at"]
+
+    bank_name_index = next(i for i, e in enumerate(relevant) if e["field_name"] == "bank_name")
+    description_index = next(i for i, e in enumerate(relevant) if e["field_name"] == "description")
+    # record_field_diffs iterates fields=["bank_name", "description", "status"]
+    # in order, so bank_name is written first (lower id) and description
+    # second (higher id) -- DESC order must put description first.
+    assert description_index < bank_name_index
+
+
 def test_share_add_update_remove_record_history(
     api_client, history_bank_fixture, instructor_user, other_instructor, db_connection
 ):

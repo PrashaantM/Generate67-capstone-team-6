@@ -849,6 +849,7 @@ export default function QuestionBankDetailPage () {
         bankId={bankId}
         courseId={bank?.course_id}
         bankName={bank?.bank_name}
+        canSeeShares={canManageShares}
         onClose={() => setHistoryModalOpen(false)}
       />
 

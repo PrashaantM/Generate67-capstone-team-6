@@ -102,6 +102,34 @@ describe('QuestionBankHistoryModal', () => {
     expect(screen.getByText('✓3; 5')).toBeInTheDocument()
   })
 
+  it('hides the Sharing filter chip when the viewer cannot manage shares', async () => {
+    fetchBankHistory.mockResolvedValue({ data: [RENAME_ENTRY] })
+
+    render(
+      <QuestionBankHistoryModal
+        open
+        bankId={5}
+        courseId={9}
+        bankName="Midterm Bank"
+        canSeeShares={false}
+        onClose={vi.fn()}
+      />
+    )
+    await screen.findByText('Midterm Practice Set')
+
+    expect(screen.getByRole('button', { name: 'Bank' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sharing' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Sharing filter chip by default (backend already withholds share rows for non-managers)', async () => {
+    fetchBankHistory.mockResolvedValue({ data: [RENAME_ENTRY] })
+
+    render(<QuestionBankHistoryModal open bankId={5} courseId={9} bankName="Midterm Bank" onClose={vi.fn()} />)
+    await screen.findByText('Midterm Practice Set')
+
+    expect(screen.getByRole('button', { name: 'Sharing' })).toBeInTheDocument()
+  })
+
   it('does not render when closed', () => {
     render(<QuestionBankHistoryModal open={false} bankId={5} courseId={9} bankName="Midterm Bank" onClose={vi.fn()} />)
 

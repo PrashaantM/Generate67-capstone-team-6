@@ -10,6 +10,7 @@ from app.services.bank_access import (
     can_copy_bank,
     can_delete_bank,
     can_edit_bank,
+    can_manage_bank_shares,
     can_view_bank,
     get_bank_access_summary,
 )
@@ -913,10 +914,18 @@ async def get_bank_history(
     an email snapshot (unlike question_bank_history's own rows), so the actor's
     *current* email is looked up live; it can go stale/NULL after a rename or
     account deletion, whereas question_bank_history's own rows survive that
-    unaffected."""
+    unaffected.
+
+    Share (entity_type='share') rows are withheld unless the caller can
+    manage this bank's shares -- GET /banks/{bank_id}/shares already
+    restricts the share list itself to the creator/delegated managers, and
+    this feed must not become a side channel that leaks who a bank is
+    shared with (and their permission changes) to any viewer/course member."""
     user_id = int(current_user["sub"])
     if not await can_view_bank(db, bank_id, user_id, course_id):
         raise HTTPException(status_code=404, detail="Question bank not found")
+
+    can_see_shares = await can_manage_bank_shares(db, bank_id, user_id)
 
     rows = await db.fetch(
         """
@@ -938,6 +947,7 @@ async def get_bank_history(
         FROM (
             SELECT
                 'bank-' || h.history_id::text AS history_id,
+                h.history_id AS sort_id,
                 h.bank_id,
                 h.entity_type,
                 h.entity_id,
@@ -956,6 +966,7 @@ async def get_bank_history(
 
             SELECT
                 'tag-' || t.question_tag_history_id::text AS history_id,
+                t.question_tag_history_id AS sort_id,
                 $1 AS bank_id,
                 'tag' AS entity_type,
                 t.question_id AS entity_id,
@@ -975,6 +986,7 @@ async def get_bank_history(
 
             SELECT
                 'label-' || l.question_label_history_id::text AS history_id,
+                l.question_label_history_id AS sort_id,
                 $1 AS bank_id,
                 'label' AS entity_type,
                 l.question_id AS entity_id,
@@ -993,13 +1005,15 @@ async def get_bank_history(
                OR (l.label_scope_snapshot = 'course' AND l.course_id_snapshot = $2)
         ) combined
         LEFT JOIN "user" u ON u.user_id = combined.changed_by_user_id
-        ORDER BY combined.changed_at DESC, combined.history_id DESC
+        WHERE combined.entity_type != 'share' OR $5
+        ORDER BY combined.changed_at DESC, combined.sort_id DESC
         LIMIT $3 OFFSET $4
         """,
         bank_id,
         course_id,
         limit,
         offset,
+        can_see_shares,
     )
     return [dict(row) for row in rows]
 

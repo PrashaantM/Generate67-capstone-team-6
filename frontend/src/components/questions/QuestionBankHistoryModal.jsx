@@ -183,7 +183,7 @@ function describeEntry (entry) {
 // Reads GET /banks/{bank_id}/history (backend/app/routers/question_banks.py)
 // as a date-grouped activity feed, filterable by entity_type, with
 // limit/offset "Load earlier activity" pagination.
-export default function QuestionBankHistoryModal ({ open, bankId, courseId, bankName, onClose }) {
+export default function QuestionBankHistoryModal ({ open, bankId, courseId, bankName, canSeeShares = true, onClose }) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -224,6 +224,11 @@ export default function QuestionBankHistoryModal ({ open, bankId, courseId, bank
     ? entries
     : entries.filter((entry) => (ENTITY_GROUP[entry.entity_type] || entry.entity_type) === filter)
 
+  // The backend already withholds share rows from anyone who isn't a share
+  // manager, but there's no point offering a filter chip that would always
+  // come back empty for them.
+  const visibleFilters = canSeeShares ? FILTERS : FILTERS.filter((option) => option.value !== 'share')
+
   return (
     <Modal
       open={open}
@@ -243,7 +248,7 @@ export default function QuestionBankHistoryModal ({ open, bankId, courseId, bank
       ) : null}
     >
       <div className={styles.filters}>
-        {FILTERS.map((option) => (
+        {visibleFilters.map((option) => (
           <button
             key={option.value}
             type="button"
