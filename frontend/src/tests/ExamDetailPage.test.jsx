@@ -150,7 +150,7 @@ function renderPage (initialPath = '/exams/5', locationState) {
   return render(
     <MemoryRouter initialEntries={[{ pathname: initialPath, state: locationState }]}>
       <Routes>
-        <Route path="/exams" element={<p>Exam management opened</p>} />
+        <Route path="/" element={<p>Course Details opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
         <Route path="/banks/:bankId" element={<p>Question bank opened</p>} />
       </Routes>
@@ -192,7 +192,9 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+    const breadcrumbLink = screen.getByRole('link', { name: 'Course Details' })
+    expect(breadcrumbLink).toBeInTheDocument()
+    expect(breadcrumbLink).toHaveAttribute('href', '/?course=3')
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
   })
 
@@ -257,7 +259,7 @@ describe('ExamDetailPage', () => {
     expect(screen.getByRole('button', { name: /Save & Continue Later/ })).toBeInTheDocument()
   })
 
-  it('deletes the exam and returns to Manage Exams when Cancel is clicked', async () => {
+  it('deletes the exam and returns to Course Details when Cancel is clicked', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true))
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
@@ -265,7 +267,7 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(deleteExam).toHaveBeenCalledWith('5'))
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
   it('does not delete the exam when Cancel is declined', async () => {
@@ -282,13 +284,13 @@ describe('ExamDetailPage', () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Exams' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Course Details' }))
 
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
     expect(deleteExam).not.toHaveBeenCalled()
   })
 
-  it('saves dirty metadata then returns to Manage Exams on Save & Continue Later', async () => {
+  it('saves dirty metadata then returns to Course Details on Save & Continue Later', async () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
@@ -302,20 +304,20 @@ describe('ExamDetailPage', () => {
         exam_title: 'Untitled Exam Renamed',
       }))
     })
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
-  it('returns to Manage Exams without saving when nothing changed', async () => {
+  it('returns to Course Details without saving when nothing changed', async () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
     fireEvent.click(screen.getByRole('button', { name: /Save & Continue Later/ }))
 
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
     expect(updateExam).not.toHaveBeenCalled()
   })
 
-  it('persists unsaved question mark edits before returning to Manage Exams on Save & Continue Later', async () => {
+  it('persists unsaved question mark edits before returning to Course Details on Save & Continue Later', async () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     await screen.findByText('Attached question')
@@ -333,7 +335,7 @@ describe('ExamDetailPage', () => {
         is_excluded: false,
       })
     })
-    expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
+    expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
   it('surfaces a partial-save error on Save Draft instead of silently discarding successfully-saved edits', async () => {
@@ -914,6 +916,41 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', { status: 'finalized' })
     })
+  })
+
+  it('keeps the Course Details breadcrumb link valid after finalizing, even though PATCH /exams/{id} omits course_id/offering fields', async () => {
+    // Mirrors the real backend: PATCH responds with the narrower ExamResponse
+    // schema (no course_id/course_name/offering_*), unlike the GET response
+    // this page loaded from. A prior bug replaced local exam state wholesale
+    // with this response, wiping those fields and breaking the breadcrumb.
+    updateExam.mockResolvedValue({
+      data: {
+        exam_id: 5,
+        offering_id: 1,
+        created_by_user_id: 2,
+        exam_title: 'Midterm A',
+        exam_date: '2030-01-15',
+        instructions: null,
+        total_marks: 1,
+        status: 'finalized',
+        created_at: '2026-06-01T00:00:00Z',
+      },
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Finalize Exam' }))
+
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', {
+      name: /reviewed this exam and understand/i,
+    }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Finalize Exam' }))
+
+    await screen.findByText('Exam finalized. Variant generation is now available.')
+
+    const breadcrumbLink = screen.getByRole('link', { name: 'Course Details' })
+    expect(breadcrumbLink).toHaveAttribute('href', '/?course=3')
   })
 
   it('locks question editing and shows the variant panel once finalized', async () => {

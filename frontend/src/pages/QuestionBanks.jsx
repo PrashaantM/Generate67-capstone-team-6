@@ -59,7 +59,6 @@ export default function QuestionBanks() {
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
   const [order, setOrder] = useState([])
-  const [selectedOffering, setSelectedOffering] = useState(null)
   const [assignedBankIds, setAssignedBankIds] = useState(new Set())
   const [assigningBankId, setAssigningBankId] = useState(null)
   const [assignError, setAssignError] = useState('')
@@ -113,27 +112,6 @@ export default function QuestionBanks() {
       return next
     })
   }
-
-  useEffect(() => {
-    if (!offeringId) {
-      setSelectedOffering(null)
-      return
-    }
-    let stale = false
-    fetchCourseOfferings(courseId)
-      .then((res) => {
-        if (stale) return // a later course/offering change superseded this request
-        const match = res.data.find(
-          (offering) => String(offering.offering_id) === String(offeringId)
-        )
-        setSelectedOffering(match ?? null)
-      })
-      .catch(() => {
-        if (stale) return
-        setSelectedOffering(null)
-      })
-    return () => { stale = true }
-  }, [courseId, offeringId])
 
   useEffect(() => {
     if (!offeringId) {
@@ -347,13 +325,7 @@ export default function QuestionBanks() {
         <div className={styles.titleBlock}>
           <Breadcrumbs
             items={[
-              { label: 'Courses', to: '/' },
-              {
-                label: selectedOffering
-                  ? `${selectedOffering.term} ${selectedOffering.year} · Section ${selectedOffering.section}`
-                  : 'Course Details',
-                to: `/?course=${courseId}`,
-              },
+              { label: 'Course Details', to: `/?course=${courseId}` },
               { label: 'Question Banks' },
             ]}
           />

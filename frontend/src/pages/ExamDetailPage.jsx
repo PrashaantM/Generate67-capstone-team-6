@@ -274,7 +274,7 @@ export default function ExamDetailPage () {
         exam_date: form.exam_date || null,
         instructions: form.instructions || null,
       })
-      setExam(response.data)
+      setExam(current => ({ ...current, ...response.data }))
       setMetadataDirty(false)
       setSuccess('Exam details saved.')
       return true
@@ -306,7 +306,7 @@ export default function ExamDetailPage () {
       const saved = await handleSaveDraft()
       if (!saved) return
     }
-    navigate('/exams')
+    navigate(`/?course=${exam.course_id}`)
   }
 
   // Duplicating an exam persists the new draft row immediately (same as any
@@ -327,7 +327,7 @@ export default function ExamDetailPage () {
 
     try {
       await deleteExam(examId)
-      navigate('/exams')
+      navigate(`/?course=${exam.course_id}`)
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to discard this draft.'))
       setDeletingDraft(false)
@@ -353,7 +353,7 @@ export default function ExamDetailPage () {
 
     try {
       const response = await updateExam(examId, { total_marks: nextTotal })
-      setExam(response.data)
+      setExam(current => ({ ...current, ...response.data }))
       setTotalMarksJustSynced(true)
       setTotalMarksSyncError('')
     } catch (err) {
@@ -710,7 +710,11 @@ export default function ExamDetailPage () {
 
     try {
       const response = await updateExam(examId, { status: 'finalized' })
-      setExam(response.data)
+      // Merge, don't replace: PATCH /exams/{id} responds with ExamResponse,
+      // which — unlike the ExamDetailResponse this page loaded from GET —
+      // has no course_id/course_name/offering_* fields. A wholesale replace
+      // here would null those out and break the Course Details breadcrumb.
+      setExam(current => ({ ...current, ...response.data }))
       setFinalizeAcknowledged(false)
       setShowFinalizePreview(false)
       setSuccess('Exam finalized. Variant generation is now available.')
@@ -741,8 +745,7 @@ export default function ExamDetailPage () {
     <div className={styles.page}>
       <Breadcrumbs
         items={[
-          { label: 'Exams', to: '/exams' },
-          { label: `${exam.offering_term || ''} ${exam.offering_year || ''} · Section ${exam.offering_section || ''}`, to: `/?course=${exam.course_id}` },
+          { label: 'Course Details', to: `/?course=${exam.course_id}` },
           { label: exam.exam_title },
         ]}
       />
