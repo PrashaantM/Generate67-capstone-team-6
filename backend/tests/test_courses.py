@@ -528,7 +528,21 @@ def test_archived_course_cannot_be_archived_again():
     assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
-def test_create_course_offering():
+def test_create_course_offering(monkeypatch):
+    class FakeTransaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+    monkeypatch.setattr(
+        FakePool,
+        "transaction",
+        lambda self: FakeTransaction(),
+        raising=False,
+    )
+
     response = client.post(
         "/api/v1/courses/1/offerings",
         headers=auth_headers(),
@@ -550,7 +564,21 @@ def test_create_course_offering():
     assert data["status"] == "active"
 
 
-def test_create_course_offering_rejects_duplicate_details():
+def test_create_course_offering_rejects_duplicate_details(monkeypatch):
+    class FakeTransaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, traceback):
+            return False
+
+    monkeypatch.setattr(
+        FakePool,
+        "transaction",
+        lambda self: FakeTransaction(),
+        raising=False,
+    )
+
     response = client.post(
         "/api/v1/courses/1/offerings",
         headers=auth_headers(),
@@ -563,8 +591,10 @@ def test_create_course_offering_rejects_duplicate_details():
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "A course offering with these details already exists"
-
+    assert (
+        response.json()["detail"]
+        == "A course offering with these details already exists"
+    )
 
 def test_update_course_offering_rejects_duplicate_details():
     response = client.patch(
