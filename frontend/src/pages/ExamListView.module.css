@@ -278,7 +278,7 @@
 
 .table .serialCell {
   width: 3rem;
-  color: #6b7280;
+  color: var(--text-2);
   text-align: center;
 }
 

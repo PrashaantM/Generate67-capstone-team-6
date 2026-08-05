@@ -253,7 +253,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(26, 29, 35, 0.45);
+  background: color-mix(in srgb, var(--text) 45%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
