@@ -1,11 +1,72 @@
 # Individual Project Log
 #
 
-# Cycle Date Range: July 31, 2026 - August 3, 2026
+# Cycle Date Range: July 31, 2026 - August 6, 2026
 
-### Cycle Time Reporting (through August 3)
+### Cycle Time Reporting (through August 5)
 
-* **Total Hours Recorded:** 14:00:00
+* **Total Hours Recorded:** 17:15:00
+
+## August 5, 2026 daily log
+
+#### Time Reporting
+
+* **Total Hours:** 00:30:00
+
+#### Tasks & Features Overview
+* **Features Currently Working On:** Respondus feedback and points support.
+* **Associated Pull Requests:** [PR #625](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/625)
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Review Respondus feedback/points implementation | [PR #625](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/625) | 00:30:00 | Completed | M | Reviewed the Respondus parser, feedback markers, point persistence, exports, reports, migrations, and related test coverage against current dev. |
+
+#### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 1
+* **Work In Progress (WIPs):** N/A.
+
+#### Cycle Goal Review (Retrospective)
+* **What went well:** The recent implementation and review work was consolidated into the individual log.
+* **What was done:** Reviewed PR #625 and checked its Respondus feedback/points implementation and test coverage.
+* **What didn't go well:** N/A.
+* **Process Retrospective:** Keeping the log current after related repository tasks makes the work easier to trace.
+
+#### Next Cycle Goals (Personal plan for next session)
+* Continue reviewing and validating assigned feature branches.
+
+---
+
+## August 4, 2026 daily log
+
+#### Time Reporting
+
+* **Total Hours:** 02:45:00
+
+#### Tasks & Features Overview
+* **Features Currently Working On:** Branch reviews, testing workflow maintenance, Respondus feedback/points fixtures, and teaching-assistant access UI.
+* **Associated Pull Requests:** [PR #602](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/602); Respondus feedback/points and theme feature branches.
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Review TestingBranch2 workflow changes | [PR #602](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/602) | 01:00:00 | Completed | M | Reviewed the testing generators and documentation, removed the unrelated admin scratch comment, fixed result filename collisions, corrected score generation bounds, and rebased the branch onto dev. |
+| Review theme and Respondus branches | Theme and Respondus feature branches | 00:45:00 | Completed | M | Reviewed the themes and Respondus feedback/points branches against current dev, including frontend, parser, reporting, migration, and test changes. |
+| Improve TA offering-access UI | TA access branch | 00:45:00 | Completed | M | Replaced the custom native details popover with the shared Dropdown component so outside-click and Escape behavior are consistent across the application. |
+| Validate and publish changes | TA access branch | 00:15:00 | Completed | S | Ran the targeted CoursesDashboard frontend suite with 47 passing tests and pushed the TA branch fix. |
+
+#### Progress Update (Since last reporting date)
+* **Total Tasks Completed:** 4
+* **Work In Progress (WIPs):** N/A.
+
+#### Cycle Goal Review (Retrospective)
+* **What went well:** Branch reviews identified actionable cleanup and the TA dropdown change was verified with the relevant frontend tests.
+* **What was done:** Updated the TestingBranch2 generators, reviewed themes and Respondus changes, generated Respondus text/RTF/DOCX fixtures, and published the shared-dropdown fix.
+* **What didn't go well:** Broader test commands were limited by local environment/toolchain startup restrictions before the targeted UI suite was run successfully with the required access.
+* **Process Retrospective:** Reviewing feature branches against refreshed dev refs and testing the narrowest relevant suite provides a useful balance of coverage and turnaround time.
+
+#### Next Cycle Goals (Personal plan for next session)
+* Continue feature-branch reviews and run targeted regression tests for changes that are ready to merge.
+
+---
 
 ## August 3, 2026 daily log
 
