@@ -1,3 +1,2 @@
-prompt,option_a,option_b,option_c,option_d,correct,topic,difficulty
-"Which keyword declares a class in Java?",class,class,type,define,A,Java,easy
-"Which collection prevents duplicate values?",List,Set,Map,Queue,E,Collections,medium
+MC,Java basics,1,Which keyword declares a class?,A,class,class,type,define
+MC,Collections,1,Which collection prevents duplicate values?,E,List,Set,Map,Queue

@@ -1,4 +1,3 @@
-prompt,option_a,option_b,option_c,option_d,correct,topic,difficulty
-"Which keyword declares a class in Java?",class,struct,type,define,A,Java,easy
-"Which collection prevents duplicate values?",List,Set,Map,Queue,B,Collections,medium
-"What does JVM stand for?",Java Variable Method,Java Virtual Machine,Java Verified Module,Joined Version Manager,B,Runtime,easy
+MC,Java basics,1,Which keyword declares a class?,A,class,struct,type,define
+MC,Collections,1,Which collection prevents duplicate values?,B,List,Set,Map,Queue
+MC,Runtime,1,What does JVM stand for?,B,Java Variable Method,Java Virtual Machine,Java Verified Module,Joined Version Manager
