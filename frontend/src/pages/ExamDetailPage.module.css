@@ -196,6 +196,24 @@
 
 /* ---- metadata row ---- */
 
+.examOverviewRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.metadataPanel {
+  flex: 1 1 780px;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.examParametersCard {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .metadataRow {
   display: flex;
   align-items: flex-end;
@@ -214,20 +232,15 @@
   min-width: 160px;
 }
 
+.metadataCompactField {
+  flex: 0 1 150px;
+  min-width: 130px;
+}
+
 .fieldLabelRow {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-}
-
-.instructionsField {
-  flex: none;
-  margin-top: 1rem;
-}
-
-.instructionsField textarea {
-  resize: vertical;
-  font: inherit;
 }
 
 .metadataActions {

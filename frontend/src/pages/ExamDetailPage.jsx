@@ -840,30 +840,34 @@ export default function ExamDetailPage () {
       {success && <p className={styles.success} role="status">{success}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
 
-      <ExamMetadataForm
-        form={form}
-        isDraft={canManageExam && isDraft}
-        savingMetadata={savingMetadata}
-        metadataDirty={metadataDirty}
-        totalMarksJustSynced={totalMarksJustSynced}
-        totalMarksSyncError={totalMarksSyncError}
-        targetTotalMarks={targetTotalMarks}
-        tomorrowDate={tomorrowDate}
-        offeringLabel={offeringLabel}
-        onFieldChange={updateField}
-        onDateChange={updateExamDate}
-        onSave={handleSaveMetadata}
-        onCancel={handleCancelMetadata}
-        onRetryTotalMarksSync={handleRetryTotalMarksSync}
-      />
+      <div className={styles.examOverviewRow}>
+        <ExamMetadataForm
+          form={form}
+          isDraft={canManageExam && isDraft}
+          savingMetadata={savingMetadata}
+          metadataDirty={metadataDirty}
+          totalMarksJustSynced={totalMarksJustSynced}
+          totalMarksSyncError={totalMarksSyncError}
+          targetTotalMarks={targetTotalMarks}
+          tomorrowDate={tomorrowDate}
+          offeringLabel={offeringLabel}
+          onFieldChange={updateField}
+          onDateChange={updateExamDate}
+          onSave={handleSaveMetadata}
+          onCancel={handleCancelMetadata}
+          onRetryTotalMarksSync={handleRetryTotalMarksSync}
+        />
 
-      {canManageExam && <ExamParametersPanel
-        examId={examId}
-        examStatus={exam.status}
-        attachedQuestions={attachedQuestions}
-        poolsVersion={poolsVersion}
-        onReconciled={handleReconciled}
-      />}
+        {canManageExam && <div className={styles.examParametersCard}>
+          <ExamParametersPanel
+            examId={examId}
+            examStatus={exam.status}
+            attachedQuestions={attachedQuestions}
+            poolsVersion={poolsVersion}
+            onReconciled={handleReconciled}
+          />
+        </div>}
+      </div>
 
       {canManageExam && isDraft && (
         <ExamQuestionSelectionPanel

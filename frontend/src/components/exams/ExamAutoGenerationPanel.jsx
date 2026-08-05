@@ -590,14 +590,6 @@ export default function ExamAutoGenerationPanel({
     await handleGenerate()
   }
 
-  async function handleGenerateClick() {
-    if (nonMandatoryAttachedCount > 0) {
-      const confirmed = window.confirm('Generating replaces non-mandatory questions. Continue?')
-      if (!confirmed) return
-    }
-    await handleGenerate({ clearExistingNonMandatory: true })
-  }
-
   if (loading) {
     return <p className={styles.meta}>Loading auto-generation settings...</p>
   }
@@ -641,11 +633,8 @@ export default function ExamAutoGenerationPanel({
           {busy ? ' — syncing…' : ''}
         </p>
         <div className={styles.generationActions}>
-          <button type="button" className={styles.secondary} onClick={handlePreview} disabled={disabled || busy || previewLoading || linkedPools.length === 0 || availabilityKnownInvalid || configErrors.length > 0 || markErrors.length > 0 || Boolean(capacityIssue)}>
-            {previewLoading ? 'Previewing...' : 'Preview selection'}
-          </button>
-          <button type="button" className={styles.primary} onClick={handleGenerateClick} disabled={disabled || busy || previewLoading || linkedPools.length === 0 || availabilityKnownInvalid || configErrors.length > 0 || markErrors.length > 0 || Boolean(capacityIssue) || distributionTotal(config.difficulty_distribution) !== config.questions_per_exam || !targetMarksSatisfied}>
-            {busy ? 'Generating...' : 'Generate exam'}
+          <button type="button" className={styles.secondary} onClick={handlePreview} disabled={disabled || busy || previewLoading || linkedPools.length === 0 || availabilityKnownInvalid || configErrors.length > 0 || markErrors.length > 0 || Boolean(capacityIssue) || distributionTotal(config.difficulty_distribution) !== config.questions_per_exam || !targetMarksSatisfied}>
+            {previewLoading ? 'Previewing...' : 'Preview & Generate'}
           </button>
         </div>
       </div>

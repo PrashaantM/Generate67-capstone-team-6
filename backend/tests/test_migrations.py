@@ -12,6 +12,16 @@ import pytest
 from app.migrations import _MIGRATION_ADVISORY_LOCK_KEY, run_pending_migrations
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EXAM_TITLE_UNIQUENESS_MIGRATION = (
+    REPO_ROOT
+    / "infrastructure"
+    / "database"
+    / "migrations"
+    / "0014_exam_title_uniqueness_per_offering.sql"
+)
+
+
 class _FakeConnection:
     def __init__(self, already_applied):
         self.already_applied = set(already_applied)
@@ -199,3 +209,26 @@ async def test_repeated_startup_is_a_noop_once_migrations_are_recorded(migration
     await run_pending_migrations(pool)
 
     assert store.inserted_filenames == ["0001_first.sql", "0002_second.sql"]
+
+
+def test_exam_title_uniqueness_migration_never_changes_exam_lifecycle_state():
+    """Existing duplicates must stop startup, not silently archive exams."""
+    sql = EXAM_TITLE_UNIQUENESS_MIGRATION.read_text(encoding="utf-8")
+    normalized = " ".join(sql.lower().split())
+
+    assert "update exam" not in normalized
+    assert "raise exception" in normalized
+    assert "duplicate active exam titles exist" in normalized
+    assert "rename or deliberately archive" in normalized
+
+
+def test_exam_title_uniqueness_migration_diagnoses_then_enforces_active_titles():
+    """The migration identifies collisions before adding the new index."""
+    sql = EXAM_TITLE_UNIQUENESS_MIGRATION.read_text(encoding="utf-8")
+    normalized = " ".join(sql.lower().split())
+
+    assert "group by offering_id, lower(trim(exam_title))" in normalized
+    assert "having count(*) > 1" in normalized
+    assert "create unique index if not exists exam_title_unique_per_offering" in normalized
+    assert "on exam (offering_id, lower(trim(exam_title)))" in normalized
+    assert "where status != 'archived'" in normalized
