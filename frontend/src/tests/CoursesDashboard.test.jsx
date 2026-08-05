@@ -67,15 +67,26 @@ vi.mock('react-router-dom', async () => {
 
 // Roster/Reports are embedded via prop-driven components with their own
 // dedicated test suites (OfferingRoster.test.jsx, StudentReportsPage.test.jsx)
-// — here we only assert that CoursesDashboard wires them up correctly.
+// — here we only assert that CoursesDashboard wires them up correctly. The
+// stub also exposes the onOpenReports callback via a button so the
+// Roster -> Reports handoff (owned by CoursesDashboard) can be exercised.
 vi.mock('../pages/OfferingRoster', () => ({
   default: (props) =>
-    React.createElement('div', {
-      'data-testid': 'offering-roster-stub',
-      'data-embedded': String(props.embedded),
-      'data-offering-id': String(props.offeringId),
-      'data-course-id': String(props.courseId),
-    }),
+    React.createElement(
+      'div',
+      {
+        'data-testid': 'offering-roster-stub',
+        'data-embedded': String(props.embedded),
+        'data-offering-id': String(props.offeringId),
+        'data-course-id': String(props.courseId),
+      },
+      props.onOpenReports &&
+        React.createElement(
+          'button',
+          { type: 'button', onClick: props.onOpenReports },
+          'Open Student Reports (stub)'
+        )
+    ),
 }))
 
 vi.mock('../pages/StudentReportsPage', () => ({
@@ -223,6 +234,20 @@ it('switches to archived courses via the status toggle', async () => {
   expect(screen.queryByText('COSC111')).not.toBeInTheDocument()
 })
 
+it('hides the Create Course button while viewing archived courses', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  expect(screen.getByRole('button', { name: 'Create Course' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Archived' }))
+  expect(screen.queryByRole('button', { name: 'Create Course' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Active' }))
+  expect(screen.getByRole('button', { name: 'Create Course' })).toBeInTheDocument()
+})
+
 it('filters courses by the search box', async () => {
   const user = userEvent.setup()
   renderDashboard()
@@ -241,16 +266,15 @@ it('shows an info tooltip trigger explaining course selection', async () => {
   ).toBeInTheDocument()
 })
 
-it('disables the workspace view buttons until a course is selected', async () => {
+it('hides the Analytics and Student Roster cards until a course is selected', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
 
-  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Student Reports' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Analytics' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Student Roster' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
 })
 
-it('selecting a course shows its details, enables the view tabs, and marks the card selected', async () => {
+it('selecting a course shows its details, the Analytics/Student Roster cards, and marks the card selected', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -258,21 +282,26 @@ it('selecting a course shows its details, enables the view tabs, and marks the c
   await user.click(screen.getByText('COSC111'))
 
   expect(await screen.findByText(/COSC111.*Introduction to Programming/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Student Roster' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Analytics' })).toBeInTheDocument()
   expect(screen.getByText('COSC111').closest('button')).toHaveAttribute('aria-current', 'true')
 })
 
-it('toggles a view tab as active when clicked', async () => {
+it('shows a Back to Course Details breadcrumb when a big card switches the workspace away from Exams', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
-  expect(rosterBtn).toHaveAttribute('aria-pressed', 'true')
+  const backCrumb = await screen.findByRole('button', { name: 'Back to Course Details' })
+  expect(backCrumb).toBeInTheDocument()
+  expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
+
+  await user.click(backCrumb)
+  expect(screen.queryByTestId('offering-roster-stub')).not.toBeInTheDocument()
 })
 
 it('shows a prompt to select a course before any course is chosen', async () => {
@@ -296,7 +325,7 @@ it('shows collaborators for the selected course and lets the owner add one', asy
 
   expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '+ Add Collaborator' }))
+  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -334,7 +363,7 @@ it('does not let a non-owner add or remove collaborators', async () => {
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Jane Doe')
 
-  expect(screen.queryByRole('button', { name: '+ Add Collaborator' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add Collaborator' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Remove Jane Doe' })).not.toBeInTheDocument()
 })
 
@@ -369,7 +398,11 @@ it('loads collaborator history when History is toggled open', async () => {
   expect(await screen.findByText(/added jane@example.com/)).toBeInTheDocument()
   expect(screen.getByText(/by owner@example.com/)).toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: '+ Add Collaborator' }))
+  // Opening the Add Collaborator popover dismisses the History popover
+  // (it's an outside click as far as History's popover is concerned).
+  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
+  expect(screen.queryByText(/added jane@example.com/)).not.toBeInTheDocument()
+
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   addCourseMember.mockResolvedValue({})
   fetchCourseMemberHistory.mockClear()
@@ -387,9 +420,14 @@ it('loads collaborator history when History is toggled open', async () => {
   })
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
+  await waitFor(() => expect(addCourseMember).toHaveBeenCalled())
+
+  // Re-opening History picks up the refreshed member list.
+  await user.click(screen.getByRole('button', { name: 'History' }))
   await waitFor(() =>
     expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
   )
+  expect(await screen.findByText(/added newperson@example.com/)).toBeInTheDocument()
 })
 
 it('collapses collaborators beyond the visible count behind read more / show less', async () => {
@@ -410,7 +448,7 @@ it('collapses collaborators beyond the visible count behind read more / show les
   await screen.findByText('Member0 Test')
   expect(screen.queryByText('Member6 Test')).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'read more...' }))
+  await user.click(screen.getByRole('button', { name: '+2 more' }))
   expect(screen.getByText('Member6 Test')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'show less' }))
@@ -423,10 +461,11 @@ it('creates a course from the sidebar and selects it', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
 
-  await user.click(screen.getByRole('button', { name: '+ Create Course' }))
-  await user.type(screen.getByLabelText('Course code'), 'COSC400')
-  await user.type(screen.getByLabelText('Course name'), 'Advanced Topics')
   await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  await user.type(within(dialog).getByLabelText('Course code'), 'COSC400')
+  await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
+  await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
 
   await waitFor(() =>
     expect(createCourse).toHaveBeenCalledWith({ course_code: 'COSC400', course_name: 'Advanced Topics' })
@@ -480,7 +519,20 @@ it('clicking an exam card opens the existing Exam Details page', async () => {
   expect(mockNavigate).toHaveBeenCalledWith('/exams/501')
 })
 
-it('pins a card marked Ongoing to the top of the exams list', async () => {
+function todayStr () {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+it('pins a finalized exam dated today (Ongoing) to the top of the exams list and persists the pin', async () => {
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr() },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -489,19 +541,19 @@ it('pins a card marked Ongoing to the top of the exams list', async () => {
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Midterm 1')
 
-  const initialTitleOrder = ['Midterm 1', 'Quiz 3', 'Midterm 2']
-    .map((title) => workspace.textContent.indexOf(title))
-  expect(initialTitleOrder).toEqual([...initialTitleOrder].sort((a, b) => a - b))
-
-  // Quiz 3 is the second card — mark it Ongoing.
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[1])
-
+  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
+  expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
   expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
     workspace.textContent.indexOf('Midterm 1')
   )
+
+  await waitFor(() => {
+    const stored = JSON.parse(window.localStorage.getItem('courseDashboard.examPinned'))
+    expect(stored['502']).toBe(true)
+  })
 })
 
-it('shows a Graded badge on a card marked Graded', async () => {
+it('shows a Graded badge automatically once an exam has analytics available', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -510,24 +562,29 @@ it('shows a Graded badge on a card marked Graded', async () => {
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Midterm 1')
 
-  expect(within(workspace).queryByText('Graded')).not.toBeInTheDocument()
-
-  // Quiz 3 (finalized) is the second card — Midterm 1 is still a draft and
-  // can't be marked Graded until it's finalized (see test below).
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Graded' })[1])
-
-  expect(within(workspace).getByText('Graded')).toBeInTheDocument()
+  // Midterm 2 is seeded with status analytics_available -- Graded is
+  // derived from that status directly, no instructor action needed.
+  const midterm2Card = screen.getByText('Midterm 2').closest('div[class^="_card_"]')
+  expect(within(midterm2Card).getByText('Graded')).toBeInTheDocument()
 })
 
-it('walks a finalized exam through Ongoing/Graded to a real completion', async () => {
+it('walks a finalized exam that is Ongoing today through a real completion, staying pinned to the top', async () => {
   const user = userEvent.setup()
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr() },
+      COURSE_1_EXAMS[2],
+      OTHER_COURSE_EXAM,
+    ],
+  })
   updateExam.mockResolvedValue({
     data: {
       exam_id: 502,
       offering_id: 10,
       created_by_user_id: 1,
       exam_title: 'Quiz 3',
-      exam_date: '2026-10-24',
+      exam_date: todayStr(),
       instructions: null,
       total_marks: 20,
       status: 'completed',
@@ -542,15 +599,7 @@ it('walks a finalized exam through Ongoing/Graded to a real completion', async (
   await within(workspace).findByText('Midterm 1')
   const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
 
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Ongoing' }))
   expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
-
-  // Marking it Graded clears the Ongoing mark (mutually exclusive) and
-  // replaces the Ongoing toggle slot with Mark Complete.
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
-  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
-  expect(within(quizCard).getByText('Graded')).toBeInTheDocument()
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
   expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
 
   // Mark Complete is the real backend action (same as Manage Exams' Exam
@@ -558,16 +607,18 @@ it('walks a finalized exam through Ongoing/Graded to a real completion', async (
   await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
   expect(updateExam).toHaveBeenCalledWith(502, { status: 'completed' })
 
-  // Once really completed, the card shows a static Completed indicator and
-  // drops the cosmetic Ongoing/Graded controls entirely (the exam is done).
+  // Once really completed, the exam is no longer finalized so the Ongoing
+  // pill drops away, but the card keeps its pinned top-of-list position.
   await waitFor(() => {
-    expect(within(quizCard).queryByRole('button', { name: '✓ Graded' })).not.toBeInTheDocument()
+    expect(
+      quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
+    ).toBe('Completed')
   })
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Ongoing' })).not.toBeInTheDocument()
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Graded' })).not.toBeInTheDocument()
-  expect(
-    quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
-  ).toBe('Completed')
+  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
+  expect(within(quizCard).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
+  expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
+    workspace.textContent.indexOf('Midterm 1')
+  )
 })
 
 it('blocks marking an exam complete when it has no generated variants', async () => {
@@ -577,7 +628,7 @@ it('blocks marking an exam complete when it has no generated variants', async ()
   fetchExams.mockResolvedValue({
     data: [
       COURSE_1_EXAMS[0],
-      { ...COURSE_1_EXAMS[1], variant_count: 0 },
+      { ...COURSE_1_EXAMS[1], exam_date: todayStr(), variant_count: 0 },
       COURSE_1_EXAMS[2],
       OTHER_COURSE_EXAM,
     ],
@@ -590,7 +641,6 @@ it('blocks marking an exam complete when it has no generated variants', async ()
   await within(workspace).findByText('Quiz 3')
 
   const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Graded' }))
   await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
 
   expect(
@@ -629,24 +679,6 @@ it('reorders exam cards via drag-and-drop and persists the order in localStorage
   expect(stored['1']).toEqual([502, 501, 503])
 })
 
-it('blocks marking a draft exam Ongoing or Graded until it is finalized', async () => {
-  const user = userEvent.setup()
-  renderDashboard()
-  await screen.findByText('COSC111')
-  await user.click(screen.getByText('COSC111'))
-
-  const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByText('Midterm 1')
-
-  // Midterm 1 (the first card) is still a draft.
-  await user.click(within(workspace).getAllByRole('button', { name: 'Mark Ongoing' })[0])
-
-  expect(
-    await screen.findByText('Finalize this exam before marking it Ongoing or Graded.')
-  ).toBeInTheDocument()
-  expect(within(workspace).queryByText('Ongoing')).not.toBeInTheDocument()
-})
-
 it('embeds the existing Student Roster component with the selected course and its current offering', async () => {
   const user = userEvent.setup()
   renderDashboard()
@@ -654,29 +686,38 @@ it('embeds the existing Student Roster component with the selected course and it
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
   const stub = await screen.findByTestId('offering-roster-stub')
   expect(stub).toHaveAttribute('data-embedded', 'true')
   expect(stub).toHaveAttribute('data-offering-id', '10')
   expect(stub).toHaveAttribute('data-course-id', '1')
+  expect(
+    within(screen.getByLabelText('Course workspace')).getByRole('heading', { name: 'Student Roster' })
+  ).toBeInTheDocument()
 })
 
-it('embeds the existing Student Reports & Export page with the selected course and its current offering', async () => {
+it('embeds the existing Student Reports & Export page when Student Reports is opened from the Roster stub, with Back to Roster / Back to Course Details breadcrumbs', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  const reportsBtn = await screen.findByRole('button', { name: 'Student Reports' })
-  await waitFor(() => expect(reportsBtn).toBeEnabled())
-  await user.click(reportsBtn)
+  const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
+  await user.click(rosterBtn)
+  await screen.findByTestId('offering-roster-stub')
+
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
 
   const stub = await screen.findByTestId('student-reports-stub')
   expect(stub).toHaveAttribute('data-embedded', 'true')
   expect(stub).toHaveAttribute('data-offering-id', '10')
   expect(stub).toHaveAttribute('data-course-id', '1')
+  expect(screen.getByRole('button', { name: 'Back to Course Details' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Back to Roster' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Back to Roster' }))
+  expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
 })
 
 it('shows the not-implemented Analytics placeholder plus only the exams with analytics available', async () => {
@@ -686,13 +727,13 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   await user.click(screen.getByText('COSC111'))
 
   const analyticsBtn = await screen.findByRole('button', { name: 'Analytics' })
-  await waitFor(() => expect(analyticsBtn).toBeEnabled())
   await user.click(analyticsBtn)
 
   const workspace = screen.getByLabelText('Course workspace')
   expect(
     await within(workspace).findByText(/Not Implemented Feature/)
   ).toBeInTheDocument()
+  expect(within(workspace).getByRole('heading', { name: 'Analytics' })).toBeInTheDocument()
   expect(within(workspace).getByText('Midterm 2')).toBeInTheDocument()
   expect(within(workspace).queryByText('Midterm 1')).not.toBeInTheDocument()
   expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
@@ -703,9 +744,9 @@ it('creates a course offering from the offering row and selects it', async () =>
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: '+ New Offering' }))
+  await user.click(screen.getByRole('button', { name: 'New Offering' }))
   const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
   await user.selectOptions(within(modal).getByLabelText(/term/i), 'Winter Term 1')
@@ -723,7 +764,7 @@ it('creates a course offering from the offering row and selects it', async () =>
   expect(screen.queryByRole('heading', { name: 'Create Course Offering' })).not.toBeInTheDocument()
 })
 
-it('offers a + New Offering action from the Student Roster empty state when the course has no offerings', async () => {
+it('offers a New Offering action from the Student Roster empty state when the course has no offerings', async () => {
   fetchCourseOfferings.mockResolvedValue({ data: [] })
   const user = userEvent.setup()
   renderDashboard()
@@ -731,17 +772,16 @@ it('offers a + New Offering action from the Student Roster empty state when the 
   await user.click(screen.getByText('COSC111'))
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
-  await waitFor(() => expect(rosterBtn).toBeEnabled())
   await user.click(rosterBtn)
 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('No offerings yet')
 
-  await user.click(within(workspace).getByRole('button', { name: '+ New Offering' }))
+  await user.click(within(workspace).getByRole('button', { name: 'New Offering' }))
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
-it('shows an offering switcher and lets the user pick between multiple offerings', async () => {
+it('shows offering cards and lets the user pick between multiple offerings', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
       { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
@@ -754,11 +794,17 @@ it('shows an offering switcher and lets the user pick between multiple offerings
   await user.click(screen.getByText('COSC111'))
 
   // pickCurrentOffering prefers the latest year among active offerings, so
-  // the 2027 offering (id 11) is selected by default.
-  const select = await screen.findByRole('combobox', { name: 'Offering' })
-  expect(select).toHaveValue('11')
+  // the 2027 offering (id 11) is selected by default. Locate cards by their
+  // term/year text (not accessible name) since a course card in the
+  // sidebar also carries the current offering's label as a substring.
+  await screen.findByText('Fall 2026')
+  const fallCard = screen.getByText('Fall 2026').closest('button')
+  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
+  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
+  expect(fallCard).toHaveAttribute('aria-pressed', 'false')
 
-  await user.selectOptions(select, screen.getByRole('option', { name: /Fall 2026/ }))
+  await user.click(fallCard)
+  expect(fallCard).toHaveAttribute('aria-pressed', 'true')
 
   const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
@@ -772,9 +818,9 @@ it('edits the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
@@ -785,12 +831,292 @@ it('archives the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Offering actions' }))
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
+})
+
+it('falls back to another active offering when the selected offering is archived, and offering-scoped actions follow it', async () => {
+  // A stateful fake backend: fetchCourseOfferings always reflects the
+  // current state of `offeringsData`, and archiveCourseOffering mutates it
+  // -- this way every caller of fetchCourseOfferings (both the per-course
+  // sidebar label lookups and the details-panel loadOfferings) sees the
+  // same up-to-date list, regardless of call order/count.
+  const offeringsData = [
+    { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+    { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+  ]
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  archiveCourseOffering.mockImplementation((_courseId, offeringId) => {
+    const offering = offeringsData.find((item) => item.offering_id === offeringId)
+    if (offering) offering.status = 'archived'
+    return Promise.resolve({ data: {} })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  // pickCurrentOffering prefers the latest year, so the 2027 offering is
+  // selected by default.
+  await screen.findByText('Fall 2026')
+  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
+  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
+
+  await user.click(screen.getByRole('button', { name: 'Winter Term 1 2027 offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
+  await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 11))
+
+  // The only remaining active offering (Fall 2026) is now selected instead.
+  await waitFor(() => {
+    expect(screen.getByText('Fall 2026').closest('button')).toHaveAttribute('aria-pressed', 'true')
+  })
+  expect(screen.queryByText('Winter Term 1 2027')).not.toBeInTheDocument()
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
+  expect(mockNavigate).toHaveBeenCalledWith(
+    '/exams/new',
+    expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
+  )
+})
+
+it('clears the offering selection when the only active offering is archived, and offering-scoped actions stop', async () => {
+  const offeringsData = [
+    { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+  ]
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  archiveCourseOffering.mockImplementation((_courseId, offeringId) => {
+    const offering = offeringsData.find((item) => item.offering_id === offeringId)
+    if (offering) offering.status = 'archived'
+    return Promise.resolve({ data: {} })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
+  await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await waitFor(() =>
+    expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
+  )
+  expect(within(workspace).getByText('Create a course offering first to add exams.')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Student Roster' }))
+  await within(workspace).findByText('No offerings yet')
+})
+
+it('lists archived offerings in a compact dropdown next to New Offering, and unarchives from it', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2025, section: '002', status: 'archived' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  // The archived offering isn't rendered as its own card.
+  expect(screen.queryByText('Winter Term 1 2025')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Archived (1)' }))
+  expect(screen.getByText(/Winter Term 1 2025.*Section 002/)).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Unarchive' }))
+  await waitFor(() => expect(unarchiveCourseOffering).toHaveBeenCalledWith('1', 11))
+})
+
+it('opens the collaborator History popover sized to fit the Course Details panel, and resizes it by dragging an edge', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 200, right: 240, top: 40, bottom: 70, width: 40, height: 30, x: 200, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+
+  // Default width is clamped to the Course Details panel's right edge
+  // (panel right 500, anchor left 200, minus margin = 290) rather than the
+  // full 420 default, since the anchor sits close to that edge here.
+  expect(historyDialog.style.width).toBe('290px')
+
+  const eastHandle = historyDialog.querySelector('[class*="historyResizeE"]')
+  fireEvent.mouseDown(eastHandle, { clientX: 240, clientY: 55 })
+
+  // Dragging further right than the panel allows stays clamped at the
+  // border, and the cursor falls back to the plain arrow to signal that.
+  fireEvent.mouseMove(window, { clientX: 800, clientY: 55 })
+  expect(historyDialog.style.width).toBe('290px')
+  expect(document.body.style.cursor).toBe('default')
+
+  fireEvent.mouseUp(window)
+  expect(document.body.style.cursor).toBe('')
+
+  rectSpy.mockRestore()
+})
+
+it('shrinks the collaborator History popover by dragging its west edge, without exceeding the Course Details panel on the right', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 200, right: 240, top: 40, bottom: 70, width: 40, height: 30, x: 200, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('290px')
+
+  const westHandle = historyDialog.querySelector('[class*="historyResizeW"]')
+  fireEvent.mouseDown(westHandle, { clientX: 200, clientY: 55 })
+  // Dragging the west edge right by 20px shrinks the box by 20px and shifts
+  // its left edge right by the same amount (not left, which would grow it).
+  fireEvent.mouseMove(window, { clientX: 220, clientY: 55 })
+  expect(historyDialog.style.width).toBe('270px')
+  expect(historyDialog.style.transform).toBe('translate(20px, 0px)')
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
+it('shifts the History popover left instead of overflowing the panel when the anchor has less than the minimum width available to its right', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  // Only 90px available to the anchor's right (500 - 400 - 10 margin),
+  // well under the 260px minimum popover width.
+  const anchorRect = { left: 400, right: 440, top: 40, bottom: 70, width: 40, height: 30, x: 400, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+
+  // Width stays at the 260px minimum, but the popover is shifted left by
+  // the overflow amount so its right edge lands exactly on the panel's
+  // right edge (minus margin) instead of past it.
+  expect(historyDialog.style.width).toBe('260px')
+  expect(historyDialog.style.transform).toBe('translate(-170px, 0px)')
+
+  const left = anchorRect.left - 170
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + 260).toBeLessThanOrEqual(detailsPanelRect.right)
+
+  rectSpy.mockRestore()
+})
+
+it('keeps the History popover from overflowing the panel when resizing east on a panel narrower than the minimum popover width', async () => {
+  const user = userEvent.setup()
+  // The whole panel only has 200px of usable width (220 - 2*10 margin),
+  // under the 260px minimum -- the popover already starts narrower than
+  // 260px here (verified below) rather than at the forced minimum.
+  const detailsPanelRect = { left: 0, right: 220, top: 0, bottom: 400, width: 220, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 100, right: 140, top: 40, bottom: 70, width: 40, height: 30, x: 100, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('200px')
+
+  // Drag the east handle hard to the right, well past what the panel can
+  // fit -- previously this snapped width back up to the 260px minimum,
+  // pushing the right edge past the panel's border.
+  const eastHandle = historyDialog.querySelector('[class*="historyResizeE"]')
+  fireEvent.mouseDown(eastHandle, { clientX: 140, clientY: 55 })
+  fireEvent.mouseMove(window, { clientX: 300, clientY: 55 })
+
+  expect(historyDialog.style.width).toBe('200px')
+  const transform = historyDialog.style.transform
+  const offsetX = transform ? Number(transform.match(/-?\d+(\.\d+)?/)[0]) : 0
+  const left = anchorRect.left + offsetX
+  const width = Number(historyDialog.style.width.replace('px', ''))
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + width).toBeLessThanOrEqual(detailsPanelRect.right)
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
+it('keeps the History popover from overflowing the panel when resizing west on a panel narrower than the minimum popover width', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 220, top: 0, bottom: 400, width: 220, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 100, right: 140, top: 40, bottom: 70, width: 40, height: 30, x: 100, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('200px')
+
+  // Drag the west handle hard to the left -- previously this also snapped
+  // width back up to 260px, pushing the left edge past the panel's border.
+  const westHandle = historyDialog.querySelector('[class*="historyResizeW"]')
+  fireEvent.mouseDown(westHandle, { clientX: 10, clientY: 55 })
+  fireEvent.mouseMove(window, { clientX: -200, clientY: 55 })
+
+  expect(historyDialog.style.width).toBe('200px')
+  const transform = historyDialog.style.transform
+  const offsetX = transform ? Number(transform.match(/-?\d+(\.\d+)?/)[0]) : 0
+  const left = anchorRect.left + offsetX
+  const width = Number(historyDialog.style.width.replace('px', ''))
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + width).toBeLessThanOrEqual(detailsPanelRect.right)
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
 })
 
 it('creates an exam scoped to the selected course and its current offering', async () => {
@@ -807,6 +1133,21 @@ it('creates an exam scoped to the selected course and its current offering', asy
     '/exams/new',
     expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
   )
+})
+
+it('sends Create Question Bank to the main Question Banks page with the course and offering preselected', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByRole('button', { name: 'Create Question Bank' })
+  await user.click(within(workspace).getByRole('button', { name: 'Create Question Bank' }))
+
+  expect(mockNavigate).toHaveBeenCalledWith('/question-banks', {
+    state: { openCreateBank: true, courseId: '1', offeringId: 10 },
+  })
 })
 
 it('prompts to create an offering first when a course has no offerings, instead of Create Exam', async () => {
@@ -826,7 +1167,7 @@ it('archives the selected course from the course actions menu and clears the sel
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('combobox', { name: 'Offering' })
+  await screen.findByText('Fall 2026')
 
   await user.click(screen.getByRole('button', { name: 'Course actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Course' }))
@@ -858,4 +1199,50 @@ it('unarchives an archived course from the course actions menu', async () => {
   await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
 
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
+})
+
+it('immediately reflects a course and its restored offerings as active after unarchiving, without reselecting the course', async () => {
+  // Stateful fakes: unarchiveCourse flips both the course and its offering
+  // (mirroring the backend's cascade-restore), and fetchCourse /
+  // fetchCourseOfferings always report the current state -- this is what
+  // exposes the bug where the UI kept showing the pre-unarchive (archived)
+  // snapshot until the course was deselected and reselected.
+  const courseState = {
+    course_id: 3,
+    created_by_user_id: 1,
+    course_code: 'COSC305',
+    course_name: 'Web Development',
+    status: 'archived',
+  }
+  const offeringsData = [
+    { offering_id: 20, term: 'Fall', year: 2026, section: '001', status: 'archived' },
+  ]
+  fetchCourse.mockImplementation(() => Promise.resolve({ data: { ...courseState } }))
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  unarchiveCourse.mockImplementation(() => {
+    courseState.status = 'active'
+    offeringsData.forEach((offering) => { offering.status = 'active' })
+    return Promise.resolve({ data: { ...courseState } })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByRole('tab', { name: 'Archived' }))
+  await user.click(screen.getByText('COSC305'))
+  await screen.findByRole('button', { name: 'Course actions' })
+
+  // Archived offerings don't render as their own card.
+  expect(screen.queryByText('Fall 2026')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
+  await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
+
+  // The restored offering shows up as an active card right away...
+  await screen.findByText('Fall 2026')
+  // ...and the course itself is no longer treated as archived.
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  expect(screen.getByRole('menuitem', { name: 'Archive Course' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Unarchive Course' })).not.toBeInTheDocument()
 })

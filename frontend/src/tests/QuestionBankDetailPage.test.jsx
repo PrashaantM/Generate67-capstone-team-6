@@ -244,21 +244,21 @@ beforeEach(() => {
 })
 
 describe('QuestionBankDetailPage', () => {
-  it('renders a breadcrumb to Course Details and the bank\'s Question Banks list', async () => {
+  it('renders a breadcrumb to Back to Course Details and the bank\'s Question Banks list', async () => {
     renderPage()
     await screen.findByText('Existing question')
 
-    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
+    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('keeps the Course Details label in the breadcrumb when arriving from an offering context', async () => {
+  it('keeps the Back to Course Details label in the breadcrumb when arriving from an offering context', async () => {
     renderPage('/banks/7?offering=132')
     await screen.findByText('Existing question')
 
     expect(fetchCourseOfferings).not.toHaveBeenCalled()
-    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
+    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks?offeringId=132')
   })
 
@@ -303,13 +303,13 @@ describe('QuestionBankDetailPage', () => {
     )
 
     await screen.findByText('Midterm Bank', { selector: 'span' })
-    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=3')
+    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
 
     // Navigate to a bank in a different course, with no offering.
     fireEvent.click(screen.getByText('Go to bank 99'))
     await screen.findByText('Copied Bank', { selector: 'span' })
 
-    expect(screen.getByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=5')
+    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=5')
     expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/5/banks')
   })
 

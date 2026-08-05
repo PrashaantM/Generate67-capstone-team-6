@@ -745,7 +745,7 @@ export default function ExamDetailPage () {
     <div className={styles.page}>
       <Breadcrumbs
         items={[
-          { label: 'Course Details', to: `/?course=${exam.course_id}` },
+          { label: 'Back to Course Details', to: `/?course=${exam.course_id}` },
           { label: exam.exam_title },
         ]}
       />

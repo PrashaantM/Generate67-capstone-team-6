@@ -192,7 +192,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-    const breadcrumbLink = screen.getByRole('link', { name: 'Course Details' })
+    const breadcrumbLink = screen.getByRole('link', { name: 'Back to Course Details' })
     expect(breadcrumbLink).toBeInTheDocument()
     expect(breadcrumbLink).toHaveAttribute('href', '/?course=3')
     expect(screen.getAllByText('Draft').length).toBeGreaterThan(0)
@@ -284,7 +284,7 @@ describe('ExamDetailPage', () => {
     renderPage('/exams/5', { freshlyCreated: true })
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Course Details' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Back to Course Details' }))
 
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
     expect(deleteExam).not.toHaveBeenCalled()
@@ -949,7 +949,7 @@ describe('ExamDetailPage', () => {
 
     await screen.findByText('Exam finalized. Variant generation is now available.')
 
-    const breadcrumbLink = screen.getByRole('link', { name: 'Course Details' })
+    const breadcrumbLink = screen.getByRole('link', { name: 'Back to Course Details' })
     expect(breadcrumbLink).toHaveAttribute('href', '/?course=3')
   })
 

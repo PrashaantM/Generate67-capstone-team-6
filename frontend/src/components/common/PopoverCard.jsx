@@ -5,7 +5,7 @@ import styles from './PopoverCard.module.css'
 
 const VIEWPORT_MARGIN = 12
 
-export default function PopoverCard ({ open, onClose, anchorEl, children }) {
+export default function PopoverCard ({ open, onClose, anchorEl, children, className, style }) {
   const cardRef = useRef(null)
   const [position, setPosition] = useState(null)
 
@@ -71,8 +71,8 @@ export default function PopoverCard ({ open, onClose, anchorEl, children }) {
     <div
       ref={cardRef}
       role="dialog"
-      className={styles.card}
-      style={{ top: position.top, left: position.left }}
+      className={`${styles.card}${className ? ` ${className}` : ''}`}
+      style={{ top: position.top, left: position.left, ...style }}
       onClick={(event) => event.stopPropagation()}
     >
       {children}

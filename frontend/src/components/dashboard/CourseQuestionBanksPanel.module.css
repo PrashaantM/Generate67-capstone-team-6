@@ -38,12 +38,15 @@
 }
 
 .table tbody tr {
-  cursor: pointer;
   transition: background-color 100ms ease;
 }
 
 .table tbody tr:hover {
   background: var(--surface-hover);
+}
+
+.clickableRow {
+  cursor: pointer;
 }
 
 .table tbody tr:last-child td {
@@ -55,27 +58,13 @@
   color: var(--text);
 }
 
-.actionsHeader {
-  text-align: right;
+.nameCell a {
+  color: inherit;
+  text-decoration: none;
 }
 
-.actionsCell {
-  cursor: default;
-  text-align: right;
+.nameCell a:hover,
+.nameCell a:focus-visible {
+  text-decoration: underline;
 }
 
-.openBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 5px 10px;
-  cursor: pointer;
-}
-
-.openBtn:hover {
-  background: var(--surface-hover);
-}

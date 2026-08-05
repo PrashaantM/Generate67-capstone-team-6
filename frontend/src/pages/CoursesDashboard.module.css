@@ -76,18 +76,27 @@
   margin: 0;
 }
 
-.createLink {
+/* Half the height of a .courseCard below. Blue, like every other
+   create/add action on the platform. */
+.createCourseCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
   border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
   padding: 4px 0;
+  color: #fff;
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
 }
-.createLink:hover {
-  color: var(--primary-h);
-  text-decoration: underline;
+.createCourseCard:hover {
+  background: var(--primary-h);
 }
 
 .searchInput {
@@ -225,6 +234,17 @@
   align-items: center;
   gap: 6px;
   font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+/* Matches .detailsTitle so every section heading in the workspace ("Course
+   Details", "Exams", "Question Banks", ...) reads as the same type scale. */
+.sectionTitle {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
   margin: 0;
 }
 
@@ -233,83 +253,259 @@
   color: var(--text-2);
 }
 
-.viewTabs {
+/* Offering (left) and the Analytics/Student Roster rail (right) share one
+   row so the feature cards don't add a whole extra full-width band to the
+   Course Details panel's height. */
+.detailsBodyRow {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
 }
 
-.viewTabBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+.offeringRow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.offeringRowTopLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offeringCards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.offeringCard {
+  position: relative;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
   background: var(--surface);
+  min-width: 150px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.offeringCard:hover {
+  border-color: var(--border-strong);
+}
+.offeringCard.selected {
+  border-color: var(--primary);
+  background: var(--surface-selected);
+}
+
+/* The card's own clickable region -- the overflow menu sits in the
+   top-right corner (see .offeringCardMenu) so it needs room on that side. */
+.offeringCardMain {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  padding: 9px 34px 9px 14px;
+  font-family: var(--font);
+  color: inherit;
+  border-radius: var(--radius);
+}
+
+.offeringCardMenu {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.offeringCardTerm {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.offeringCard.selected .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringCardSection {
+  font-size: 0.76rem;
   color: var(--text-2);
+  margin-top: 2px;
+}
+
+.offeringCardNew {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  cursor: pointer;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
   font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 7px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  min-width: 130px;
 }
-.viewTabBtn:hover:not(:disabled) {
-  background: var(--surface-hover);
+.offeringCardNew:hover:not(:disabled) {
+  border-color: var(--primary-h);
+  background: var(--primary-h);
 }
-.viewTabBtn.active {
-  background: var(--primary-light);
-  border-color: var(--primary);
-  color: var(--primary-h);
-}
-.viewTabBtn:disabled {
+.offeringCardNew:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.offeringRow {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.offeringRowControls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.offeringSelect {
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+/* Small, deliberately understated trigger -- archived offerings are a
+   rarely-used escape hatch (unarchive only), not a peer of the New
+   Offering action. */
+.archivedOfferingsTrigger {
+  align-self: center;
+  border: none;
+  background: none;
+  color: var(--text-3);
   font-family: var(--font);
-  font-size: 0.8rem;
-  padding: 6px 8px;
-  max-width: 260px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.archivedOfferingsTrigger:hover {
+  color: var(--text-2);
+  text-decoration: underline;
 }
 
-.collaboratorsRow {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
+.archivedOfferingsPanel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
+  min-width: 220px;
 }
 
-.collaboratorsTopLine {
+.archivedOfferingRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding: 4px 6px;
 }
 
-.collaboratorActions {
+.archivedOfferingLabel {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.archivedOfferingUnarchiveBtn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.archivedOfferingUnarchiveBtn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.archivedOfferingUnarchiveBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ==================== ANALYTICS / STUDENT ROSTER RAIL ==================== */
+/* Side by side, each 1.5x the width and 2x the height of the previous
+   compact rail card (190px/~51px), docked to the right of the offering row. */
+.featureCards {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+.featureCard {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 14px;
+  width: 285px;
+  height: 102px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.featureCard:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+}
+
+/* Tinted to match the "Analytics Available" status badge, since this card
+   links straight into that same analytics view. */
+.featureCardAnalytics {
+  border-color: var(--status-results-bg);
+  background: var(--status-results-bg);
+}
+.featureCardAnalytics:hover {
+  border-color: var(--status-results-text);
+  background: var(--status-results-bg);
+}
+
+.featureCardRoster {
+  border-color: var(--primary-light);
+  background: var(--primary-light);
+}
+.featureCardRoster:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.featureIcon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.featureIconAnalytics {
+  background: var(--surface);
+  color: var(--status-results-text);
+}
+
+.featureIconRoster {
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.featureTitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Sits on the same line as the Course Details heading (detailsHeaderRow is
+   a flex row with space-between), wrapping onto its own line only when the
+   title + collaborators together don't fit. */
+.collaboratorsInline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -336,6 +532,26 @@
 }
 .addCollaboratorBtn:hover {
   background: var(--surface-hover);
+}
+
+.addCollaboratorAction {
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addCollaboratorAction:hover {
+  background: var(--primary-h);
+}
+.addCollaboratorAction:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .addCollaboratorForm {
@@ -417,6 +633,10 @@
 }
 
 /* ==================== SECTION 2: MAIN CONTENT WORKSPACE ==================== */
+/* Single big card filling the remaining vertical space below the compact
+   Course Details panel above — the same shape/size this section always
+   had; only its inner content (Exams | Question Banks split, or an
+   embedded Roster/Reports/Analytics panel) changes. */
 .workspaceContent {
   flex: 1;
   min-height: 200px;
@@ -425,10 +645,41 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Default "Exams" view: exams and question banks each take half the
+   workspace width, divided by a hairline rather than a second nested card. */
+.bottomSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+
+.bottomSplitPane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.bottomSplitPaneDivider {
+  border-left: 1px solid var(--border);
+  padding-left: 24px;
+}
+
+.splitCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .workspaceEmptyState {
-  height: 100%;
+  flex: 1;
   min-height: 240px;
   display: flex;
   flex-direction: column;
@@ -455,42 +706,6 @@
   font-size: 0.85rem;
 }
 
-.backToExamsRow {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 12px;
-}
-
-.backToExamsBtn {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 7px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 140ms ease;
-}
-.backToExamsBtn:hover {
-  background: var(--surface-hover);
-}
-
-.examsView {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.examsViewHeader {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
 .createExamBtn {
   border: none;
   border-radius: var(--radius-sm);
@@ -507,10 +722,10 @@
 }
 
 .assignBankBtn {
-  border: 1px solid var(--border-strong);
+  border: none;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--primary);
+  color: #fff;
   font-family: var(--font);
   font-size: 0.82rem;
   font-weight: 700;
@@ -518,22 +733,7 @@
   cursor: pointer;
 }
 .assignBankBtn:hover {
-  background: var(--surface-hover);
-}
-
-.viewAllExamsLink {
-  align-self: flex-start;
-  border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  padding: 0;
-}
-.viewAllExamsLink:hover {
-  color: var(--primary-h);
-  text-decoration: underline;
+  background: var(--primary-h);
 }
 
 .analyticsView {
@@ -616,12 +816,83 @@
   color: #fff;
 }
 
+/* PopoverCard's own padding is zeroed for this instance (see
+   .historyPopoverCard) so this panel owns it instead -- that keeps the
+   resize handles flush with the popover's true outer edge. Overflow is
+   forced back to visible (PopoverCard defaults to auto, which per the CSS
+   overflow spec would also clip the x-axis) so the resize handles, which
+   sit a few px outside the box on purpose, stay reachable; the inner
+   .memberHistoryPanel does its own scrolling instead. */
+.historyPopoverCard {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
 .memberHistoryPanel {
-  margin-top: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  min-width: 220px;
+  height: 100%;
+  padding: 0.9rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.historyResizeHandle {
+  position: absolute;
+  z-index: 2;
+}
+.historyResizeN,
+.historyResizeS {
+  left: 6px;
+  right: 6px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.historyResizeN {
+  top: -4px;
+}
+.historyResizeS {
+  bottom: -4px;
+}
+.historyResizeE,
+.historyResizeW {
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.historyResizeE {
+  right: -4px;
+}
+.historyResizeW {
+  left: -4px;
+}
+.historyResizeNE,
+.historyResizeSW {
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.historyResizeNE {
+  top: -4px;
+  right: -4px;
+}
+.historyResizeSW {
+  bottom: -4px;
+  left: -4px;
+}
+.historyResizeNW,
+.historyResizeSE {
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.historyResizeNW {
+  top: -4px;
+  left: -4px;
+}
+.historyResizeSE {
+  bottom: -4px;
+  right: -4px;
 }
 
 .memberHistoryList {
@@ -665,5 +936,34 @@
   }
   .resizer {
     display: none;
+  }
+  .bottomSplit {
+    grid-template-columns: 1fr;
+    gap: 20px 0;
+  }
+  .bottomSplitPaneDivider {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+  }
+  .detailsBodyRow {
+    flex-direction: column;
+  }
+  .featureCards {
+    width: 100%;
+  }
+  .featureCard {
+    flex: 1;
+    width: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .featureCards {
+    flex-direction: column;
+  }
+  .featureCard {
+    width: 100%;
   }
 }

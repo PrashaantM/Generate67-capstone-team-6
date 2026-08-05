@@ -369,15 +369,20 @@ async def archive_course(
         user_id,
     )
 
+    # Only offerings that were active get flagged as cascade-archived, so
+    # unarchiving the course later restores exactly these and leaves any
+    # offering that was already archived on its own untouched.
     await db.execute(
         """
         UPDATE course_offering
-        SET status = 'archived'
+        SET status = 'archived',
+            archived_by_course_archive = TRUE
         WHERE course_id = $1
+          AND status = 'active'
         """,
         course_id,
     )
-    
+
     await write_audit_log(
         db,
         action="course.archive",
@@ -420,11 +425,15 @@ async def unarchive_course(
         user_id,
     )
 
+    # Only restore offerings that this course's own archive action cascaded
+    # onto -- an offering archived independently beforehand stays archived.
     await db.execute(
         """
         UPDATE course_offering
-        SET status = 'active'
+        SET status = 'active',
+            archived_by_course_archive = FALSE
         WHERE course_id = $1
+          AND archived_by_course_archive = TRUE
         """,
         course_id,
     )
@@ -785,7 +794,8 @@ async def archive_course_offering(
     row = await db.fetchrow(
         """
         UPDATE course_offering
-        SET status = 'archived'
+        SET status = 'archived',
+            archived_by_course_archive = FALSE
         WHERE offering_id = $1
         RETURNING
             offering_id,
@@ -837,7 +847,8 @@ async def unarchive_course_offering(
     row = await db.fetchrow(
         """
         UPDATE course_offering
-        SET status = 'active'
+        SET status = 'active',
+            archived_by_course_archive = FALSE
         WHERE offering_id = $1
         RETURNING
             offering_id,

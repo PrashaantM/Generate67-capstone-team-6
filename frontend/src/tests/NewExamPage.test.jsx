@@ -81,10 +81,10 @@ describe('NewExamPage', () => {
     expect(createExam).not.toHaveBeenCalled()
   })
 
-  it('shows a single Course Details breadcrumb when arriving from the Course Details page', async () => {
+  it('shows a single Back to Course Details breadcrumb when arriving from the Course Details page', async () => {
     renderPage({ offeringId: 32, courseId: 5, offeringLabel: 'MATH 101 · Winter Term 1 2026 · Section 001' })
 
-    expect(await screen.findByRole('link', { name: 'Course Details' })).toHaveAttribute('href', '/?course=5')
+    expect(await screen.findByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=5')
     expect(screen.queryByRole('link', { name: 'Exams' })).not.toBeInTheDocument()
     expect(screen.queryByText('MATH 101 · Winter Term 1 2026 · Section 001')).not.toBeInTheDocument()
   })
@@ -94,6 +94,6 @@ describe('NewExamPage', () => {
 
     expect(await screen.findByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
     expect(screen.getByRole('link', { name: 'MATH 101 · Winter Term 1 2026 · Section 001' })).toHaveAttribute('href', '/exams')
-    expect(screen.queryByRole('link', { name: 'Course Details' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
   })
 })

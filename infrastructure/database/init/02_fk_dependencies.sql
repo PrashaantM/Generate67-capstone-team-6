@@ -30,7 +30,12 @@ CREATE TABLE IF NOT EXISTS course_offering (
     term                VARCHAR(50) NOT NULL,
     year                INTEGER NOT NULL,
     status              VARCHAR(20) NOT NULL DEFAULT 'active'
-                            CHECK (status IN ('active', 'archived'))
+                            CHECK (status IN ('active', 'archived')),
+    -- Kept in sync with migrations/0014_course_offering_archive_cascade.sql
+    -- so fresh installs get the same schema without waiting on migrations.py.
+    -- True when this offering's archived status came from its parent course
+    -- being archived (a cascade), not from an explicit per-offering archive.
+    archived_by_course_archive BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- ER #6 Question

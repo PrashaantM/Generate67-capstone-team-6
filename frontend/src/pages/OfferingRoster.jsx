@@ -44,7 +44,12 @@ function formatEnrolledDate(value) {
 // its own /offerings/:offeringId/roster route so useParams() has nothing
 // to read. Standalone route usage is unaffected — the props simply fall
 // back to the route/search params it already relied on.
-export default function OfferingRoster({ offeringId: offeringIdProp, courseId: courseIdProp, embedded = false } = {}) {
+export default function OfferingRoster({
+  offeringId: offeringIdProp,
+  courseId: courseIdProp,
+  embedded = false,
+  onOpenReports,
+} = {}) {
   const params = useParams()
   const [searchParams] = useSearchParams()
   const offeringId = offeringIdProp ?? params.offeringId
@@ -328,16 +333,6 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
     }
   }
 
-  // Embedded-mode top action bar: opens the (already-open-by-default) CSV
-  // panel and clicks its existing hidden file input, rather than
-  // duplicating the file-selection/parsing logic here.
-  function handleTopImportCsvClick() {
-    setCsvPanelOpen(true)
-    window.requestAnimationFrame(() => {
-      document.getElementById('roster-csv-input')?.click()
-    })
-  }
-
   function handleExportRoster() {
     const header = ['Student Number', 'First Name', 'Last Name', 'Email', 'Enrolled']
     const rows = students.map((student) => [
@@ -421,24 +416,20 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
             onClick={openAddRow}
             disabled={isArchived}
           >
-            + Add Student
+            Add a Student
           </button>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnSecondary}`}
-            onClick={handleTopImportCsvClick}
-            disabled={isArchived}
-          >
-            Import CSV
-          </button>
-          <button
-            type="button"
-            className={`${styles.btn} ${styles.btnSecondary}`}
-            onClick={handleExportRoster}
-            disabled={students.length === 0}
-          >
-            Export
-          </button>
+          {onOpenReports && (
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnSecondary} ${styles.btnWithIcon}`}
+              onClick={onOpenReports}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="5" y1="21" x2="5" y2="12" /><line x1="12" y1="21" x2="12" y2="7" /><line x1="19" y1="21" x2="19" y2="15" />
+              </svg>
+              Student Reports
+            </button>
+          )}
         </div>
       )}
 
@@ -623,7 +614,7 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
                 onClick={openAddRow}
                 disabled={isArchived}
               >
-                + Add a Student
+                Add a Student
               </button>
             )
           ))}
@@ -631,15 +622,25 @@ export default function OfferingRoster({ offeringId: offeringIdProp, courseId: c
       </section>
 
       <section className={styles.panel}>
-        <button
-          type="button"
-          className={styles.sectionToggle}
-          onClick={() => setRosterPanelOpen((open) => !open)}
-          aria-expanded={rosterPanelOpen}
-        >
-          <span className={styles.chevron} aria-hidden="true">{rosterPanelOpen ? '▾' : '▸'}</span>
-          Roster ({students.length})
-        </button>
+        <div className={styles.rosterHeaderRow}>
+          <button
+            type="button"
+            className={styles.sectionToggle}
+            onClick={() => setRosterPanelOpen((open) => !open)}
+            aria-expanded={rosterPanelOpen}
+          >
+            <span className={styles.chevron} aria-hidden="true">{rosterPanelOpen ? '▾' : '▸'}</span>
+            Roster ({students.length})
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnSecondary}`}
+            onClick={handleExportRoster}
+            disabled={students.length === 0}
+          >
+            Export
+          </button>
+        </div>
 
         {rosterPanelOpen && (
           <>

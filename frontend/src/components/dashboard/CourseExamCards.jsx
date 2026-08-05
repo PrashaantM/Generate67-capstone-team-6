@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import StatusBadge from '../common/StatusBadge'
 import EmptyState from '../common/EmptyState'
 import Tooltip from '../common/Tooltip'
@@ -19,19 +19,29 @@ function formatAvgScore (value) {
   return `${Number(value).toFixed(0)}%`
 }
 
-// Ongoing/Graded are instructor-only, UI-level status overrides ("Ongoing"
-// pins a card to the top of the list, "Graded" adds a badge) — cosmetic
-// only, never sent to the backend. "Mark Complete" is the one real action
-// here: it's the same PATCH-to-completed call as Manage Exams' "Exam
-// Complete" (see useExamCompletion), so it's gated by the real exam status
-// rather than by an override.
+function isExamToday (examDate) {
+  if (!examDate) return false
+  const now = new Date()
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return examDate === todayStr
+}
+
+function isExamOngoing (exam) {
+  return exam.status === 'finalized' && isExamToday(exam.exam_date)
+}
+
+// "Ongoing" is derived automatically (a finalized exam whose exam_date is
+// today) rather than instructor-toggled. "Graded" is derived from the real
+// analytics_available status. Both are display-only. "Mark Complete" is the
+// one real action here: it's the same PATCH-to-completed call as Manage
+// Exams' "Exam Complete" (see useExamCompletion).
 export default function CourseExamCards ({
   exams,
   loading,
   error,
   performanceMap = {},
-  overrides = {},
-  onToggleOverride,
+  pinnedIds = {},
+  onPinExam = () => {},
   onMarkComplete,
   onOpenExam,
   order = [],
@@ -47,17 +57,30 @@ export default function CourseExamCards ({
   // Ongoing always takes priority over manual drag order — it's meant to
   // surface a card regardless of where it was dragged. The sort is stable,
   // so drag order is fully preserved within the ongoing/non-ongoing groups.
+  // A card that has ever been ongoing stays pinned to the top (via
+  // pinnedIds) even once its ongoing day has passed or it's completed.
   const sortedExams = [...orderedExams].sort((a, b) => {
-    const aOngoing = overrides[a.exam_id]?.ongoing ? 1 : 0
-    const bOngoing = overrides[b.exam_id]?.ongoing ? 1 : 0
-    return bOngoing - aOngoing
+    const aPinned = pinnedIds[a.exam_id] || isExamOngoing(a) ? 1 : 0
+    const bPinned = pinnedIds[b.exam_id] || isExamOngoing(b) ? 1 : 0
+    return bPinned - aPinned
   })
+
+  // Register newly-ongoing exams as permanently pinned so they keep their
+  // top position after the ongoing day passes or the exam is completed.
+  useEffect(() => {
+    exams.forEach((exam) => {
+      if (isExamOngoing(exam) && !pinnedIds[exam.exam_id]) {
+        onPinExam(exam.exam_id)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exams])
 
   const dragEnabled = showOverrideControls
   const { handleProps, dropProps, draggedId } = useDragReorder(sortedExams, 'exam_id', onReorder)
 
-  // FLIP: whenever a render reorders the cards (an override toggle pinning
-  // one to the top, or a manual drag), slide each one from its previous
+  // FLIP: whenever a render reorders the cards (an exam becoming ongoing and
+  // pinning to the top, or a manual drag), slide each one from its previous
   // screen position into its new one instead of letting it silently jump —
   // a reorder is otherwise easy to miss.
   useLayoutEffect(() => {
@@ -101,7 +124,8 @@ export default function CourseExamCards ({
   return (
     <div className={styles.grid}>
       {sortedExams.map((exam) => {
-        const override = overrides[exam.exam_id] || {}
+        const isOngoing = isExamOngoing(exam)
+        const isGraded = exam.status === 'analytics_available'
         return (
           <div
             key={exam.exam_id}
@@ -138,12 +162,12 @@ export default function CourseExamCards ({
                 <StatusBadge status={exam.status} />
               </div>
 
-              {(override.ongoing || override.graded) && (
+              {(isOngoing || isGraded) && (
                 <div className={styles.overrideBadges}>
-                  {override.ongoing && (
+                  {isOngoing && (
                     <span className={`${styles.overridePill} ${styles.ongoingPill}`}>Ongoing</span>
                   )}
-                  {override.graded && (
+                  {isGraded && (
                     <span className={`${styles.overridePill} ${styles.gradedPill}`}>Graded</span>
                   )}
                 </div>
@@ -157,50 +181,29 @@ export default function CourseExamCards ({
               </div>
             </button>
 
-            <div className={styles.cardFooter}>
-              <button type="button" className={styles.openExamBtn} onClick={() => onOpenExam(exam)}>
-                Open Exam
-              </button>
-
-              {showOverrideControls && exam.status === 'completed' && (
+            {showOverrideControls && exam.status === 'completed' && (
+              <div className={styles.cardFooter}>
                 <div className={styles.overrideControls}>
                   <span className={`${styles.overrideToggle} ${styles.overrideTogglePurpleActive}`}>
                     Completed
                   </span>
                 </div>
-              )}
+              </div>
+            )}
 
-              {showOverrideControls && (exam.status === 'draft' || exam.status === 'finalized') && (
+            {showOverrideControls && isOngoing && (
+              <div className={styles.cardFooter}>
                 <div className={styles.overrideControls}>
-                  {override.graded ? (
-                    <button
-                      type="button"
-                      className={`${styles.overrideToggle} ${styles.overrideTogglePurple}`}
-                      onClick={() => onMarkComplete(exam)}
-                    >
-                      Mark Complete
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`${styles.overrideToggle}${override.ongoing ? ` ${styles.overrideToggleActive}` : ''}`}
-                      aria-pressed={Boolean(override.ongoing)}
-                      onClick={() => onToggleOverride(exam, 'ongoing')}
-                    >
-                      {override.ongoing ? '✓ Ongoing' : 'Mark Ongoing'}
-                    </button>
-                  )}
                   <button
                     type="button"
-                    className={`${styles.overrideToggle}${override.graded ? ` ${styles.overrideToggleActive}` : ''}`}
-                    aria-pressed={Boolean(override.graded)}
-                    onClick={() => onToggleOverride(exam, 'graded')}
+                    className={`${styles.overrideToggle} ${styles.overrideTogglePurple}`}
+                    onClick={() => onMarkComplete(exam)}
                   >
-                    {override.graded ? '✓ Graded' : 'Mark Graded'}
+                    Mark Complete
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )
       })}

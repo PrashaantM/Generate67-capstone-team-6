@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   addCourseMember,
@@ -23,6 +23,9 @@ import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
+import Dropdown from '../components/common/Dropdown'
+import PopoverCard from '../components/common/PopoverCard'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
@@ -34,10 +37,29 @@ import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
-const EXAM_OVERRIDES_STORAGE_KEY = 'courseDashboard.examStatusOverrides'
+const EXAM_PINNED_STORAGE_KEY = 'courseDashboard.examPinned'
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
+
+// Collaborator history popover: wide enough that a typical entry doesn't
+// wrap, tall enough for ~4 entries (and no shorter than that even with
+// fewer), then freely resizable by hand from there.
+const HISTORY_DEFAULT_WIDTH = 420
+const HISTORY_MIN_WIDTH = 260
+const HISTORY_DEFAULT_HEIGHT = 220
+const HISTORY_MIN_HEIGHT = 140
+const HISTORY_MARGIN = 10
+const HISTORY_RESIZE_CURSORS = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+}
 const MAX_SIDEBAR_WIDTH = 560
 
 // The default split (28%/72%, via CSS) is represented by a null width —
@@ -64,29 +86,31 @@ function saveSidebarWidth(width) {
   }
 }
 
-// UI-level "Ongoing"/"Graded" toggles are purely cosmetic (sort/badge only)
-// and never sent to the backend, so a small localStorage cache is enough —
-// no API contract to keep in sync with.
-function loadExamOverrides() {
+// Once a finalized exam's date matches "today" it's flagged Ongoing and
+// pinned to the top of the list (see CourseExamCards). The pin itself is
+// purely cosmetic (sort order only, never sent to the backend) but needs to
+// persist so the card stays pinned after the ongoing day passes or the exam
+// is completed — a small localStorage cache is enough for that.
+function loadExamPinned() {
   try {
-    const raw = window.localStorage.getItem(EXAM_OVERRIDES_STORAGE_KEY)
+    const raw = window.localStorage.getItem(EXAM_PINNED_STORAGE_KEY)
     return raw ? JSON.parse(raw) : {}
   } catch {
     return {}
   }
 }
 
-function saveExamOverrides(overrides) {
+function saveExamPinned(pinned) {
   try {
-    window.localStorage.setItem(EXAM_OVERRIDES_STORAGE_KEY, JSON.stringify(overrides))
+    window.localStorage.setItem(EXAM_PINNED_STORAGE_KEY, JSON.stringify(pinned))
   } catch {
-    // Ignore storage failures (private browsing, quota, etc.) — overrides
+    // Ignore storage failures (private browsing, quota, etc.) — the pin
     // simply won't persist across reloads.
   }
 }
 
 // Manual drag order per course, keyed by course_id -> ordered exam_id list.
-// Same cosmetic, localStorage-only treatment as examOverrides above.
+// Same cosmetic, localStorage-only treatment as examPinned above.
 function loadExamOrder() {
   try {
     const raw = window.localStorage.getItem(EXAM_ORDER_STORAGE_KEY)
@@ -203,6 +227,13 @@ export default function CoursesDashboard() {
   const [memberEmail, setMemberEmail] = useState('')
   const [addingMember, setAddingMember] = useState(false)
   const [removingMemberId, setRemovingMemberId] = useState(null)
+  const [historyAnchor, setHistoryAnchor] = useState(null)
+  const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
+  const detailsPanelRef = useRef(null)
+  // Width/height/offset (px) for the resizable history popover. Null until
+  // the popover opens and its default size is computed from content/space
+  // available, then reset to null on close so the next open recomputes it.
+  const [historyBox, setHistoryBox] = useState(null)
 
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [createForm, setCreateForm] = useState(emptyForm)
@@ -213,7 +244,7 @@ export default function CoursesDashboard() {
   const [examsLoading, setExamsLoading] = useState(false)
   const [examsError, setExamsError] = useState('')
   const [performanceMap, setPerformanceMap] = useState({})
-  const [examOverrides, setExamOverrides] = useState(() => loadExamOverrides())
+  const [examPinned, setExamPinned] = useState(() => loadExamPinned())
   const [examOrder, setExamOrder] = useState(() => loadExamOrder())
 
   const [offerings, setOfferings] = useState([])
@@ -363,17 +394,19 @@ export default function CoursesDashboard() {
     loadOfferings()
   }, [loadOfferings])
 
-  // Keep the selected offering pointed at a real offering for the current
-  // course: re-pick the "current" one whenever the course changes or the
-  // previously-selected offering disappears (e.g. archived elsewhere), but
-  // otherwise leave the user's manual selection alone.
+  // Keep the selected offering pointed at a real, active offering for the
+  // current course: re-pick the "current" one whenever the course changes,
+  // the previously-selected offering disappears, or it gets archived (it's
+  // no longer rendered as a card, so offering-scoped actions shouldn't keep
+  // targeting it), but otherwise leave the user's manual selection alone.
   useEffect(() => {
     setSelectedOfferingId((current) => {
-      const stillExists = offerings.some(
-        (offering) => String(offering.offering_id) === String(current)
+      const stillActive = offerings.some(
+        (offering) =>
+          String(offering.offering_id) === String(current) && offering.status !== 'archived'
       )
-      if (stillExists) return current
-      const best = pickCurrentOffering(offerings)
+      if (stillActive) return current
+      const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
   }, [offerings])
@@ -383,6 +416,18 @@ export default function CoursesDashboard() {
       offerings.find((offering) => String(offering.offering_id) === String(selectedOfferingId)) ||
       null,
     [offerings, selectedOfferingId]
+  )
+
+  // Archived offerings live in a compact "Archived (N)" dropdown next to New
+  // Offering rather than as full cards, since the only action available on
+  // them is unarchiving.
+  const activeOfferings = useMemo(
+    () => offerings.filter((offering) => offering.status !== 'archived'),
+    [offerings]
+  )
+  const archivedOfferings = useMemo(
+    () => offerings.filter((offering) => offering.status === 'archived'),
+    [offerings]
   )
 
   const loadMembers = useCallback(() => {
@@ -434,6 +479,117 @@ export default function CoursesDashboard() {
     if (!showMemberHistory) return
     loadMemberHistory()
   }, [showMemberHistory, loadMemberHistory])
+
+  // Reset so the next open recomputes a fresh default size/position instead
+  // of reopening at wherever the user last resized/dragged it to.
+  useEffect(() => {
+    if (!showMemberHistory) setHistoryBox(null)
+  }, [showMemberHistory])
+
+  // Default size: wide enough that entries don't need to wrap, at least
+  // HISTORY_MIN_WIDTH regardless of how close the anchor sits to the panel's
+  // right edge; tall enough for ~4 entries regardless of how many are
+  // actually loaded yet. When the anchor doesn't have HISTORY_MIN_WIDTH of
+  // room to its right, the popover is shifted left (never past the panel's
+  // own left border) instead of shrunk, so both edges stay inside the
+  // Course Details panel.
+  useLayoutEffect(() => {
+    if (!showMemberHistory || historyBox || !historyAnchor || !detailsPanelRef.current) return
+    const anchorRect = historyAnchor.getBoundingClientRect()
+    const panelRect = detailsPanelRef.current.getBoundingClientRect()
+    const panelInnerWidth = Math.max(0, panelRect.right - panelRect.left - 2 * HISTORY_MARGIN)
+    const availableRight = panelRect.right - anchorRect.left - HISTORY_MARGIN
+    const width = Math.min(
+      HISTORY_DEFAULT_WIDTH,
+      Math.max(HISTORY_MIN_WIDTH, availableRight),
+      panelInnerWidth || HISTORY_MIN_WIDTH
+    )
+    const maxShiftLeft = Math.max(0, anchorRect.left - (panelRect.left + HISTORY_MARGIN))
+    const overflow = anchorRect.left + width - (panelRect.right - HISTORY_MARGIN)
+    const offsetX = overflow > 0 ? -Math.min(overflow, maxShiftLeft) : 0
+    setHistoryBox({
+      width,
+      height: HISTORY_DEFAULT_HEIGHT,
+      offsetX,
+      offsetY: 0,
+    })
+  }, [showMemberHistory, historyAnchor, historyBox])
+
+  // Drag-to-resize from any of the popover's 8 edges/corners. North/west
+  // handles grow the box "in place" from the fixed anchor corner by pairing
+  // a size change with an equal-and-opposite translate offset, so the edge
+  // under the cursor actually moves instead of only the opposite edge.
+  function beginHistoryResize(event, direction) {
+    event.preventDefault()
+    if (!historyBox || !historyAnchor || !detailsPanelRef.current) return
+    const anchorRect = historyAnchor.getBoundingClientRect()
+    const panelRect = detailsPanelRef.current.getBoundingClientRect()
+    const startX = event.clientX
+    const startY = event.clientY
+    const { width: startWidth, height: startHeight, offsetX: startOffsetX, offsetY: startOffsetY } = historyBox
+    const maxRight = panelRect.right - HISTORY_MARGIN
+    const minLeft = panelRect.left + HISTORY_MARGIN
+    const anchorLeft = anchorRect.left
+
+    document.body.style.cursor = HISTORY_RESIZE_CURSORS[direction]
+    document.body.style.userSelect = 'none'
+
+    function handleMove(moveEvent) {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      let width = startWidth
+      let height = startHeight
+      let offsetX = startOffsetX
+      let offsetY = startOffsetY
+      let clampedRight = false
+
+      if (direction.includes('e')) {
+        const boxLeft = anchorLeft + startOffsetX
+        // The box's left edge is fixed while resizing east, so the panel's
+        // right border is a hard ceiling on width -- never relaxed past it,
+        // even when that's below HISTORY_MIN_WIDTH on a narrow panel.
+        const available = Math.max(0, maxRight - boxLeft)
+        const effectiveMin = Math.min(HISTORY_MIN_WIDTH, available)
+        const raw = startWidth + dx
+        width = Math.min(Math.max(raw, effectiveMin), available)
+        clampedRight = raw >= available
+      } else if (direction.includes('w')) {
+        const boxRight = anchorLeft + startOffsetX + startWidth
+        // The box's right edge is fixed while resizing west, so the panel's
+        // left border is the hard ceiling here.
+        const available = Math.max(0, boxRight - minLeft)
+        const effectiveMin = Math.min(HISTORY_MIN_WIDTH, available)
+        const raw = startWidth - dx
+        width = Math.min(Math.max(raw, effectiveMin), available)
+        offsetX = startOffsetX - (width - startWidth)
+      }
+
+      if (direction.includes('s')) {
+        height = Math.max(startHeight + dy, HISTORY_MIN_HEIGHT)
+      } else if (direction.includes('n')) {
+        const raw = startHeight - dy
+        height = Math.max(raw, HISTORY_MIN_HEIGHT)
+        offsetY = startOffsetY - (height - startHeight)
+      }
+
+      setHistoryBox({ width, height, offsetX, offsetY })
+      // Once resizing east and the container's right border is reached,
+      // fall back to the plain arrow cursor to signal there's no more room
+      // to grow -- rather than continuing to show a resize cursor that
+      // implies the drag would still do something.
+      document.body.style.cursor = clampedRight ? 'default' : HISTORY_RESIZE_CURSORS[direction]
+    }
+
+    function handleUp() {
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleUp)
+    }
+
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleUp)
+  }
 
   const isCourseOwner = Boolean(
     course && user?.user_id != null && Number(course.created_by_user_id) === Number(user.user_id)
@@ -596,29 +752,29 @@ export default function CoursesDashboard() {
 
   const isCourseArchived = course?.status === 'archived'
 
-  const offeringMenuItems = currentOffering
-    ? currentOffering.status === 'archived'
+  function getOfferingMenuItems(offering) {
+    return offering.status === 'archived'
       ? [
           {
             label: 'Unarchive Offering',
-            onClick: () => handleUnarchiveOffering(currentOffering.offering_id),
+            onClick: () => handleUnarchiveOffering(offering.offering_id),
             disabled: savingOffering || isCourseArchived,
           },
         ]
       : [
           {
             label: 'Edit Offering',
-            onClick: () => openEditOfferingModal(currentOffering),
+            onClick: () => openEditOfferingModal(offering),
             disabled: savingOffering || isCourseArchived,
           },
           {
             label: 'Archive Offering',
-            onClick: () => handleArchiveOffering(currentOffering.offering_id),
+            onClick: () => handleArchiveOffering(offering.offering_id),
             disabled: savingOffering || isCourseArchived,
             danger: true,
           },
         ]
-    : []
+  }
 
   async function handleArchiveCourse() {
     if (!selectedCourseId) return
@@ -643,7 +799,17 @@ export default function CoursesDashboard() {
     setCourseActionError('')
     try {
       await unarchiveCourse(selectedCourseId)
-      await loadCourses()
+      // Unlike archive (which deselects the course), unarchive leaves the
+      // same course selected -- so the course-detail and offerings state
+      // fetched for it need an explicit refresh here, or the just-restored
+      // offerings would keep showing as archived until the user navigates
+      // away and back.
+      const [courseResponse] = await Promise.all([
+        fetchCourse(selectedCourseId),
+        loadCourses(),
+        loadOfferings(),
+      ])
+      setCourse(courseResponse.data)
       setStatusFilter('active')
     } catch (err) {
       setCourseActionError(getBackendErrorMessage(err, 'Failed to unarchive course.'))
@@ -666,23 +832,23 @@ export default function CoursesDashboard() {
   }
 
   function handleAssignQuestionBank() {
-    navigate(`/courses/${selectedCourseId}/banks`)
+    navigate('/question-banks', {
+      state: {
+        openCreateBank: true,
+        courseId: selectedCourseId,
+        offeringId: currentOffering?.offering_id ?? null,
+      },
+    })
   }
 
-  // Ongoing and Graded are mutually exclusive (an exam is one or the other,
-  // never both), so setting either one clears the other.
-  function handleToggleExamOverride(exam, key) {
-    if (exam.status === 'draft') {
-      notify.error('Finalize this exam before marking it Ongoing or Graded.')
-      return
-    }
-    setExamOverrides((current) => {
-      const existing = current[exam.exam_id] || {}
-      const nextEntry = key === 'ongoing'
-        ? (existing.ongoing ? { ongoing: false, graded: false } : { ongoing: true, graded: false })
-        : (existing.graded ? { ongoing: false, graded: false } : { ongoing: false, graded: true })
-      const next = { ...current, [exam.exam_id]: nextEntry }
-      saveExamOverrides(next)
+  // Called by CourseExamCards the first time a finalized exam's date
+  // matches today, so it stays pinned to the top even after the ongoing day
+  // passes or the exam is later completed.
+  function handlePinExam(examId) {
+    setExamPinned((current) => {
+      if (current[examId]) return current
+      const next = { ...current, [examId]: true }
+      saveExamPinned(next)
       return next
     })
   }
@@ -697,15 +863,6 @@ export default function CoursesDashboard() {
       setCourseExams((current) =>
         current.map((item) => (item.exam_id === exam.exam_id ? { ...item, ...updated } : item))
       )
-      // The cosmetic Ongoing/Graded override no longer applies once the exam
-      // is really completed -- the status badge now reflects that directly.
-      setExamOverrides((current) => {
-        if (!current[exam.exam_id]) return current
-        const next = { ...current }
-        delete next[exam.exam_id]
-        saveExamOverrides(next)
-        return next
-      })
       notify.success('Exam marked complete.')
     } catch (err) {
       notify.error(getBackendErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
@@ -730,6 +887,23 @@ export default function CoursesDashboard() {
     [courseExams]
   )
 
+  // Roster/Reports/Analytics are embedded panels within this page (local
+  // state, not routes), so their back-nav reuses the shared Breadcrumbs
+  // component with onClick items instead of `to` links.
+  const backToCourseCrumb = { label: 'Back to Course Details', onClick: () => setActiveView('exams') }
+  const workspaceBreadcrumbItems =
+    activeView === 'roster'
+      ? [backToCourseCrumb, { label: 'Student Roster' }]
+      : activeView === 'reports'
+        ? [
+            backToCourseCrumb,
+            { label: 'Back to Roster', onClick: () => setActiveView('roster') },
+            { label: 'Student Reports' },
+          ]
+        : activeView === 'analytics'
+          ? [backToCourseCrumb, { label: 'Analytics' }]
+          : []
+
   return (
     <div className={styles.page} ref={pageRef}>
       <aside
@@ -739,17 +913,6 @@ export default function CoursesDashboard() {
       >
         <div className={styles.sidebarHeader}>
           <h1>Courses</h1>
-          <button
-            type="button"
-            className={styles.createLink}
-            onClick={() => {
-              setCreateForm(emptyForm)
-              setCreateError('')
-              setShowCreateModal(true)
-            }}
-          >
-            + Create Course
-          </button>
         </div>
 
         <input
@@ -781,6 +944,20 @@ export default function CoursesDashboard() {
             Archived
           </button>
         </div>
+
+        {statusFilter === 'active' && (
+          <button
+            type="button"
+            className={styles.createCourseCard}
+            onClick={() => {
+              setCreateForm(emptyForm)
+              setCreateError('')
+              setShowCreateModal(true)
+            }}
+          >
+            Create Course
+          </button>
+        )}
 
         {coursesError && <p role="alert">{coursesError}</p>}
 
@@ -837,7 +1014,7 @@ export default function CoursesDashboard() {
       </div>
 
       <section className={styles.workspace}>
-        <div className={styles.detailsPanel}>
+        <div className={styles.detailsPanel} ref={detailsPanelRef}>
           <div className={styles.detailsHeaderRow}>
             <div className={styles.detailsTitleGroup}>
               <h2 className={styles.detailsTitle}>
@@ -877,142 +1054,14 @@ export default function CoursesDashboard() {
               )}
             </div>
 
-            <div className={styles.viewTabs}>
-              <button
-                type="button"
-                className={`${styles.viewTabBtn}${activeView === 'banks' ? ' ' + styles.active : ''}`}
-                disabled={!selectedCourseId}
-                aria-pressed={activeView === 'banks'}
-                onClick={() => setActiveView('banks')}
-              >
-                Question Banks
-              </button>
-              <button
-                type="button"
-                className={`${styles.viewTabBtn}${activeView === 'roster' ? ' ' + styles.active : ''}`}
-                disabled={!selectedCourseId}
-                aria-pressed={activeView === 'roster'}
-                onClick={() => setActiveView('roster')}
-              >
-                Student Roster
-              </button>
-              <button
-                type="button"
-                className={`${styles.viewTabBtn}${activeView === 'reports' ? ' ' + styles.active : ''}`}
-                disabled={!selectedCourseId}
-                aria-pressed={activeView === 'reports'}
-                onClick={() => setActiveView('reports')}
-              >
-                Student Reports
-              </button>
-              <button
-                type="button"
-                className={`${styles.viewTabBtn}${activeView === 'analytics' ? ' ' + styles.active : ''}`}
-                disabled={!selectedCourseId}
-                aria-pressed={activeView === 'analytics'}
-                onClick={() => setActiveView('analytics')}
-              >
-                Analytics
-              </button>
-            </div>
-          </div>
-
-          {selectedCourseId && (
-            <div className={styles.offeringRow}>
-              <span className={styles.collaboratorsLabel}>Offering</span>
-              <div className={styles.offeringRowControls}>
-                {offeringsLoading ? (
-                  <span className={styles.collaboratorsHint}>Loading offerings...</span>
-                ) : offerings.length === 0 ? (
-                  <span className={styles.collaboratorsHint}>No offerings yet.</span>
-                ) : (
-                  <select
-                    className={styles.offeringSelect}
-                    aria-label="Offering"
-                    value={selectedOfferingId ?? ''}
-                    onChange={(event) => setSelectedOfferingId(event.target.value)}
-                  >
-                    {offerings.map((offering) => (
-                      <option key={offering.offering_id} value={offering.offering_id}>
-                        {offering.term} {offering.year} · Section {offering.section}
-                        {offering.status === 'archived' ? ' (Archived)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  type="button"
-                  className={styles.addCollaboratorBtn}
-                  onClick={openCreateOfferingModal}
-                  disabled={isCourseArchived}
-                >
-                  + New Offering
-                </button>
-                {currentOffering && (
-                  <OverflowMenu label="Offering actions" items={offeringMenuItems} />
-                )}
-              </div>
-              {offeringActionError && (
-                <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
-              )}
-            </div>
-          )}
-
-          <div className={styles.collaboratorsRow}>
-            <div className={styles.collaboratorsTopLine}>
-              <span className={styles.collaboratorsLabel}>Collaborators</span>
-              <div className={styles.collaboratorActions}>
-                {selectedCourseId && (
-                  <button
-                    type="button"
-                    className={styles.addCollaboratorBtn}
-                    onClick={() => setShowMemberHistory((current) => !current)}
-                  >
-                    {showMemberHistory ? 'Hide History' : 'History'}
-                  </button>
-                )}
-                {selectedCourseId && isCourseOwner && (
-                  <button
-                    type="button"
-                    className={styles.addCollaboratorBtn}
-                    onClick={() => setShowAddForm((current) => !current)}
-                  >
-                    + Add Collaborator
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {!selectedCourseId ? (
-              <p className={styles.collaboratorsHint}>Select a course to manage collaborators.</p>
-            ) : (
-              <>
-                {membersError && <p role="alert">{membersError}</p>}
-
-                {showAddForm && (
-                  <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
-                    <input
-                      type="email"
-                      placeholder="instructor2@example.com"
-                      aria-label="Collaborator email"
-                      value={memberEmail}
-                      onChange={(event) => setMemberEmail(event.target.value)}
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className={styles.addCollaboratorBtn}
-                      disabled={addingMember || !memberEmail.trim()}
-                    >
-                      {addingMember ? 'Adding...' : 'Add'}
-                    </button>
-                  </form>
-                )}
+            {selectedCourseId && (
+              <div className={styles.collaboratorsInline}>
+                <span className={styles.collaboratorsLabel}>Collaborators</span>
 
                 {membersLoading ? (
-                  <p className={styles.collaboratorsHint}>Loading collaborators...</p>
+                  <span className={styles.collaboratorsHint}>Loading...</span>
                 ) : members.length === 0 ? (
-                  <p className={styles.collaboratorsHint}>No collaborators yet.</p>
+                  <span className={styles.collaboratorsHint}>No collaborators yet.</span>
                 ) : (
                   <div className={styles.chipRow}>
                     {visibleMembers.map((member) => (
@@ -1038,7 +1087,7 @@ export default function CoursesDashboard() {
                         className={styles.expandToggle}
                         onClick={() => setCollaboratorsExpanded(true)}
                       >
-                        read more...
+                        +{hiddenMemberCount} more
                       </button>
                     )}
                     {collaboratorsExpanded && hiddenMemberCount > 0 && (
@@ -1053,49 +1102,271 @@ export default function CoursesDashboard() {
                   </div>
                 )}
 
-                {showMemberHistory && (
-                  <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
-                    {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
-                    {memberHistoryLoading ? (
-                      <p className={styles.collaboratorsHint}>Loading history...</p>
-                    ) : memberHistory.length === 0 ? (
-                      <p className={styles.collaboratorsHint}>
-                        No collaborator changes recorded yet.
-                      </p>
-                    ) : (
-                      <ul className={styles.memberHistoryList}>
-                        {memberHistory.map((entry) => (
-                          <li key={entry.audit_id} className={styles.memberHistoryItem}>
-                            <span className={styles.memberHistoryAction}>
-                              {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
-                            </span>
-                            <span className={styles.memberHistoryDetails}>
-                              {entry.details || 'collaborator'}
-                              {entry.actor_email ? ` by ${entry.actor_email}` : ''}
-                            </span>
-                            <span className={styles.memberHistoryTime}>
-                              {entry.created_at
-                                ? new Date(entry.created_at).toLocaleString()
-                                : ''}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                <button
+                  type="button"
+                  ref={setHistoryAnchor}
+                  className={styles.addCollaboratorBtn}
+                  onClick={() => setShowMemberHistory((current) => !current)}
+                >
+                  {showMemberHistory ? 'Hide History' : 'History'}
+                </button>
+                {isCourseOwner && (
+                  <button
+                    type="button"
+                    ref={setAddCollaboratorAnchor}
+                    className={styles.addCollaboratorAction}
+                    onClick={() => setShowAddForm((current) => !current)}
+                  >
+                    Add Collaborator
+                  </button>
+                )}
+
+                {membersError && (
+                  <p className={styles.collaboratorsHint} role="alert">{membersError}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <PopoverCard
+            open={showAddForm}
+            onClose={() => setShowAddForm(false)}
+            anchorEl={addCollaboratorAnchor}
+          >
+            <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
+              <input
+                type="email"
+                placeholder="instructor2@example.com"
+                aria-label="Collaborator email"
+                value={memberEmail}
+                onChange={(event) => setMemberEmail(event.target.value)}
+                required
+              />
+              <button
+                type="submit"
+                className={styles.addCollaboratorAction}
+                disabled={addingMember || !memberEmail.trim()}
+              >
+                {addingMember ? 'Adding...' : 'Add'}
+              </button>
+            </form>
+          </PopoverCard>
+
+          <PopoverCard
+            open={showMemberHistory}
+            onClose={() => setShowMemberHistory(false)}
+            anchorEl={historyAnchor}
+            className={styles.historyPopoverCard}
+            style={
+              historyBox
+                ? {
+                    width: historyBox.width,
+                    height: historyBox.height,
+                    transform:
+                      historyBox.offsetX || historyBox.offsetY
+                        ? `translate(${historyBox.offsetX}px, ${historyBox.offsetY}px)`
+                        : undefined,
+                  }
+                : undefined
+            }
+          >
+            <div className={styles.memberHistoryPanel} aria-label="Collaborator history">
+              {memberHistoryError && <p role="alert">{memberHistoryError}</p>}
+              {memberHistoryLoading ? (
+                <p className={styles.collaboratorsHint}>Loading history...</p>
+              ) : memberHistory.length === 0 ? (
+                <p className={styles.collaboratorsHint}>
+                  No collaborator changes recorded yet.
+                </p>
+              ) : (
+                <ul className={styles.memberHistoryList}>
+                  {memberHistory.map((entry) => (
+                    <li key={entry.audit_id} className={styles.memberHistoryItem}>
+                      <span className={styles.memberHistoryAction}>
+                        {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
+                      </span>
+                      <span className={styles.memberHistoryDetails}>
+                        {entry.details || 'collaborator'}
+                        {entry.actor_email ? ` by ${entry.actor_email}` : ''}
+                      </span>
+                      <span className={styles.memberHistoryTime}>
+                        {entry.created_at
+                          ? new Date(entry.created_at).toLocaleString()
+                          : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {historyBox && (
+              <>
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeN}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'n')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeS}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 's')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'e')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'w')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeNE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'ne')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeNW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'nw')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeSE}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'se')}
+                />
+                <span
+                  className={`${styles.historyResizeHandle} ${styles.historyResizeSW}`}
+                  onMouseDown={(event) => beginHistoryResize(event, 'sw')}
+                />
+              </>
+            )}
+          </PopoverCard>
+
+          {selectedCourseId && (
+            <div className={styles.detailsBodyRow}>
+              <div className={styles.offeringRow}>
+                <div className={styles.offeringRowTopLine}>
+                  <span className={styles.collaboratorsLabel}>Offering</span>
+                </div>
+                {offeringsLoading ? (
+                  <span className={styles.collaboratorsHint}>Loading offerings...</span>
+                ) : (
+                  <div className={styles.offeringCards}>
+                    {offerings.length === 0 && (
+                      <span className={styles.collaboratorsHint}>No offerings yet.</span>
+                    )}
+                    {activeOfferings.map((offering) => {
+                      const isSelected = String(offering.offering_id) === String(selectedOfferingId)
+                      return (
+                        <div
+                          key={offering.offering_id}
+                          className={`${styles.offeringCard}${isSelected ? ' ' + styles.selected : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className={styles.offeringCardMain}
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedOfferingId(offering.offering_id)}
+                          >
+                            <div className={styles.offeringCardTerm}>
+                              {offering.term} {offering.year}
+                            </div>
+                            <div className={styles.offeringCardSection}>
+                              Section {offering.section}
+                            </div>
+                          </button>
+                          <div className={styles.offeringCardMenu}>
+                            <OverflowMenu
+                              label={`${offering.term} ${offering.year} offering actions`}
+                              items={getOfferingMenuItems(offering)}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                    <button
+                      type="button"
+                      className={`${styles.offeringCard} ${styles.offeringCardNew}`}
+                      onClick={openCreateOfferingModal}
+                      disabled={isCourseArchived}
+                    >
+                      New Offering
+                    </button>
+                    {archivedOfferings.length > 0 && (
+                      <Dropdown
+                        trigger={({ open, toggle }) => (
+                          <button
+                            type="button"
+                            className={styles.archivedOfferingsTrigger}
+                            aria-expanded={open}
+                            onClick={toggle}
+                          >
+                            Archived ({archivedOfferings.length})
+                          </button>
+                        )}
+                      >
+                        {({ close }) => (
+                          <div className={styles.archivedOfferingsPanel}>
+                            {archivedOfferings.map((offering) => (
+                              <div key={offering.offering_id} className={styles.archivedOfferingRow}>
+                                <span className={styles.archivedOfferingLabel}>
+                                  {offering.term} {offering.year} · Section {offering.section}
+                                </span>
+                                <button
+                                  type="button"
+                                  className={styles.archivedOfferingUnarchiveBtn}
+                                  disabled={savingOffering || isCourseArchived}
+                                  onClick={() => {
+                                    close()
+                                    handleUnarchiveOffering(offering.offering_id)
+                                  }}
+                                >
+                                  Unarchive
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </Dropdown>
                     )}
                   </div>
                 )}
-              </>
-            )}
-          </div>
+                {offeringActionError && (
+                  <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
+                )}
+              </div>
+
+              <div className={styles.featureCards}>
+                <button
+                  type="button"
+                  className={`${styles.featureCard} ${styles.featureCardAnalytics}`}
+                  aria-label="Analytics"
+                  onClick={() => setActiveView('analytics')}
+                >
+                  <span className={`${styles.featureIcon} ${styles.featureIconAnalytics}`} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureTitle}>Analytics</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.featureCard} ${styles.featureCardRoster}`}
+                  aria-label="Student Roster"
+                  onClick={() => setActiveView('roster')}
+                >
+                  <span className={`${styles.featureIcon} ${styles.featureIconRoster}`} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                  </span>
+                  <span className={styles.featureTitle}>Student Roster</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className={styles.workspaceContent} aria-label="Course workspace">
           {selectedCourseId && activeView !== 'exams' && (
-            <div className={styles.backToExamsRow}>
-              <button type="button" className={styles.backToExamsBtn} onClick={() => setActiveView('exams')}>
-                ← Back to Exams
-              </button>
-            </div>
+            <Breadcrumbs items={workspaceBreadcrumbItems} />
           )}
           {!selectedCourseId ? (
             <div className={styles.workspaceEmptyState}>
@@ -1103,23 +1374,25 @@ export default function CoursesDashboard() {
               <h3>Select a course to get started</h3>
               <p>Choose a course from the list on the left to view details, manage exams, students, and more.</p>
             </div>
-          ) : activeView === 'banks' ? (
-            <CourseQuestionBanksPanel courseId={selectedCourseId} />
           ) : activeView === 'roster' ? (
-            currentOffering ? (
-              <OfferingRoster
-                embedded
-                offeringId={currentOffering.offering_id}
-                courseId={selectedCourseId}
-              />
-            ) : (
-              <EmptyState
-                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
-                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
-              />
-            )
+            <>
+              <h2 className={styles.sectionTitle}>Student Roster</h2>
+              {currentOffering ? (
+                <OfferingRoster
+                  embedded
+                  offeringId={currentOffering.offering_id}
+                  courseId={selectedCourseId}
+                  onOpenReports={() => setActiveView('reports')}
+                />
+              ) : (
+                <EmptyState
+                  title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
+                  description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
+                  actionLabel={offeringsLoading ? undefined : 'New Offering'}
+                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                />
+              )}
+            </>
           ) : activeView === 'reports' ? (
             currentOffering ? (
               <StudentReportsPage
@@ -1131,12 +1404,13 @@ export default function CoursesDashboard() {
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
                 description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
-                actionLabel={offeringsLoading ? undefined : '+ New Offering'}
+                actionLabel={offeringsLoading ? undefined : 'New Offering'}
                 onAction={offeringsLoading ? undefined : openCreateOfferingModal}
               />
             )
           ) : activeView === 'analytics' ? (
             <div className={styles.analyticsView}>
+              <h2 className={styles.sectionTitle}>Analytics</h2>
               <p className={styles.analyticsBanner} role="status">
                 Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
                 trends on all quizzes, midterms, and final.
@@ -1146,8 +1420,8 @@ export default function CoursesDashboard() {
                 loading={examsLoading}
                 error={examsError}
                 performanceMap={performanceMap}
-                overrides={examOverrides}
-                onToggleOverride={handleToggleExamOverride}
+                pinnedIds={examPinned}
+                onPinExam={handlePinExam}
                 onOpenExam={handleOpenExam}
                 showOverrideControls={false}
                 emptyTitle="No analytics available yet"
@@ -1155,40 +1429,45 @@ export default function CoursesDashboard() {
               />
             </div>
           ) : (
-            <div className={styles.examsView}>
-              <div className={styles.examsViewHeader}>
-                <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
-                  Assign Question Bank
-                </button>
-                {currentOffering ? (
-                  <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
-                    Create Exam
-                  </button>
-                ) : (
-                  <p className={styles.collaboratorsHint}>
-                    {offeringsLoading
-                      ? 'Loading offerings…'
-                      : 'Create a course offering first to add exams.'}
-                  </p>
-                )}
+            <div className={styles.bottomSplit}>
+              <div className={styles.bottomSplitPane}>
+                <div className={styles.splitCardHeader}>
+                  <h3 className={styles.sectionTitle}>Exams</h3>
+                  {currentOffering ? (
+                    <button type="button" className={styles.createExamBtn} onClick={handleCreateExam}>
+                      Create Exam
+                    </button>
+                  ) : (
+                    <p className={styles.collaboratorsHint}>
+                      {offeringsLoading
+                        ? 'Loading offerings…'
+                        : 'Create a course offering first to add exams.'}
+                    </p>
+                  )}
+                </div>
+                <CourseExamCards
+                  exams={courseExams}
+                  loading={examsLoading}
+                  error={examsError}
+                  performanceMap={performanceMap}
+                  pinnedIds={examPinned}
+                  onPinExam={handlePinExam}
+                  onMarkComplete={handleMarkExamComplete}
+                  onOpenExam={handleOpenExam}
+                  order={examOrder[selectedCourseId] || []}
+                  onReorder={handleReorderExams}
+                />
               </div>
-              <CourseExamCards
-                exams={courseExams}
-                loading={examsLoading}
-                error={examsError}
-                performanceMap={performanceMap}
-                overrides={examOverrides}
-                onToggleOverride={handleToggleExamOverride}
-                onMarkComplete={handleMarkExamComplete}
-                onOpenExam={handleOpenExam}
-                order={examOrder[selectedCourseId] || []}
-                onReorder={handleReorderExams}
-              />
-              {!examsLoading && !examsError && courseExams.length > 0 && (
-                <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate(`/exams?courseId=${selectedCourseId}`)}>
-                  View all exams →
-                </button>
-              )}
+
+              <div className={`${styles.bottomSplitPane} ${styles.bottomSplitPaneDivider}`}>
+                <div className={styles.splitCardHeader}>
+                  <h3 className={styles.sectionTitle}>Question Banks</h3>
+                  <button type="button" className={styles.assignBankBtn} onClick={handleAssignQuestionBank}>
+                    Create Question Bank
+                  </button>
+                </div>
+                <CourseQuestionBanksPanel courseId={selectedCourseId} />
+              </div>
             </div>
           )}
         </div>

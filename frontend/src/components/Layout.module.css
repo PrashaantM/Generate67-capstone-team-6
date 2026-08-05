@@ -49,6 +49,7 @@
 
 .topNavInline {
   display: flex;
+  gap: 4px;
 }
 
 .navItem {
@@ -159,73 +160,6 @@
 .logoutBtn:hover {
   background: var(--red, #e53e3e);
   color: #fff;
-}
-
-/* ==================== HAMBURGER MENU ==================== */
-.hamburgerBtn {
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-  flex-shrink: 0;
-}
-.hamburgerBtn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.hamburgerBtn svg {
-  width: 18px;
-  height: 18px;
-}
-
-.hamburgerMenu {
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  padding: 4px;
-}
-
-.hamburgerItem {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border: none;
-  background: transparent;
-  border-radius: var(--radius-sm);
-  color: var(--text-2);
-  font-family: var(--font);
-  font-size: 13.5px;
-  font-weight: 500;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  width: 100%;
-}
-.hamburgerItem:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.hamburgerItem.active {
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-weight: 600;
-}
-.hamburgerItem .navIcon {
-  opacity: 0.75;
-}
-
-.hamburgerDivider {
-  height: 1px;
-  background: var(--border);
-  margin: 4px 2px;
 }
 
 /* ==================== BODY: contextual sidebar + content ==================== */
@@ -444,6 +378,30 @@
   font-size: 13.5px;
   color: var(--text);
   word-break: break-word;
+}
+
+.profileHelpBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.profileHelpBtn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.profileHelpBtn .navIcon {
+  opacity: 0.75;
 }
 
 .profileCloseBtn {

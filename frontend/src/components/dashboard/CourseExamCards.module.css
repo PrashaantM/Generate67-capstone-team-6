@@ -1,17 +1,21 @@
+/* One exam per row (a wide list card), not a multi-column grid — mirrors
+   the Question Banks table's one-row-per-item layout. */
 .grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .card {
   position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  overflow: hidden;
 }
 
 .card.dragging {
@@ -19,9 +23,7 @@
 }
 
 .dragHandle {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
+  flex-shrink: 0;
   width: 24px;
   height: 24px;
   display: flex;
@@ -31,6 +33,7 @@
   cursor: grab;
   border-radius: var(--radius-sm);
   opacity: 0;
+  margin-left: 6px;
   transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
@@ -52,17 +55,23 @@
   cursor: grabbing;
 }
 
+/* Header row on top, meta row always directly beneath it -- a fixed
+   two-row stack so the date/question/variant/score line never shifts
+   sideways or wraps to an unpredictable spot depending on card width. */
 .cardMain {
+  flex: 1 1 260px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   text-align: left;
   border: none;
   background: none;
-  padding: 14px 14px 4px;
+  padding: 14px 8px;
   cursor: pointer;
   font-family: var(--font);
   color: inherit;
+  border-radius: var(--radius-sm);
 }
 .cardMain:hover {
   background: var(--surface-hover);
@@ -70,9 +79,10 @@
 
 .cardHeader {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .cardTitle {
@@ -84,7 +94,7 @@
 .overrideBadges {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .overridePill {
@@ -109,40 +119,27 @@
 .cardMeta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 16px;
   font-size: 0.76rem;
   color: var(--text-2);
 }
 
+/* Narrow column so it sits beside cardMain on one row instead of forcing
+   the whole card onto an extra line. */
 .cardFooter {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 10px 14px 14px;
-  margin-top: auto;
-}
-
-.openExamBtn {
-  border: 1px solid var(--primary);
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: #fff;
-  font-family: var(--font);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-.openExamBtn:hover {
-  background: var(--primary-h);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  flex-shrink: 0;
+  width: 118px;
+  padding: 8px 14px 8px 0;
 }
 
 .overrideControls {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .overrideToggle {
@@ -151,21 +148,16 @@
   background: var(--surface);
   color: var(--text-2);
   font-family: var(--font);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 600;
-  padding: 5px 8px;
+  padding: 3px 8px;
   cursor: pointer;
   white-space: nowrap;
+  text-align: center;
 }
 .overrideToggle:hover {
   background: var(--surface-hover);
 }
-.overrideToggleActive {
-  border-color: var(--primary);
-  background: var(--primary-light);
-  color: var(--primary-h);
-}
-
 .overrideTogglePurple {
   border-color: var(--status-completed-text);
   color: var(--status-completed-text);
