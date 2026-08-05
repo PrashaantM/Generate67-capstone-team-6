@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route, useOutletContext } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
 
 import { AuthProvider } from '../context/AuthContext'
+import { ThemeProvider } from '../context/ThemeContext'
 import { NotificationProvider } from '../context/NotificationContext'
 import Layout, { useSetPageMeta } from '../components/Layout'
 
@@ -53,27 +54,29 @@ function renderLayout(path = '/', { token, role, user } = {}) {
 
   render(
     <MemoryRouter initialEntries={[path]}>
-      <NotificationProvider>
-        <AuthProvider>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="/" element={<h1>Home</h1>} />
-              <Route path="/dashboard" element={<CurrentPath />} />
-              <Route path="/courses" element={<h1>Courses</h1>} />
-              <Route path="/courses/:courseId" element={<PageWithContext />} />
-              <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
-              <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
-              <Route path="/exams" element={<h1>Exams</h1>} />
-              <Route path="/exports" element={<h1>Exports</h1>} />
-              <Route path="/results/upload" element={<h1>Results Upload</h1>} />
-              <Route path="/pair2" element={<h1>Pair 2</h1>} />
-              <Route path="/exams/:examId" element={<ExamPage />} />
-            </Route>
+      <ThemeProvider>
+        <NotificationProvider>
+          <AuthProvider>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route path="/" element={<h1>Home</h1>} />
+                <Route path="/dashboard" element={<CurrentPath />} />
+                <Route path="/courses" element={<h1>Courses</h1>} />
+                <Route path="/courses/:courseId" element={<PageWithContext />} />
+                <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
+                <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
+                <Route path="/exams" element={<h1>Exams</h1>} />
+                <Route path="/exports" element={<h1>Exports</h1>} />
+                <Route path="/results/upload" element={<h1>Results Upload</h1>} />
+                <Route path="/pair2" element={<h1>Pair 2</h1>} />
+                <Route path="/exams/:examId" element={<ExamPage />} />
+              </Route>
 
-            <Route path="/login" element={<div>Login</div>} />
-          </Routes>
-        </AuthProvider>
-      </NotificationProvider>
+              <Route path="/login" element={<div>Login</div>} />
+            </Routes>
+          </AuthProvider>
+        </NotificationProvider>
+      </ThemeProvider>
     </MemoryRouter>
   )
 }
