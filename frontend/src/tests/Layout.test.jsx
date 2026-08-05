@@ -102,11 +102,10 @@ it('teaching assistants see limited nav without question banks or admin links', 
 
   expect(screen.getAllByText('Teaching Assistant').length).toBeGreaterThan(0)
   expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-  expect(screen.getByRole('menuitem', { name: 'Exams' })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitem', { name: 'Exports' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('menuitem', { name: 'Question Banks' })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: 'Instructor Accounts' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Exports' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Question Banks' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 
 it('route outlet displays active page content', () => {
