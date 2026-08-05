@@ -68,8 +68,8 @@
   --primary-mid:  #294070;
 
   --text:         #e8eaed;
-  --text-2:       #a6acb8;
-  --text-3:       #767c89;
+  --text-2:       #b4bac5;
+  --text-3:       #8790a0;
 
   --green:        #4fd07f;
   --green-h:      #7ade9f;
@@ -114,8 +114,8 @@
   --primary-mid:  #155e6b;
 
   --text:         #f1f2f4;
-  --text-2:       #b7bac1;
-  --text-3:       #8a8d95;
+  --text-2:       #c3c6cc;
+  --text-3:       #9a9da5;
 
   --green:        #4fd07f;
   --green-h:      #7ade9f;
@@ -178,4 +178,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-vis
   background-color: var(--surface-selected);
   border-color: var(--surface-selected-border);
   box-shadow: 0 0 0 1px var(--primary) inset;
+}
+
+/* Grey theme: primary/submit actions get a neon-blue glow to match the accent */
+[data-theme="grey"] button[class*="primary" i],
+[data-theme="grey"] a[class*="primary" i],
+[data-theme="grey"] button[class*="submit" i] {
+  box-shadow: var(--shadow-sm), 0 0 14px rgba(34, 211, 238, 0.45);
+}
+[data-theme="grey"] button[class*="primary" i]:hover,
+[data-theme="grey"] a[class*="primary" i]:hover,
+[data-theme="grey"] button[class*="submit" i]:hover {
+  box-shadow: var(--shadow), 0 0 22px rgba(34, 211, 238, 0.65);
+}
+[data-theme="grey"] button[class*="primary" i]:disabled,
+[data-theme="grey"] button[class*="submit" i]:disabled {
+  box-shadow: none;
 }
