@@ -217,6 +217,21 @@ describe('ExamDetailPage', () => {
     expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
+  it('opens exam parameters in a modal without expanding the page layout', async () => {
+    renderPage()
+
+    const trigger = await screen.findByRole('button', { name: /Exam Parameters.*Open configuration/i })
+    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Exam Parameters' })
+    expect(within(dialog).getByRole('button', { name: 'Exam Parameters' })).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+  })
+
   it('saves edited metadata for a draft exam', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })

@@ -39,7 +39,7 @@ export default function ExamMetadataForm ({
           />
         </div>
 
-        <label className={`${styles.metadataField} ${styles.metadataCompactField}`}>
+        <label className={styles.metadataField}>
           <span className={styles.fieldLabelRow}>
             <span>Course Offering</span>
             <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />
@@ -49,7 +49,7 @@ export default function ExamMetadataForm ({
           </Tooltip>
         </label>
 
-        <label className={styles.metadataField}>
+        <label className={`${styles.metadataField} ${styles.metadataDateField}`}>
           Exam Date
           <MiniCalendar
             value={form.exam_date}
@@ -62,7 +62,7 @@ export default function ExamMetadataForm ({
             inside the label corrupts the accessible name computed for the
             Total Marks input (and for the button itself), since a label's
             name absorbs all of its descendants' text. */}
-        <div className={`${styles.metadataField} ${styles.metadataCompactField}`}>
+        <div className={`${styles.metadataField} ${styles.metadataMarksField}`}>
           <label>
             Total Marks
             <div className={styles.totalMarksDisplay}>

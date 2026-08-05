@@ -15,6 +15,7 @@ import {
 } from '../api/client'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import IconButton, { ICONS } from '../components/common/IconButton'
+import Modal from '../components/common/Modal'
 import StatusBadge from '../components/common/StatusBadge'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -77,6 +78,7 @@ export default function ExamDetailPage () {
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
   const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
+  const [showExamParameters, setShowExamParameters] = useState(false)
 
   // question selection
   const [availableQuestions, setAvailableQuestions] = useState([])
@@ -859,15 +861,35 @@ export default function ExamDetailPage () {
         />
 
         {canManageExam && <div className={styles.examParametersCard}>
-          <ExamParametersPanel
-            examId={examId}
-            examStatus={exam.status}
-            attachedQuestions={attachedQuestions}
-            poolsVersion={poolsVersion}
-            onReconciled={handleReconciled}
-          />
+          <button
+            type="button"
+            className={styles.examParametersTrigger}
+            onClick={() => setShowExamParameters(true)}
+          >
+            <span className={styles.examParametersTriggerIcon} aria-hidden="true">›</span>
+            <span>
+              <strong>Exam Parameters</strong>
+              <small>Open configuration</small>
+            </span>
+          </button>
         </div>}
       </div>
+
+      {canManageExam && <Modal
+        open={showExamParameters}
+        onClose={() => setShowExamParameters(false)}
+        title="Exam Parameters"
+        xwide
+      >
+        <ExamParametersPanel
+          examId={examId}
+          examStatus={exam.status}
+          attachedQuestions={attachedQuestions}
+          poolsVersion={poolsVersion}
+          onReconciled={handleReconciled}
+          defaultExpanded
+        />
+      </Modal>}
 
       {canManageExam && isDraft && (
         <ExamQuestionSelectionPanel
