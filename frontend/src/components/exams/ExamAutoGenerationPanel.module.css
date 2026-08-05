@@ -184,11 +184,11 @@
 }
 
 .stepperButton:hover:not(:disabled) {
-  background: #e5e7eb;
+  background: var(--surface-hover);
 }
 
 .stepperButton:disabled {
-  color: #9ca3af;
+  color: var(--text-3);
   cursor: not-allowed;
 }
 
@@ -212,13 +212,13 @@
 }
 
 .errorText {
-  color: #b91c1c;
+  color: var(--red);
   font-size: 0.9rem;
   margin: 0.35rem 0 0;
 }
 
 .warningText {
-  color: #92400e;
+  color: var(--amber);
   font-size: 0.9rem;
   margin: 0.35rem 0 0;
 }

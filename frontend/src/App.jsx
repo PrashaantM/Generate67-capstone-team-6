@@ -2,6 +2,7 @@ import React from "react"
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ThemeProvider } from './context/ThemeContext'
 import { NotificationProvider } from './context/NotificationContext'
 import NotificationViewport from './components/common/NotificationViewport'
 import { setUnauthorizedHandler } from './api/client'
@@ -153,13 +154,15 @@ export function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <NotificationProvider>
-        <AuthProvider>
-          <AuthSetup />
-          <AppRoutes />
-        </AuthProvider>
-        <NotificationViewport />
-      </NotificationProvider>
+      <ThemeProvider>
+        <NotificationProvider>
+          <AuthProvider>
+            <AuthSetup />
+            <AppRoutes />
+          </AuthProvider>
+          <NotificationViewport />
+        </NotificationProvider>
+      </ThemeProvider>
     </BrowserRouter>
   )
 }

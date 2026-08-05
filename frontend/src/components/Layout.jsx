@@ -2,6 +2,7 @@ import React from "react"
 import { useState, createContext, useContext, useEffect, useMemo } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
 import { useNotify } from '../context/NotificationContext'
 import styles from './Layout.module.css'
 
@@ -141,7 +142,15 @@ function getInitials(user) {
   return (first + last).toUpperCase() || '??'
 }
 
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Light Mode' },
+  { value: 'dark', label: 'Dark Mode' },
+  { value: 'grey', label: 'Grey Mode' },
+]
+
 function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
+  const { theme, setTheme } = useTheme()
+
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="profile-title" onClick={onClose}>
       <div className={styles.profileModal} onClick={(e) => e.stopPropagation()}>
@@ -158,6 +167,25 @@ function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
         <div className={styles.profileField}>
           <div className={styles.label}>Email</div>
           <div className={styles.profileValue}>{user?.email ?? '—'}</div>
+        </div>
+
+        <div className={styles.profileField}>
+          <div className={styles.label}>Theme</div>
+          <div className={styles.themeOptions} role="radiogroup" aria-label="Theme">
+            {THEME_OPTIONS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={theme === value}
+                className={`${styles.themeOption}${theme === value ? ' ' + styles.themeOptionActive : ''}`}
+                onClick={() => setTheme(value)}
+              >
+                <span className={`${styles.themeSwatch} ${styles[`swatch-${value}`]}`} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {showHelp && (
