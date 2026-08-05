@@ -82,7 +82,7 @@
 }
 
 .totalMarksSummary span {
-  color: #6b7280;
+  color: var(--legacy-gray-500);
   font-size: 0.85rem;
 }
 
@@ -246,7 +246,7 @@
 }
 
 .meta {
-  color: #6b7280;
+  color: var(--legacy-gray-500);
   font-size: 0.9rem;
 }
 

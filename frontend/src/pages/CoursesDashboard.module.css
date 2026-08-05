@@ -764,7 +764,7 @@
   z-index: 200;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--text) 50%, transparent);
+  background: color-mix(in srgb, var(--scrim) 50%, transparent);
   padding: 1rem;
 }
 
