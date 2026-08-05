@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-primary);
   font-size: 15px;
   font-weight: 800;
   flex-shrink: 0;
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-primary);
   font-weight: 700;
   font-size: 11px;
   flex-shrink: 0;
@@ -412,7 +412,7 @@
   width: 44px;
   height: 44px;
   font-size: 15px;
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .profileModalTitle {

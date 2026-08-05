@@ -90,7 +90,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   padding: 10px 16px;
   font-family: var(--font);
   font-size: 13px;
@@ -201,7 +201,7 @@
 
 .btnPrimary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .btnPrimary:hover:not(:disabled) {

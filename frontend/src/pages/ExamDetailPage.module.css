@@ -103,7 +103,7 @@
 .primary {
   border: 1px solid var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   box-shadow: var(--shadow-sm);
 }
 
@@ -305,7 +305,7 @@
 
 .modeActive {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .lockedTabWrap {

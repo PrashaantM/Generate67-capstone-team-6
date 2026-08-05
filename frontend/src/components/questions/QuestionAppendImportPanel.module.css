@@ -305,7 +305,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   padding: 0.55rem 1rem;
   font: inherit;
   font-weight: 700;
