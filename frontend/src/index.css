@@ -70,9 +70,16 @@
   --red-h:        #971a14;
   --red-light:    #fce8e6;
 
-  /* Static white for text/icons on saturated status fills (--red/--green/
-     --amber buttons and badges). Intentionally NOT the same as --on-primary,
-     which is calibrated for --primary specifically and inverts in grey mode.
+  /* Foreground for text/icons on saturated status fills (--red/--green/
+     --amber buttons and badges). Separate from --on-primary because it's
+     calibrated against a different set of backgrounds and inverts on its
+     own schedule: white holds up fine here in light mode, but the
+     dark/grey --green/--amber/--red below are all bright enough that white
+     text fails WCAG AA (as low as ~1.9:1) — see the --on-color override in
+     both [data-theme="dark"] and [data-theme="grey"] further down. Note
+     this differs from --on-primary, which stays white in dark mode and
+     only inverts in grey mode, because --primary itself isn't bright in
+     dark mode the way --green/--amber/--red are.
      Rule of thumb: background is var(--primary) -> use --on-primary;
      background is var(--red)/var(--green)/var(--amber) -> use --on-color;
      anything else -> you probably need a new token, not a hex literal. */
@@ -285,6 +292,11 @@
   --red-h:        #f5897f;
   --red-light:    #3a1815;
 
+  /* White fails WCAG AA on all three status colors above (~1.97:1 on
+     --green, ~1.92:1 on --amber, ~3.12:1 on --red — all below the 4.5:1
+     normal-text minimum). This near-black gives >=6:1 against all three. */
+  --on-color:     #0d1114;
+
   --status-draft-bg:      #202a47; --status-draft-text:      #a7bcf0;
   --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
@@ -305,8 +317,11 @@
 
 /* Grey mode — flat charcoal neutrals with a neon-blue accent on primary/
    focus elements. Same rule as dark mode above: every token here mirrors
-   one in the base :root block, and --on-primary flips to a dark color
-   because the neon-cyan --primary below is too light for white text. */
+   one in the base :root block. Both --on-primary and --on-color flip to a
+   dark color here (--on-primary because the neon-cyan --primary is too
+   light for white text; --on-color because it's shared with dark mode's
+   equally-bright --green/--amber/--red — see the comment on its override
+   just below). */
 [data-theme="grey"] {
   --bg:           #292b30;
   --surface:      #333539;
@@ -335,6 +350,10 @@
   --red:          #f0655c;
   --red-h:        #f5897f;
   --red-light:    #3c211c;
+
+  /* Same status colors as dark mode, so the same white-fails-AA problem
+     applies (~1.97:1 / ~1.92:1 / ~3.12:1) — reuse the same near-black. */
+  --on-color:     #0d1114;
 
   --status-draft-bg:      #123a42; --status-draft-text:      #67e8f9;
   --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
