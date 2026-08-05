@@ -1,5 +1,5 @@
 import React from "react"
-import { useState, createContext, useContext, useEffect, useMemo } from 'react'
+import { useState, createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
@@ -148,6 +148,70 @@ const THEME_OPTIONS = [
   { value: 'grey', label: 'Grey Mode' },
 ]
 
+// WAI-ARIA radiogroup pattern: arrow keys move selection and focus between
+// options (wrapping at the ends), Home/End jump to the first/last option,
+// and only the checked option sits in the tab order (roving tabindex) so
+// Tab enters/exits the group in one stop instead of stepping through
+// every theme.
+function ThemeRadioGroup({ theme, setTheme }) {
+  const optionRefs = useRef([])
+
+  function selectIndex(index) {
+    const option = THEME_OPTIONS[index]
+    setTheme(option.value)
+    optionRefs.current[index]?.focus()
+  }
+
+  function handleKeyDown(event, index) {
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        event.preventDefault()
+        selectIndex((index + 1) % THEME_OPTIONS.length)
+        break
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        event.preventDefault()
+        selectIndex((index - 1 + THEME_OPTIONS.length) % THEME_OPTIONS.length)
+        break
+      case 'Home':
+        event.preventDefault()
+        selectIndex(0)
+        break
+      case 'End':
+        event.preventDefault()
+        selectIndex(THEME_OPTIONS.length - 1)
+        break
+      default:
+        break
+    }
+  }
+
+  return (
+    <div className={styles.themeOptions} role="radiogroup" aria-label="Theme">
+      {THEME_OPTIONS.map(({ value, label }, index) => {
+        const checked = theme === value
+        return (
+          <button
+            key={value}
+            ref={(el) => { optionRefs.current[index] = el }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            className={`${styles.themeOption}${checked ? ' ' + styles.themeOptionActive : ''}`}
+            onClick={() => setTheme(value)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+          >
+            <span className={`${styles.themeSwatch} ${styles[`swatch-${value}`]}`} aria-hidden="true" />
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
   const { theme, setTheme } = useTheme()
 
@@ -171,21 +235,7 @@ function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
 
         <div className={styles.profileField}>
           <div className={styles.label}>Theme</div>
-          <div className={styles.themeOptions} role="radiogroup" aria-label="Theme">
-            {THEME_OPTIONS.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={theme === value}
-                className={`${styles.themeOption}${theme === value ? ' ' + styles.themeOptionActive : ''}`}
-                onClick={() => setTheme(value)}
-              >
-                <span className={`${styles.themeSwatch} ${styles[`swatch-${value}`]}`} aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </div>
+          <ThemeRadioGroup theme={theme} setTheme={setTheme} />
         </div>
 
         {showHelp && (

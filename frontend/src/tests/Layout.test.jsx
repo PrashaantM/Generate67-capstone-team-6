@@ -435,3 +435,92 @@ it('the selected theme survives closing and reopening the profile popup', () => 
 
   expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'true')
 })
+
+// --- theme radiogroup keyboard behaviour ---
+
+it('only the checked theme option sits in the tab order (roving tabindex)', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('tabindex', '-1')
+  expect(screen.getByRole('radio', { name: /grey mode/i })).toHaveAttribute('tabindex', '-1')
+
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('tabindex', '-1')
+})
+
+it('ArrowRight/ArrowDown move selection and focus to the next theme option, wrapping at the end', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'ArrowRight' })
+  const darkOption = screen.getByRole('radio', { name: /dark mode/i })
+  expect(darkOption).toHaveAttribute('aria-checked', 'true')
+  expect(darkOption).toHaveFocus()
+
+  fireEvent.keyDown(darkOption, { key: 'ArrowDown' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'ArrowRight' })
+  const lightOption = screen.getByRole('radio', { name: /light mode/i })
+  expect(lightOption).toHaveAttribute('aria-checked', 'true')
+  expect(lightOption).toHaveFocus()
+})
+
+it('ArrowLeft/ArrowUp move selection and focus to the previous theme option, wrapping at the start', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'ArrowLeft' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'ArrowUp' })
+  const darkOption = screen.getByRole('radio', { name: /dark mode/i })
+  expect(darkOption).toHaveAttribute('aria-checked', 'true')
+  expect(darkOption).toHaveFocus()
+})
+
+it('Home and End jump selection and focus to the first and last theme options', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'End' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'Home' })
+  const lightOption = screen.getByRole('radio', { name: /light mode/i })
+  expect(lightOption).toHaveAttribute('aria-checked', 'true')
+  expect(lightOption).toHaveFocus()
+})
