@@ -1,5 +1,28 @@
+/* ============================================================================
+   DESIGN TOKENS — read this before writing a hex/rgb(a) literal anywhere.
+
+   Every color, shadow, and radius a component needs should already exist as
+   a var() below. If you're about to type a hex code or rgba() in a
+   *.module.css file, stop and check this list first — the most common
+   review finding in this codebase has been components hardcoding a color
+   that already had a token, or reinventing one that was one shade off an
+   existing token, both of which silently break dark/grey mode (hardcoded
+   values don't flip with [data-theme]) and reintroduce the exact
+   duplication this file exists to prevent.
+
+   If nothing here fits: add a new custom property to the appropriate
+   section below (and to the [data-theme="dark"]/[data-theme="grey"] blocks
+   if it should react to theme) rather than inlining a literal in a
+   component. The one exception is the legacy analysis/exam-panel palette
+   further down, which has its own rules — see its header comment.
+   ============================================================================ */
 :root {
-  /* Neutrals — grey & white carry the interface */
+  /* Neutrals — grey & white carry the interface.
+     --bg is the page background; --surface/-2/-3 are an elevation ladder for
+     cards/panels stacked on top of it (surface = base card, -2 = a nested
+     panel or hover fill, -3 = a further-nested/disabled fill). --border is
+     the default hairline; --border-strong is for inputs, dividers that need
+     to read more clearly, and focus/hover border states. */
   --bg:           #f7f8fa;
   --surface:      #ffffff;
   --surface-2:    #eef0f3;
@@ -7,17 +30,36 @@
   --border:       #e2e5ea;
   --border-strong:#c9cdd6;
 
-  /* Brand — one highlight, spent only on primary actions, links, focus, selection */
+  /* Brand — one highlight, spent only on primary actions, links, focus, selection.
+     --primary is THE accent color; don't add a second brand hue. --primary-h
+     is its hover/active shade. --primary-light/-mid are pale tints for
+     selected-row backgrounds and subtle badges (see --status-exported-*
+     below, which reuses these rather than defining its own blue).
+     --on-primary is the text/icon color for a surface filled with
+     var(--primary) specifically — it inverts to a dark color in grey mode
+     (see that block below) because grey mode's --primary is a light neon
+     cyan that white text can't sit on. Do NOT reuse --on-primary for any
+     other colored fill (red/green/amber buttons, badges, etc.) — use
+     --on-color instead, a few lines down. */
   --primary:      #2a5fd6;
   --primary-h:    #1e4fbd;
   --primary-light:#e8f0fe;
   --primary-mid:  #c9dcfc;
   --on-primary:   #ffffff;
 
+  /* Body text hierarchy: --text is primary copy, --text-2 is secondary/
+     supporting copy (labels, metadata), --text-3 is the most muted tier
+     (placeholders, disabled, timestamps). */
   --text:         #1a1d23;
   --text-2:       #6b7280;
   --text-3:       #9aa0ac;
 
+  /* Semantic status triads (success/warning/danger). Each has three tiers:
+     the solid color (buttons, active states, icons), an -h hover/active
+     shade, and a pale -light tint for badges/banners/tinted backgrounds
+     (see DifficultySelector's ".compact" tints for the canonical usage).
+     Never hardcode a green/amber/red-ish hex for status UI — reuse these,
+     even if the exact shade you want isn't here yet (add a token instead). */
   --green:        #1c6b3b;
   --green-h:      #144f2b;
   --green-light:  #e3f3e8;
@@ -30,10 +72,16 @@
 
   /* Static white for text/icons on saturated status fills (--red/--green/
      --amber buttons and badges). Intentionally NOT the same as --on-primary,
-     which is calibrated for --primary specifically and inverts in grey mode. */
+     which is calibrated for --primary specifically and inverts in grey mode.
+     Rule of thumb: background is var(--primary) -> use --on-primary;
+     background is var(--red)/var(--green)/var(--amber) -> use --on-color;
+     anything else -> you probably need a new token, not a hex literal. */
   --on-color:     #ffffff;
 
-  /* Status tags — distinct, WCAG AA hues (see StatusBadge) */
+  /* Status tags — distinct, WCAG AA hues, one bg/text pair per exam/question
+     status (see StatusBadge.jsx, the only place these should be consumed).
+     Don't add a new status color pair without checking StatusBadge first —
+     these are matched 1:1 to backend status enum values. */
   --status-draft-bg:      #e5ebfa; --status-draft-text:      #3e5590;
   --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
@@ -41,12 +89,22 @@
   --status-results-bg:    #dff3f3; --status-results-text:    #0e6e71;
   --status-completed-bg:  #efe6fb; --status-completed-text:  #5b3a94;
 
-  /* Interaction feedback — hover is neutral grey, selection is the one blue fill */
+  /* Interaction feedback — hover is neutral grey, selection is the one blue
+     fill. These back the shared .clickable utility class near the bottom of
+     this file; prefer composing with .clickable over hand-rolling your own
+     hover/active/selected background rules in a component module. */
   --surface-hover:          #f2f3f5;
   --surface-active:         #e9ebef;
   --surface-selected:       var(--primary-light);
   --surface-selected-border:var(--primary);
 
+  /* Elevation scale — four fixed shadows, smallest to largest. Pick the
+     closest one rather than writing a new box-shadow rgba() value; a
+     one-off shadow is exactly the kind of literal this file exists to
+     prevent, and it won't get the dark/grey re-tuning the blocks below give
+     these four automatically. --shadow-focus is the *only* approved
+     keyboard-focus ring, applied globally below via :focus-visible — don't
+     add a competing outline/box-shadow focus treatment in a component. */
   --shadow-sm:    0 1px 3px rgba(26,29,35,0.08), 0 1px 2px rgba(26,29,35,0.05);
   --shadow:       0 6px 16px rgba(26,29,35,0.10);
   --shadow-lg:    0 16px 36px rgba(26,29,35,0.16);
@@ -54,9 +112,13 @@
 
   /* Fixed dark scrim for modal backdrops — intentionally NOT redefined per
      [data-theme] (unlike --text, which flips light in dark/grey mode) so
-     backdrops keep dimming to dark in every theme. */
+     backdrops keep dimming to dark in every theme. Use this for any new
+     modal/overlay backdrop instead of a fresh rgba(0,0,0,X) literal. */
   --scrim: #1a1d23;
 
+  /* Layout primitives shared across the whole app — border-radius scale,
+     the fixed top-bar height Layout.jsx's content area sizes around, and
+     the one approved font stack. */
   --radius:    10px;
   --radius-sm: 6px;
   --radius-lg: 16px;
@@ -65,11 +127,29 @@
 }
 
 /* Legacy analysis/exam-panel palette — a distinct, un-migrated design
-   system used by ExamAnalysisPage/AnalysisCharts/ExamAutoGenerationPanel/
-   ExamVariantPanel's answer-key section. Deliberately NOT redefined per
-   [data-theme] (unlike the tokens above) so these surfaces stay pixel-
-   identical in every theme until a dedicated redesign pass themes them
-   for real. Named after their nearest Tailwind default-palette shade. */
+   system used ONLY by ExamAnalysisPage/AnalysisCharts/
+   ExamAutoGenerationPanel/ExamVariantPanel's answer-key section.
+   Deliberately NOT redefined per [data-theme] (unlike the tokens above) so
+   these surfaces stay pixel-identical in every theme until a dedicated
+   redesign pass themes them for real.
+
+   DO NOT use these tokens outside those four files — anywhere else in the
+   app should use the theme-reactive tokens in the :root block above
+   instead, or this legacy block will silently stop those surfaces from
+   reacting to dark/grey mode.
+
+   DO NOT add a new hex/rgba literal to those four files without checking
+   here first: every value they use should already be listed below, named
+   after its nearest Tailwind default-palette shade (e.g. #f59e0b is
+   amber-500). If the value you need isn't here, add it — alphabetically,
+   next to its color family — rather than inlining it in the .module.css.
+   For opacity variants of an existing color, extend the family with an
+   "-aXX" suffix (XX = alpha as a whole-number percent, e.g. -a18 = 18%);
+   for the shared slate-900-based shadow/overlay family reuse the
+   "-shadow-XX" naming already below. For a value with no clean Tailwind
+   match (like the progress-track background), use a short descriptive name
+   instead of forcing a fake shade number — see --legacy-track-bg/-border
+   for the precedent. */
 :root {
   --legacy-amber-300: #fcd34d;
   --legacy-amber-400: #fbbf24;
@@ -168,7 +248,15 @@
   --legacy-white-a75: rgba(255, 255, 255, 0.75);
 }
 
-/* Dark mode — inverted neutrals, everything else re-tuned for contrast on dark surfaces */
+/* Dark mode — inverted neutrals, everything else re-tuned for contrast on
+   dark surfaces. Every token here is a re-declaration of one already
+   defined in the base :root block above — same names, theme-tuned values.
+   If you add a new theme-reactive token to that base block, add its
+   dark AND grey values here/below too, or components using it will fall
+   back to the light-mode value in both other themes. Tokens that must
+   never change per theme (--scrim, --radius*, --font, the whole legacy
+   block) are intentionally absent from both override blocks — don't add
+   them here "for completeness." */
 [data-theme="dark"] {
   --bg:           #101216;
   --surface:      #191c22;
@@ -215,7 +303,10 @@
   --shadow-focus: 0 0 0 3px rgba(91,141,239,0.4);
 }
 
-/* Grey mode — flat charcoal neutrals with a neon-blue accent on primary/focus elements */
+/* Grey mode — flat charcoal neutrals with a neon-blue accent on primary/
+   focus elements. Same rule as dark mode above: every token here mirrors
+   one in the base :root block, and --on-primary flips to a dark color
+   because the neon-cyan --primary below is too light for white text. */
 [data-theme="grey"] {
   --bg:           #292b30;
   --surface:      #333539;
@@ -263,11 +354,19 @@
   --shadow-focus: 0 0 0 3px rgba(34,211,238,0.45);
 }
 
+/* Base element resets — applies once, globally, before any component CSS
+   Module is loaded. Don't duplicate box-sizing/margin resets or the body
+   background/text color in a component; they're already covered here. */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 15px; }
 body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; transition: background-color 180ms ease, color 180ms ease; }
 a { text-decoration: none; color: inherit; }
 
+/* The one approved keyboard-focus ring, applied to every focusable element
+   app-wide via :focus-visible. Uses --shadow-focus (defined above) —
+   don't add a per-component outline or box-shadow focus style; if an
+   element needs a different focus treatment there's likely a layout reason
+   (e.g. an already-visible selected state) rather than a styling one. */
 a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
@@ -278,7 +377,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-vis
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
 
-/* Shared interaction feedback: hover = neutral grey + lift, selected = blue fill, press = flatten */
+/* Shared interaction feedback: hover = neutral grey + lift, selected = blue
+   fill, press = flatten. Add className={styles.clickable} (optionally with
+   a "selected" class toggled on) to any custom clickable row/card/tile
+   instead of writing your own :hover/:active background-color and
+   box-shadow rules — this keeps every clickable surface in the app
+   behaving identically and automatically themed via the tokens above. */
 .clickable {
   transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
 }
@@ -298,7 +402,15 @@ a:focus-visible, button:focus-visible, input:focus-visible, [tabindex]:focus-vis
   box-shadow: 0 0 0 1px var(--primary) inset;
 }
 
-/* Grey theme: primary/submit actions get a neon-blue glow to match the accent */
+/* Grey theme: primary/submit actions get a neon-blue glow to match the
+   accent. These are attribute selectors matching on a *substring* of the
+   element's className (case-insensitive, [class*="primary" i]) — they are
+   NOT scoped to a specific CSS Module, so any component's primary/submit
+   button picks up the glow automatically as long as its CSS Module class
+   name contains "primary" or "submit" somewhere (e.g. .primaryBtn,
+   .btnSubmit, .submitAction all match). If you're building a new
+   primary/submit-style button and want the grey-theme glow, name its class
+   accordingly instead of adding a one-off glow rule in the component. */
 [data-theme="grey"] button[class*="primary" i],
 [data-theme="grey"] a[class*="primary" i],
 [data-theme="grey"] button[class*="submit" i] {
