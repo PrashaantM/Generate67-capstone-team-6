@@ -545,15 +545,22 @@ export default function CoursesDashboard() {
 
       if (direction.includes('e')) {
         const boxLeft = anchorLeft + startOffsetX
-        const maxW = Math.max(HISTORY_MIN_WIDTH, maxRight - boxLeft)
+        // The box's left edge is fixed while resizing east, so the panel's
+        // right border is a hard ceiling on width -- never relaxed past it,
+        // even when that's below HISTORY_MIN_WIDTH on a narrow panel.
+        const available = Math.max(0, maxRight - boxLeft)
+        const effectiveMin = Math.min(HISTORY_MIN_WIDTH, available)
         const raw = startWidth + dx
-        width = Math.min(Math.max(raw, HISTORY_MIN_WIDTH), maxW)
-        clampedRight = raw >= maxW
+        width = Math.min(Math.max(raw, effectiveMin), available)
+        clampedRight = raw >= available
       } else if (direction.includes('w')) {
         const boxRight = anchorLeft + startOffsetX + startWidth
-        const maxW = Math.max(HISTORY_MIN_WIDTH, boxRight - minLeft)
+        // The box's right edge is fixed while resizing west, so the panel's
+        // left border is the hard ceiling here.
+        const available = Math.max(0, boxRight - minLeft)
+        const effectiveMin = Math.min(HISTORY_MIN_WIDTH, available)
         const raw = startWidth - dx
-        width = Math.min(Math.max(raw, HISTORY_MIN_WIDTH), maxW)
+        width = Math.min(Math.max(raw, effectiveMin), available)
         offsetX = startOffsetX - (width - startWidth)
       }
 

@@ -1041,6 +1041,84 @@ it('shifts the History popover left instead of overflowing the panel when the an
   rectSpy.mockRestore()
 })
 
+it('keeps the History popover from overflowing the panel when resizing east on a panel narrower than the minimum popover width', async () => {
+  const user = userEvent.setup()
+  // The whole panel only has 200px of usable width (220 - 2*10 margin),
+  // under the 260px minimum -- the popover already starts narrower than
+  // 260px here (verified below) rather than at the forced minimum.
+  const detailsPanelRect = { left: 0, right: 220, top: 0, bottom: 400, width: 220, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 100, right: 140, top: 40, bottom: 70, width: 40, height: 30, x: 100, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('200px')
+
+  // Drag the east handle hard to the right, well past what the panel can
+  // fit -- previously this snapped width back up to the 260px minimum,
+  // pushing the right edge past the panel's border.
+  const eastHandle = historyDialog.querySelector('[class*="historyResizeE"]')
+  fireEvent.mouseDown(eastHandle, { clientX: 140, clientY: 55 })
+  fireEvent.mouseMove(window, { clientX: 300, clientY: 55 })
+
+  expect(historyDialog.style.width).toBe('200px')
+  const transform = historyDialog.style.transform
+  const offsetX = transform ? Number(transform.match(/-?\d+(\.\d+)?/)[0]) : 0
+  const left = anchorRect.left + offsetX
+  const width = Number(historyDialog.style.width.replace('px', ''))
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + width).toBeLessThanOrEqual(detailsPanelRect.right)
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
+it('keeps the History popover from overflowing the panel when resizing west on a panel narrower than the minimum popover width', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 220, top: 0, bottom: 400, width: 220, height: 400, x: 0, y: 0, toJSON() {} }
+  const anchorRect = { left: 100, right: 140, top: 40, bottom: 70, width: 40, height: 30, x: 100, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+  expect(historyDialog.style.width).toBe('200px')
+
+  // Drag the west handle hard to the left -- previously this also snapped
+  // width back up to 260px, pushing the left edge past the panel's border.
+  const westHandle = historyDialog.querySelector('[class*="historyResizeW"]')
+  fireEvent.mouseDown(westHandle, { clientX: 10, clientY: 55 })
+  fireEvent.mouseMove(window, { clientX: -200, clientY: 55 })
+
+  expect(historyDialog.style.width).toBe('200px')
+  const transform = historyDialog.style.transform
+  const offsetX = transform ? Number(transform.match(/-?\d+(\.\d+)?/)[0]) : 0
+  const left = anchorRect.left + offsetX
+  const width = Number(historyDialog.style.width.replace('px', ''))
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + width).toBeLessThanOrEqual(detailsPanelRect.right)
+
+  fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
 it('creates an exam scoped to the selected course and its current offering', async () => {
   const user = userEvent.setup()
   renderDashboard()
