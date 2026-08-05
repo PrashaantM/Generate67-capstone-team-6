@@ -629,8 +629,9 @@ async def create_exam(
     return dict(row)
 
 
-#add get to get a specific exam by its ID, ensuring it belongs to the current user.
-# This will be useful for the frontend when viewing or editing an exam.
+# add GET to retrieve a specific exam by its ID, ensuring the current
+# instructor can access its course. This is used by the frontend when
+# viewing or editing an exam.
 @router.get("/{exam_id}", response_model=ExamDetailResponse)
 async def get_exam(
     exam_id: int,
@@ -638,7 +639,8 @@ async def get_exam(
     db=Depends(get_db),
 ):
     """
-    Get a specific exam by its ID.
+    Get a specific exam by its ID, including the status of its associated
+    course offering.
     """
     user_id = int(current_user["sub"])
 
@@ -658,18 +660,25 @@ async def get_exam(
             course.course_name,
             course_offering.section AS offering_section,
             course_offering.term AS offering_term,
-            course_offering.year AS offering_year
+            course_offering.year AS offering_year,
+            course_offering.status AS offering_status
         FROM exam
-        JOIN course_offering ON course_offering.offering_id = exam.offering_id
-        JOIN course ON course.course_id = course_offering.course_id
-        WHERE exam.exam_id = $1 AND user_can_access_course(course.course_id, $2)
+        JOIN course_offering
+          ON course_offering.offering_id = exam.offering_id
+        JOIN course
+          ON course.course_id = course_offering.course_id
+        WHERE exam.exam_id = $1
+          AND user_can_access_course(course.course_id, $2)
         """,
         exam_id,
         user_id,
     )
 
-    if not row:
-        raise HTTPException(status_code=404, detail="Exam not found")
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found",
+        )
 
     return dict(row)
 
