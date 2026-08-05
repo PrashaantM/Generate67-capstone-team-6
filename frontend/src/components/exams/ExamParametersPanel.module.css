@@ -244,7 +244,7 @@
 }
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
-.warning { color: #92400e; background: #fffbeb; padding: 8px; border-radius: 6px; }
+.warning { color: var(--amber); background: var(--amber-light); padding: 8px; border-radius: 6px; }
 
 /* Houses the edit-parameters content (stat grid / form) side by side with
    the history panel when it's open -- the history rectangle should read as
