@@ -1050,7 +1050,7 @@ export default function CoursesDashboard() {
                 <span className={styles.detailsSubtitle}>Loading course...</span>
               )}
               {courseActionError && (
-                <p className={styles.collaboratorsHint} role="alert">{courseActionError}</p>
+                <p className={`${styles.collaboratorsHint} ${styles.collaboratorsError}`} role="alert">{courseActionError}</p>
               )}
             </div>
 
@@ -1122,7 +1122,7 @@ export default function CoursesDashboard() {
                 )}
 
                 {membersError && (
-                  <p className={styles.collaboratorsHint} role="alert">{membersError}</p>
+                  <p className={`${styles.collaboratorsHint} ${styles.collaboratorsError}`} role="alert">{membersError}</p>
                 )}
               </div>
             )}
@@ -1327,7 +1327,7 @@ export default function CoursesDashboard() {
                   </div>
                 )}
                 {offeringActionError && (
-                  <p className={styles.collaboratorsHint} role="alert">{offeringActionError}</p>
+                  <p className={`${styles.collaboratorsHint} ${styles.collaboratorsError}`} role="alert">{offeringActionError}</p>
                 )}
               </div>
 
