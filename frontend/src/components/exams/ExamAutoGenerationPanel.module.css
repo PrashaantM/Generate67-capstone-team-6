@@ -308,6 +308,29 @@
   margin-top: 0.5rem;
 }
 
+.generationContextRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 42px;
+}
+
+.generationContextRow > p { margin: 0; }
+
+.generationActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 700px) {
+  .generationContextRow { align-items: flex-start; flex-direction: column; }
+  .generationActions { margin-left: 0; flex-wrap: wrap; }
+}
+
 .primary,
 .secondary {
   min-height: 42px;
@@ -446,6 +469,11 @@
 .previewList {
   margin: 0;
   padding-left: 1.25rem;
+}
+
+.previewHeading {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1rem;
 }
 
 .inlineErrors {

@@ -27,7 +27,7 @@ export function validateDistribution(questionsPerExam, distribution) {
 
   if (total !== Number(questionsPerExam)) {
     errors.push(
-      `Difficulty counts must add up to ${questionsPerExam} (currently ${total}).`
+      `Question counts must add up to ${questionsPerExam} (currently ${total}).`
     )
   }
 

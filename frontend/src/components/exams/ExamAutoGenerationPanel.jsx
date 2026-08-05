@@ -631,10 +631,20 @@ export default function ExamAutoGenerationPanel({
         </div>
       </section>
 
-      <p className={styles.meta}>
-        Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
-        {busy ? ' — syncing…' : ''}
-      </p>
+      <div className={styles.generationContextRow}>
+        <p className={styles.meta}>
+          Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
+          {busy ? ' — syncing…' : ''}
+        </p>
+        <div className={styles.generationActions}>
+          <button type="button" className={styles.secondary} onClick={handlePreview} disabled={disabled || busy || previewLoading || linkedPools.length === 0 || availabilityKnownInvalid || configErrors.length > 0 || markErrors.length > 0 || Boolean(capacityIssue)}>
+            {previewLoading ? 'Previewing...' : 'Preview selection'}
+          </button>
+          <button type="button" className={styles.primary} onClick={handleGenerateClick} disabled={disabled || busy || previewLoading || linkedPools.length === 0 || availabilityKnownInvalid || configErrors.length > 0 || markErrors.length > 0 || Boolean(capacityIssue) || distributionTotal(config.difficulty_distribution) !== config.questions_per_exam || !targetMarksSatisfied}>
+            {busy ? 'Generating...' : 'Generate exam'}
+          </button>
+        </div>
+      </div>
 
       {(availability || configErrors.length > 0) && (
         <section className={styles.section} aria-labelledby="availability-heading">
@@ -692,45 +702,6 @@ export default function ExamAutoGenerationPanel({
       )}
 
       {capacityIssue && <p className={styles.errorText} role="alert">{capacityIssue}</p>}
-
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={handlePreview}
-          disabled={
-            disabled ||
-            busy ||
-            previewLoading ||
-            linkedPools.length === 0 ||
-            availabilityKnownInvalid ||
-            configErrors.length > 0 ||
-            markErrors.length > 0 ||
-            Boolean(capacityIssue)
-          }
-        >
-          {previewLoading ? 'Previewing...' : 'Preview selection'}
-        </button>
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={handleGenerateClick}
-          disabled={
-            disabled ||
-            busy ||
-            previewLoading ||
-            linkedPools.length === 0 ||
-            availabilityKnownInvalid ||
-            configErrors.length > 0 ||
-            markErrors.length > 0 ||
-            Boolean(capacityIssue) ||
-            distributionTotal(config.difficulty_distribution) !== config.questions_per_exam ||
-            !targetMarksSatisfied
-          }
-        >
-          {busy ? 'Generating...' : 'Generate exam'}
-        </button>
-      </div>
 
       <MandatoryQuestionsSelector
         questions={poolQuestions}

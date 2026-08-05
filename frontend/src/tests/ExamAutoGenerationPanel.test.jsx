@@ -117,7 +117,7 @@ describe('autoGenerationUtils', () => {
   it('requires distribution total to match questions per exam', () => {
     expect(validateDistribution(10, { easy: 3, medium: 5, hard: 2 })).toEqual([])
     expect(validateDistribution(10, { easy: 3, medium: 3, hard: 2 })).toContain(
-      'Difficulty counts must add up to 10 (currently 8).'
+      'Question counts must add up to 10 (currently 8).'
     )
   })
 })
@@ -433,7 +433,7 @@ describe('ExamAutoGenerationPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Question Availability is paused until the difficulty counts add up to Questions per exam.'
     )
-    expect(screen.getByText('Difficulty counts must add up to 11 (currently 10).')).toBeInTheDocument()
+    expect(screen.getByText('Question counts must add up to 11 (currently 10).')).toBeInTheDocument()
   })
 
   it('renders auto-generation sections and validates distribution inline', async () => {
@@ -459,7 +459,7 @@ describe('ExamAutoGenerationPanel', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText('Difficulty counts must add up to 10 (currently 8).')
+        screen.getByText('Question counts must add up to 10 (currently 8).')
       ).toBeInTheDocument()
     })
   })

@@ -131,7 +131,7 @@ export default function DifficultyDistributionConfig({
       </div>
 
       <p className={styles.totalMarksSummary}>
-        Total marks: <strong>{calculatedTotalMarks} / {Number(targetTotalMarks) || 0}</strong>
+        Total marks (current / expected): <strong>{calculatedTotalMarks}/{Number(targetTotalMarks) || 0}</strong>
       </p>
 
       {[...distributionErrors, ...markErrors].map((message) => <p key={message} className={styles.errorText} role="alert">{message}</p>)}
