@@ -28,7 +28,7 @@
 .easy.active {
   border-color: var(--green);
   background: var(--green);
-  color: #ffffff;
+  color: var(--on-color);
 }
 
 .easy.active:hover:not(:disabled) {
@@ -38,7 +38,7 @@
 .medium.active {
   border-color: var(--amber);
   background: var(--amber);
-  color: #ffffff;
+  color: var(--on-color);
 }
 
 .medium.active:hover:not(:disabled) {
@@ -48,7 +48,7 @@
 .hard.active {
   border-color: var(--red);
   background: var(--red);
-  color: #ffffff;
+  color: var(--on-color);
 }
 
 .hard.active:hover:not(:disabled) {

@@ -2,18 +2,8 @@ import React from "react"
 import { useEffect, useReducer, useState } from 'react'
 import client from '../api/client'
 import Tabs from '../components/common/Tabs'
+import { deriveAccountStatus, ACCOUNT_STATUS_FILTER_OPTIONS } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
-
-const STATUS_FILTER_OPTIONS = ['All', 'Active', 'Inactive', 'Pending'].map((label) => ({
-  value: label,
-  label,
-}))
-
-function deriveStatus(instructor) {
-  if (!instructor.is_active) return 'Inactive'
-  if (!instructor.activated_at) return 'Pending'
-  return 'Active'
-}
 
 function formatLastLogin(ts) {
   if (!ts) return 'Never'
@@ -451,7 +441,7 @@ export default function InstructorAccounts() {
 
   const filtered = instructors
     .filter((inst) => {
-      const status = deriveStatus(inst)
+      const status = deriveAccountStatus(inst)
       const matchesFilter = filter === 'All' || status === filter
       const q = search.toLowerCase()
       const matchesSearch =
@@ -493,7 +483,7 @@ export default function InstructorAccounts() {
           <Tabs
             value={filter}
             onChange={setFilter}
-            options={STATUS_FILTER_OPTIONS}
+            options={ACCOUNT_STATUS_FILTER_OPTIONS}
             ariaLabel="Filter by status"
           />
         </div>
@@ -523,7 +513,7 @@ export default function InstructorAccounts() {
                 </tr>
               ) : (
                 filtered.map((inst) => {
-                  const status = deriveStatus(inst)
+                  const status = deriveAccountStatus(inst)
                   const isToggling = togglingId === inst.user_id
                   const isResending = resendingId === inst.user_id
                   return (

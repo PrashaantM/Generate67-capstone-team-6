@@ -191,7 +191,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -206,7 +206,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -221,7 +221,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -237,7 +237,7 @@
   font-family: var(--font);
   font-size: 13px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -253,7 +253,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(26, 29, 35, 0.45);
+  background: color-mix(in srgb, var(--scrim) 45%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;

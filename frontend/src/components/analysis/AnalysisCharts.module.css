@@ -4,7 +4,7 @@
 
 .chartCaption {
   margin: 0.85rem 0 0;
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -23,7 +23,7 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 0 0.65rem 2.1rem 0;
-  color: #94a3b8;
+  color: var(--legacy-slate-400);
   font-size: 0.72rem;
   text-align: right;
 }
@@ -45,7 +45,7 @@
 .gridLines span {
   display: block;
   width: 100%;
-  border-top: 1px dashed #dbe3ee;
+  border-top: 1px dashed var(--legacy-slate-150);
 }
 
 .bars {
@@ -67,7 +67,7 @@
 
 .barValue {
   align-self: end;
-  color: #475569;
+  color: var(--legacy-slate-600);
   font-size: 0.74rem;
   font-weight: 700;
 }
@@ -83,8 +83,8 @@
   width: min(72%, 3.5rem);
   min-width: 0.55rem;
   border-radius: 0.5rem 0.5rem 0.15rem 0.15rem;
-  background: linear-gradient(180deg, #6366f1 0%, #4338ca 100%);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.18);
+  background: linear-gradient(180deg, var(--legacy-indigo-500) 0%, var(--legacy-indigo-700) 100%);
+  box-shadow: 0 6px 16px var(--legacy-indigo-a18);
   transition:
     height 240ms ease,
     filter 160ms ease,
@@ -100,7 +100,7 @@
   align-self: start;
   overflow: hidden;
   padding-top: 0.55rem;
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.68rem;
   line-height: 1.15;
   text-overflow: ellipsis;
@@ -127,7 +127,7 @@
 
 .variantName {
   overflow: hidden;
-  color: #334155;
+  color: var(--legacy-slate-700);
   font-size: 0.85rem;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -139,13 +139,13 @@
   height: 0.75rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #e8edf5;
+  background: var(--legacy-track-bg);
 }
 
 .variantBar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4f46e5, #818cf8);
+  background: linear-gradient(90deg, var(--legacy-indigo-600), var(--legacy-indigo-400));
   transition: width 240ms ease;
 }
 
@@ -156,18 +156,18 @@
   left: 70%;
   width: 2px;
   border-radius: 999px;
-  background: #f59e0b;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  background: var(--legacy-amber-500);
+  box-shadow: 0 0 0 1px var(--legacy-white-a75);
 }
 
 .variantRow strong {
-  color: #1e293b;
+  color: var(--legacy-slate-800);
   font-size: 0.86rem;
   text-align: right;
 }
 
 .variantRow small {
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.74rem;
   white-space: nowrap;
 }
@@ -177,7 +177,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.4rem;
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.72rem;
 }
 
@@ -186,7 +186,7 @@
   width: 1.5rem;
   height: 2px;
   border-radius: 999px;
-  background: #f59e0b;
+  background: var(--legacy-amber-500);
 }
 
 /* Difficulty and discrimination scatter plot */
@@ -210,35 +210,35 @@
 }
 
 .scatterGridLine {
-  stroke: #dbe3ee;
+  stroke: var(--legacy-slate-150);
   stroke-dasharray: 4 5;
   stroke-width: 1;
 }
 
 .scatterAxis {
-  stroke: #64748b;
+  stroke: var(--legacy-slate-500);
   stroke-width: 1.5;
 }
 
 .scatterReferenceLine {
-  stroke: #f59e0b;
+  stroke: var(--legacy-amber-500);
   stroke-dasharray: 7 5;
   stroke-width: 1.5;
 }
 
 .scatterReferenceLabel {
-  fill: #b45309;
+  fill: var(--legacy-amber-700);
   font-size: 0.68rem;
   font-weight: 700;
 }
 
 .scatterTick {
-  fill: #64748b;
+  fill: var(--legacy-slate-500);
   font-size: 0.7rem;
 }
 
 .scatterAxisLabel {
-  fill: #334155;
+  fill: var(--legacy-slate-700);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -249,10 +249,10 @@
 }
 
 .scatterPoint circle {
-  fill: #4f46e5;
-  stroke: #ffffff;
+  fill: var(--legacy-indigo-600);
+  stroke: var(--legacy-white);
   stroke-width: 3;
-  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.25));
+  filter: drop-shadow(0 3px 5px var(--legacy-indigo-glow));
   transition:
     fill 160ms ease,
     r 160ms ease,
@@ -260,7 +260,7 @@
 }
 
 .scatterPoint text {
-  fill: #312e81;
+  fill: var(--legacy-indigo-900);
   font-size: 0.7rem;
   font-weight: 800;
   pointer-events: none;
@@ -269,12 +269,12 @@
 .scatterPoint:hover circle,
 .scatterPoint:focus circle {
   r: 12px;
-  fill: #3730a3;
-  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+  fill: var(--legacy-indigo-800);
+  filter: drop-shadow(0 5px 8px var(--legacy-indigo-a35));
 }
 
 .scatterPoint:focus circle {
-  stroke: #fbbf24;
+  stroke: var(--legacy-amber-400);
   stroke-width: 4;
 }
 
@@ -282,22 +282,22 @@
   display: grid;
   place-items: center;
   min-height: 230px;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--legacy-slate-300);
   border-radius: 0.85rem;
   padding: 2rem;
-  background: #f8fafc;
+  background: var(--legacy-slate-50);
   text-align: center;
 }
 
 .scatterEmpty strong {
-  color: #334155;
+  color: var(--legacy-slate-700);
   font-size: 0.95rem;
 }
 
 .scatterEmpty p {
   max-width: 32rem;
   margin: 0.45rem 0 0;
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -305,7 +305,7 @@
 .scatterDataWrapper {
   margin-top: 1.25rem;
   overflow-x: auto;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--legacy-slate-200);
   border-radius: 0.75rem;
 }
 
@@ -313,16 +313,16 @@
   width: 100%;
   min-width: 30rem;
   border-collapse: collapse;
-  background: #ffffff;
-  color: #334155;
+  background: var(--legacy-white);
+  color: var(--legacy-slate-700);
   font-size: 0.8rem;
 }
 
 .scatterDataTable caption {
   padding: 0.85rem 1rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
+  border-bottom: 1px solid var(--legacy-slate-200);
+  background: var(--legacy-slate-50);
+  color: var(--legacy-slate-600);
   font-size: 0.76rem;
   font-weight: 700;
   text-align: left;
@@ -331,20 +331,20 @@
 .scatterDataTable th,
 .scatterDataTable td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--legacy-track-border);
   text-align: left;
 }
 
 .scatterDataTable thead th {
-  background: #f8fafc;
-  color: #475569;
+  background: var(--legacy-slate-50);
+  color: var(--legacy-slate-600);
   font-size: 0.72rem;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
 .scatterDataTable tbody th {
-  color: #312e81;
+  color: var(--legacy-indigo-900);
   font-weight: 750;
 }
 
@@ -354,7 +354,7 @@
 }
 
 .scatterDataTable tbody tr:hover {
-  background: #f8fafc;
+  background: var(--legacy-slate-50);
 }
 
 /* Similarity overview */
@@ -403,7 +403,7 @@
 
 .similarityTile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 18px var(--legacy-shadow-08);
 }
 
 .similarityTile span {
@@ -417,21 +417,21 @@
 }
 
 .positive {
-  border-color: #a7f3d0;
-  background: #ecfdf5;
-  color: #047857;
+  border-color: var(--legacy-emerald-200);
+  background: var(--legacy-emerald-50);
+  color: var(--legacy-emerald-700);
 }
 
 .neutral {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
+  border-color: var(--legacy-blue-200);
+  background: var(--legacy-blue-50);
+  color: var(--legacy-blue-700);
 }
 
 .warning {
-  border-color: #fed7aa;
-  background: #fff7ed;
-  color: #c2410c;
+  border-color: var(--legacy-orange-200);
+  background: var(--legacy-orange-50);
+  color: var(--legacy-orange-700);
 }
 
 /* Automatic insight cards */
@@ -451,11 +451,11 @@
   justify-content: space-between;
   gap: 1rem;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--legacy-slate-200);
   border-radius: 0.9rem;
   padding: 1rem 1.1rem;
-  background: #ffffff;
-  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.045);
+  background: var(--legacy-white);
+  box-shadow: 0 5px 16px var(--legacy-shadow-045);
 }
 
 .insight::before {
@@ -472,38 +472,38 @@
 }
 
 .insight span {
-  color: #334155;
+  color: var(--legacy-slate-700);
   font-size: 0.82rem;
   font-weight: 750;
 }
 
 .insight small {
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.72rem;
   line-height: 1.4;
 }
 
 .insight strong {
   flex: 0 0 auto;
-  color: #0f172a;
+  color: var(--legacy-slate-900);
   font-size: 1.75rem;
   line-height: 1;
 }
 
 .warningAccent::before {
-  background: #f59e0b;
+  background: var(--legacy-amber-500);
 }
 
 .warningAccent strong {
-  color: #b45309;
+  color: var(--legacy-amber-700);
 }
 
 .positiveAccent::before {
-  background: #10b981;
+  background: var(--legacy-emerald-500);
 }
 
 .positiveAccent strong {
-  color: #047857;
+  color: var(--legacy-emerald-700);
 }
 
 /* Responsive behavior */
@@ -636,46 +636,46 @@
 }
 
 .trendGridLine {
-  stroke: #dbe3ee;
+  stroke: var(--legacy-slate-150);
   stroke-dasharray: 4 5;
   stroke-width: 1;
 }
 
 .trendAxis {
-  stroke: #64748b;
+  stroke: var(--legacy-slate-500);
   stroke-width: 1.5;
 }
 
 .trendReferenceLine {
-  stroke: #f59e0b;
+  stroke: var(--legacy-amber-500);
   stroke-dasharray: 7 5;
   stroke-width: 1.5;
 }
 
 .trendReferenceLabel {
-  fill: #b45309;
+  fill: var(--legacy-amber-700);
   font-size: 0.68rem;
   font-weight: 700;
 }
 
 .trendTick {
-  fill: #64748b;
+  fill: var(--legacy-slate-500);
   font-size: 0.7rem;
 }
 
 .trendAxisLabel {
-  fill: #334155;
+  fill: var(--legacy-slate-700);
   font-size: 0.78rem;
   font-weight: 700;
 }
 
 .trendLine {
   fill: none;
-  stroke: #4f46e5;
+  stroke: var(--legacy-indigo-600);
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 3;
-  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.16));
+  filter: drop-shadow(0 3px 5px var(--legacy-indigo-a16));
 }
 
 .trendPoint {
@@ -684,10 +684,10 @@
 }
 
 .trendPoint circle {
-  fill: #4f46e5;
-  stroke: #ffffff;
+  fill: var(--legacy-indigo-600);
+  stroke: var(--legacy-white);
   stroke-width: 3;
-  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.25));
+  filter: drop-shadow(0 3px 5px var(--legacy-indigo-glow));
   transition:
     fill 160ms ease,
     r 160ms ease,
@@ -697,24 +697,24 @@
 .trendPoint:hover circle,
 .trendPoint:focus circle {
   r: 11px;
-  fill: #3730a3;
-  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+  fill: var(--legacy-indigo-800);
+  filter: drop-shadow(0 5px 8px var(--legacy-indigo-a35));
 }
 
 .trendPoint:focus circle {
-  stroke: #fbbf24;
+  stroke: var(--legacy-amber-400);
   stroke-width: 4;
 }
 
 .trendValue {
-  fill: #312e81;
+  fill: var(--legacy-indigo-900);
   font-size: 0.7rem;
   font-weight: 800;
   pointer-events: none;
 }
 
 .trendExamLabel {
-  fill: #475569;
+  fill: var(--legacy-slate-600);
   font-size: 0.68rem;
   font-weight: 700;
   pointer-events: none;
@@ -724,22 +724,22 @@
   display: grid;
   place-items: center;
   min-height: 230px;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--legacy-slate-300);
   border-radius: 0.85rem;
   padding: 2rem;
-  background: #f8fafc;
+  background: var(--legacy-slate-50);
   text-align: center;
 }
 
 .trendEmpty strong {
-  color: #334155;
+  color: var(--legacy-slate-700);
   font-size: 0.95rem;
 }
 
 .trendEmpty p {
   max-width: 32rem;
   margin: 0.45rem 0 0;
-  color: #64748b;
+  color: var(--legacy-slate-500);
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -747,7 +747,7 @@
 .trendDataWrapper {
   margin-top: 1.25rem;
   overflow-x: auto;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--legacy-slate-200);
   border-radius: 0.75rem;
 }
 
@@ -755,16 +755,16 @@
   width: 100%;
   min-width: 38rem;
   border-collapse: collapse;
-  background: #ffffff;
-  color: #334155;
+  background: var(--legacy-white);
+  color: var(--legacy-slate-700);
   font-size: 0.8rem;
 }
 
 .trendDataTable caption {
   padding: 0.85rem 1rem;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #475569;
+  border-bottom: 1px solid var(--legacy-slate-200);
+  background: var(--legacy-slate-50);
+  color: var(--legacy-slate-600);
   font-size: 0.76rem;
   font-weight: 700;
   text-align: left;
@@ -773,20 +773,20 @@
 .trendDataTable th,
 .trendDataTable td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--legacy-track-border);
   text-align: left;
 }
 
 .trendDataTable thead th {
-  background: #f8fafc;
-  color: #475569;
+  background: var(--legacy-slate-50);
+  color: var(--legacy-slate-600);
   font-size: 0.72rem;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
 .trendDataTable tbody th {
-  color: #312e81;
+  color: var(--legacy-indigo-900);
   font-weight: 750;
 }
 
@@ -796,5 +796,5 @@
 }
 
 .trendDataTable tbody tr:hover {
-  background: #f8fafc;
+  background: var(--legacy-slate-50);
 }

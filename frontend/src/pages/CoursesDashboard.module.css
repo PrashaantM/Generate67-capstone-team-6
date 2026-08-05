@@ -632,6 +632,10 @@
   color: var(--text-3);
 }
 
+.collaboratorsError {
+  color: var(--red);
+}
+
 /* ==================== SECTION 2: MAIN CONTENT WORKSPACE ==================== */
 /* Single big card filling the remaining vertical space below the compact
    Course Details panel above — the same shape/size this section always
@@ -760,7 +764,7 @@
   z-index: 200;
   display: grid;
   place-items: center;
-  background: rgba(26, 29, 35, 0.5);
+  background: color-mix(in srgb, var(--scrim) 50%, transparent);
   padding: 1rem;
 }
 

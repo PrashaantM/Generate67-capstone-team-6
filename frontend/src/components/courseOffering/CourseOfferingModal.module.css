@@ -4,7 +4,7 @@
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgba(26, 29, 35, 0.5);
+  background: color-mix(in srgb, var(--scrim) 50%, transparent);
   padding: 1rem;
 }
 
@@ -36,7 +36,7 @@
 .fieldHint {
   font-weight: 400;
   font-size: 0.8rem;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-2);
 }
 
 .textInput {

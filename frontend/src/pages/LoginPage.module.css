@@ -21,7 +21,7 @@
   width: 700px;
   height: 700px;
   border-radius: 50%;
-  border: 1.5px solid rgba(42,95,214,0.08);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 8%, transparent);
   top: -200px;
   right: -200px;
 }
@@ -31,7 +31,7 @@
   width: 500px;
   height: 500px;
   border-radius: 50%;
-  border: 1.5px solid rgba(42,95,214,0.08);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 8%, transparent);
   bottom: -150px;
   left: -100px;
 }

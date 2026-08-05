@@ -20,6 +20,9 @@ if ($MinCorrectPercent -gt $MaxCorrectPercent) {
 }
 $random = [System.Random]::new()
 $api = $BaseUrl.TrimEnd("/") + "/api/v1"
+$scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+. (Join-Path $scriptDirectory 'WorkflowApiHelpers.ps1')
 
 function Invoke-WorkflowApi {
     param(
@@ -33,15 +36,6 @@ function Invoke-WorkflowApi {
     catch {
         throw "Request failed for $Uri. $($_.Exception.Message)"
     }
-}
-
-function Get-ExamListItems {
-    param([Parameter(Mandatory = $true)]$Response)
-    if ($Response -is [System.Array]) { return @($Response) }
-    $properties = @($Response.PSObject.Properties.Name)
-    if ($properties -contains 'items') { return @($Response.items) }
-    if ($properties -contains 'data') { return @($Response.data) }
-    return @($Response)
 }
 
 $loginBody = @{
@@ -173,15 +167,8 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
     $questionIndex = 0
 
     foreach ($question in $answerKey.questions) {
-        $correctLabels = @($question.correct_labels)
-        $allLabels = @($question.answer_options | ForEach-Object { $_.option_label })
         $isCorrect = $correctIndexes -contains $questionIndex
-        if ($isCorrect -or $allLabels.Count -le $correctLabels.Count) {
-            $selectedLabels = $correctLabels
-        } else {
-            $wrongLabels = @($allLabels | Where-Object { $correctLabels -notcontains $_ })
-            $selectedLabels = @($wrongLabels | Get-Random)
-        }
+        $selectedLabels = Get-SimulatedAnswerLabels -Question $question -IsCorrect $isCorrect
         $answersByQuestion[[int]$question.question_number] = $selectedLabels -join " "
         $questionIndex++
     }

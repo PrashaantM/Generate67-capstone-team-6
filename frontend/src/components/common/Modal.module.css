@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(26, 29, 35, 0.45);
+  background: color-mix(in srgb, var(--scrim) 45%, transparent);
   padding: 1rem;
 }
 

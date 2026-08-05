@@ -3,18 +3,8 @@ import { Navigate } from 'react-router-dom'
 import client from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import Tabs from '../components/common/Tabs'
+import { deriveAccountStatus, ACCOUNT_STATUS_FILTER_OPTIONS } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
-
-const STATUS_FILTER_OPTIONS = ['All', 'Active', 'Inactive', 'Pending'].map((label) => ({
-  value: label,
-  label,
-}))
-
-function deriveStatus(account) {
-  if (!account.is_active) return 'Inactive'
-  if (!account.activated_at) return 'Pending'
-  return 'Active'
-}
 
 function getInitials(first, last) {
   return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase()
@@ -214,7 +204,7 @@ export default function AdminAccounts() {
 
   const filtered = admins.filter((account) => {
     if (statusFilter === 'All') return true
-    return deriveStatus(account) === statusFilter
+    return deriveAccountStatus(account) === statusFilter
   })
 
   return (
@@ -233,7 +223,7 @@ export default function AdminAccounts() {
 
       <div className={styles.toolbar}>
         <Tabs
-          options={STATUS_FILTER_OPTIONS}
+          options={ACCOUNT_STATUS_FILTER_OPTIONS}
           value={statusFilter}
           onChange={setStatusFilter}
           ariaLabel="Filter admins by status"
@@ -257,7 +247,7 @@ export default function AdminAccounts() {
             </thead>
             <tbody>
               {filtered.map((account) => {
-                const status = deriveStatus(account)
+                const status = deriveAccountStatus(account)
                 const badgeClass =
                   status === 'Active'
                     ? styles.badgeActive
