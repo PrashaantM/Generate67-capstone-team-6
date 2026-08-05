@@ -78,15 +78,10 @@ if ($AllCompletedExams) {
     $exams = @(Get-AllExams $authHeaders)
     Write-Output "Found $($exams.Count) accessible exams."
     Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
-    $examDetails = @()
-    foreach ($listedExam in $exams) {
-        try {
-            $examDetails += Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
-        } catch {
-            Write-Warning "Skipping exam $($listedExam.exam_id): $($_.Exception.Message)"
-        }
+    $exams = Get-ExamDetailsSkippingFailures -ListedExams $exams -FetchExamDetail {
+        param($listedExam)
+        Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
     }
-    $exams = $examDetails
     $eligibleExams = @($exams | Where-Object { $_.status -in @('completed', 'analytics_available') })
     Write-Output "Found $($eligibleExams.Count) completed/analytics-available exams."
     foreach ($exam in $eligibleExams) {

@@ -167,20 +167,8 @@ for ($index = 0; $index -lt $roster.Count; $index++) {
     $questionIndex = 0
 
     foreach ($question in $answerKey.questions) {
-        $correctLabels = @($question.correct_labels)
-        $allLabels = @($question.answer_options | ForEach-Object { $_.option_label })
         $isCorrect = $correctIndexes -contains $questionIndex
-        if ($isCorrect -or $allLabels.Count -le $correctLabels.Count) {
-            $selectedLabels = $correctLabels
-        } else {
-            $wrongLabels = @($allLabels | Where-Object { $correctLabels -notcontains $_ })
-            # Select as many wrong labels as a correct submission would have
-            # selected, so a multi-response question's "incorrect" answer has
-            # the same cardinality as a genuinely wrong submission instead of
-            # always a single label.
-            $wrongSelectionCount = [math]::Min($correctLabels.Count, $wrongLabels.Count)
-            $selectedLabels = @($wrongLabels | Get-Random -Count $wrongSelectionCount)
-        }
+        $selectedLabels = Get-SimulatedAnswerLabels -Question $question -IsCorrect $isCorrect
         $answersByQuestion[[int]$question.question_number] = $selectedLabels -join " "
         $questionIndex++
     }
