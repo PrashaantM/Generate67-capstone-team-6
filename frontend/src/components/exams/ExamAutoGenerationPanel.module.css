@@ -326,6 +326,12 @@
   flex: 0 0 auto;
 }
 
+.generationSuccessMessage {
+  margin: 0;
+  line-height: 1.55;
+  color: #374151;
+}
+
 @media (max-width: 700px) {
   .generationContextRow { align-items: flex-start; flex-direction: column; }
   .generationActions { margin-left: 0; flex-wrap: wrap; }

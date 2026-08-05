@@ -1130,6 +1130,7 @@ export default function ExamQuestionSelectionPanel ({
           disabled={saving}
           onPeekNextQuestionNumberBase={onPeekNextQuestionNumberBase}
           onCommitQuestionNumbers={onCommitQuestionNumbers}
+          onContinueToFinalize={handleFinalizeClick}
         />
       ))}
 

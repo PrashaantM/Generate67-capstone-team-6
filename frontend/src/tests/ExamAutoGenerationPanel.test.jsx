@@ -583,6 +583,19 @@ describe('ExamAutoGenerationPanel', () => {
     })
   })
 
+  it('confirms generation and lets the user continue through the normal finalize action', async () => {
+    const onContinueToFinalize = vi.fn()
+    renderPanel({ onContinueToFinalize })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate exam' }))
+
+    expect(await screen.findByRole('heading', { name: 'Exam Generated' })).toBeInTheDocument()
+    expect(screen.getByText(/exam questions were generated successfully/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to Finalize Exam' }))
+    expect(onContinueToFinalize).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps configuration editable and disables generation when availability cannot load', async () => {
     fetchExamQuestionPools.mockResolvedValue({ data: [] })
     fetchPoolAvailability.mockRejectedValue({

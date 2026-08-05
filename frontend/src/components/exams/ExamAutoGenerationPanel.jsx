@@ -12,6 +12,7 @@ import {
   saveExamConstructionConfig,
 } from '../../api/client'
 import { fetchOfferingBanks } from '../../api/question_bank'
+import Modal from '../common/Modal'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
@@ -68,6 +69,7 @@ export default function ExamAutoGenerationPanel({
   disabled = false,
   onPeekNextQuestionNumberBase,
   onCommitQuestionNumbers,
+  onContinueToFinalize = () => {},
 }) {
   const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
@@ -80,6 +82,7 @@ export default function ExamAutoGenerationPanel({
   const [touchedMarksLevels, setTouchedMarksLevels] = useState(() => new Set())
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
+  const [showGenerationSuccess, setShowGenerationSuccess] = useState(false)
   const [availability, setAvailability] = useState(null)
   // Bank-supplied capacity per difficulty (attached + still-available in
   // linked pools) -- unlike `availability`, this is NOT nulled out on every
@@ -563,7 +566,8 @@ export default function ExamAutoGenerationPanel({
       )
 
       setPreview(null)
-      onGenerated(response.data)
+      await onGenerated(response.data)
+      setShowGenerationSuccess(true)
       return true
     } catch (error) {
       await showGenerationError(error, 'Unable to auto-generate exam questions.')
@@ -715,6 +719,33 @@ export default function ExamAutoGenerationPanel({
         onClose={() => setPreview(null)}
         onConfirm={handlePreviewConfirm}
       />
+
+      <Modal
+        open={showGenerationSuccess}
+        onClose={() => setShowGenerationSuccess(false)}
+        title="Exam Generated"
+        footer={(
+          <>
+            <button type="button" className={styles.secondary} onClick={() => setShowGenerationSuccess(false)}>
+              Continue editing
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => {
+                setShowGenerationSuccess(false)
+                onContinueToFinalize()
+              }}
+            >
+              Continue to Finalize Exam
+            </button>
+          </>
+        )}
+      >
+        <p className={styles.generationSuccessMessage}>
+          The exam questions were generated successfully. Review the generated questions, or continue to finalization when you are ready.
+        </p>
+      </Modal>
     </div>
   )
 }
