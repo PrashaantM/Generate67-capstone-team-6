@@ -537,13 +537,39 @@ it('creates a course from the sidebar and selects it', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Create Course' }))
   const dialog = screen.getByRole('dialog')
-  await user.type(within(dialog).getByLabelText('Course code'), 'COSC400')
+  expect(within(dialog).getByText('AAAA 000')).toBeInTheDocument()
+  const courseCode = within(dialog).getByLabelText('Course code')
+  await user.type(courseCode, 'cosc400')
+  expect(courseCode).toHaveValue('COSC 400')
   await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
   await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
 
   await waitFor(() =>
     expect(createCourse).toHaveBeenCalledWith({ course_code: 'COSC400', course_name: 'Advanced Topics' })
   )
+})
+
+it('enforces four course-code letters followed by three digits', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  const courseCode = within(dialog).getByLabelText('Course code')
+
+  await user.type(courseCode, 'cosc1x23')
+  expect(courseCode).toHaveValue('COSC 123')
+
+  await user.clear(courseCode)
+  await user.type(courseCode, 'cosc12')
+  await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
+  await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
+
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'Enter a complete course code in the AAAA 000 format.'
+  )
+  expect(createCourse).not.toHaveBeenCalled()
 })
 
 it('opens the Create Course modal when arriving with an openCreate nav-state intent', async () => {
