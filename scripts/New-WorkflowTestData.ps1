@@ -22,14 +22,7 @@ $resultsScript = Join-Path $scriptDirectory 'New-WorkflowResultsFile.ps1'
 $configScript = Join-Path $scriptDirectory 'New-WorkflowExamConfigFile.ps1'
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 
-function Get-ExamListItems {
-    param([Parameter(Mandatory = $true)]$Response)
-    if ($Response -is [System.Array]) { return @($Response) }
-    $properties = @($Response.PSObject.Properties.Name)
-    if ($properties -contains 'items') { return @($Response.items) }
-    if ($properties -contains 'data') { return @($Response.data) }
-    return @($Response)
-}
+. (Join-Path $scriptDirectory 'WorkflowApiHelpers.ps1')
 
 function Get-AllExams {
     param([Parameter(Mandatory = $true)][hashtable]$Headers)
@@ -87,7 +80,11 @@ if ($AllCompletedExams) {
     Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
     $examDetails = @()
     foreach ($listedExam in $exams) {
-        $examDetails += Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
+        try {
+            $examDetails += Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
+        } catch {
+            Write-Warning "Skipping exam $($listedExam.exam_id): $($_.Exception.Message)"
+        }
     }
     $exams = $examDetails
     $eligibleExams = @($exams | Where-Object { $_.status -in @('completed', 'analytics_available') })
