@@ -10,7 +10,7 @@ This router handles:
 - managing course offerings
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_instructor
 from app.database import get_db
@@ -24,6 +24,7 @@ from app.schemas.courses import (
     CourseOfferingUpdate,
     CourseResponse,
     CourseUpdate,
+    NextCourseOfferingSectionResponse,
     TermTemplateResponse,
 )
 from app.services.audit_log import write_audit_log
@@ -250,10 +251,19 @@ async def list_term_templates(
         templates = []
         for term in CANONICAL_TERMS:
             start_date, end_date = compute_term_dates(term, year)
-            templates.append(TermTemplateResponse(term=term, start_date=start_date, end_date=end_date))
+            templates.append(
+                TermTemplateResponse(
+                    term=term,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+            )
         return templates
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        )
 
 
 @router.get("/{course_id}", response_model=CourseResponse)
@@ -298,9 +308,17 @@ async def update_course(
         )
 
     if "course_code" in updates:
-        await ensure_course_code_is_unique(user_id, updates["course_code"], db, course_id)
+        await ensure_course_code_is_unique(
+            user_id,
+            updates["course_code"],
+            db,
+            course_id,
+        )
 
-    set_parts = [f"{field} = ${index + 3}" for index, field in enumerate(updates.keys())]
+    set_parts = [
+        f"{field} = ${index + 3}"
+        for index, field in enumerate(updates.keys())
+    ]
 
     row = await db.fetchrow(
         f"""
@@ -485,6 +503,64 @@ async def get_owned_offering_or_404(offering_id: int, user_id: int, db):
     return offering
 
 
+async def get_next_course_offering_section(
+    course_id: int,
+    term: str,
+    year: int,
+    db,
+) -> str:
+    """
+    Returns the next sequential three-digit section for a course, term, and year.
+
+    Archived offerings are included so historical section identifiers are never
+    reused. Non-numeric legacy section values are ignored when calculating the
+    next automatically generated numeric section.
+    """
+    next_section_number = await db.fetchval(
+        """
+        SELECT COALESCE(
+            MAX(
+                CASE
+                    WHEN TRIM(section) ~ '^[0-9]+$'
+                    THEN TRIM(section)::INTEGER
+                    ELSE NULL
+                END
+            ),
+            0
+        ) + 1
+        FROM course_offering
+        WHERE course_id = $1
+          AND LOWER(TRIM(term)) = LOWER(TRIM($2))
+          AND year = $3
+        """,
+        course_id,
+        term,
+        year,
+    )
+
+    return f"{next_section_number:03d}"
+
+
+async def lock_course_offering_section_sequence(
+    course_id: int,
+    term: str,
+    year: int,
+    db,
+) -> None:
+    """
+    Serializes automatic section assignment for the same course, term, and year.
+
+    Without this transaction-scoped advisory lock, two concurrent requests could
+    both calculate the same next section before either offering is inserted.
+    """
+    lock_key = f"course-offering-section:{course_id}:{term.strip().lower()}:{year}"
+
+    await db.execute(
+        "SELECT pg_advisory_xact_lock(hashtext($1))",
+        lock_key,
+    )
+
+
 async def ensure_course_offering_is_unique(
     course_id: int,
     section: str,
@@ -494,7 +570,11 @@ async def ensure_course_offering_is_unique(
     offering_id: int | None = None,
 ) -> None:
     """
-    Prevents instructors from creating or updating duplicate active course offerings.
+    Prevents instructors from creating or updating duplicate course offerings.
+
+    Archived offerings are included because a historical section identifier should
+    remain reserved and should not be reused for another offering in the same
+    course, term, and year.
     """
     if offering_id is None:
         existing_offering = await db.fetchrow(
@@ -505,7 +585,6 @@ async def ensure_course_offering_is_unique(
               AND LOWER(TRIM(section)) = LOWER(TRIM($2))
               AND LOWER(TRIM(term)) = LOWER(TRIM($3))
               AND year = $4
-              AND status != 'archived'
             """,
             course_id,
             section,
@@ -522,7 +601,6 @@ async def ensure_course_offering_is_unique(
               AND LOWER(TRIM(term)) = LOWER(TRIM($3))
               AND year = $4
               AND offering_id != $5
-              AND status != 'archived'
             """,
             course_id,
             section,
@@ -564,11 +642,62 @@ def validate_offering_update_dates(existing_offering, updates: dict) -> None:
     start_date = updates.get("start_date", existing_offering["start_date"])
     end_date = updates.get("end_date", existing_offering["end_date"])
 
-    if start_date is not None and end_date is not None and end_date < start_date:
+    if (
+        start_date is not None
+        and end_date is not None
+        and end_date < start_date
+    ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="end_date must not be before start_date",
         )
+
+
+@router.get(
+    "/{course_id}/offerings/next-section",
+    response_model=NextCourseOfferingSectionResponse,
+)
+async def get_next_offering_section(
+    course_id: int,
+    term: str = Query(..., min_length=1, max_length=50),
+    year: int = Query(..., ge=2000, le=2100),
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Returns the next section that would be assigned for the selected course,
+    term, and year.
+
+    This endpoint is intended for the offering form so the automatically
+    generated section can be displayed before the offering is submitted.
+    The creation endpoint calculates the value again inside a transaction and
+    remains the source of truth.
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
+    ensure_course_is_active(course)
+
+    normalized_term = term.strip()
+    if not normalized_term:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="term must not be blank",
+        )
+
+    section = await get_next_course_offering_section(
+        course_id,
+        normalized_term,
+        year,
+        db,
+    )
+
+    return {
+        "course_id": course_id,
+        "term": normalized_term,
+        "year": year,
+        "section": section,
+    }
 
 
 @router.post(
@@ -582,6 +711,14 @@ async def create_course_offering(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
+    """
+    Creates an active course offering.
+
+    When no section is supplied, the backend assigns the next sequential section
+    for the same course, term, and year. The assignment and insert happen inside
+    one transaction with an advisory lock to prevent concurrent requests from
+    receiving the same section.
+    """
     user_id = get_current_user_id(current_user)
 
     if payload.course_id != course_id:
@@ -594,58 +731,81 @@ async def create_course_offering(
     ensure_course_owner(course, user_id)
     ensure_course_is_active(course)
 
-    await ensure_course_offering_is_unique(
-        course_id,
-        payload.section,
-        payload.term,
-        payload.year,
-        db,
-    )
-
-    row = await db.fetchrow(
-        """
-        INSERT INTO course_offering (
+    async with db.transaction():
+        await lock_course_offering_section_sequence(
             course_id,
-            start_date,
-            end_date,
-            section,
-            term,
-            year,
-            status
+            payload.term,
+            payload.year,
+            db,
         )
-        VALUES ($1, $2, $3, $4, $5, $6, 'active')
-        RETURNING
-            offering_id,
-            course_id,
-            start_date,
-            end_date,
-            section,
-            term,
-            year,
-            status
-        """,
-        course_id,
-        payload.start_date,
-        payload.end_date,
-        payload.section,
-        payload.term,
-        payload.year,
-    )
 
-    await write_audit_log(
-        db,
-        action="course_offering.create",
-        success=True,
-        actor_user_id=user_id,
-        target_type="course_offering",
-        target_id=row["offering_id"],
-        target_label=f"{row['term']} {row['year']} {row['section']}",
-    )
+        section = payload.section
+
+        if section is None:
+            section = await get_next_course_offering_section(
+                course_id,
+                payload.term,
+                payload.year,
+                db,
+            )
+
+        await ensure_course_offering_is_unique(
+            course_id,
+            section,
+            payload.term,
+            payload.year,
+            db,
+        )
+
+        row = await db.fetchrow(
+            """
+            INSERT INTO course_offering (
+                course_id,
+                start_date,
+                end_date,
+                section,
+                term,
+                year,
+                status
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, 'active')
+            RETURNING
+                offering_id,
+                course_id,
+                start_date,
+                end_date,
+                section,
+                term,
+                year,
+                status
+            """,
+            course_id,
+            payload.start_date,
+            payload.end_date,
+            section,
+            payload.term,
+            payload.year,
+        )
+
+        await write_audit_log(
+            db,
+            action="course_offering.create",
+            success=True,
+            actor_user_id=user_id,
+            target_type="course_offering",
+            target_id=row["offering_id"],
+            target_label=(
+                f"{row['term']} {row['year']} {row['section']}"
+            ),
+        )
 
     return dict(row)
 
 
-@router.get("/{course_id}/offerings", response_model=list[CourseOfferingResponse])
+@router.get(
+    "/{course_id}/offerings",
+    response_model=list[CourseOfferingResponse],
+)
 async def list_course_offerings(
     course_id: int,
     current_user: dict = Depends(require_instructor),
@@ -667,7 +827,16 @@ async def list_course_offerings(
             status
         FROM course_offering
         WHERE course_id = $1
-        ORDER BY year DESC, start_date DESC NULLS LAST, term ASC, section ASC
+        ORDER BY
+            year DESC,
+            start_date DESC NULLS LAST,
+            term ASC,
+            CASE
+                WHEN TRIM(section) ~ '^[0-9]+$'
+                THEN TRIM(section)::INTEGER
+                ELSE NULL
+            END ASC NULLS LAST,
+            section ASC
         """,
         course_id,
     )
@@ -675,7 +844,10 @@ async def list_course_offerings(
     return [dict(row) for row in rows]
 
 
-@router.get("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
+@router.get(
+    "/{course_id}/offerings/{offering_id}",
+    response_model=CourseOfferingResponse,
+)
 async def get_course_offering(
     course_id: int,
     offering_id: int,
@@ -694,7 +866,10 @@ async def get_course_offering(
     return dict(offering)
 
 
-@router.patch("/{course_id}/offerings/{offering_id}", response_model=CourseOfferingResponse)
+@router.patch(
+    "/{course_id}/offerings/{offering_id}",
+    response_model=CourseOfferingResponse,
+)
 async def update_course_offering(
     course_id: int,
     offering_id: int,
@@ -736,7 +911,10 @@ async def update_course_offering(
         offering_id,
     )
 
-    set_parts = [f"{field} = ${index + 2}" for index, field in enumerate(updates.keys())]
+    set_parts = [
+        f"{field} = ${index + 2}"
+        for index, field in enumerate(updates.keys())
+    ]
 
     row = await db.fetchrow(
         f"""
@@ -879,7 +1057,10 @@ async def unarchive_course_offering(
 # --- UR2.20: Course collaborator management (owner only) -------------------
 
 
-@router.get("/{course_id}/members", response_model=list[CourseMemberResponse])
+@router.get(
+    "/{course_id}/members",
+    response_model=list[CourseMemberResponse],
+)
 async def list_course_members(
     course_id: int,
     current_user: dict = Depends(require_instructor),
@@ -895,7 +1076,11 @@ async def list_course_members(
     course = await get_owned_course_or_404(course_id, user_id, db)
 
     owner = await db.fetchrow(
-        'SELECT user_id, email, first_name, last_name FROM "user" WHERE user_id = $1',
+        """
+        SELECT user_id, email, first_name, last_name
+        FROM "user"
+        WHERE user_id = $1
+        """,
         course["created_by_user_id"],
     )
 
@@ -911,7 +1096,10 @@ async def list_course_members(
     )
 
     members = [{**dict(owner), "role": "owner"}]
-    members.extend({**dict(row), "role": "co_instructor"} for row in member_rows)
+    members.extend(
+        {**dict(row), "role": "co_instructor"}
+        for row in member_rows
+    )
     return members
 
 
@@ -948,14 +1136,20 @@ async def list_course_member_history(
         LEFT JOIN "user" u ON u.user_id = a.actor_user_id
         WHERE a.target_type = 'course'
           AND a.target_id = $1
-          AND a.action IN ('course.member.add', 'course.member.remove')
+          AND a.action IN (
+              'course.member.add',
+              'course.member.remove'
+          )
         ORDER BY a.created_at DESC, a.audit_id DESC
         LIMIT $2
         """,
         course_id,
         bounded_limit,
     )
-    return [CourseMemberHistoryEntry(**dict(row)) for row in rows]
+    return [
+        CourseMemberHistoryEntry(**dict(row))
+        for row in rows
+    ]
 
 
 @router.post(
@@ -985,7 +1179,11 @@ async def add_course_member(
         str(payload.email),
     )
 
-    if invitee is None or invitee["role"] != "instructor" or not invitee["is_active"]:
+    if (
+        invitee is None
+        or invitee["role"] != "instructor"
+        or not invitee["is_active"]
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No active instructor was found with this email",
@@ -998,14 +1196,21 @@ async def add_course_member(
         )
 
     existing_member = await db.fetchrow(
-        "SELECT 1 FROM course_member WHERE course_id = $1 AND user_id = $2",
+        """
+        SELECT 1
+        FROM course_member
+        WHERE course_id = $1
+          AND user_id = $2
+        """,
         course_id,
         invitee["user_id"],
     )
     if existing_member is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This instructor is already a collaborator on this course",
+            detail=(
+                "This instructor is already a collaborator on this course"
+            ),
         )
 
     await db.execute(
@@ -1018,7 +1223,11 @@ async def add_course_member(
     )
 
     actor = await db.fetchrow(
-        'SELECT email FROM "user" WHERE user_id = $1',
+        """
+        SELECT email
+        FROM "user"
+        WHERE user_id = $1
+        """,
         user_id,
     )
     await write_audit_log(
@@ -1058,7 +1267,11 @@ async def remove_course_member(
     transfer the course instead, which is out of scope here).
     """
     owner_id = get_current_user_id(current_user)
-    course = await get_owned_course_or_404(course_id, owner_id, db)
+    course = await get_owned_course_or_404(
+        course_id,
+        owner_id,
+        db,
+    )
     ensure_course_owner(course, owner_id)
 
     if user_id == course["created_by_user_id"]:
@@ -1068,14 +1281,19 @@ async def remove_course_member(
         )
 
     removed_user = await db.fetchrow(
-        'SELECT email FROM "user" WHERE user_id = $1',
+        """
+        SELECT email
+        FROM "user"
+        WHERE user_id = $1
+        """,
         user_id,
     )
 
     deleted = await db.fetchrow(
         """
         DELETE FROM course_member
-        WHERE course_id = $1 AND user_id = $2
+        WHERE course_id = $1
+          AND user_id = $2
         RETURNING course_member_id
         """,
         course_id,
@@ -1089,10 +1307,19 @@ async def remove_course_member(
         )
 
     actor = await db.fetchrow(
-        'SELECT email FROM "user" WHERE user_id = $1',
+        """
+        SELECT email
+        FROM "user"
+        WHERE user_id = $1
+        """,
         owner_id,
     )
-    removed_label = removed_user["email"] if removed_user else f"user_id={user_id}"
+    removed_label = (
+        removed_user["email"]
+        if removed_user
+        else f"user_id={user_id}"
+    )
+
     await write_audit_log(
         db,
         action="course.member.remove",
