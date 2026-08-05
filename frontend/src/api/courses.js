@@ -32,6 +32,15 @@ export function fetchTermTemplates(year) {
   return client.get('/courses/term-templates', { params: { year } })
 }
 
+export function fetchNextCourseOfferingSection(courseId, term, year) {
+  return client.get(`/courses/${courseId}/offerings/next-section`, {
+    params: {
+      term,
+      year,
+    },
+  })
+}
+
 export function createCourseOffering(courseId, data) {
   return client.post(`/courses/${courseId}/offerings`, data)
 }
