@@ -60,6 +60,7 @@ export default function ExamQuestionSelectionPanel ({
   const navigate = useNavigate()
 
   const [selectionMode, setSelectionMode] = useState('manual')
+  const [autoModeVisited, setAutoModeVisited] = useState(false)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [flaggedOnTop, setFlaggedOnTop] = useState(false)
 
@@ -113,6 +114,7 @@ export default function ExamQuestionSelectionPanel ({
   // fetchOfferingBanks request (keyed on the new offeringId) resolves.
   useEffect(() => {
     setSelectionMode('manual')
+    setAutoModeVisited(false)
     setPanelCollapsed(false)
     setFlaggedOnTop(false)
     setSelectedAvailableIds(new Set())
@@ -705,7 +707,10 @@ export default function ExamQuestionSelectionPanel ({
             role="tab"
             aria-selected={selectionMode === 'auto'}
             className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
-            onClick={() => setSelectionMode('auto')}
+            onClick={() => {
+              setAutoModeVisited(true)
+              setSelectionMode('auto')
+            }}
           >
             Auto-generation
           </button>
@@ -715,7 +720,8 @@ export default function ExamQuestionSelectionPanel ({
 
         {!panelCollapsed && (
           <div className={styles.headerActions}>
-            {selectionMode === 'manual' && availableLabelOptions.length > 0 && (
+            <div className={`${styles.manualHeaderControls} ${selectionMode === 'manual' ? '' : styles.manualHeaderControlsHidden}`} aria-hidden={selectionMode !== 'manual'}>
+            {availableLabelOptions.length > 0 && (
               <Dropdown
                 trigger={({ toggle, open }) => (
                   <button
@@ -746,7 +752,7 @@ export default function ExamQuestionSelectionPanel ({
                 )}
               </Dropdown>
             )}
-            {selectionMode === 'manual' && bankAttachedQuestions.length > 0 && (
+            {bankAttachedQuestions.length > 0 && (
               <label className={styles.toggleChip}>
                 <input
                   type="checkbox"
@@ -760,6 +766,7 @@ export default function ExamQuestionSelectionPanel ({
                 Excluded/<span aria-hidden="true">⊛</span>mandatory on top
               </label>
             )}
+            </div>
             <button
               type="button"
               className={styles.secondary}
@@ -780,8 +787,9 @@ export default function ExamQuestionSelectionPanel ({
         )}
       </div>
 
-      {!panelCollapsed && (selectionMode === 'manual' ? (
+      {!panelCollapsed && (
         <>
+        <div className={selectionMode === 'manual' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'manual'} hidden={selectionMode !== 'manual'}>
           <div className={styles.tableToolbar}>
             <div className={styles.tableHeadingRow}>
               <h3 className={styles.tableHeading}>
@@ -1107,15 +1115,12 @@ export default function ExamQuestionSelectionPanel ({
             </ul>
             {!canFinalize && <p>Complete requirements before finalizing.</p>}
           </div>
-        </>
-      ) : (
-        // Pass the full (unfiltered) list here: ExamAutoGenerationPanel filters
-        // internally wherever exclusion actually matters (e.g. the
-        // mandatory-question set). Question numbers for any new mandatory
-        // attach it makes come from onPeekNextQuestionNumberBase/
-        // onCommitQuestionNumbers instead, so they can't collide with a
-        // still-persisted row's number that a local, not-yet-saved compaction
-        // has since moved elsewhere (see nextQuestionNumberRef in ExamDetailPage).
+        </div>
+        {autoModeVisited && (
+        <div className={selectionMode === 'auto' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'auto'} hidden={selectionMode !== 'auto'}>
+        {/* Pass the full (unfiltered) list here: ExamAutoGenerationPanel filters
+            internally wherever exclusion actually matters. Shared question-number
+            callbacks prevent collisions with locally compacted draft numbering. */}
         <ExamAutoGenerationPanel
           examId={examId}
           offeringId={offeringId}
@@ -1132,7 +1137,10 @@ export default function ExamQuestionSelectionPanel ({
           onCommitQuestionNumbers={onCommitQuestionNumbers}
           onContinueToFinalize={handleFinalizeClick}
         />
-      ))}
+        </div>
+        )}
+        </>
+      )}
 
       <BankPreviewPopover
         bankId={previewBankId}

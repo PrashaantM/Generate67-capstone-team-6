@@ -891,7 +891,7 @@ describe('ExamDetailPage', () => {
       expect(screen.getByRole('tab', { name: 'Auto-generation' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'false')
     })
-    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+    expect(screen.getByText('Attached question')).not.toBeVisible()
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
@@ -918,7 +918,7 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
     })
-    expect(await screen.findByText(/Choose a question bank above/i)).toBeInTheDocument()
+    expect(await screen.findByText('Choose a question bank above to configure auto-generation.')).toBeVisible()
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

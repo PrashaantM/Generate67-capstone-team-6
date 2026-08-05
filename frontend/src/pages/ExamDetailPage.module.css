@@ -401,6 +401,20 @@
   flex: 0 0 auto;
 }
 
+.manualHeaderControls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.manualHeaderControlsHidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.modePanel { display: contents; }
+.modePanelHidden { display: none; }
+
 .bankPicker .input {
   min-width: 220px;
 }
