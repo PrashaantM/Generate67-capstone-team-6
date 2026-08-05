@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import MiniCalendar from '../common/MiniCalendar'
-import { fetchTermTemplates } from '../../api/courses'
+import {
+  fetchNextCourseOfferingSection,
+  fetchTermTemplates,
+} from '../../api/courses'
 import styles from './CourseOfferingModal.module.css'
 
 const TERM_SELECT_OPTIONS = [
@@ -54,6 +57,9 @@ export default function CourseOfferingModal({
   onSubmit,
 }) {
   const [form, setForm] = useState(() => buildInitialForm(offering))
+  const [sectionLoading, setSectionLoading] = useState(false)
+  const [sectionPreviewError, setSectionPreviewError] = useState('')
+
   const isEditing = Boolean(offering)
   const currentYear = new Date().getFullYear()
 
@@ -69,21 +75,43 @@ export default function CourseOfferingModal({
   // picks a (possibly different) term or edits the year themselves.
   const termTouchedRef = useRef(!offering)
   const templatesRef = useRef([])
-  const latestRequestIdRef = useRef(0)
   // The most recent in-flight (or just-settled) template lookup. Submitting
   // awaits this so Create/Save can't beat the lookup it just triggered.
+  const latestRequestIdRef = useRef(0)
   const pendingLoadRef = useRef(null)
+  const pendingTemplateYearRef = useRef(null)
+  const loadedTemplateYearRef = useRef(null)
+  // Section previews use a separate request token because changing the year
+  // or term can start a new request while the previous response is still in
+  // flight. Only the newest response may update the displayed section.
+  const latestSectionRequestIdRef = useRef(0)
+  const pendingSectionLoadRef = useRef(null)
+  const pendingSectionKeyRef = useRef(null)
+  const completedSectionKeyRef = useRef(null)
   const submittingRef = useRef(false)
 
   // Offerings created before this dropdown existed (or seeded with an
   // arbitrary term string) may not match one of the 5 canonical options —
   // show the true stored value instead of silently coercing it.
-  const termOptions = !form.term || TERM_SELECT_OPTIONS.some((option) => option.value === form.term)
-    ? TERM_SELECT_OPTIONS
-    : [{ value: form.term, label: `${form.term} (as recorded)` }, ...TERM_SELECT_OPTIONS]
+  const termOptions =
+    !form.term ||
+    TERM_SELECT_OPTIONS.some((option) => option.value === form.term)
+      ? TERM_SELECT_OPTIONS
+      : [
+          {
+            value: form.term,
+            label: `${form.term} (as recorded)`,
+          },
+          ...TERM_SELECT_OPTIONS,
+        ]
 
   useEffect(() => {
     loadTemplates(form.year)
+
+    if (!isEditing) {
+      loadNextSection(form.term, form.year)
+    }
+
     // Only ever run once, for offerings that already have a year on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -100,44 +128,197 @@ export default function CourseOfferingModal({
   }
 
   async function loadTemplates(year) {
-    const numericYear = Number(year)
-    if (!numericYear || Number.isNaN(numericYear)) return
+  const numericYear = Number(year)
 
-    const requestId = ++latestRequestIdRef.current
-    const request = (async () => {
-      try {
-        const response = await fetchTermTemplates(numericYear)
-        if (requestId !== latestRequestIdRef.current) return // superseded by a newer year request
-        templatesRef.current = response.data
-        if (termTouchedRef.current && formRef.current.term) {
-          applyTemplateDates(formRef.current.term, response.data)
-        }
-      } catch {
-        // Auto-fill is a convenience on top of manual date entry — if the
-        // lookup fails, the instructor can still type dates in directly.
-        if (requestId !== latestRequestIdRef.current) return
-        templatesRef.current = []
-      }
-    })()
-
-    pendingLoadRef.current = request
-    try {
-      await request
-    } finally {
-      if (pendingLoadRef.current === request) {
-        pendingLoadRef.current = null
-      }
-    }
+  if (!numericYear || Number.isNaN(numericYear)) {
+    return
   }
 
+  // Reuse an existing request for this same year instead of starting a
+  // duplicate lookup when clicking Create/Save blurs the Year field.
+  if (
+    pendingLoadRef.current &&
+    pendingTemplateYearRef.current === numericYear
+  ) {
+    return pendingLoadRef.current
+  }
+
+  // Templates for this year have already been loaded. A second blur with
+  // the same value should not start another request.
+  if (loadedTemplateYearRef.current === numericYear) {
+    return
+  }
+
+  const requestId = ++latestRequestIdRef.current
+
+  const request = (async () => {
+    try {
+      const response = await fetchTermTemplates(numericYear)
+
+      if (requestId !== latestRequestIdRef.current) {
+        return
+      }
+
+      templatesRef.current = response.data
+      loadedTemplateYearRef.current = numericYear
+
+      if (termTouchedRef.current && formRef.current.term) {
+        applyTemplateDates(
+          formRef.current.term,
+          response.data
+        )
+      }
+    } catch {
+      if (requestId !== latestRequestIdRef.current) {
+        return
+      }
+
+      templatesRef.current = []
+      loadedTemplateYearRef.current = numericYear
+    }
+  })()
+
+  pendingLoadRef.current = request
+  pendingTemplateYearRef.current = numericYear
+
+  try {
+    await request
+  } finally {
+    if (pendingLoadRef.current === request) {
+      pendingLoadRef.current = null
+      pendingTemplateYearRef.current = null
+    }
+  }
+}
+
+  async function loadNextSection(term, year) {
+  if (isEditing) {
+    return
+  }
+
+  const normalizedTerm = term?.trim()
+  const numericYear = Number(year)
+
+  if (
+    !normalizedTerm ||
+    !numericYear ||
+    Number.isNaN(numericYear)
+  ) {
+    latestSectionRequestIdRef.current += 1
+    pendingSectionLoadRef.current = null
+    pendingSectionKeyRef.current = null
+    completedSectionKeyRef.current = null
+
+    setSectionLoading(false)
+    setSectionPreviewError('')
+
+    mutateForm((current) => ({
+      ...current,
+      section: '',
+    }))
+
+    return
+  }
+
+  const lookupKey = `${courseId}:${normalizedTerm}:${numericYear}`
+
+  // Reuse an in-flight request for the same combination. This prevents a
+  // second Year blur from launching another section lookup.
+  if (
+    pendingSectionLoadRef.current &&
+    pendingSectionKeyRef.current === lookupKey
+  ) {
+    return pendingSectionLoadRef.current
+  }
+
+  // The preview for this exact course/term/year combination has already
+  // completed, successfully or unsuccessfully. Do not rerun it merely
+  // because clicking Create blurred the Year input again.
+  if (completedSectionKeyRef.current === lookupKey) {
+    return
+  }
+
+  const requestId = ++latestSectionRequestIdRef.current
+
+  setSectionLoading(true)
+  setSectionPreviewError('')
+
+  const request = (async () => {
+    try {
+      const response = await fetchNextCourseOfferingSection(
+        courseId,
+        normalizedTerm,
+        numericYear
+      )
+
+      if (requestId !== latestSectionRequestIdRef.current) {
+        return
+      }
+
+      mutateForm((current) => ({
+        ...current,
+        section: response.data.section,
+      }))
+
+      completedSectionKeyRef.current = lookupKey
+    } catch {
+      if (requestId !== latestSectionRequestIdRef.current) {
+        return
+      }
+
+      // The backend creation endpoint remains authoritative and calculates
+      // the section inside the creation transaction.
+      mutateForm((current) => ({
+        ...current,
+        section: '',
+      }))
+
+      setSectionPreviewError(
+        'The section will be assigned automatically when the offering is created.'
+      )
+
+      completedSectionKeyRef.current = lookupKey
+    } finally {
+      if (requestId === latestSectionRequestIdRef.current) {
+        setSectionLoading(false)
+      }
+    }
+  })()
+
+  pendingSectionLoadRef.current = request
+  pendingSectionKeyRef.current = lookupKey
+
+  try {
+    await request
+  } finally {
+    if (pendingSectionLoadRef.current === request) {
+      pendingSectionLoadRef.current = null
+      pendingSectionKeyRef.current = null
+    }
+  }
+}
+
   function updateForm(field, value) {
-    mutateForm((current) => ({ ...current, [field]: value }))
+    mutateForm((current) => ({
+      ...current,
+      [field]: value,
+    }))
   }
 
   function handleTermChange(term) {
     termTouchedRef.current = true
-    updateForm('term', term)
+
+    mutateForm((current) => ({
+      ...current,
+      term,
+      section: isEditing ? current.section : '',
+    }))
+
     applyTemplateDates(term, templatesRef.current)
+
+    if (!isEditing) {
+      loadNextSection(term, formRef.current.year)
+    }
   }
 
   function handleYearChange(year) {
@@ -146,30 +327,63 @@ export default function CourseOfferingModal({
     // dropdown again — otherwise an edited year can be saved alongside the
     // previous year's dates.
     termTouchedRef.current = true
-    updateForm('year', year)
+
+    mutateForm((current) => ({
+      ...current,
+      year,
+      section: isEditing ? current.section : '',
+    }))
+
+    if (!isEditing) {
+      setSectionPreviewError('')
+    }
+  }
+
+  async function handleYearBlur(year) {
+    await Promise.all([
+      loadTemplates(year),
+      loadNextSection(formRef.current.term, year),
+    ])
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+
     if (submittingRef.current) return
+
     submittingRef.current = true
 
     try {
-      // Create/Save blurs the Year field first, which may have just kicked
-      // off a lookup — wait for it so we never submit blank or stale dates.
-      if (pendingLoadRef.current) {
-        await pendingLoadRef.current
+      // Create/Save may blur the Year field first, which can start date and
+      // section lookups. Wait for both so the form never submits stale dates
+      // or displays an obsolete preview while the save begins.
+      const pendingRequests = [
+        pendingLoadRef.current,
+        pendingSectionLoadRef.current,
+      ].filter(Boolean)
+
+      if (pendingRequests.length > 0) {
+        await Promise.all(pendingRequests)
       }
 
       const latest = formRef.current
-      onSubmit({
+
+      const payload = {
         course_id: Number(courseId),
         term: latest.term,
         year: Number(latest.year),
-        section: latest.section.trim(),
         start_date: latest.start_date || null,
         end_date: latest.end_date || null,
-      })
+      }
+
+      // New sections are generated by the backend inside the creation
+      // transaction. Existing offerings retain their recorded section and
+      // continue supporting section edits.
+      if (isEditing) {
+        payload.section = latest.section.trim()
+      }
+
+      await onSubmit(payload)
     } finally {
       submittingRef.current = false
     }
@@ -178,20 +392,37 @@ export default function CourseOfferingModal({
   return (
     <div className={styles.overlay}>
       <div className={styles.modal}>
-        <h2>{isEditing ? 'Edit Course Offering' : 'Create Course Offering'}</h2>
+        <h2>
+          {isEditing
+            ? 'Edit Course Offering'
+            : 'Create Course Offering'}
+        </h2>
 
-        <form onSubmit={handleSubmit} className={styles.form}>
+        <form
+          onSubmit={handleSubmit}
+          className={styles.form}
+        >
           <label>
             Term
             <select
               className={styles.textInput}
               value={form.term}
-              onChange={(event) => handleTermChange(event.target.value)}
+              onChange={(event) =>
+                handleTermChange(event.target.value)
+              }
               required
             >
-              <option value="" disabled>Select a term</option>
+              <option value="" disabled>
+                Select a term
+              </option>
+
               {termOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option
+                  key={option.value}
+                  value={option.value}
+                >
+                  {option.label}
+                </option>
               ))}
             </select>
           </label>
@@ -204,29 +435,69 @@ export default function CourseOfferingModal({
               min={isEditing ? '2000' : currentYear}
               max="2100"
               value={form.year}
-              onChange={(event) => handleYearChange(event.target.value)}
-              onBlur={(event) => loadTemplates(event.target.value)}
+              onChange={(event) =>
+                handleYearChange(event.target.value)
+              }
+              onBlur={(event) =>
+                handleYearBlur(event.target.value)
+              }
               required
             />
-            <span className={styles.fieldHint}>{yearFieldHint(form.term, form.year)}</span>
+
+            <span className={styles.fieldHint}>
+              {yearFieldHint(form.term, form.year)}
+            </span>
           </label>
 
           <label>
             Section
             <input
               className={styles.textInput}
-              value={form.section}
-              onChange={(event) => updateForm('section', event.target.value)}
-              placeholder="001"
-              required
+              value={
+                sectionLoading
+                  ? ''
+                  : form.section
+              }
+              onChange={
+                isEditing
+                  ? (event) =>
+                      updateForm('section', event.target.value)
+                  : undefined
+              }
+              placeholder={
+                sectionLoading
+                  ? 'Assigning...'
+                  : '001'
+              }
+              readOnly={!isEditing}
+              required={isEditing}
+              aria-describedby={
+                !isEditing
+                  ? 'course-offering-section-hint'
+                  : undefined
+              }
             />
+
+            {!isEditing && (
+              <span
+                id="course-offering-section-hint"
+                className={styles.fieldHint}
+              >
+                {sectionLoading
+                  ? 'Assigning the next available section...'
+                  : sectionPreviewError ||
+                    'Sections are assigned automatically for the selected course, term, and year.'}
+              </span>
+            )}
           </label>
 
           <label>
             Start date
             <MiniCalendar
               value={form.start_date}
-              onChange={(value) => updateForm('start_date', value)}
+              onChange={(value) =>
+                updateForm('start_date', value)
+              }
             />
           </label>
 
@@ -234,19 +505,47 @@ export default function CourseOfferingModal({
             End date
             <MiniCalendar
               value={form.end_date}
-              onChange={(value) => updateForm('end_date', value)}
+              onChange={(value) =>
+                updateForm('end_date', value)
+              }
               min={form.start_date || undefined}
             />
           </label>
 
-          {error && <p className={styles.error} role="alert">{error}</p>}
+          {error && (
+            <p
+              className={styles.error}
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
 
           <div className={styles.modalActions}>
-            <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={onClose}
+              disabled={saving}
+            >
               Cancel
             </button>
-            <button type="submit" className={styles.primaryButton} disabled={saving || !form.term}>
-              {saving ? 'Saving...' : isEditing ? 'Save Offering' : 'Create Offering'}
+
+            <button
+              type="submit"
+              className={styles.primaryButton}
+              disabled={
+                saving ||
+                sectionLoading ||
+                !form.term ||
+                !form.year
+              }
+            >
+              {saving
+                ? 'Saving...'
+                : isEditing
+                  ? 'Save Offering'
+                  : 'Create Offering'}
             </button>
           </div>
         </form>
