@@ -1,7 +1,16 @@
 -- =============================================================================
 -- Demo data for Respondus feedback/points display in Student Reports (#519)
 -- =============================================================================
--- Builds on the "Demo Similarity Exam" seeded by 07_demo_results_seed.sql
+-- MANUAL USE ONLY -- not auto-applied. Unlike infrastructure/database/init/
+-- (fresh installs) and migrations/ (every backend startup), nothing in
+-- dev-seeds/ runs automatically; this exists purely so a developer can
+-- opt in to a quick, browser-viewable example of the feedback/points
+-- feature without uploading results by hand. Run manually against a dev
+-- database, e.g.:
+--   docker compose exec -T db psql -U mcq_user -d mcq_platform \
+--     < infrastructure/database/dev-seeds/question_feedback_points_demo_results.sql
+--
+-- Builds on the "Demo Similarity Exam" seeded by init/07_demo_results_seed.sql
 -- (exam_id is looked up by title, not assumed to be 1): gives two of its
 -- questions general/per-option feedback and a points value, then seeds one
 -- processed result_upload with two students so a report is viewable without
