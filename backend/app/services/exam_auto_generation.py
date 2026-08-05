@@ -151,19 +151,23 @@ def resolve_default_marks(
        difficulty (an explicit, in-the-moment decision for this exam).
     2. The question's own suggested points (e.g. imported from a
        Respondus "Points:" line) -- a bank-level default.
-    3. calculate_marks_by_difficulty's usual difficulty-based fallback.
+    3. calculate_marks_by_difficulty's usual difficulty-based default.
 
-    Delegates to calculate_marks_by_difficulty for (1) and (3) so its
-    existing fallback quirks (e.g. a partial marks_by_difficulty override
-    falling back to a flat 1, not DEFAULT_MARKS_BY_DIFFICULTY, for a
-    difficulty it doesn't cover) are preserved rather than reimplemented.
+    A marks_by_difficulty override only applies to the difficulty it
+    explicitly names -- e.g. the auto-generation UI now sends only the
+    difficulty levels the instructor actually touched, so a difficulty
+    missing from that dict must fall through to (2)/(3) exactly as if no
+    override had been given, not silently collapse to
+    calculate_marks_by_difficulty's flat-1 fallback for an unlisted key.
     """
     has_explicit_override = (
         marks_by_difficulty is not None and difficulty in marks_by_difficulty
     )
-    if points is not None and not has_explicit_override:
+    if has_explicit_override:
+        return calculate_marks_by_difficulty(difficulty, marks_by_difficulty)
+    if points is not None:
         return Decimal(str(points))
-    return calculate_marks_by_difficulty(difficulty, marks_by_difficulty)
+    return calculate_marks_by_difficulty(difficulty, None)
 
 
 def apply_difficulty_distribution(

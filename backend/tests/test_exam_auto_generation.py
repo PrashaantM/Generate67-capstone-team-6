@@ -68,13 +68,23 @@ class TestResolveDefaultMarks:
         override = {"easy": Decimal("9")}
         assert resolve_default_marks(Decimal("2.5"), "medium", override) == Decimal("2.5")
 
-    def test_preserves_calculate_marks_by_difficulty_flat_one_fallback(self):
-        # With no points and a partial override that doesn't cover "medium",
-        # this must fall through to calculate_marks_by_difficulty's existing
-        # behavior -- a flat 1, not DEFAULT_MARKS_BY_DIFFICULTY["medium"] -- so
-        # this is a deliberately preserved quirk, not a regression.
+    def test_partial_override_falls_through_to_difficulty_default_for_uncovered_level(self):
+        # A partial marks_by_difficulty override (only "easy" here) doesn't
+        # cover "medium", and there's no points either -- this must land on
+        # DEFAULT_MARKS_BY_DIFFICULTY["medium"], not calculate_marks_by_
+        # difficulty's flat-1 fallback for a key its dict doesn't contain.
+        # This is exactly the case the auto-generation UI produces whenever
+        # an instructor edits only one difficulty's marks field.
         override = {"easy": Decimal("9")}
-        assert resolve_default_marks(None, "medium", override) == Decimal("1")
+        expected = DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+        assert resolve_default_marks(None, "medium", override) == expected
+
+    def test_partial_override_does_not_leak_into_an_uncovered_level_with_custom_values(self):
+        # Same as above but with a non-default custom map, to prove the
+        # fallback truly ignores the caller's partial dict for an uncovered
+        # difficulty rather than merely happening to match the default.
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(None, "hard", override) == Decimal("3")
 
     def test_accepts_a_float_points_value(self):
         assert resolve_default_marks(2.5, "easy") == Decimal("2.5")
