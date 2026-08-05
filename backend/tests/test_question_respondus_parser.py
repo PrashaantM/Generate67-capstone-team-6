@@ -662,6 +662,19 @@ class TestParseQuestionRespondusFeedbackAndPoints:
         assert blocks[0].payload is not None
         assert blocks[0].payload.points is None
 
+    def test_points_zero_is_a_valid_ungraded_question_not_a_validation_error(self):
+        content = _rd(
+            "Points: 0",
+            "1. This is an ungraded practice question?",
+            "A. a",
+            "*B. b",
+        )
+        blocks, _, _ = parse_question_respondus(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 0
+        assert blocks[0].issues == []
+
     def test_malformed_points_line_is_warned_and_does_not_set_a_value(self):
         content = _rd(
             "Points: not-a-number",

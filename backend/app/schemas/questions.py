@@ -150,7 +150,7 @@ class QuestionCreate(BaseModel):
     # Suggested point value (Respondus "Points:"). A bank-level default,
     # distinct from exam_question.marks (the value actually used on a
     # specific exam).
-    points: Optional[float] = Field(default=None, gt=0)
+    points: Optional[float] = Field(default=None, ge=0)
 
     # Reusable question_label rows to attach on creation, alongside the
     # legacy free-text topic above. Both are accepted and written
@@ -231,7 +231,7 @@ class QuestionUpdate(BaseModel):
     question_type: Optional[QuestionType] = None
     general_feedback_correct: Optional[str] = Field(default=None, max_length=5000)
     general_feedback_incorrect: Optional[str] = Field(default=None, max_length=5000)
-    points: Optional[float] = Field(default=None, gt=0)
+    points: Optional[float] = Field(default=None, ge=0)
 
     # When supplied, replaces the question's full set of assigned labels,
     # independently of the legacy topic field above.
