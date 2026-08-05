@@ -395,7 +395,7 @@
 
 .table {
   width: 100%;
-  min-width: 720px;
+  min-width: 800px;
   border-collapse: collapse;
 }
 
@@ -448,6 +448,11 @@
   font-size: 0.7rem;
   font-weight: 700;
   border-radius: 999px;
+}
+
+.feedbackBadge {
+  display: inline-block;
+  cursor: help;
 }
 
 .statusPositive {

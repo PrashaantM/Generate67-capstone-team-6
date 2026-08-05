@@ -18,6 +18,7 @@ import {
 } from "../components/analysis/AnalysisCharts";
 import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
+import Tooltip from "../components/common/Tooltip";
 import styles from "./ExamAnalysisPage.module.css";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -109,6 +110,21 @@ function getLowestSimilarityQuestion(questions) {
       ? question
       : lowest
   );
+}
+
+// Reference-only summary of a question's configured feedback text (no
+// per-option/distractor detail, just the general correct/incorrect
+// feedback), shown as a tooltip badge. Returns null when the question has
+// neither, so the cell can fall back to a plain dash.
+function describeQuestionFeedback(question) {
+  const parts = [];
+  if (question.general_feedback_correct) {
+    parts.push(`Correct: ${question.general_feedback_correct}`);
+  }
+  if (question.general_feedback_incorrect) {
+    parts.push(`Incorrect: ${question.general_feedback_incorrect}`);
+  }
+  return parts.length > 0 ? parts.join("\n") : null;
 }
 
 function getDifficultyLabel(difficulty) {
@@ -1072,11 +1088,15 @@ async function handleExport() {
                               <th>Discrimination</th>
                               <th>Fully Correct</th>
                               <th>Responses</th>
+                              <th>Feedback</th>
                             </tr>
                           </thead>
 
                           <tbody>
-                            {questions.map((question) => (
+                            {questions.map((question) => {
+                              const feedbackSummary =
+                                describeQuestionFeedback(question);
+                              return (
                               <tr
                                 key={
                                   question.exam_question_id ??
@@ -1157,8 +1177,23 @@ async function handleExport() {
 
                                 <td>{question.correct_count}</td>
                                 <td>{question.response_count}</td>
+                                <td>
+                                  {feedbackSummary ? (
+                                    <Tooltip content={feedbackSummary}>
+                                      <span
+                                        className={styles.feedbackBadge}
+                                        aria-label="Has feedback"
+                                      >
+                                        💬
+                                      </span>
+                                    </Tooltip>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
