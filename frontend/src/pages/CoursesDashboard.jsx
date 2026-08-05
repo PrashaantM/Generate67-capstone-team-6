@@ -880,7 +880,7 @@ export default function CoursesDashboard() {
   // Roster/Reports/Analytics are embedded panels within this page (local
   // state, not routes), so their back-nav reuses the shared Breadcrumbs
   // component with onClick items instead of `to` links.
-  const backToCourseCrumb = { label: 'Back to Course', onClick: () => setActiveView('exams') }
+  const backToCourseCrumb = { label: 'Back to Course Details', onClick: () => setActiveView('exams') }
   const workspaceBreadcrumbItems =
     activeView === 'roster'
       ? [backToCourseCrumb, { label: 'Student Roster' }]
@@ -1447,11 +1447,6 @@ export default function CoursesDashboard() {
                   order={examOrder[selectedCourseId] || []}
                   onReorder={handleReorderExams}
                 />
-                {!examsLoading && !examsError && courseExams.length > 0 && (
-                  <button type="button" className={styles.viewAllExamsLink} onClick={() => navigate(`/exams?courseId=${selectedCourseId}`)}>
-                    View all exams →
-                  </button>
-                )}
               </div>
 
               <div className={`${styles.bottomSplitPane} ${styles.bottomSplitPaneDivider}`}>

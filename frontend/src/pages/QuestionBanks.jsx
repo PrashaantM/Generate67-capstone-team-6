@@ -325,7 +325,7 @@ export default function QuestionBanks() {
         <div className={styles.titleBlock}>
           <Breadcrumbs
             items={[
-              { label: 'Course Details', to: `/?course=${courseId}` },
+              { label: 'Back to Course Details', to: `/?course=${courseId}` },
               { label: 'Question Banks' },
             ]}
           />

@@ -736,21 +736,6 @@
   background: var(--primary-h);
 }
 
-.viewAllExamsLink {
-  align-self: flex-start;
-  border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  padding: 0;
-}
-.viewAllExamsLink:hover {
-  color: var(--primary-h);
-  text-decoration: underline;
-}
-
 .analyticsView {
   display: flex;
   flex-direction: column;

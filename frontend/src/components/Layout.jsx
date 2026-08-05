@@ -3,7 +3,6 @@ import { useState, createContext, useContext, useEffect, useMemo } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useNotify } from '../context/NotificationContext'
-import Dropdown from './common/Dropdown'
 import styles from './Layout.module.css'
 
 /* ------------------------------------------------------------------ */
@@ -25,15 +24,7 @@ function NavIcon({ path }) {
   )
 }
 
-function HamburgerIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M3 5h14M3 10h14M3 15h14" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-// Links inside the hamburger drawer that route to existing standalone pages.
+// Top-bar nav links (after Courses) that route to existing standalone pages.
 const INSTRUCTOR_MENU_LINKS = [
   { label: 'Exams', to: '/exams', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
   { label: 'Question Banks', to: '/question-banks', icon: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h3' },
@@ -87,7 +78,7 @@ const TOP_LEVEL_PATHS = new Set([
 
 // Course-scoped bank pages (/courses/:id/banks) and bank detail pages
 // (/banks/:id) belong to Question Banks even though their URL doesn't start
-// with /question-banks, so the hamburger item needs its own active check
+// with /question-banks, so the top-bar item needs its own active check
 // instead of NavLink's default prefix match.
 function isNavItemActive(pathname, to) {
   const isCourseBanksPage = pathname.startsWith('/courses/') && pathname.endsWith('/banks')
@@ -110,7 +101,7 @@ function getDefaultBreadcrumb(pathname) {
     if (segments[2] === 'banks') {
       crumbs.push({ label: 'Question Banks' })
     } else if (segments[2] === 'offerings') {
-      crumbs.push({ label: 'Course Details', to: `/?course=${courseId}` })
+      crumbs.push({ label: 'Back to Course Details', to: `/?course=${courseId}` })
       crumbs.push({ label: 'Offering Details' })
     } else {
       crumbs.push({ label: 'Course Details' })
@@ -150,7 +141,7 @@ function getInitials(user) {
   return (first + last).toUpperCase() || '??'
 }
 
-function ProfilePopup({ user, roleLabel, onClose }) {
+function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="profile-title" onClick={onClose}>
       <div className={styles.profileModal} onClick={(e) => e.stopPropagation()}>
@@ -168,6 +159,13 @@ function ProfilePopup({ user, roleLabel, onClose }) {
           <div className={styles.label}>Email</div>
           <div className={styles.profileValue}>{user?.email ?? '—'}</div>
         </div>
+
+        {showHelp && (
+          <button type="button" className={styles.profileHelpBtn} onClick={onHelp}>
+            <NavIcon path="M10 18a8 8 0 100-16 8 8 0 000 16zM10 14v-.01M10 11a1.8 1.8 0 011-1.6c.6-.35 1-1 1-1.7A2 2 0 0010 6a2 2 0 00-2 1.8" />
+            Help &amp; Onboarding
+          </button>
+        )}
 
         <button className={styles.profileCloseBtn} onClick={onClose}>
           Close
@@ -257,61 +255,20 @@ export default function Layout() {
             >
               Courses
             </Link>
+            {menuLinks.map(({ label, to }) => {
+              const active = isNavItemActive(location.pathname, to)
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`${styles.navItem}${active ? ' ' + styles.active : ''}`}
+                >
+                  {label}
+                </Link>
+              )
+            })}
           </nav>
-
-          <Dropdown
-            align="right"
-            trigger={({ open, toggle }) => (
-              <button
-                type="button"
-                className={styles.hamburgerBtn}
-                onClick={toggle}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                aria-label="Menu"
-              >
-                <HamburgerIcon />
-              </button>
-            )}
-          >
-            {({ close }) => (
-              <div className={styles.hamburgerMenu} role="menu" aria-label="Menu">
-                {menuLinks.map(({ label, to, icon }) => {
-                  const active = isNavItemActive(location.pathname, to)
-                  return (
-                    <Link
-                      key={to}
-                      to={to}
-                      role="menuitem"
-                      onClick={close}
-                      aria-current={active ? 'page' : undefined}
-                      className={`${styles.hamburgerItem}${active ? ' ' + styles.active : ''}`}
-                    >
-                      <NavIcon path={icon} />
-                      {label}
-                    </Link>
-                  )
-                })}
-                {role !== 'admin' && (
-                  <>
-                    <div className={styles.hamburgerDivider} />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.hamburgerItem}
-                      onClick={() => {
-                        close()
-                        handleHelpAndOnboarding()
-                      }}
-                    >
-                      <NavIcon path="M10 18a8 8 0 100-16 8 8 0 000 16zM10 14v-.01M10 11a1.8 1.8 0 011-1.6c.6-.35 1-1 1-1.7A2 2 0 0010 6a2 2 0 00-2 1.8" />
-                      Help &amp; Onboarding
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </Dropdown>
 
           <button
             type="button"
@@ -333,7 +290,13 @@ export default function Layout() {
       </header>
 
       {showProfile && (
-        <ProfilePopup user={user} roleLabel={roleLabel} onClose={() => setShowProfile(false)} />
+        <ProfilePopup
+          user={user}
+          roleLabel={roleLabel}
+          showHelp={role !== 'admin'}
+          onHelp={handleHelpAndOnboarding}
+          onClose={() => setShowProfile(false)}
+        />
       )}
 
       {/* --------------------------- body ----------------------------- */}

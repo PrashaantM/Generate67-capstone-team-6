@@ -124,7 +124,7 @@ it('nested pages get a back button and a generic breadcrumb even before they opt
   expect(within(sidebar).getByRole('button', { name: /back/i })).toBeInTheDocument()
   expect(within(sidebar).getByRole('link', { name: 'Courses' })).toBeInTheDocument()
 
-  const courseDetailsCrumb = within(sidebar).getByRole('link', { name: 'Course Details' })
+  const courseDetailsCrumb = within(sidebar).getByRole('link', { name: 'Back to Course Details' })
   expect(courseDetailsCrumb).toBeInTheDocument()
   fireEvent.click(courseDetailsCrumb)
   expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
@@ -165,56 +165,55 @@ it('the Courses link is not marked active on other pages', () => {
   expect(screen.getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
 })
 
-// --- hamburger menu ---
+// --- top-bar nav links (formerly the hamburger menu) ---
 
-function openHamburgerMenu() {
-  fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-}
-
-it('hamburger menu is closed until the trigger is clicked', () => {
+it('primary nav contains Exams, Question Banks, and Exports for instructors, in order', () => {
   renderLayout('/dashboard', {
     token: makeJwt({ sub: '1', role: 'instructor' }),
     role: 'instructor',
   })
 
-  expect(screen.queryByRole('menu')).toBeNull()
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  const links = within(primaryNav).getAllByRole('link')
+
+  expect(links.map((link) => link.textContent)).toEqual(['Courses', 'Exams', 'Question Banks', 'Exports'])
+  expect(within(primaryNav).getByRole('link', { name: 'Exams' })).toHaveAttribute('href', '/exams')
+  expect(within(primaryNav).getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
+  expect(within(primaryNav).getByRole('link', { name: 'Exports' })).toHaveAttribute('href', '/exports')
 })
 
-it('hamburger menu contains Exams, Question Banks, Exports, and Help & Onboarding for instructors', () => {
+it('Help & Onboarding is inside the profile popup, not the primary nav', () => {
   renderLayout('/dashboard', {
     token: makeJwt({ sub: '1', role: 'instructor' }),
     role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
   })
 
-  openHamburgerMenu()
-  const menu = screen.getByRole('menu')
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  expect(within(primaryNav).queryByText('Help & Onboarding')).toBeNull()
 
-  expect(within(menu).getByRole('menuitem', { name: 'Exams' })).toHaveAttribute('href', '/exams')
-  expect(within(menu).getByRole('menuitem', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
-  expect(within(menu).getByRole('menuitem', { name: 'Exports' })).toHaveAttribute('href', '/exports')
-  expect(within(menu).getByRole('menuitem', { name: 'Help & Onboarding' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByRole('button', { name: /help & onboarding/i })).toBeInTheDocument()
 })
 
-it('highlights Question Banks in the hamburger menu (not Courses) on a course-scoped banks page', () => {
+it('highlights Question Banks in the primary nav (not Courses) on a course-scoped banks page', () => {
   renderLayout('/courses/2/banks', {
     token: makeJwt({ sub: '1', role: 'instructor' }),
     role: 'instructor',
   })
 
-  openHamburgerMenu()
-  const menu = screen.getByRole('menu')
-
-  expect(within(menu).getByRole('menuitem', { name: 'Question Banks' })).toHaveAttribute(
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  expect(within(primaryNav).getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
     'aria-current',
     'page'
   )
-  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
   expect(within(primaryNav).getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
 })
 
-// --- admin menu visibility ---
+// --- admin nav visibility ---
 
-it('admin menu visible for admin users', () => {
+it('admin nav links visible for admin users', () => {
   const token = makeJwt({ sub: '1', role: 'admin' })
 
   renderLayout('/dashboard', {
@@ -222,11 +221,11 @@ it('admin menu visible for admin users', () => {
     token,
   })
 
-  openHamburgerMenu()
-  expect(screen.getByRole('menuitem', { name: 'Instructor Accounts' })).toBeInTheDocument()
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  expect(within(primaryNav).getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
 })
 
-it('admin menu hidden for non-admin users', () => {
+it('admin nav links hidden for non-admin users', () => {
   const token = makeJwt({ sub: '1', role: 'instructor' })
 
   renderLayout('/dashboard', {
@@ -234,8 +233,8 @@ it('admin menu hidden for non-admin users', () => {
     token,
   })
 
-  openHamburgerMenu()
-  expect(screen.queryByRole('menuitem', { name: 'Instructor Accounts' })).toBeNull()
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  expect(within(primaryNav).queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 
 // --- logout ---
@@ -272,10 +271,8 @@ it('does not render Results Upload anywhere in navigation', () => {
     token: makeJwt({ sub: '1', role: 'instructor' }),
     role: 'instructor',
   })
-  openHamburgerMenu()
-  expect(
-    screen.queryByRole('menuitem', { name: 'Results Upload' })
-  ).not.toBeInTheDocument()
+  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
+  expect(within(primaryNav).queryByRole('link', { name: 'Results Upload' })).not.toBeInTheDocument()
 })
 
 // --- href attributes ---

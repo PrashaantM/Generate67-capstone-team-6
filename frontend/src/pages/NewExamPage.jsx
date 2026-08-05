@@ -82,7 +82,7 @@ export default function NewExamPage () {
         items={
           courseId
             ? [
-                { label: 'Course Details', to: backTo },
+                { label: 'Back to Course Details', to: backTo },
                 { label: 'New Exam' },
               ]
             : [

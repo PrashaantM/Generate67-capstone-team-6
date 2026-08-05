@@ -45,6 +45,15 @@
   background: var(--surface-hover);
 }
 
+.clickableRow {
+  cursor: pointer;
+}
+
+.clickableRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .table tbody tr:last-child td {
   border-bottom: none;
 }

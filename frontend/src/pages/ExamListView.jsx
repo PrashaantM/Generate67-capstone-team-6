@@ -605,7 +605,7 @@ export default function ExamListView () {
       {courseId && (
         <Breadcrumbs
           items={[
-            { label: 'Course Details', to: `/?course=${courseId}` },
+            { label: 'Back to Course Details', to: `/?course=${courseId}` },
             { label: 'Manage Exams' },
           ]}
         />

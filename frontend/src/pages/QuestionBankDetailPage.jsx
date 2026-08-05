@@ -612,7 +612,7 @@ export default function QuestionBankDetailPage () {
                   ]
                 : [
                     {
-                      label: 'Course Details',
+                      label: 'Back to Course Details',
                       to: bank ? `/?course=${bank.course_id}` : '/',
                     },
                     ...(bank

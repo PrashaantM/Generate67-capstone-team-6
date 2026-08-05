@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { fetchQuestionBanks } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import StatusBadge from '../common/StatusBadge'
@@ -7,6 +7,7 @@ import EmptyState from '../common/EmptyState'
 import styles from './CourseQuestionBanksPanel.module.css'
 
 export default function CourseQuestionBanksPanel({ courseId }) {
+  const navigate = useNavigate()
   const [banks, setBanks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -66,9 +67,23 @@ export default function CourseQuestionBanksPanel({ courseId }) {
         </thead>
         <tbody>
           {banks.map((bank) => (
-            <tr key={bank.bank_id}>
+            <tr
+              key={bank.bank_id}
+              className={styles.clickableRow}
+              tabIndex={0}
+              role="link"
+              onClick={() => navigate(`/banks/${bank.bank_id}`)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  navigate(`/banks/${bank.bank_id}`)
+                }
+              }}
+            >
               <td className={styles.nameCell}>
-                <Link to={`/banks/${bank.bank_id}`}>{bank.bank_name}</Link>
+                <Link to={`/banks/${bank.bank_id}`} onClick={(event) => event.stopPropagation()}>
+                  {bank.bank_name}
+                </Link>
               </td>
               <td>{bank.question_count ?? 0}</td>
               <td><StatusBadge status={bank.status} /></td>
