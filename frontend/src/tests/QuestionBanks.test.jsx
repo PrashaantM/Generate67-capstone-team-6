@@ -96,23 +96,23 @@ beforeEach(() => {
 })
 
 describe('QuestionBanks breadcrumb', () => {
-  it('shows a Course Details link back to the originating course', async () => {
+  it('shows a Back to Course Details link back to the originating course', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     renderPage('/courses/1/banks')
     await screen.findByText('Midterm Bank')
 
-    const link = screen.getByRole('link', { name: 'Course Details' })
+    const link = screen.getByRole('link', { name: 'Back to Course Details' })
     expect(link).toBeInTheDocument()
     expect(link).toHaveAttribute('href', '/?course=1')
     expect(screen.getByText('Question Banks', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('still shows the Course Details link when offeringId is in the URL', async () => {
+  it('still shows the Back to Course Details link when offeringId is in the URL', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     renderPage('/courses/1/banks?offeringId=1')
     await screen.findByText('Midterm Bank')
 
-    expect(screen.getByRole('link', { name: 'Course Details' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toBeInTheDocument()
   })
 })
 

@@ -287,7 +287,7 @@ it('selecting a course shows its details, the Analytics/Student Roster cards, an
   expect(screen.getByText('COSC111').closest('button')).toHaveAttribute('aria-current', 'true')
 })
 
-it('shows a Back to Course breadcrumb when a big card switches the workspace away from Exams', async () => {
+it('shows a Back to Course Details breadcrumb when a big card switches the workspace away from Exams', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -296,7 +296,7 @@ it('shows a Back to Course breadcrumb when a big card switches the workspace awa
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
 
-  const backCrumb = await screen.findByRole('button', { name: 'Back to Course' })
+  const backCrumb = await screen.findByRole('button', { name: 'Back to Course Details' })
   expect(backCrumb).toBeInTheDocument()
   expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
 
@@ -697,7 +697,7 @@ it('embeds the existing Student Roster component with the selected course and it
   ).toBeInTheDocument()
 })
 
-it('embeds the existing Student Reports & Export page when Student Reports is opened from the Roster stub, with Back to Roster / Back to Course breadcrumbs', async () => {
+it('embeds the existing Student Reports & Export page when Student Reports is opened from the Roster stub, with Back to Roster / Back to Course Details breadcrumbs', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -713,7 +713,7 @@ it('embeds the existing Student Reports & Export page when Student Reports is op
   expect(stub).toHaveAttribute('data-embedded', 'true')
   expect(stub).toHaveAttribute('data-offering-id', '10')
   expect(stub).toHaveAttribute('data-course-id', '1')
-  expect(screen.getByRole('button', { name: 'Back to Course' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Back to Course Details' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Back to Roster' })).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Back to Roster' }))

@@ -70,15 +70,7 @@ export default function CourseQuestionBanksPanel({ courseId }) {
             <tr
               key={bank.bank_id}
               className={styles.clickableRow}
-              tabIndex={0}
-              role="link"
               onClick={() => navigate(`/banks/${bank.bank_id}`)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  navigate(`/banks/${bank.bank_id}`)
-                }
-              }}
             >
               <td className={styles.nameCell}>
                 <Link to={`/banks/${bank.bank_id}`} onClick={(event) => event.stopPropagation()}>
