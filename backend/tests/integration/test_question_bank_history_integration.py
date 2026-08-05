@@ -12,6 +12,17 @@ import app.routers.question_banks as question_banks_router
 from tests.integration.conftest import auth_headers
 
 
+# Postgres sequences never roll back, even when the transaction that called
+# nextval() does -- so on a long-lived shared dev database, repeated test
+# runs monotonically push question_bank_history_history_id_seq upward
+# forever. The boundary-crossing test below needs to pad up to the next
+# power-of-10 above the current sequence value, which is usually a handful
+# of rows but can spike to tens of millions right after crossing a digit
+# boundary. Capping it here turns that spike into a skip instead of a
+# multi-minute bulk insert.
+_MAX_BOUNDARY_PADDING_ROWS = 2000
+
+
 @pytest.fixture
 def history_bank_fixture(db_connection, instructor_user):
     """A course + bank owned by instructor_user. Yields (course_id, bank_id)."""
@@ -255,6 +266,15 @@ def test_history_orders_same_transaction_diffs_numerically_not_lexically(
         # Land the last padding row on boundary-2, so this test's two real
         # rows (inserted right after) fall on boundary-1 and boundary.
         padding_needed = max(0, (boundary - 2) - next_id)
+        if padding_needed > _MAX_BOUNDARY_PADDING_ROWS:
+            pytest.skip(
+                f"question_bank_history_history_id_seq is at {next_id}; the "
+                f"next digit boundary needs {padding_needed} padding rows, "
+                f"over the {_MAX_BOUNDARY_PADDING_ROWS} cap. Sequences never "
+                "roll back, so a long-lived shared database can land here "
+                "after enough test runs -- reset the database to re-cover "
+                "this boundary case."
+            )
         if padding_needed:
             cursor.execute(
                 """
