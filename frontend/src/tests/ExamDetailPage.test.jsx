@@ -910,6 +910,12 @@ describe('ExamDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
+
+    const saveDraftButton = screen.getByRole('button', { name: 'Save Draft' })
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
+    const headerRow = generateTab.parentElement.parentElement
+    expect(saveDraftButton.parentElement.parentElement).toBe(headerRow)
+    expect(finalizeButton.parentElement.parentElement).toBe(headerRow)
   })
 
   it('unlinks a bank from the shared selector while using auto-generation', async () => {
