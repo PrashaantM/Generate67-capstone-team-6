@@ -217,7 +217,6 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             story.append(
                 Paragraph(f"{opt['label']}.  {opt['text']}", option_style)
             )
-        story.append(Spacer(1, 8))
 
     # --- Answer Key ---
     story.append(PageBreak())
