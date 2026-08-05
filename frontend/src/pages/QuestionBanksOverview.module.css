@@ -142,19 +142,19 @@
 }
 
 .requiredAsterisk {
-  color: var(--red, #d1242f);
+  color: var(--red);
   font-weight: 700;
 }
 
 .filterBtnRequired {
-  border-color: var(--red, #d1242f);
-  box-shadow: 0 0 0 1px var(--red, #d1242f);
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
 }
 
 .courseRequiredHint {
   flex: 1 1 auto;
   margin: 0;
-  color: var(--red, #d1242f);
+  color: var(--red);
   font-size: 1.1rem;
   font-weight: 800;
   text-align: center;

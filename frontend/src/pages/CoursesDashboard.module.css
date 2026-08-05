@@ -760,7 +760,7 @@
   z-index: 200;
   display: grid;
   place-items: center;
-  background: rgba(26, 29, 35, 0.5);
+  background: color-mix(in srgb, var(--text) 50%, transparent);
   padding: 1rem;
 }
 
