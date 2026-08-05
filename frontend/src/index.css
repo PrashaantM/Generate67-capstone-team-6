@@ -54,6 +54,58 @@
   --font: 'Inter', sans-serif;
 }
 
+/* Legacy analysis/exam-panel palette — a distinct, un-migrated design
+   system used by ExamAnalysisPage/AnalysisCharts/ExamAutoGenerationPanel/
+   ExamVariantPanel's answer-key section. Deliberately NOT redefined per
+   [data-theme] (unlike the tokens above) so these surfaces stay pixel-
+   identical in every theme until a dedicated redesign pass themes them
+   for real. Named after their nearest Tailwind default-palette shade. */
+:root {
+  --legacy-amber-500: #f59e0b;
+  --legacy-amber-700: #b45309;
+  --legacy-blue-50: #eff6ff;
+  --legacy-blue-600: #2563eb;
+  --legacy-blue-700: #1d4ed8;
+  --legacy-emerald-200: #a7f3d0;
+  --legacy-emerald-700: #047857;
+  --legacy-gray-200: #e5e7eb;
+  --legacy-gray-300: #d1d5db;
+  --legacy-gray-50: #f9fafb;
+  --legacy-gray-700: #374151;
+  --legacy-gray-900: #111827;
+  --legacy-green-100: #dcfce7;
+  --legacy-green-800: #166534;
+  --legacy-indigo-50: #eef2ff;
+  --legacy-indigo-500: #6366f1;
+  --legacy-indigo-600: #4f46e5;
+  --legacy-indigo-700: #4338ca;
+  --legacy-indigo-800: #3730a3;
+  --legacy-indigo-900: #312e81;
+  --legacy-indigo-glow: rgba(79, 70, 229, 0.25);
+  --legacy-orange-100: #ffedd5;
+  --legacy-orange-200: #fed7aa;
+  --legacy-orange-50: #fff7ed;
+  --legacy-orange-700: #c2410c;
+  --legacy-red-100: #fee2e2;
+  --legacy-red-200: #fecaca;
+  --legacy-red-300: #fca5a5;
+  --legacy-red-50: #fef2f2;
+  --legacy-red-800: #991b1b;
+  --legacy-shadow-04: rgba(15, 23, 42, 0.04);
+  --legacy-shadow-05: rgba(15, 23, 42, 0.05);
+  --legacy-slate-150: #dbe3ee;
+  --legacy-slate-200: #e2e8f0;
+  --legacy-slate-300: #cbd5e1;
+  --legacy-slate-400: #94a3b8;
+  --legacy-slate-50: #f8fafc;
+  --legacy-slate-500: #64748b;
+  --legacy-slate-600: #475569;
+  --legacy-slate-700: #334155;
+  --legacy-slate-800: #1e293b;
+  --legacy-slate-900: #0f172a;
+  --legacy-white: #ffffff;
+}
+
 /* Dark mode — inverted neutrals, everything else re-tuned for contrast on dark surfaces */
 [data-theme="dark"] {
   --bg:           #101216;

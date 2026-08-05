@@ -36,7 +36,7 @@
 .fieldHint {
   font-weight: 400;
   font-size: 0.8rem;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-2);
 }
 
 .textInput {
