@@ -1200,3 +1200,49 @@ it('unarchives an archived course from the course actions menu', async () => {
 
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 })
+
+it('immediately reflects a course and its restored offerings as active after unarchiving, without reselecting the course', async () => {
+  // Stateful fakes: unarchiveCourse flips both the course and its offering
+  // (mirroring the backend's cascade-restore), and fetchCourse /
+  // fetchCourseOfferings always report the current state -- this is what
+  // exposes the bug where the UI kept showing the pre-unarchive (archived)
+  // snapshot until the course was deselected and reselected.
+  const courseState = {
+    course_id: 3,
+    created_by_user_id: 1,
+    course_code: 'COSC305',
+    course_name: 'Web Development',
+    status: 'archived',
+  }
+  const offeringsData = [
+    { offering_id: 20, term: 'Fall', year: 2026, section: '001', status: 'archived' },
+  ]
+  fetchCourse.mockImplementation(() => Promise.resolve({ data: { ...courseState } }))
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  unarchiveCourse.mockImplementation(() => {
+    courseState.status = 'active'
+    offeringsData.forEach((offering) => { offering.status = 'active' })
+    return Promise.resolve({ data: { ...courseState } })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByRole('tab', { name: 'Archived' }))
+  await user.click(screen.getByText('COSC305'))
+  await screen.findByRole('button', { name: 'Course actions' })
+
+  // Archived offerings don't render as their own card.
+  expect(screen.queryByText('Fall 2026')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
+  await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
+
+  // The restored offering shows up as an active card right away...
+  await screen.findByText('Fall 2026')
+  // ...and the course itself is no longer treated as archived.
+  await user.click(screen.getByRole('button', { name: 'Course actions' }))
+  expect(screen.getByRole('menuitem', { name: 'Archive Course' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Unarchive Course' })).not.toBeInTheDocument()
+})

@@ -799,7 +799,17 @@ export default function CoursesDashboard() {
     setCourseActionError('')
     try {
       await unarchiveCourse(selectedCourseId)
-      await loadCourses()
+      // Unlike archive (which deselects the course), unarchive leaves the
+      // same course selected -- so the course-detail and offerings state
+      // fetched for it need an explicit refresh here, or the just-restored
+      // offerings would keep showing as archived until the user navigates
+      // away and back.
+      const [courseResponse] = await Promise.all([
+        fetchCourse(selectedCourseId),
+        loadCourses(),
+        loadOfferings(),
+      ])
+      setCourse(courseResponse.data)
       setStatusFilter('active')
     } catch (err) {
       setCourseActionError(getBackendErrorMessage(err, 'Failed to unarchive course.'))
