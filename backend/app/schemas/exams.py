@@ -1,7 +1,8 @@
 from datetime import date, datetime, timezone
-from typing import Optional, Literal
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
 from app.name_validation import validate_display_name
 
 
@@ -26,7 +27,11 @@ class ExamCreate(BaseModel):
 
 
 class ExamDuplicateQuestionEdit(BaseModel):
-    question_text: Optional[str] = Field(default=None, min_length=1, max_length=5000)
+    question_text: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=5000,
+    )
     answer_options: Optional[list[dict]] = None
 
 
@@ -40,9 +45,16 @@ class ExamDuplicateRequest(BaseModel):
     @field_validator("exam_title")
     @classmethod
     def validate_exam_title(cls, value: Optional[str]) -> Optional[str]:
-        return validate_display_name(value, "Exam title") if value is not None else value
+        return (
+            validate_display_name(value, "Exam title")
+            if value is not None
+            else value
+        )
+
     instructions: Optional[str] = None
-    edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(default_factory=dict)
+    edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(
+        default_factory=dict
+    )
 
 
 class ExamResponse(BaseModel):
@@ -53,7 +65,13 @@ class ExamResponse(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float
-    status: Literal["draft", "finalized", "completed", "analytics_available", "archived"]
+    status: Literal[
+        "draft",
+        "finalized",
+        "completed",
+        "analytics_available",
+        "archived",
+    ]
     created_at: datetime
 
 
@@ -63,6 +81,7 @@ class ExamDetailResponse(ExamResponse):
     offering_section: str
     offering_term: str
     offering_year: int
+    offering_status: Literal["active", "archived"]
 
 
 class ExamBankSummary(BaseModel):
@@ -74,8 +93,8 @@ class ExamListItemResponse(ExamResponse):
     course_id: int
     course_name: str
     course_code: str
-    course_status: str
-    offering_status: str
+    course_status: Literal["active", "archived"]
+    offering_status: Literal["active", "archived"]
     question_count: int
     variant_count: int = 0
     banks: list[ExamBankSummary] = Field(default_factory=list)
@@ -85,7 +104,12 @@ class UpcomingExamItem(BaseModel):
     exam_id: int
     exam_title: str
     exam_date: Optional[date] = None
-    db_status: Literal["draft", "finalized", "completed", "analytics_available"]
+    db_status: Literal[
+        "draft",
+        "finalized",
+        "completed",
+        "analytics_available",
+    ]
     display_status: Literal["scheduled", "in-progress", "completed"]
     offering_id: int
     created_at: datetime
@@ -93,22 +117,41 @@ class UpcomingExamItem(BaseModel):
 
 class UpcomingExamsResponse(BaseModel):
     exams: list[UpcomingExamItem]
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
 
 
 class ExamUpdate(BaseModel):
     offering_id: Optional[int] = Field(default=None, gt=0)
-    exam_title: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    exam_title: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
-    status: Optional[Literal["draft", "finalized", "completed", "analytics_available", "archived"]] = None
+    status: Optional[
+        Literal[
+            "draft",
+            "finalized",
+            "completed",
+            "analytics_available",
+            "archived",
+        ]
+    ] = None
 
     @model_validator(mode="before")
     @classmethod
     def reject_null_required_fields(cls, data):
         if isinstance(data, dict):
-            for field in ("offering_id", "exam_title", "total_marks", "status"):
+            for field in (
+                "offering_id",
+                "exam_title",
+                "total_marks",
+                "status",
+            ):
                 if field in data and data[field] is None:
                     raise ValueError(f"{field} cannot be null")
         return data
@@ -116,7 +159,11 @@ class ExamUpdate(BaseModel):
     @field_validator("exam_title")
     @classmethod
     def not_blank(cls, value: Optional[str]) -> Optional[str]:
-        return validate_display_name(value, "Exam title") if value is not None else value
+        return (
+            validate_display_name(value, "Exam title")
+            if value is not None
+            else value
+        )
 
     @field_validator("instructions")
     @classmethod
