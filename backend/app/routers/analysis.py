@@ -316,6 +316,8 @@ async def get_exam_summary(
             eq.exam_question_id,
             eq.question_number,
             eq.marks AS question_marks,
+            q.general_feedback_correct,
+            q.general_feedback_incorrect,
             ser.percentage,
             sqr.is_correct,
             sqr.marks_awarded
@@ -330,6 +332,8 @@ async def get_exam_summary(
                 sqr.variant_question_id
         JOIN exam_question eq
             ON eq.exam_question_id = vq.exam_question_id
+        JOIN question q
+            ON q.question_id = eq.question_id
         WHERE ru.exam_id = $1
         AND ru.status = 'processed'
         AND (
@@ -347,6 +351,8 @@ async def get_exam_summary(
     question_results = defaultdict(
         lambda: {
             "question_number": 0,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
             "item_score_values": [],
             "correctness_values": [],
             "total_scores": [],
@@ -368,6 +374,12 @@ async def get_exam_summary(
             row["exam_question_id"]
         ]
         question_result["question_number"] = row["question_number"]
+        question_result["general_feedback_correct"] = row[
+            "general_feedback_correct"
+        ]
+        question_result["general_feedback_incorrect"] = row[
+            "general_feedback_incorrect"
+        ]
         question_result["item_score_values"].append(item_score)
         question_result["correctness_values"].append(
             bool(row["is_correct"])
@@ -404,6 +416,12 @@ async def get_exam_summary(
                 ],
                 "discrimination_index": item_statistics[
                     "discrimination_index"
+                ],
+                "general_feedback_correct": result[
+                    "general_feedback_correct"
+                ],
+                "general_feedback_incorrect": result[
+                    "general_feedback_incorrect"
                 ],
             }
         )

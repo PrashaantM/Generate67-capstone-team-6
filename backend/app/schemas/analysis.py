@@ -58,6 +58,8 @@ class QuestionPerformanceStat(BaseModel):
     difficulty: float = Field(..., ge=0, le=1)
     point_biserial: float = Field(..., ge=-1, le=1)
     discrimination_index: float = Field(..., ge=-1, le=1)
+    general_feedback_correct: str | None = None
+    general_feedback_incorrect: str | None = None
 
 
 class VariantPerformanceStat(BaseModel):

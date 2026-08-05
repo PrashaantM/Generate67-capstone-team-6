@@ -547,6 +547,8 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 40.0,
             "is_correct": False,
             "marks_awarded": 0.0,
@@ -555,6 +557,8 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 60.0,
             "is_correct": False,
             "marks_awarded": 0.0,
@@ -563,6 +567,8 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 80.0,
             "is_correct": True,
             "marks_awarded": 1.0,
@@ -571,6 +577,8 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 100.0,
             "is_correct": True,
             "marks_awarded": 1.0,
@@ -625,6 +633,8 @@ def test_summary_calculates_class_statistics(client):
     assert question["difficulty"] == 0.5
     assert question["point_biserial"] == pytest.approx(0.8944)
     assert question["discrimination_index"] == 1.0
+    assert question["general_feedback_correct"] == "Nice work."
+    assert question["general_feedback_incorrect"] == "Review chapter 2."
 
     assert data["variants"][0]["variant_label"] == "1"
     assert data["variants"][0]["version_number"] == 1
@@ -700,6 +710,8 @@ def test_summary_filters_results_by_variant(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
             "percentage": 80.0,
             "is_correct": True,
             "marks_awarded": 1.0,
@@ -708,6 +720,8 @@ def test_summary_filters_results_by_variant(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
             "percentage": 100.0,
             "is_correct": True,
             "marks_awarded": 1.0,
@@ -801,6 +815,8 @@ def test_summary_item_statistics_account_for_partial_credit(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
             "percentage": 50.0,
             "is_correct": False,
             "marks_awarded": 1.0,
@@ -809,6 +825,8 @@ def test_summary_item_statistics_account_for_partial_credit(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
             "percentage": 50.0,
             "is_correct": False,
             "marks_awarded": 1.0,
