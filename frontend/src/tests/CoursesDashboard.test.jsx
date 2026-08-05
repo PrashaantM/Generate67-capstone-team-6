@@ -19,6 +19,7 @@ import {
   fetchCourseMembers,
   fetchCourseOfferings,
   fetchCourses,
+  fetchNextCourseOfferingSection,
   fetchTermTemplates,
   removeCourseMember,
   unarchiveCourse,
@@ -33,6 +34,7 @@ vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
   fetchCourseOfferings: vi.fn(),
   fetchTermTemplates: vi.fn(),
+  fetchNextCourseOfferingSection: vi.fn(),
   createCourse: vi.fn(),
   archiveCourse: vi.fn(),
   unarchiveCourse: vi.fn(),
@@ -200,7 +202,24 @@ beforeEach(() => {
   fetchCourseMembers.mockResolvedValue({ data: [] })
   fetchCourseMemberHistory.mockResolvedValue({ data: [] })
   fetchTermTemplates.mockResolvedValue({ data: [] })
-  createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
+  fetchNextCourseOfferingSection.mockResolvedValue({
+    data: {
+      course_id: 1,
+      term: 'Winter Term 1',
+      year: 2027,
+      section: '002',
+    },
+  })
+  createCourseOffering.mockResolvedValue({
+    data: {
+      offering_id: 99,
+      course_id: 1,
+      term: 'Winter Term 1',
+      year: 2027,
+      section: '002',
+      status: 'active',
+    },
+  })
   updateCourseOffering.mockResolvedValue({ data: {} })
   archiveCourseOffering.mockResolvedValue({ data: {} })
   unarchiveCourseOffering.mockResolvedValue({ data: {} })
@@ -739,29 +758,76 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
 })
 
-it('creates a course offering from the offering row and selects it', async () => {
+it('automatically previews the next section and creates an offering without submitting a manual section', async () => {
   const user = userEvent.setup()
+
   renderDashboard()
+
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'New Offering' }))
-  const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
-
-  await user.selectOptions(within(modal).getByLabelText(/term/i), 'Winter Term 1')
-  await user.type(within(modal).getByLabelText(/year/i), '2027')
-  await user.type(within(modal).getByLabelText(/section/i), '002')
-
-  await user.click(within(modal).getByRole('button', { name: /create offering/i }))
-
-  await waitFor(() =>
-    expect(createCourseOffering).toHaveBeenCalledWith(
-      '1',
-      expect.objectContaining({ term: 'Winter Term 1', year: 2027, section: '002' })
-    )
+  await user.click(
+    screen.getByRole('button', {
+      name: 'New Offering',
+    })
   )
-  expect(screen.queryByRole('heading', { name: 'Create Course Offering' })).not.toBeInTheDocument()
+
+  const modalHeading = screen.getByRole('heading', {
+    name: 'Create Course Offering',
+  })
+  const modal = modalHeading.closest('div')
+
+  await user.selectOptions(
+    within(modal).getByRole('combobox', { name: 'Term' }),
+    'Winter Term 1'
+  )
+
+  const yearInput = within(modal).getByRole('spinbutton', { name: /Year/i })
+  await user.clear(yearInput)
+  await user.type(yearInput, '2027')
+  await user.tab()
+
+  await waitFor(() => {
+    expect(fetchNextCourseOfferingSection).toHaveBeenCalledWith(
+      '1',
+      'Winter Term 1',
+      2027
+    )
+  })
+
+  const sectionInput = within(modal).getByRole('textbox', { name: /^Section\b/i })
+
+  await waitFor(() => {
+    expect(sectionInput).toHaveValue('002')
+  })
+
+  expect(sectionInput).toHaveAttribute('readonly')
+
+  await user.click(
+    within(modal).getByRole('button', {
+      name: /create offering/i,
+    })
+  )
+
+  await waitFor(() => {
+    expect(createCourseOffering).toHaveBeenCalledWith('1', {
+      course_id: 1,
+      term: 'Winter Term 1',
+      year: 2027,
+      start_date: null,
+      end_date: null,
+    })
+  })
+
+  const submittedPayload = createCourseOffering.mock.calls[0][1]
+  expect(submittedPayload).not.toHaveProperty('section')
+
+  expect(
+    screen.queryByRole('heading', {
+      name: 'Create Course Offering',
+    })
+  ).not.toBeInTheDocument()
 })
 
 it('offers a New Offering action from the Student Roster empty state when the course has no offerings', async () => {
