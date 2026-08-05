@@ -694,6 +694,16 @@ export default function ExamDetailPage () {
   // explicit notice since silently demoting a mandatory question is
   // surprising even though it's expected behavior.
   async function handleReconciled (result) {
+    // Reconciliation returns the authoritative post-save question set. Update
+    // the exam target immediately so Auto-generation does not briefly keep the
+    // previous (often zero) expected total while the follow-up reload runs.
+    const reconciledTotalMarks = (result?.questions || [])
+      .filter(isIncludedQuestion)
+      .reduce((sum, question) => sum + Number(question.marks || 0), 0)
+    if (result?.questions) {
+      setExam(current => ({ ...current, total_marks: reconciledTotalMarks }))
+    }
+
     const nextAttached = await loadQuestionData()
     const removedMandatoryCount = result?.removed_mandatory_question_ids?.length || 0
     setSuccess(
