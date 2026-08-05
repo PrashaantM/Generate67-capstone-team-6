@@ -191,7 +191,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -206,7 +206,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -221,7 +221,7 @@
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -237,7 +237,7 @@
   font-family: var(--font);
   font-size: 13px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   transition: background 0.15s;
 }

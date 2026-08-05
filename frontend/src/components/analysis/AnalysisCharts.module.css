@@ -84,7 +84,7 @@
   min-width: 0.55rem;
   border-radius: 0.5rem 0.5rem 0.15rem 0.15rem;
   background: linear-gradient(180deg, var(--legacy-indigo-500) 0%, var(--legacy-indigo-700) 100%);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.18);
+  box-shadow: 0 6px 16px var(--legacy-indigo-a18);
   transition:
     height 240ms ease,
     filter 160ms ease,
@@ -139,13 +139,13 @@
   height: 0.75rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #e8edf5;
+  background: var(--legacy-track-bg);
 }
 
 .variantBar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--legacy-indigo-600), #818cf8);
+  background: linear-gradient(90deg, var(--legacy-indigo-600), var(--legacy-indigo-400));
   transition: width 240ms ease;
 }
 
@@ -157,7 +157,7 @@
   width: 2px;
   border-radius: 999px;
   background: var(--legacy-amber-500);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px var(--legacy-white-a75);
 }
 
 .variantRow strong {
@@ -270,11 +270,11 @@
 .scatterPoint:focus circle {
   r: 12px;
   fill: var(--legacy-indigo-800);
-  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+  filter: drop-shadow(0 5px 8px var(--legacy-indigo-a35));
 }
 
 .scatterPoint:focus circle {
-  stroke: #fbbf24;
+  stroke: var(--legacy-amber-400);
   stroke-width: 4;
 }
 
@@ -331,7 +331,7 @@
 .scatterDataTable th,
 .scatterDataTable td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--legacy-track-border);
   text-align: left;
 }
 
@@ -403,7 +403,7 @@
 
 .similarityTile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 18px var(--legacy-shadow-08);
 }
 
 .similarityTile span {
@@ -418,12 +418,12 @@
 
 .positive {
   border-color: var(--legacy-emerald-200);
-  background: #ecfdf5;
+  background: var(--legacy-emerald-50);
   color: var(--legacy-emerald-700);
 }
 
 .neutral {
-  border-color: #bfdbfe;
+  border-color: var(--legacy-blue-200);
   background: var(--legacy-blue-50);
   color: var(--legacy-blue-700);
 }
@@ -455,7 +455,7 @@
   border-radius: 0.9rem;
   padding: 1rem 1.1rem;
   background: var(--legacy-white);
-  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.045);
+  box-shadow: 0 5px 16px var(--legacy-shadow-045);
 }
 
 .insight::before {
@@ -499,7 +499,7 @@
 }
 
 .positiveAccent::before {
-  background: #10b981;
+  background: var(--legacy-emerald-500);
 }
 
 .positiveAccent strong {
@@ -675,7 +675,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 3;
-  filter: drop-shadow(0 3px 5px rgba(79, 70, 229, 0.16));
+  filter: drop-shadow(0 3px 5px var(--legacy-indigo-a16));
 }
 
 .trendPoint {
@@ -698,11 +698,11 @@
 .trendPoint:focus circle {
   r: 11px;
   fill: var(--legacy-indigo-800);
-  filter: drop-shadow(0 5px 8px rgba(79, 70, 229, 0.35));
+  filter: drop-shadow(0 5px 8px var(--legacy-indigo-a35));
 }
 
 .trendPoint:focus circle {
-  stroke: #fbbf24;
+  stroke: var(--legacy-amber-400);
   stroke-width: 4;
 }
 
@@ -773,7 +773,7 @@
 .trendDataTable th,
 .trendDataTable td {
   padding: 0.7rem 1rem;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--legacy-track-border);
   text-align: left;
 }
 

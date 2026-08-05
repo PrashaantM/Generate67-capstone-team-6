@@ -28,6 +28,11 @@
   --red-h:        #971a14;
   --red-light:    #fce8e6;
 
+  /* Static white for text/icons on saturated status fills (--red/--green/
+     --amber buttons and badges). Intentionally NOT the same as --on-primary,
+     which is calibrated for --primary specifically and inverts in grey mode. */
+  --on-color:     #ffffff;
+
   /* Status tags — distinct, WCAG AA hues (see StatusBadge) */
   --status-draft-bg:      #e5ebfa; --status-draft-text:      #3e5590;
   --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
@@ -66,39 +71,81 @@
    identical in every theme until a dedicated redesign pass themes them
    for real. Named after their nearest Tailwind default-palette shade. */
 :root {
+  --legacy-amber-300: #fcd34d;
+  --legacy-amber-400: #fbbf24;
+  --legacy-amber-50: #fffbeb;
   --legacy-amber-500: #f59e0b;
   --legacy-amber-700: #b45309;
+  --legacy-amber-800: #92400e;
+  --legacy-amber-900: #78350f;
+  --legacy-blue-100: #dbeafe;
+  --legacy-blue-200: #bfdbfe;
   --legacy-blue-50: #eff6ff;
+  --legacy-blue-500: #3b82f6;
   --legacy-blue-600: #2563eb;
   --legacy-blue-700: #1d4ed8;
+  --legacy-blue-800: #1e40af;
+  --legacy-blue-900: #1e3a8a;
+  --legacy-emerald-100: #d1fae5;
   --legacy-emerald-200: #a7f3d0;
+  --legacy-emerald-50: #ecfdf5;
+  --legacy-emerald-500: #10b981;
   --legacy-emerald-700: #047857;
+  --legacy-gray-100: #f3f4f6;
   --legacy-gray-200: #e5e7eb;
   --legacy-gray-300: #d1d5db;
+  --legacy-gray-400: #9ca3af;
   --legacy-gray-50: #f9fafb;
   --legacy-gray-500: #6b7280;
+  --legacy-gray-600: #4b5563;
   --legacy-gray-700: #374151;
   --legacy-gray-900: #111827;
+  --legacy-gray-900-a45: rgba(17, 24, 39, 0.45);
   --legacy-green-100: #dcfce7;
+  --legacy-green-200: #bbf7d0;
+  --legacy-green-300: #86efac;
+  --legacy-green-50: #f0fdf4;
+  --legacy-green-500: #22c55e;
+  --legacy-green-700: #15803d;
   --legacy-green-800: #166534;
+  --legacy-green-900: #14532d;
+  --legacy-indigo-100: #e0e7ff;
+  --legacy-indigo-200: #c7d2fe;
+  --legacy-indigo-400: #818cf8;
   --legacy-indigo-50: #eef2ff;
   --legacy-indigo-500: #6366f1;
   --legacy-indigo-600: #4f46e5;
   --legacy-indigo-700: #4338ca;
   --legacy-indigo-800: #3730a3;
   --legacy-indigo-900: #312e81;
+  --legacy-indigo-a10: rgba(79, 70, 229, 0.1);
+  --legacy-indigo-a16: rgba(79, 70, 229, 0.16);
+  --legacy-indigo-a18: rgba(79, 70, 229, 0.18);
+  --legacy-indigo-a30: rgba(79, 70, 229, 0.3);
+  --legacy-indigo-a35: rgba(79, 70, 229, 0.35);
   --legacy-indigo-glow: rgba(79, 70, 229, 0.25);
+  --legacy-neutral-50: #fafafa;
   --legacy-orange-100: #ffedd5;
   --legacy-orange-200: #fed7aa;
   --legacy-orange-50: #fff7ed;
   --legacy-orange-700: #c2410c;
+  --legacy-orange-800: #9a3412;
   --legacy-red-100: #fee2e2;
   --legacy-red-200: #fecaca;
   --legacy-red-300: #fca5a5;
   --legacy-red-50: #fef2f2;
+  --legacy-red-500: #ef4444;
+  --legacy-red-600: #dc2626;
+  --legacy-red-700: #b91c1c;
   --legacy-red-800: #991b1b;
+  --legacy-red-900: #7f1d1d;
   --legacy-shadow-04: rgba(15, 23, 42, 0.04);
+  --legacy-shadow-045: rgba(15, 23, 42, 0.045);
   --legacy-shadow-05: rgba(15, 23, 42, 0.05);
+  --legacy-shadow-08: rgba(15, 23, 42, 0.08);
+  --legacy-shadow-30: rgba(15, 23, 42, 0.3);
+  --legacy-shadow-45: rgba(15, 23, 42, 0.45);
+  --legacy-shadow-62: rgba(15, 23, 42, 0.62);
   --legacy-slate-150: #dbe3ee;
   --legacy-slate-200: #e2e8f0;
   --legacy-slate-300: #cbd5e1;
@@ -109,7 +156,16 @@
   --legacy-slate-700: #334155;
   --legacy-slate-800: #1e293b;
   --legacy-slate-900: #0f172a;
+  --legacy-teal-50: #f0fdfa;
+  --legacy-teal-500: #14b8a6;
+  --legacy-teal-700: #0f766e;
+  --legacy-track-bg: #e8edf5;
+  --legacy-track-border: #edf2f7;
+  --legacy-violet-50: #f5f3ff;
+  --legacy-violet-500: #8b5cf6;
+  --legacy-violet-700: #6d28d9;
   --legacy-white: #ffffff;
+  --legacy-white-a75: rgba(255, 255, 255, 0.75);
 }
 
 /* Dark mode — inverted neutrals, everything else re-tuned for contrast on dark surfaces */

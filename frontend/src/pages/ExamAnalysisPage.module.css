@@ -142,7 +142,7 @@
 }
 
 .error strong {
-  color: #7f1d1d;
+  color: var(--legacy-red-900);
 }
 
 .error p {
@@ -426,7 +426,7 @@
 }
 
 .table tbody tr:hover {
-  background: #fafafa;
+  background: var(--legacy-neutral-50);
 }
 
 .statisticCell {
@@ -456,12 +456,12 @@
 }
 
 .statusNeutral {
-  color: #1e40af;
-  background: #dbeafe;
+  color: var(--legacy-blue-800);
+  background: var(--legacy-blue-100);
 }
 
 .statusWarning {
-  color: #9a3412;
+  color: var(--legacy-orange-800);
   background: var(--legacy-orange-100);
 }
 
@@ -563,7 +563,7 @@
   min-width: 0.55rem;
   background: linear-gradient(180deg, var(--legacy-indigo-500) 0%, var(--legacy-indigo-700) 100%);
   border-radius: 0.5rem 0.5rem 0.15rem 0.15rem;
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.18);
+  box-shadow: 0 6px 16px var(--legacy-indigo-a18);
   transition:
     height 240ms ease,
     filter 160ms ease,
@@ -617,13 +617,13 @@
   position: relative;
   height: 0.75rem;
   overflow: hidden;
-  background: #e8edf5;
+  background: var(--legacy-track-bg);
   border-radius: 999px;
 }
 
 .variantBar {
   height: 100%;
-  background: linear-gradient(90deg, var(--legacy-indigo-600), #818cf8);
+  background: linear-gradient(90deg, var(--legacy-indigo-600), var(--legacy-indigo-400));
   border-radius: inherit;
   transition: width 240ms ease;
 }
@@ -636,7 +636,7 @@
   width: 2px;
   background: var(--legacy-amber-500);
   border-radius: 999px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px var(--legacy-white-a75);
 }
 
 .variantRow strong {
@@ -715,7 +715,7 @@
 
 .similarityTile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 18px var(--legacy-shadow-08);
 }
 
 .similarityTile span {
@@ -730,14 +730,14 @@
 
 .positive {
   color: var(--legacy-emerald-700);
-  background: #ecfdf5;
+  background: var(--legacy-emerald-50);
   border-color: var(--legacy-emerald-200);
 }
 
 .neutral {
   color: var(--legacy-blue-700);
   background: var(--legacy-blue-50);
-  border-color: #bfdbfe;
+  border-color: var(--legacy-blue-200);
 }
 
 .warning {
@@ -767,7 +767,7 @@
   background: var(--legacy-white);
   border: 1px solid var(--legacy-slate-200);
   border-radius: 0.9rem;
-  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.045);
+  box-shadow: 0 5px 16px var(--legacy-shadow-045);
 }
 
 .insight::before {
@@ -811,7 +811,7 @@
 }
 
 .positiveAccent::before {
-  background: #10b981;
+  background: var(--legacy-emerald-500);
 }
 
 .positiveAccent strong {
@@ -893,8 +893,8 @@
 .sectionTabActive {
   color: var(--legacy-indigo-800);
   background: var(--legacy-indigo-50);
-  border-color: #c7d2fe;
-  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.1);
+  border-color: var(--legacy-indigo-200);
+  box-shadow: 0 1px 3px var(--legacy-indigo-a10);
 }
 
 .sectionTabActive span {
@@ -943,7 +943,7 @@
 /* Summary metric colour accents */
 
 .metricBlue {
-  border-top: 3px solid #3b82f6;
+  border-top: 3px solid var(--legacy-blue-500);
 }
 
 .metricBlue strong {
@@ -951,19 +951,19 @@
 }
 
 .metricPurple {
-  border-top: 3px solid #8b5cf6;
+  border-top: 3px solid var(--legacy-violet-500);
 }
 
 .metricPurple strong {
-  color: #6d28d9;
+  color: var(--legacy-violet-700);
 }
 
 .metricTeal {
-  border-top: 3px solid #14b8a6;
+  border-top: 3px solid var(--legacy-teal-500);
 }
 
 .metricTeal strong {
-  color: #0f766e;
+  color: var(--legacy-teal-700);
 }
 
 .metricOrange {
@@ -975,19 +975,19 @@
 }
 
 .metricRed {
-  border-top: 3px solid #ef4444;
+  border-top: 3px solid var(--legacy-red-500);
 }
 
 .metricRed strong {
-  color: #b91c1c;
+  color: var(--legacy-red-700);
 }
 
 .metricGreen {
-  border-top: 3px solid #22c55e;
+  border-top: 3px solid var(--legacy-green-500);
 }
 
 .metricGreen strong {
-  color: #15803d;
+  color: var(--legacy-green-700);
 }
 
 /* Overview insight cards */
@@ -1001,7 +1001,7 @@
 
 .insightSimilarity {
   background: linear-gradient(145deg, var(--legacy-white), var(--legacy-indigo-50));
-  border-color: #c7d2fe;
+  border-color: var(--legacy-indigo-200);
 }
 
 .insightReview {
@@ -1019,7 +1019,7 @@
   color: var(--legacy-indigo-700);
   font-size: 1.3rem;
   font-weight: 800;
-  background: #e0e7ff;
+  background: var(--legacy-indigo-100);
   border-radius: 0.75rem;
 }
 
@@ -1059,7 +1059,7 @@
 }
 
 .cardToneBlue {
-  border-top: 3px solid #3b82f6;
+  border-top: 3px solid var(--legacy-blue-500);
 }
 
 .cardToneBlue .cardHeader {
@@ -1067,19 +1067,19 @@
 }
 
 .cardTonePurple {
-  border-top: 3px solid #8b5cf6;
+  border-top: 3px solid var(--legacy-violet-500);
 }
 
 .cardTonePurple .cardHeader {
-  background: linear-gradient(90deg, #f5f3ff, var(--legacy-white));
+  background: linear-gradient(90deg, var(--legacy-violet-50), var(--legacy-white));
 }
 
 .cardToneTeal {
-  border-top: 3px solid #14b8a6;
+  border-top: 3px solid var(--legacy-teal-500);
 }
 
 .cardToneTeal .cardHeader {
-  background: linear-gradient(90deg, #f0fdfa, var(--legacy-white));
+  background: linear-gradient(90deg, var(--legacy-teal-50), var(--legacy-white));
 }
 
 .cardToneOrange {
@@ -1140,7 +1140,7 @@
 
 .similarityHigh {
   color: var(--legacy-emerald-700);
-  background: #d1fae5;
+  background: var(--legacy-emerald-100);
   border: 1px solid var(--legacy-emerald-200);
 }
 
@@ -1408,7 +1408,7 @@
 .exportButton:focus-visible,
 .secondaryButton:focus-visible,
 .downloadButton:focus-visible {
-  outline: 3px solid rgba(79, 70, 229, 0.3);
+  outline: 3px solid var(--legacy-indigo-a30);
   outline-offset: 2px;
 }
 
@@ -1419,7 +1419,7 @@
   display: grid;
   place-items: center;
   padding: 1.5rem;
-  background: rgba(15, 23, 42, 0.62);
+  background: var(--legacy-shadow-62);
   backdrop-filter: blur(3px);
 }
 
@@ -1432,7 +1432,7 @@
   text-align: center;
   background: var(--legacy-white);
   border-radius: 0.9rem;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+  box-shadow: 0 24px 60px var(--legacy-shadow-30);
 }
 
 .exportProgress strong {

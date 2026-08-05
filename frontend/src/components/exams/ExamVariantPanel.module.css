@@ -87,7 +87,7 @@
 .alertSuccess {
   background: var(--green-light);
   color: var(--green);
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--legacy-green-200);
 }
 
 .tableWrap {
@@ -153,7 +153,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--legacy-shadow-45);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -347,8 +347,8 @@
 }
 
 .validationBannerValid {
-  border: 1px solid #86efac;
-  background: #f0fdf4;
+  border: 1px solid var(--legacy-green-300);
+  background: var(--legacy-green-50);
   color: var(--legacy-green-800);
 }
 
@@ -531,7 +531,7 @@
 
 .instructionsBox p {
   margin: 0;
-  color: #4b5563;
+  color: var(--legacy-gray-600);
   font-size: 0.9rem;
 }
 
@@ -561,7 +561,7 @@
 }
 
 .answerMappingText {
-  color: #14532d;
+  color: var(--legacy-green-900);
   font-size: 0.9rem;
   font-weight: 600;
 }

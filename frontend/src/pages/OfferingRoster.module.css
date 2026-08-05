@@ -225,7 +225,7 @@
 
 .btnDanger {
   background: var(--red);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .btnDanger:hover:not(:disabled) {

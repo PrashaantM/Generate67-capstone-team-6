@@ -97,7 +97,7 @@
 
 .btnPdf {
   background: var(--red);
-  color: #fff;
+  color: var(--on-color);
   border: 1px solid var(--red);
   box-shadow: var(--shadow-sm);
 }

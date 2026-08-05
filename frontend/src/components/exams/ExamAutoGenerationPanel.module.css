@@ -14,17 +14,17 @@
   border: 1px solid var(--legacy-amber-500);
   border-radius: 8px;
   padding: 1rem 1.25rem;
-  background: #fffbeb;
+  background: var(--legacy-amber-50);
 }
 
 .configurationNotice h3 {
   margin: 0 0 0.35rem;
-  color: #92400e;
+  color: var(--legacy-amber-800);
 }
 
 .configurationNotice p {
   margin: 0 0 0.85rem;
-  color: #78350f;
+  color: var(--legacy-amber-900);
 }
 
 .configurationGrid {
@@ -91,7 +91,7 @@
   border-radius: 4px;
   padding: 0.65rem 0.8rem;
   background: var(--legacy-blue-50);
-  color: #1e3a8a !important;
+  color: var(--legacy-blue-900) !important;
 }
 
 .configurationRows + .meta {
@@ -124,7 +124,7 @@
 
 .section p {
   margin: 0 0 0.85rem;
-  color: #4b5563;
+  color: var(--legacy-gray-600);
 }
 
 .grid {
@@ -175,7 +175,7 @@
 .stepperButton {
   flex: 0 0 auto;
   border: none;
-  background: #f3f4f6;
+  background: var(--legacy-gray-100);
   color: var(--legacy-gray-900);
   font: inherit;
   font-weight: 700;
@@ -284,15 +284,15 @@
 }
 
 .secondary {
-  border: 1px solid #9ca3af;
+  border: 1px solid var(--legacy-gray-400);
   background: var(--legacy-white);
   color: var(--legacy-gray-900);
 }
 
 .danger {
-  border: 1px solid #dc2626;
+  border: 1px solid var(--legacy-red-600);
   background: var(--legacy-white);
-  color: #dc2626;
+  color: var(--legacy-red-600);
 }
 
 .primary:disabled,
@@ -334,8 +334,8 @@
 }
 
 .availabilityReady {
-  border-color: #86efac;
-  background: #f0fdf4;
+  border-color: var(--legacy-green-300);
+  background: var(--legacy-green-50);
   color: var(--legacy-green-800);
 }
 
@@ -346,14 +346,14 @@
 }
 
 .availabilityWarning {
-  border: 1px solid #fcd34d;
+  border: 1px solid var(--legacy-amber-300);
   border-radius: 6px;
   display: flex;
   gap: 0.65rem;
   margin-top: 0.75rem;
   padding: 0.75rem 0.9rem;
-  background: #fffbeb;
-  color: #92400e;
+  background: var(--legacy-amber-50);
+  color: var(--legacy-amber-800);
 }
 
 .availabilityWarning p {
@@ -368,7 +368,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  background: rgba(17, 24, 39, 0.45);
+  background: var(--legacy-gray-900-a45);
   display: flex;
   align-items: center;
   justify-content: center;

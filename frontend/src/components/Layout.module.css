@@ -159,7 +159,7 @@
 }
 .logoutBtn:hover {
   background: var(--red);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* ==================== BODY: contextual sidebar + content ==================== */
