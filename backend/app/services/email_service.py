@@ -141,11 +141,17 @@ def send_account_activation_email(
         if account_role == "ta"
         else account_role if account_role in {"instructor", "admin"} else "account"
     )
+    article = "An" if role_label[0].lower() in "aeiou" else "A"
+    if expiry_minutes >= 60 and expiry_minutes % 60 == 0:
+        expiry_hours = expiry_minutes // 60
+        expiry_label = f"{expiry_hours} hour{'s' if expiry_hours != 1 else ''}"
+    else:
+        expiry_label = f"{expiry_minutes} minute{'s' if expiry_minutes != 1 else ''}"
     subject = "Activate your account"
     body = (
-        f"An {role_label} account has been created for you.\n\n"
+        f"{article} {role_label} account has been created for you.\n\n"
         f"Your activation code is: {otp_code}\n\n"
-        f"This code expires in {expiry_minutes} minutes.\n\n"
+        f"This code expires in {expiry_label}.\n\n"
         f"Go to {activation_url} and enter the code above along with a new "
         "password to finish setting up your account."
     )

@@ -553,7 +553,7 @@ def test_filter_options_group_reportable_exams_by_course_offering(client):
     assert offerings[1]["course_code"] == "COSC 341"
     mock_db.fetch.assert_awaited_once()
     filter_query = mock_db.fetch.await_args.args[0]
-    assert "user_can_access_course(c.course_id, $1)" in filter_query
+    assert "user_can_access_offering(co.offering_id, $1, 'results')" in filter_query
     assert "created_by_user_id" not in filter_query
 
 
@@ -637,15 +637,72 @@ def test_authorized_non_creator_instructor_can_access_reports(client):
     assert response.status_code == 200
     assert response.json()["exams"][0]["exam_id"] == 99
     mock_db.fetchval.assert_awaited_once_with(
-        "SELECT user_can_access_course($1, $2)",
-        44,
+        "SELECT user_can_access_offering($1, $2, $3)",
+        10,
         1,
+        "results",
     )
 
     offering_query = mock_db.fetchrow.await_args.args[0]
     assert "created_by_user_id" not in offering_query
     for call in mock_db.fetch.await_args_list:
         assert "e.created_by_user_id" not in call.args[0]
+
+
+def test_ta_with_results_permission_can_access_offering_reports(client):
+    mock_db = AsyncMock()
+    mock_db.fetchval.return_value = True
+    mock_db.fetchrow.return_value = {
+        "offering_id": 10,
+        "course_id": 44,
+        "term": "Summer",
+        "year": 2026,
+        "section": "001",
+        "offering_status": "active",
+        "course_code": "COSC 499",
+        "course_name": "Capstone",
+        "course_status": "active",
+    }
+    mock_db.fetch.side_effect = [[], []]
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/reports/offerings/10/availability",
+            headers=auth_headers(role="ta"),
+        )
+
+    assert response.status_code == 200
+    mock_db.fetchval.assert_awaited_once_with(
+        "SELECT user_can_access_offering($1, $2, $3)",
+        10,
+        1,
+        "results",
+    )
+
+
+def test_ta_without_results_permission_cannot_discover_offering_reports(client):
+    mock_db = AsyncMock()
+    mock_db.fetchval.return_value = False
+    mock_db.fetchrow.return_value = {
+        "offering_id": 10,
+        "course_id": 44,
+        "term": "Summer",
+        "year": 2026,
+        "section": "001",
+        "offering_status": "active",
+        "course_code": "COSC 499",
+        "course_name": "Capstone",
+        "course_status": "active",
+    }
+
+    with db_override(mock_db):
+        response = client.get(
+            "/api/v1/reports/offerings/10/availability",
+            headers=auth_headers(role="ta"),
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course offering not found"
 
 
 @pytest.mark.asyncio

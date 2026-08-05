@@ -59,7 +59,7 @@ function mergeUniqueVariants(...variantGroups) {
   return Array.from(variantsById.values())
 }
 
-export default function ExamVariantPanel({ examId, examStatus }) {
+export default function ExamVariantPanel({ examId, examStatus, readOnly = false }) {
   const isFinalized = examStatus === 'finalized'
   // Variants generated at finalize time stay viewable through the rest of
   // the lifecycle (completed, analytics available, archived) — only a
@@ -338,7 +338,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
           </p>
         </div>
         <div className={styles.actions}>
-          {isFinalized && (
+          {isFinalized && !readOnly && (
             <Tooltip content="Generate new exam variants">
               <button
                 type="button"
@@ -522,8 +522,10 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 </span>
               )}
               <div className={styles.actions}>
+                {!readOnly && <>
                 <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || !hasEditedContent(edits)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
+                </>}
                 <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closeAnswerKey}>Close</button>
               </div>
             </div>
@@ -538,6 +540,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <div className={styles.previewBanner}>
                   <div>
                     <input
+                      readOnly={readOnly}
                       aria-label="Exam name"
                       className={styles.editInput}
                       value={answerKey.exam_title || ''}
@@ -605,6 +608,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                       </div>
 
                       <textarea
+                        readOnly={readOnly}
                         aria-label={`Question ${question.question_number}`}
                         className={styles.editText}
                         value={question.question_text}
@@ -627,6 +631,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         {(question.answer_options || question.correct_options || []).map((option) => (
                           <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
                             <input
+                              readOnly={readOnly}
                               aria-label={`Answer ${question.question_number} ${option.option_label}`}
                               className={styles.editInput}
                               value={option.option_text}
@@ -725,21 +730,23 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                 <div className={styles.modalHeader}>
                   <div>
                     <p className={styles.modalEyebrow}>Student Copy Preview</p>
-                    <input aria-label="Exam name" className={styles.editInput} value={previewVariant.exam_title || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, exam_title: value }); setPreviewVariant({ ...previewVariant, exam_title: value }) }} />
+                    <input readOnly={readOnly} aria-label="Exam name" className={styles.editInput} value={previewVariant.exam_title || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, exam_title: value }); setPreviewVariant({ ...previewVariant, exam_title: value }) }} />
                     <h3 id="variant-preview-title" className={styles.modalTitle}>
                       {previewVariant.exam_title} — {formatVariantDisplayLabel(previewVariant)}
                     </h3>
                   </div>
                   <div className={styles.actions}>
+                    {!readOnly && <>
                     <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createEditedDraftCopy} disabled={copying || !hasEditedContent(edits)}>{copying ? 'Creating copy…' : 'Create edited draft copy'}</button>
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
+                    </>}
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={closePreview}>Close</button>
                   </div>
                 </div>
 
                 <div className={styles.instructionsBox}>
                   <span>Instructions</span>
-                  <textarea aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
+                  <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
                 </div>
 
                 <div className={styles.questionPreviewList}>
@@ -749,13 +756,13 @@ export default function ExamVariantPanel({ examId, examStatus }) {
                         <span className={styles.questionBadge}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
 
                       <div className={styles.optionStack}>
                         {question.answer_options.map((option) => (
                           <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
                             <span className={styles.srOnly}>{option.option_label}. {option.option_text}</span>
-                            <input aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
+                            <input readOnly={readOnly} aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
                       </div>
@@ -765,7 +772,7 @@ export default function ExamVariantPanel({ examId, examStatus }) {
               </>
             ) : null}
             <div className={styles.modalActions}>
-              <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>
+              {!readOnly && <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={undoLastEdit} disabled={undoStack.length === 0}>Undo edit</button>}
               <button
                 type="button"
                 className={`${styles.btn} ${styles.btnSecondary}`}

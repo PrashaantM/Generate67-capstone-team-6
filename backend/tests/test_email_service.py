@@ -231,10 +231,30 @@ def test_send_account_activation_email_includes_code_link_and_expiry(monkeypatch
     assert "activat" in captured["subject"].lower()
     assert "instructor account" in captured["text_body"].lower()
     assert "654321" in captured["text_body"]
-    assert "1440 minutes" in captured["text_body"]
+    assert "24 hours" in captured["text_body"]
     assert "http://localhost:5173/activate-account?email=instructor%40example.com" in captured["text_body"]
     assert "examforge" not in captured["text_body"].lower()
     assert "examforge" not in captured["subject"].lower()
+
+
+def test_send_account_activation_email_uses_correct_ta_article(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        "app.services.email_service.send_email",
+        lambda _to, _subject, text_body: captured.update({"text_body": text_body}) or True,
+    )
+
+    from app.services import email_service
+
+    assert email_service.send_account_activation_email(
+        "ta@example.com",
+        "111222",
+        1440,
+        "http://localhost:5173/activate-account",
+        account_role="ta",
+    )
+    assert "A teaching assistant account has been created for you." in captured["text_body"]
+    assert "24 hours" in captured["text_body"]
 
 
 def test_send_account_activation_email_uses_admin_role_copy(monkeypatch):

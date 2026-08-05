@@ -26,9 +26,9 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff
 from app.database import get_db
-from app.services.course_access import user_can_access_course
+from app.services.course_access import record_ta_access, user_can_access_offering
 from app.schemas.reports import (
     BulkStudentReportExportRequest,
     ExamReportOverview,
@@ -166,10 +166,11 @@ async def _load_accessible_offering(
         """,
         offering_id,
     )
-    if row is None or not await user_can_access_course(
+    if row is None or not await user_can_access_offering(
         db,
-        int(row["course_id"]),
+        int(row["offering_id"]),
         user_id,
+        "results",
     ):
         raise HTTPException(status_code=404, detail="Course offering not found")
     return dict(row)
@@ -205,10 +206,11 @@ async def _load_accessible_exam(
         """,
         exam_id,
     )
-    if row is None or not await user_can_access_course(
+    if row is None or not await user_can_access_offering(
         db,
-        int(row["course_id"]),
+        int(row["offering_id"]),
         user_id,
+        "results",
     ):
         raise HTTPException(status_code=404, detail="Exam report not found")
     return dict(row)
@@ -582,7 +584,7 @@ async def _build_student_report_from_bundle(
 
 @router.get("/filters", response_model=ReportFilterOptions)
 async def get_report_filter_options(
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     """Return every reportable course offering accessible to the instructor.
@@ -618,7 +620,7 @@ async def get_report_filter_options(
          AND ru.status = 'processed'
         JOIN student_exam_result ser
           ON ser.upload_id = ru.upload_id
-        WHERE user_can_access_course(c.course_id, $1)
+        WHERE user_can_access_offering(co.offering_id, $1, 'results')
         GROUP BY
             co.offering_id,
             co.course_id,
@@ -641,6 +643,12 @@ async def get_report_filter_options(
             e.exam_id DESC
         """,
         user_id,
+    )
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.reports.filters.view",
+        target_type="report",
     )
 
     offerings: list[dict[str, Any]] = []
@@ -681,11 +689,18 @@ async def get_report_filter_options(
 )
 async def get_offering_report_availability(
     offering_id: int,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
     offering = await _load_accessible_offering(db, offering_id, user_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.reports.view",
+        target_type="offering",
+        target_id=offering_id,
+    )
 
     exam_rows = await db.fetch(
         """
@@ -760,11 +775,14 @@ async def get_offering_report_availability(
 @router.get("/exams/{exam_id}", response_model=ExamReportOverview)
 async def get_exam_report_overview(
     exam_id: int,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
     bundle = await _prepare_exam_bundle(db, exam_id, user_id)
+    await record_ta_access(
+        db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
+    )
 
     return {
         "context": _report_context(bundle["context"]),
@@ -783,11 +801,14 @@ async def get_exam_report_overview(
 async def get_student_report(
     exam_id: int,
     student_id: int,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
     bundle = await _prepare_exam_bundle(db, exam_id, user_id)
+    await record_ta_access(
+        db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
+    )
     return await _build_student_report_from_bundle(db, bundle, student_id)
 
 
@@ -1802,7 +1823,7 @@ async def export_student_report_csv(
     student_id: int,
     anonymize: bool = Query(False),
     include_answer_key: bool = Query(True),
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -1811,6 +1832,9 @@ async def export_student_report_csv(
         exam_id,
         user_id,
         [student_id],
+    )
+    await record_ta_access(
+        db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
     content = _student_reports_csv(
         reports,
@@ -1837,7 +1861,7 @@ async def export_student_report_pdf(
     student_id: int,
     anonymize: bool = Query(False),
     include_answer_key: bool = Query(True),
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -1846,6 +1870,9 @@ async def export_student_report_pdf(
         exam_id,
         user_id,
         [student_id],
+    )
+    await record_ta_access(
+        db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
     content = _student_reports_pdf(
         reports,
@@ -1870,7 +1897,7 @@ async def export_student_report_pdf(
 async def export_bulk_student_reports_csv(
     exam_id: int,
     request: BulkStudentReportExportRequest,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -1879,6 +1906,9 @@ async def export_bulk_student_reports_csv(
         exam_id,
         user_id,
         request.student_ids,
+    )
+    await record_ta_access(
+        db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
     content = _student_reports_csv(
         reports,
@@ -1902,7 +1932,7 @@ async def export_bulk_student_reports_csv(
 async def export_bulk_student_reports_pdf(
     exam_id: int,
     request: BulkStudentReportExportRequest,
-    current_user: dict[str, Any] = Depends(require_instructor),
+    current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -1911,6 +1941,9 @@ async def export_bulk_student_reports_pdf(
         exam_id,
         user_id,
         request.student_ids,
+    )
+    await record_ta_access(
+        db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
     content = _student_reports_pdf(
         reports,

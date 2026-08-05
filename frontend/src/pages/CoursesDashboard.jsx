@@ -1287,7 +1287,9 @@ export default function CoursesDashboard() {
             open={showAddForm}
             onClose={() => setShowAddForm(false)}
             anchorEl={addCollaboratorAnchor}
+            className={styles.addCollaboratorPopover}
           >
+            <h3 className={styles.addCollaboratorHeading}>Add instructor collaborator</h3>
             <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
               <input
                 type="email"
@@ -1305,6 +1307,7 @@ export default function CoursesDashboard() {
                 {addingMember ? 'Adding...' : 'Add'}
               </button>
             </form>
+            <h3 className={styles.addCollaboratorHeading}>Invite teaching assistant</h3>
             <form className={styles.addCollaboratorForm} onSubmit={handleInviteTa}>
               <input value={taInvite.first_name} onChange={(event) => setTaInvite({ ...taInvite, first_name: event.target.value })} placeholder="TA first name" aria-label="TA first name" required />
               <input value={taInvite.last_name} onChange={(event) => setTaInvite({ ...taInvite, last_name: event.target.value })} placeholder="TA last name" aria-label="TA last name" required />

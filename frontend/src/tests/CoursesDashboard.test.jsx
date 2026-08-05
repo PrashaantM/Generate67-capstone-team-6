@@ -365,6 +365,12 @@ it('shows collaborators for the selected course and lets the owner add one', asy
   expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
+  const collaboratorDialog = await screen.findByRole('dialog')
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Add instructor collaborator' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite teaching assistant' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA first name')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA last name')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA email')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   await user.click(screen.getByRole('button', { name: 'Add' }))
 

@@ -556,20 +556,57 @@
 
 .addCollaboratorForm {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.addCollaboratorPopover {
+  width: min(680px, calc(100vw - 24px));
+  min-width: min(420px, calc(100vw - 24px));
+  min-height: 150px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  resize: both;
+  overflow: auto;
+}
+
+.addCollaboratorHeading {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.addCollaboratorForm + .addCollaboratorHeading {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
 }
 .collaboratorForms {
   display: grid;
   gap: 8px;
 }
 .addCollaboratorForm input {
-  flex: 1;
+  flex: 1 1 170px;
+  min-width: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
   font: inherit;
   font-size: 0.82rem;
+}
+
+@media (max-width: 520px) {
+  .addCollaboratorPopover {
+    min-width: calc(100vw - 24px);
+    resize: vertical;
+  }
+
+  .addCollaboratorForm input,
+  .addCollaboratorForm .addCollaboratorAction {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }
 
 .chipRow {

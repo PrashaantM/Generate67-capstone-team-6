@@ -875,9 +875,9 @@ export default function ExamDetailPage () {
         />
       )}
 
-      {canManageExam && !isDraft && (
+      {!isDraft && (
         <section className={styles.panel}>
-          <ExamVariantPanel examId={examId} examStatus={exam.status} />
+          <ExamVariantPanel examId={examId} examStatus={exam.status} readOnly={!canManageExam} />
         </section>
       )}
 

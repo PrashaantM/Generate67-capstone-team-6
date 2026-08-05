@@ -7,7 +7,7 @@ from typing import Literal, Optional
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.auth_utils import get_current_user, require_instructor
+from app.auth_utils import get_current_user, require_course_staff, require_instructor
 from app.database import get_db
 from app.name_validation import MAX_DISPLAY_NAME_LENGTH
 from app.schemas.exams import (
@@ -193,6 +193,20 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Exam not found",
         )
+    return dict(row)
+
+
+_EXAM_READ_SELECT = _EXAM_OWNER_SELECT.replace(
+    "user_can_access_course(c.course_id, $2)",
+    "user_can_access_offering(e.offering_id, $2, 'exams')",
+)
+
+
+async def _require_exam_read_access(db, exam_id: int, current_user: dict) -> dict:
+    """Fetch an exam only when course staff have offering-level exam access."""
+    row = await db.fetchrow(_EXAM_READ_SELECT, exam_id, int(current_user["sub"]))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
     return dict(row)
 
 
@@ -1472,10 +1486,17 @@ async def generate_exam_variants(
 async def list_exam_variants(
     exam_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
-    """List generated variants for an owned exam."""
-    await _require_owned_exam(db, exam_id, current_user)
+    """List generated variants for an exam visible to assigned course staff."""
+    await _require_exam_read_access(db, exam_id, current_user)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.variants.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
     return attach_sequential_version_numbers(rows)
 
@@ -1488,7 +1509,7 @@ async def get_exam_variant_detail(
     exam_id: int,
     variant_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
     """
     Return one variant's student-facing paper for preview (FR13.7).
@@ -1497,7 +1518,14 @@ async def get_exam_variant_detail(
     options carry the variant's shuffled labels. Correct answers are not
     included so this preview matches the student copy.
     """
-    exam = await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_exam_read_access(db, exam_id, current_user)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.variant.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
     if variant_row is None:
@@ -1552,7 +1580,7 @@ async def get_variant_answer_key(
     exam_id: int,
     variant_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
     """
     Return and validate the generated answer key for one exam variant.
@@ -1561,7 +1589,7 @@ async def get_variant_answer_key(
     answer_option.is_correct mapping used by exports and result grading.
     """
     async with db.transaction():
-        exam = await _require_owned_exam(db, exam_id, current_user)
+        exam = await _require_exam_read_access(db, exam_id, current_user)
 
         variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
         if variant_row is None:
@@ -1578,6 +1606,14 @@ async def get_variant_answer_key(
             )
 
         version_by_id = await fetch_variant_version_map(db, exam_id)
+
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.answer_key.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     questions_by_number: dict[int, dict] = {}
     issues: list[dict] = []
