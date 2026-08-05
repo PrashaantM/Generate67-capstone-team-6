@@ -624,13 +624,13 @@
 }
 
 .correctBadge {
-  background: #e8f6ed;
-  color: #247044;
+  background: var(--green-light);
+  color: var(--green);
 }
 
 .incorrectBadge {
-  background: #fff0f0;
-  color: #a32929;
+  background: var(--red-light);
+  color: var(--red);
 }
 
 .unavailableMetric {
@@ -659,7 +659,7 @@
 
 .primaryButton {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .primaryButton:hover:not(:disabled) {
@@ -710,10 +710,10 @@
 .error {
   margin: 0 0 18px;
   padding: 12px 14px;
-  border: 1px solid #f4b7b7;
+  border: 1px solid var(--red-light);
   border-radius: var(--radius);
-  background: #fff1f1;
-  color: #a32929;
+  background: var(--red-light);
+  color: var(--red);
 }
 
 @media (max-width: 1180px) {

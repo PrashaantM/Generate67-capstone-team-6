@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route, useOutletContext } from 'react-router-dom'
 import { it, expect, beforeEach } from 'vitest'
 
 import { AuthProvider } from '../context/AuthContext'
+import { ThemeProvider } from '../context/ThemeContext'
 import { NotificationProvider } from '../context/NotificationContext'
 import Layout, { useSetPageMeta } from '../components/Layout'
 
@@ -53,33 +54,36 @@ function renderLayout(path = '/', { token, role, user } = {}) {
 
   render(
     <MemoryRouter initialEntries={[path]}>
-      <NotificationProvider>
-        <AuthProvider>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="/" element={<h1>Home</h1>} />
-              <Route path="/dashboard" element={<CurrentPath />} />
-              <Route path="/courses" element={<h1>Courses</h1>} />
-              <Route path="/courses/:courseId" element={<PageWithContext />} />
-              <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
-              <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
-              <Route path="/exams" element={<h1>Exams</h1>} />
-              <Route path="/exports" element={<h1>Exports</h1>} />
-              <Route path="/results/upload" element={<h1>Results Upload</h1>} />
-              <Route path="/pair2" element={<h1>Pair 2</h1>} />
-              <Route path="/exams/:examId" element={<ExamPage />} />
-            </Route>
+      <ThemeProvider>
+        <NotificationProvider>
+          <AuthProvider>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route path="/" element={<h1>Home</h1>} />
+                <Route path="/dashboard" element={<CurrentPath />} />
+                <Route path="/courses" element={<h1>Courses</h1>} />
+                <Route path="/courses/:courseId" element={<PageWithContext />} />
+                <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
+                <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
+                <Route path="/exams" element={<h1>Exams</h1>} />
+                <Route path="/exports" element={<h1>Exports</h1>} />
+                <Route path="/results/upload" element={<h1>Results Upload</h1>} />
+                <Route path="/pair2" element={<h1>Pair 2</h1>} />
+                <Route path="/exams/:examId" element={<ExamPage />} />
+              </Route>
 
-            <Route path="/login" element={<div>Login</div>} />
-          </Routes>
-        </AuthProvider>
-      </NotificationProvider>
+              <Route path="/login" element={<div>Login</div>} />
+            </Routes>
+          </AuthProvider>
+        </NotificationProvider>
+      </ThemeProvider>
     </MemoryRouter>
   )
 }
 
 beforeEach(() => {
   sessionStorage.clear()
+  localStorage.clear()
 })
 
 // --- top nav basics ---
@@ -341,4 +345,182 @@ it('profile popup shows placeholder initials when no user is stored', () => {
   const dialogContent = within(dialog)
   expect(dialogContent.getByText('??')).toBeInTheDocument()
   expect(dialogContent.getByText('Account')).toBeInTheDocument()
+})
+
+// --- theme ---
+
+it('defaults to the light theme and applies it to the document element when nothing is stored', () => {
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+})
+
+it('restores the theme stored in localStorage on mount', () => {
+  localStorage.setItem('theme', 'dark')
+
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+})
+
+it('falls back to the light theme when localStorage holds an unrecognized value', () => {
+  localStorage.setItem('theme', 'neon')
+
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+})
+
+it('the profile popup exposes a theme radiogroup with the active theme checked', () => {
+  localStorage.setItem('theme', 'grey')
+
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  const radiogroup = within(screen.getByRole('dialog')).getByRole('radiogroup', { name: /theme/i })
+
+  expect(within(radiogroup).getByRole('radio', { name: /grey mode/i })).toHaveAttribute('aria-checked', 'true')
+  expect(within(radiogroup).getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'false')
+  expect(within(radiogroup).getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'false')
+})
+
+it('selecting a theme option updates the document element and persists the choice to localStorage', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  expect(localStorage.getItem('theme')).toBe('dark')
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'true')
+})
+
+it('switching to a new theme unchecks the previously active option', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'true')
+
+  fireEvent.click(screen.getByRole('radio', { name: /grey mode/i }))
+
+  expect(screen.getByRole('radio', { name: /grey mode/i })).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'false')
+  expect(document.documentElement.getAttribute('data-theme')).toBe('grey')
+})
+
+it('the selected theme survives closing and reopening the profile popup', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'true')
+})
+
+// --- theme radiogroup keyboard behaviour ---
+
+it('only the checked theme option sits in the tab order (roving tabindex)', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('tabindex', '-1')
+  expect(screen.getByRole('radio', { name: /grey mode/i })).toHaveAttribute('tabindex', '-1')
+
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('tabindex', '-1')
+})
+
+it('ArrowRight/ArrowDown move selection and focus to the next theme option, wrapping at the end', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'ArrowRight' })
+  const darkOption = screen.getByRole('radio', { name: /dark mode/i })
+  expect(darkOption).toHaveAttribute('aria-checked', 'true')
+  expect(darkOption).toHaveFocus()
+
+  fireEvent.keyDown(darkOption, { key: 'ArrowDown' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'ArrowRight' })
+  const lightOption = screen.getByRole('radio', { name: /light mode/i })
+  expect(lightOption).toHaveAttribute('aria-checked', 'true')
+  expect(lightOption).toHaveFocus()
+})
+
+it('ArrowLeft/ArrowUp move selection and focus to the previous theme option, wrapping at the start', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'ArrowLeft' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'ArrowUp' })
+  const darkOption = screen.getByRole('radio', { name: /dark mode/i })
+  expect(darkOption).toHaveAttribute('aria-checked', 'true')
+  expect(darkOption).toHaveFocus()
+})
+
+it('Home and End jump selection and focus to the first and last theme options', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  screen.getByRole('radio', { name: /light mode/i }).focus()
+
+  fireEvent.keyDown(screen.getByRole('radio', { name: /light mode/i }), { key: 'End' })
+  const greyOption = screen.getByRole('radio', { name: /grey mode/i })
+  expect(greyOption).toHaveAttribute('aria-checked', 'true')
+  expect(greyOption).toHaveFocus()
+
+  fireEvent.keyDown(greyOption, { key: 'Home' })
+  const lightOption = screen.getByRole('radio', { name: /light mode/i })
+  expect(lightOption).toHaveAttribute('aria-checked', 'true')
+  expect(lightOption).toHaveFocus()
 })

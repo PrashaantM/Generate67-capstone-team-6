@@ -11,7 +11,7 @@
 .primary {
   border: 1px solid var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 .primary:hover {
   background: var(--primary-h);

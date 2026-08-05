@@ -91,7 +91,7 @@
 .primary {
   border: 1px solid var(--primary);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   padding: 0.65rem 1rem;
   box-shadow: var(--shadow-sm);
 }
@@ -233,7 +233,7 @@
 .statActive {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .statActive:hover {
