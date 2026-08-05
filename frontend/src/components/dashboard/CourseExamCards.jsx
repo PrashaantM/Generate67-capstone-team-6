@@ -26,6 +26,10 @@ function isExamToday (examDate) {
   return examDate === todayStr
 }
 
+function isExamOngoing (exam) {
+  return exam.status === 'finalized' && isExamToday(exam.exam_date)
+}
+
 // "Ongoing" is derived automatically (a finalized exam whose exam_date is
 // today) rather than instructor-toggled. "Graded" is derived from the real
 // analytics_available status. Both are display-only. "Mark Complete" is the
@@ -56,8 +60,8 @@ export default function CourseExamCards ({
   // A card that has ever been ongoing stays pinned to the top (via
   // pinnedIds) even once its ongoing day has passed or it's completed.
   const sortedExams = [...orderedExams].sort((a, b) => {
-    const aPinned = pinnedIds[a.exam_id] || isExamToday(a.exam_date) ? 1 : 0
-    const bPinned = pinnedIds[b.exam_id] || isExamToday(b.exam_date) ? 1 : 0
+    const aPinned = pinnedIds[a.exam_id] || isExamOngoing(a) ? 1 : 0
+    const bPinned = pinnedIds[b.exam_id] || isExamOngoing(b) ? 1 : 0
     return bPinned - aPinned
   })
 
@@ -65,11 +69,7 @@ export default function CourseExamCards ({
   // top position after the ongoing day passes or the exam is completed.
   useEffect(() => {
     exams.forEach((exam) => {
-      if (
-        exam.status === 'finalized' &&
-        isExamToday(exam.exam_date) &&
-        !pinnedIds[exam.exam_id]
-      ) {
+      if (isExamOngoing(exam) && !pinnedIds[exam.exam_id]) {
         onPinExam(exam.exam_id)
       }
     })
@@ -124,7 +124,7 @@ export default function CourseExamCards ({
   return (
     <div className={styles.grid}>
       {sortedExams.map((exam) => {
-        const isOngoing = exam.status === 'finalized' && isExamToday(exam.exam_date)
+        const isOngoing = isExamOngoing(exam)
         const isGraded = exam.status === 'analytics_available'
         return (
           <div

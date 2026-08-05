@@ -394,17 +394,19 @@ export default function CoursesDashboard() {
     loadOfferings()
   }, [loadOfferings])
 
-  // Keep the selected offering pointed at a real offering for the current
-  // course: re-pick the "current" one whenever the course changes or the
-  // previously-selected offering disappears (e.g. archived elsewhere), but
-  // otherwise leave the user's manual selection alone.
+  // Keep the selected offering pointed at a real, active offering for the
+  // current course: re-pick the "current" one whenever the course changes,
+  // the previously-selected offering disappears, or it gets archived (it's
+  // no longer rendered as a card, so offering-scoped actions shouldn't keep
+  // targeting it), but otherwise leave the user's manual selection alone.
   useEffect(() => {
     setSelectedOfferingId((current) => {
-      const stillExists = offerings.some(
-        (offering) => String(offering.offering_id) === String(current)
+      const stillActive = offerings.some(
+        (offering) =>
+          String(offering.offering_id) === String(current) && offering.status !== 'archived'
       )
-      if (stillExists) return current
-      const best = pickCurrentOffering(offerings)
+      if (stillActive) return current
+      const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
   }, [offerings])
@@ -484,18 +486,31 @@ export default function CoursesDashboard() {
     if (!showMemberHistory) setHistoryBox(null)
   }, [showMemberHistory])
 
-  // Default size: wide enough that entries don't need to wrap, capped so
-  // the right edge doesn't pass the Course Details panel's own border; tall
-  // enough for ~4 entries regardless of how many are actually loaded yet.
+  // Default size: wide enough that entries don't need to wrap, at least
+  // HISTORY_MIN_WIDTH regardless of how close the anchor sits to the panel's
+  // right edge; tall enough for ~4 entries regardless of how many are
+  // actually loaded yet. When the anchor doesn't have HISTORY_MIN_WIDTH of
+  // room to its right, the popover is shifted left (never past the panel's
+  // own left border) instead of shrunk, so both edges stay inside the
+  // Course Details panel.
   useLayoutEffect(() => {
     if (!showMemberHistory || historyBox || !historyAnchor || !detailsPanelRef.current) return
     const anchorRect = historyAnchor.getBoundingClientRect()
     const panelRect = detailsPanelRef.current.getBoundingClientRect()
-    const maxWidth = Math.max(HISTORY_MIN_WIDTH, panelRect.right - anchorRect.left - HISTORY_MARGIN)
+    const panelInnerWidth = Math.max(0, panelRect.right - panelRect.left - 2 * HISTORY_MARGIN)
+    const availableRight = panelRect.right - anchorRect.left - HISTORY_MARGIN
+    const width = Math.min(
+      HISTORY_DEFAULT_WIDTH,
+      Math.max(HISTORY_MIN_WIDTH, availableRight),
+      panelInnerWidth || HISTORY_MIN_WIDTH
+    )
+    const maxShiftLeft = Math.max(0, anchorRect.left - (panelRect.left + HISTORY_MARGIN))
+    const overflow = anchorRect.left + width - (panelRect.right - HISTORY_MARGIN)
+    const offsetX = overflow > 0 ? -Math.min(overflow, maxShiftLeft) : 0
     setHistoryBox({
-      width: Math.min(HISTORY_DEFAULT_WIDTH, maxWidth),
+      width,
       height: HISTORY_DEFAULT_HEIGHT,
-      offsetX: 0,
+      offsetX,
       offsetY: 0,
     })
   }, [showMemberHistory, historyAnchor, historyBox])

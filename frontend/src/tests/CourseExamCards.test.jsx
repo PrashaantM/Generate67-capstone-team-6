@@ -44,6 +44,31 @@ describe('CourseExamCards automatic status and controls', () => {
     expect(onPinExam).toHaveBeenCalledWith(1)
   })
 
+  it.each(['draft', 'completed', 'archived', 'analytics_available'])(
+    'does not auto-pin a %s exam dated today unless it is already in pinnedIds',
+    (status) => {
+      const onPinExam = vi.fn()
+      renderCards({
+        exams: [{ ...EXAM_A, status, exam_date: todayStr() }, EXAM_B],
+        onPinExam,
+      })
+      const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
+      expect(within(card).queryByText('Ongoing')).not.toBeInTheDocument()
+      expect(onPinExam).not.toHaveBeenCalled()
+      // Not automatically pinned to the top either -- original order preserved.
+      expect(screen.getAllByText(/Midterm/)[0]).toHaveTextContent('Midterm 1')
+    }
+  )
+
+  it('keeps a non-finalized exam dated today pinned to the top when it is already in pinnedIds', () => {
+    renderCards({
+      exams: [{ ...EXAM_A, status: 'completed', exam_date: todayStr() }, EXAM_B],
+      pinnedIds: { 1: true },
+    })
+    const cards = screen.getAllByText(/Midterm/).map((el) => el.closest('div[class^="_card_"]'))
+    expect(within(cards[0]).getByText('Midterm 1')).toBeInTheDocument()
+  })
+
   it('does not call onPinExam again once the exam is already pinned', () => {
     const onPinExam = vi.fn()
     renderCards({

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { fetchQuestionBanks } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import StatusBadge from '../common/StatusBadge'
@@ -7,28 +7,35 @@ import EmptyState from '../common/EmptyState'
 import styles from './CourseQuestionBanksPanel.module.css'
 
 export default function CourseQuestionBanksPanel({ courseId }) {
-  const navigate = useNavigate()
   const [banks, setBanks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadBanks = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const res = await fetchQuestionBanks(courseId)
-      setBanks(res.data)
-    } catch (err) {
-      setError(getBackendErrorMessage(err, 'Failed to load question banks.'))
-      setBanks([])
-    } finally {
-      setLoading(false)
-    }
-  }, [courseId])
+  // The panel is now mounted directly in Course Details, so switching
+  // courses quickly can let an older, slower request for course A resolve
+  // after course B's — this token lets a response tell whether it's still
+  // the latest request before applying it.
+  const latestRequestRef = useRef(0)
 
   useEffect(() => {
-    loadBanks()
-  }, [loadBanks])
+    const requestId = ++latestRequestRef.current
+    async function load() {
+      setLoading(true)
+      setError('')
+      try {
+        const res = await fetchQuestionBanks(courseId)
+        if (latestRequestRef.current !== requestId) return
+        setBanks(res.data)
+      } catch (err) {
+        if (latestRequestRef.current !== requestId) return
+        setError(getBackendErrorMessage(err, 'Failed to load question banks.'))
+        setBanks([])
+      } finally {
+        if (latestRequestRef.current === requestId) setLoading(false)
+      }
+    }
+    load()
+  }, [courseId])
 
   if (loading) {
     return <p className={styles.loading}>Loading question banks…</p>
@@ -59,8 +66,10 @@ export default function CourseQuestionBanksPanel({ courseId }) {
         </thead>
         <tbody>
           {banks.map((bank) => (
-            <tr key={bank.bank_id} onClick={() => navigate(`/banks/${bank.bank_id}`)}>
-              <td className={styles.nameCell}>{bank.bank_name}</td>
+            <tr key={bank.bank_id}>
+              <td className={styles.nameCell}>
+                <Link to={`/banks/${bank.bank_id}`}>{bank.bank_name}</Link>
+              </td>
               <td>{bank.question_count ?? 0}</td>
               <td><StatusBadge status={bank.status} /></td>
             </tr>

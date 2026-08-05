@@ -839,6 +839,83 @@ it('archives the selected offering via the offering actions menu', async () => {
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
 })
 
+it('falls back to another active offering when the selected offering is archived, and offering-scoped actions follow it', async () => {
+  // A stateful fake backend: fetchCourseOfferings always reflects the
+  // current state of `offeringsData`, and archiveCourseOffering mutates it
+  // -- this way every caller of fetchCourseOfferings (both the per-course
+  // sidebar label lookups and the details-panel loadOfferings) sees the
+  // same up-to-date list, regardless of call order/count.
+  const offeringsData = [
+    { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+    { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+  ]
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  archiveCourseOffering.mockImplementation((_courseId, offeringId) => {
+    const offering = offeringsData.find((item) => item.offering_id === offeringId)
+    if (offering) offering.status = 'archived'
+    return Promise.resolve({ data: {} })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  // pickCurrentOffering prefers the latest year, so the 2027 offering is
+  // selected by default.
+  await screen.findByText('Fall 2026')
+  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
+  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
+
+  await user.click(screen.getByRole('button', { name: 'Winter Term 1 2027 offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
+  await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 11))
+
+  // The only remaining active offering (Fall 2026) is now selected instead.
+  await waitFor(() => {
+    expect(screen.getByText('Fall 2026').closest('button')).toHaveAttribute('aria-pressed', 'true')
+  })
+  expect(screen.queryByText('Winter Term 1 2027')).not.toBeInTheDocument()
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
+  expect(mockNavigate).toHaveBeenCalledWith(
+    '/exams/new',
+    expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
+  )
+})
+
+it('clears the offering selection when the only active offering is archived, and offering-scoped actions stop', async () => {
+  const offeringsData = [
+    { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+  ]
+  fetchCourseOfferings.mockImplementation(() => Promise.resolve({ data: [...offeringsData] }))
+  archiveCourseOffering.mockImplementation((_courseId, offeringId) => {
+    const offering = offeringsData.find((item) => item.offering_id === offeringId)
+    if (offering) offering.status = 'archived'
+    return Promise.resolve({ data: {} })
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
+  await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await waitFor(() =>
+    expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
+  )
+  expect(within(workspace).getByText('Create a course offering first to add exams.')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Student Roster' }))
+  await within(workspace).findByText('No offerings yet')
+})
+
 it('lists archived offerings in a compact dropdown next to New Offering, and unarchives from it', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
@@ -928,6 +1005,39 @@ it('shrinks the collaborator History popover by dragging its west edge, without 
   expect(historyDialog.style.transform).toBe('translate(20px, 0px)')
 
   fireEvent.mouseUp(window)
+  rectSpy.mockRestore()
+})
+
+it('shifts the History popover left instead of overflowing the panel when the anchor has less than the minimum width available to its right', async () => {
+  const user = userEvent.setup()
+  const detailsPanelRect = { left: 0, right: 500, top: 0, bottom: 400, width: 500, height: 400, x: 0, y: 0, toJSON() {} }
+  // Only 90px available to the anchor's right (500 - 400 - 10 margin),
+  // well under the 260px minimum popover width.
+  const anchorRect = { left: 400, right: 440, top: 40, bottom: 70, width: 40, height: 30, x: 400, y: 40, toJSON() {} }
+  const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return typeof this.className === 'string' && this.className.includes('detailsPanel')
+      ? detailsPanelRect
+      : anchorRect
+  })
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await screen.findByText('Fall 2026')
+
+  await user.click(screen.getByRole('button', { name: 'History' }))
+  const historyDialog = await screen.findByRole('dialog')
+
+  // Width stays at the 260px minimum, but the popover is shifted left by
+  // the overflow amount so its right edge lands exactly on the panel's
+  // right edge (minus margin) instead of past it.
+  expect(historyDialog.style.width).toBe('260px')
+  expect(historyDialog.style.transform).toBe('translate(-170px, 0px)')
+
+  const left = anchorRect.left - 170
+  expect(left).toBeGreaterThanOrEqual(detailsPanelRect.left)
+  expect(left + 260).toBeLessThanOrEqual(detailsPanelRect.right)
+
   rectSpy.mockRestore()
 })
 

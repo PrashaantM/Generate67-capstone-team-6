@@ -38,7 +38,6 @@
 }
 
 .table tbody tr {
-  cursor: pointer;
   transition: background-color 100ms ease;
 }
 
@@ -53,5 +52,15 @@
 .nameCell {
   font-weight: 600;
   color: var(--text);
+}
+
+.nameCell a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nameCell a:hover,
+.nameCell a:focus-visible {
+  text-decoration: underline;
 }
 
