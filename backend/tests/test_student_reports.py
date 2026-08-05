@@ -17,6 +17,7 @@ from app.routers.reports import (
     QUESTION_TABLE_COLUMN_WIDTHS,
     _build_student_report_from_bundle,
     _bulk_report_filename,
+    _format_feedback,
     _individual_report_filename,
     _load_student_question_rows,
     _prepare_exam_bundle,
@@ -292,6 +293,108 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
     assert "B — Selected" in output
 
 
+def test_format_feedback_combines_selected_option_and_general_feedback():
+    both = _format_feedback(
+        {
+            "is_correct": True,
+            "selected_answer": {"label": "B", "text": "4", "feedback": "Correct choice."},
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Try again.",
+        }
+    )
+    assert both == "Correct choice. | Nice work."
+
+    incorrect_only = _format_feedback(
+        {
+            "is_correct": False,
+            "selected_answer": {"label": "A", "text": "3"},
+            "general_feedback_correct": "Nice work.",
+            "general_feedback_incorrect": "Try again.",
+        }
+    )
+    assert incorrect_only == "Try again."
+
+    no_response = _format_feedback(
+        {
+            "is_correct": False,
+            "selected_answer": None,
+            "general_feedback_correct": None,
+            "general_feedback_incorrect": None,
+        }
+    )
+    assert no_response == ""
+
+    missing_keys = _format_feedback({"is_correct": True})
+    assert missing_keys == ""
+
+
+def test_csv_export_includes_feedback_gated_by_answer_key():
+    def build_report():
+        return {
+            "context": {
+                "course_code": "COSC 499",
+                "course_name": "Capstone",
+                "term": "Summer",
+                "year": 2026,
+                "section": "001",
+                "exam_title": "Final",
+                "exam_date": None,
+            },
+            "student": {
+                "student_id": 5,
+                "student_number": "10010020",
+                "first_name": "Fatima",
+                "last_name": "Ali",
+                "email": "fatima@example.edu",
+            },
+            "performance": {
+                "total_score": 8,
+                "total_marks": 10,
+                "percentage": 80,
+                "percentile": 75,
+            },
+            "cohort": {
+                "student_count": 2,
+                "mean_percentage": 70,
+                "median_percentage": 72,
+                "population_sd": 8,
+            },
+            "topics": [],
+            "questions": [
+                {
+                    "question_number": 1,
+                    "question_text": "Example?",
+                    "topics": [],
+                    "selected_answer": {
+                        "label": "B",
+                        "text": "Selected",
+                        "feedback": "Nice try.",
+                    },
+                    "correct_answers": [{"label": "A", "text": "Correct"}],
+                    "is_correct": False,
+                    "marks_awarded": 0,
+                    "marks_possible": 1,
+                    "general_feedback_correct": "Well done.",
+                    "general_feedback_incorrect": "Review chapter 2.",
+                    "item_difficulty": 0.7,
+                    "point_biserial": 0.2,
+                    "discrimination_index": 0.5,
+                }
+            ],
+        }
+
+    shown = _student_reports_csv(
+        [build_report()], anonymize=False, include_answer_key=True
+    ).decode("utf-8-sig")
+    hidden = _student_reports_csv(
+        [build_report()], anonymize=False, include_answer_key=False
+    ).decode("utf-8-sig")
+
+    shown_rows = list(csv.DictReader(io.StringIO(shown)))
+    assert shown_rows[0]["feedback"] == "Nice try. | Review chapter 2."
+
+    hidden_rows = list(csv.DictReader(io.StringIO(hidden)))
+    assert hidden_rows[0]["feedback"] == ""
 
 
 def test_export_filenames_include_context_and_preserve_privacy():
@@ -492,6 +595,75 @@ def test_pdf_export_uses_wrapped_columns_inside_printable_width():
     assert QUESTION_TABLE_COLUMN_WIDTHS[-2] >= 0.9 * 72
     assert QUESTION_TABLE_COLUMN_WIDTHS[-1] >= 1.0 * 72
     assert len(content) > 4000
+
+
+def test_pdf_export_includes_feedback_gated_by_answer_key():
+    import pypdf
+
+    def build_report():
+        return {
+            "context": {
+                "course_code": "COSC 499",
+                "course_name": "Capstone",
+                "term": "Summer",
+                "year": 2026,
+                "section": "001",
+                "exam_title": "Final",
+            },
+            "student": {
+                "student_id": 5,
+                "student_number": "10010020",
+                "first_name": "Fatima",
+                "last_name": "Ali",
+                "email": "fatima@example.edu",
+            },
+            "performance": {
+                "total_score": 8,
+                "total_marks": 10,
+                "percentage": 80,
+                "percentile": 75,
+            },
+            "cohort": {
+                "student_count": 2,
+                "mean_percentage": 70,
+                "median_percentage": 72,
+                "population_sd": 8,
+            },
+            "topics": [],
+            "questions": [
+                {
+                    "question_number": 1,
+                    "question_text": "Example?",
+                    "topics": [],
+                    "selected_answer": {"label": "B", "text": "Selected"},
+                    "correct_answers": [{"label": "A", "text": "Correct"}],
+                    "is_correct": False,
+                    "marks_awarded": 0,
+                    "marks_possible": 1,
+                    "general_feedback_correct": "Well done.",
+                    "general_feedback_incorrect": (
+                        "Review the reading on photosynthesis."
+                    ),
+                    "item_difficulty": 0.7,
+                    "point_biserial": 0.2,
+                    "discrimination_index": 0.5,
+                }
+            ],
+        }
+
+    def extract_text(content):
+        reader = pypdf.PdfReader(io.BytesIO(content))
+        return "\n".join(page.extract_text() for page in reader.pages)
+
+    shown = _student_reports_pdf(
+        [build_report()], anonymize=False, include_answer_key=True
+    )
+    hidden = _student_reports_pdf(
+        [build_report()], anonymize=False, include_answer_key=False
+    )
+
+    assert "Review the reading on photosynthesis" in extract_text(shown)
+    assert "Review the reading on photosynthesis" not in extract_text(hidden)
 
 
 def test_filter_options_group_reportable_exams_by_course_offering(client):
