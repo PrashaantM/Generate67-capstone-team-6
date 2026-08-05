@@ -385,7 +385,7 @@
 
 .primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
   box-shadow: var(--shadow-sm);
 }
 

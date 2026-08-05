@@ -659,7 +659,7 @@
 
 .primaryButton {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .primaryButton:hover:not(:disabled) {

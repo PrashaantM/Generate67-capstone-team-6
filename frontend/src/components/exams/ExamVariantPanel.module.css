@@ -46,7 +46,7 @@
 
 .btnPrimary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .btnPrimary:hover:not(:disabled) {
@@ -137,7 +137,7 @@
   height: 28px;
   border-radius: var(--radius-sm);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-weight: 800;
   font-size: 13px;
 }

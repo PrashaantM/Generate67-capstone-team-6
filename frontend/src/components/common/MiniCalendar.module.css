@@ -170,7 +170,7 @@
 
 .yearOptionSelected {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-weight: 700;
 }
 
@@ -216,6 +216,6 @@
 
 .daySelected {
   background: var(--primary) !important;
-  color: white !important;
+  color: var(--on-primary) !important;
   font-weight: 700;
 }

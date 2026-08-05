@@ -12,6 +12,7 @@
   --primary-h:    #1e4fbd;
   --primary-light:#e8f0fe;
   --primary-mid:  #c9dcfc;
+  --on-primary:   #ffffff;
 
   --text:         #1a1d23;
   --text-2:       #6b7280;
@@ -66,6 +67,7 @@
   --primary-h:    #7ea4f2;
   --primary-light:#1c2b4d;
   --primary-mid:  #294070;
+  --on-primary:   #ffffff;
 
   --text:         #e8eaed;
   --text-2:       #b4bac5;
@@ -112,6 +114,8 @@
   --primary-h:    #67e8f9;
   --primary-light:#123a42;
   --primary-mid:  #155e6b;
+  /* Neon cyan is too light for white text (contrast ~1.8:1) — dark text reads correctly */
+  --on-primary:   #0d1114;
 
   --text:         #f1f2f4;
   --text-2:       #c3c6cc;
