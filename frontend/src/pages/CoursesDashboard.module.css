@@ -591,32 +591,22 @@
   font-weight: 700;
 }
 
-.taAccessDropdown {
-  position: relative;
-  font-size: 0.76rem;
-}
-
-.taAccessDropdown summary {
+.taAccessTrigger {
+  background: transparent;
+  border: 0;
   color: var(--primary);
   cursor: pointer;
+  font-size: 0.76rem;
   font-weight: 600;
   padding: 5px 2px;
   white-space: nowrap;
 }
 
-.taAccessPanel {
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 16%);
+.taAccessContent {
   display: grid;
   gap: 10px;
-  left: 0;
   min-width: 260px;
-  padding: 12px;
-  position: absolute;
-  top: 100%;
-  z-index: 20;
+  padding: 8px;
 }
 
 .taAccessOffering {

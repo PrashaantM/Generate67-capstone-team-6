@@ -1189,9 +1189,19 @@ export default function CoursesDashboard() {
                         )}
                         </span>
                         {member.role === 'ta' && isCourseOwner && (
-                          <details className={styles.taAccessDropdown}>
-                            <summary>Offering access</summary>
-                            <div className={styles.taAccessPanel}>
+                          <Dropdown
+                            trigger={({ open, toggle }) => (
+                              <button
+                                type="button"
+                                className={styles.taAccessTrigger}
+                                aria-expanded={open}
+                                onClick={toggle}
+                              >
+                                Offering access
+                              </button>
+                            )}
+                          >
+                            <div className={styles.taAccessContent}>
                               {offerings.map((offering) => (
                                 <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
                                   <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
@@ -1222,7 +1232,7 @@ export default function CoursesDashboard() {
                                 {savingTaId === member.user_id ? 'Saving...' : 'Save access'}
                               </button>
                             </div>
-                          </details>
+                          </Dropdown>
                         )}
                       </div>
                     ))}
