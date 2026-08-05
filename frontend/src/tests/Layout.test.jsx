@@ -83,6 +83,7 @@ function renderLayout(path = '/', { token, role, user } = {}) {
 
 beforeEach(() => {
   sessionStorage.clear()
+  localStorage.clear()
 })
 
 // --- top nav basics ---
@@ -344,4 +345,93 @@ it('profile popup shows placeholder initials when no user is stored', () => {
   const dialogContent = within(dialog)
   expect(dialogContent.getByText('??')).toBeInTheDocument()
   expect(dialogContent.getByText('Account')).toBeInTheDocument()
+})
+
+// --- theme ---
+
+it('defaults to the light theme and applies it to the document element when nothing is stored', () => {
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+})
+
+it('restores the theme stored in localStorage on mount', () => {
+  localStorage.setItem('theme', 'dark')
+
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+})
+
+it('falls back to the light theme when localStorage holds an unrecognized value', () => {
+  localStorage.setItem('theme', 'neon')
+
+  renderLayout('/dashboard')
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+})
+
+it('the profile popup exposes a theme radiogroup with the active theme checked', () => {
+  localStorage.setItem('theme', 'grey')
+
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  const radiogroup = within(screen.getByRole('dialog')).getByRole('radiogroup', { name: /theme/i })
+
+  expect(within(radiogroup).getByRole('radio', { name: /grey mode/i })).toHaveAttribute('aria-checked', 'true')
+  expect(within(radiogroup).getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'false')
+  expect(within(radiogroup).getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'false')
+})
+
+it('selecting a theme option updates the document element and persists the choice to localStorage', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+
+  expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  expect(localStorage.getItem('theme')).toBe('dark')
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'true')
+})
+
+it('switching to a new theme unchecks the previously active option', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'true')
+
+  fireEvent.click(screen.getByRole('radio', { name: /grey mode/i }))
+
+  expect(screen.getByRole('radio', { name: /grey mode/i })).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByRole('radio', { name: /light mode/i })).toHaveAttribute('aria-checked', 'false')
+  expect(document.documentElement.getAttribute('data-theme')).toBe('grey')
+})
+
+it('the selected theme survives closing and reopening the profile popup', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: { first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+  fireEvent.click(screen.getByRole('radio', { name: /dark mode/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+  fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
+
+  expect(screen.getByRole('radio', { name: /dark mode/i })).toHaveAttribute('aria-checked', 'true')
 })
