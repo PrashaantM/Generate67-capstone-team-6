@@ -104,7 +104,7 @@
 }
 
 .warningCell {
-  color: var(--amber-h, var(--amber));
+  color: var(--amber-h);
   font-weight: 600;
   white-space: normal;
 }
