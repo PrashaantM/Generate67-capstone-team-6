@@ -159,13 +159,20 @@ def resolve_default_marks(
     missing from that dict must fall through to (2)/(3) exactly as if no
     override had been given, not silently collapse to
     calculate_marks_by_difficulty's flat-1 fallback for an unlisted key.
+
+    points == 0 (a legitimate "ungraded/practice" bank-level default, see
+    schemas.questions.QuestionCreate.points) is treated the same as no
+    points at all here, not as an explicit 0 -- exam_question.marks must
+    stay positive (Finalize rejects any active question with marks <= 0),
+    so a 0-point question falls through to the difficulty-based default
+    instead of silently producing an un-finalizable 0-mark row.
     """
     has_explicit_override = (
         marks_by_difficulty is not None and difficulty in marks_by_difficulty
     )
     if has_explicit_override:
         return calculate_marks_by_difficulty(difficulty, marks_by_difficulty)
-    if points is not None:
+    if points is not None and points > 0:
         return Decimal(str(points))
     return calculate_marks_by_difficulty(difficulty, None)
 

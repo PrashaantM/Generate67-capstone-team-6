@@ -55,6 +55,14 @@ class TestResolveDefaultMarks:
     def test_uses_points_when_no_override_is_given(self):
         assert resolve_default_marks(Decimal("2.5"), "easy") == Decimal("2.5")
 
+    def test_zero_points_falls_back_to_difficulty_default_instead_of_zero_marks(self):
+        # points == 0 is a legitimate bank-level "ungraded" default (see
+        # QuestionCreate.points), but exam_question.marks must stay positive
+        # -- Finalize rejects any active question with marks <= 0 -- so this
+        # must land on the difficulty default, not propagate a 0.
+        assert resolve_default_marks(Decimal("0"), "medium") == DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+        assert resolve_default_marks(0, "hard") == Decimal("3")
+
     def test_uses_points_when_marks_by_difficulty_is_none(self):
         assert resolve_default_marks(Decimal("4"), "hard", None) == Decimal("4")
 
