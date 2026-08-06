@@ -190,6 +190,22 @@ def test_item_metrics_explain_unavailable_values():
     assert "at least 8" in metric["discrimination_unavailable_reason"]
 
 
+@pytest.mark.asyncio
+async def test_question_rows_use_reusable_labels_not_legacy_topics_or_tags():
+    mock_db = AsyncMock()
+    mock_db.fetch.return_value = []
+
+    await _load_student_question_rows(mock_db, 77)
+
+    query = mock_db.fetch.await_args.args[0]
+    assert "question_label_assignment" in query
+    assert "JOIN question_label ql" in query
+    assert "ql.scope_type = 'global'" in query
+    assert "ql.course_id = co.course_id" in query
+    assert "q.topic" not in query
+    assert "question_tag" not in query
+
+
 def test_anonymized_labels_are_stable_inside_one_export():
     labels = build_anonymized_labels([42, 7, 42])
 
@@ -1127,7 +1143,7 @@ def test_csv_export_escapes_spreadsheet_formula_prefixes():
     assert row["student_number"].startswith("'+")
     assert row["email"].startswith("'-")
     assert row["question_text"].startswith("'=")
-    assert row["topics"].startswith("'+")
+    assert row["labels"].startswith("'+")
     assert row["selected_answer"].startswith("'@")
     assert row["correct_answer"].startswith("'=")
 
