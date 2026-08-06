@@ -890,7 +890,6 @@ export default function ExamDetailPage () {
         <ExamQuestionSelectionPanel
           examId={examId}
           courseId={exam.course_id}
-          offeringId={exam.offering_id}
           attachedQuestions={attachedQuestions}
           availableQuestions={availableQuestions}
           questionsLoading={questionsLoading}
