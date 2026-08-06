@@ -116,3 +116,7 @@ class AdminStatsResponse(BaseModel):
     pending_count: int
     active_count: int
     inactive_count: int
+    active_course_count: int = 0
+    exam_count: int = 0
+    result_row_count: int = 0
+    audit_event_count: int = 0
