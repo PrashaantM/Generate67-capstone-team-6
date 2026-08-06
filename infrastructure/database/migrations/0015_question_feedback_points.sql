@@ -1,5 +1,5 @@
--- Migration number 0013: adds Respondus feedback/points storage (#519).
--- Mirrors init/23_question_feedback_points.sql for already-running databases.
+-- Migration number 0015: adds Respondus feedback/points storage (#519).
+-- Mirrors init/24_question_feedback_points.sql for already-running databases.
 
 ALTER TABLE question
     ADD COLUMN IF NOT EXISTS general_feedback_correct TEXT;
