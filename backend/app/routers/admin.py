@@ -621,7 +621,11 @@ async def get_admin_stats(
     # means "not yet activated", not "never logged in" — an instructor can
     # activate their account and not log in again for a while.
     admin_id = int(current_user["sub"])
-    details = "retry" if (context or "").strip().lower() == "retry" else "view"
+    # Only treat an explicit retry as auditable recovery. Routine Overview loads
+    # must not write success rows or they flood Recent activity and inflate
+    # audit_event_count on every refresh.
+    is_retry = (context or "").strip().lower() == "retry"
+    details = "retry" if is_retry else "view"
     try:
         row = await db.fetchrow(
             """
@@ -681,13 +685,14 @@ async def get_admin_stats(
         )
         raise
 
-    await write_audit_log(
-        db,
-        action="admin.stats.view",
-        success=True,
-        actor_user_id=admin_id,
-        details=details,
-    )
+    if is_retry:
+        await write_audit_log(
+            db,
+            action="admin.stats.view",
+            success=True,
+            actor_user_id=admin_id,
+            details="retry",
+        )
     return dict(row)
 
 

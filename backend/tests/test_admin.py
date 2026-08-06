@@ -393,20 +393,23 @@ class TestAdminStats:
         assert body["result_row_count"] == 40
         assert body["audit_event_count"] == 99
 
-    def test_admin_stats_view_writes_success_audit(self, client):
+    def test_admin_stats_view_writes_success_audit_only_on_retry(self, client):
         mock_db = _make_mock_db(fetchrow_return=self.STATS_ROW)
         with db_override(mock_db), patch(
             "app.routers.admin.write_audit_log",
             new_callable=AsyncMock,
         ) as audit:
-            response = client.get(
+            routine = client.get("/api/v1/admin/stats", headers=ADMIN_HEADERS)
+            retry = client.get(
                 "/api/v1/admin/stats",
                 headers=ADMIN_HEADERS,
                 params={"context": "retry"},
             )
 
-        assert response.status_code == 200
-        audit.assert_awaited()
+        assert routine.status_code == 200
+        assert retry.status_code == 200
+        # Routine Overview loads must not spam audit_log / Recent activity.
+        assert audit.await_count == 1
         kwargs = audit.await_args.kwargs
         assert kwargs["action"] == "admin.stats.view"
         assert kwargs["success"] is True
