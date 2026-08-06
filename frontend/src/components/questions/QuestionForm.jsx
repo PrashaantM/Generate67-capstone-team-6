@@ -193,8 +193,10 @@ export default function QuestionForm ({
       ? (initial?.options ?? ['True', 'False'])
       : padToMinOptions(initial?.options)
   )
-  const [optionFeedback, setOptionFeedback] = useState(
-    initial?.optionFeedback ?? ['', '', '', '']
+  const [optionFeedback, setOptionFeedback] = useState(() =>
+    questionType === 'tf'
+      ? (initial?.optionFeedback ?? ['', ''])
+      : padToMinOptions(initial?.optionFeedback)
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
   const [shortAnswerOptions, setShortAnswerOptions] = useState(() =>
@@ -535,6 +537,7 @@ export default function QuestionForm ({
                     // the standard 5-slot A-E layout instead of carrying
                     // over "True"/"False".
                     setOptions(padToMinOptions([]))
+                    setOptionFeedback(padToMinOptions([]))
                     setCorrect([])
                   }
                 }}

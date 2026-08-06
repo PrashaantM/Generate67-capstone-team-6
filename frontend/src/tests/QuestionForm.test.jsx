@@ -552,7 +552,7 @@ describe('QuestionForm', () => {
       prompt: 'Capital of France?',
       questionType: 'short_answer',
       options: ['', '', '', '', ''],
-      optionFeedback: ['', '', '', ''],
+      optionFeedback: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: '' },
@@ -599,7 +599,7 @@ describe('QuestionForm', () => {
       prompt: '(a) is the capital of (b).',
       questionType: 'cloze',
       options: ['', '', '', '', ''],
-      optionFeedback: ['', '', '', ''],
+      optionFeedback: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: 'a' },
