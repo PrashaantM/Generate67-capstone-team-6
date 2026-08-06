@@ -200,6 +200,140 @@ def test_admin_audit_logs_endpoint_filters_by_action(client):
     assert all(log["action"] == "auth.login.success" for log in logs)
 
 
+def test_admin_audit_logs_endpoint_filters_by_actor_email(client):
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "password123"},
+    )
+
+    response = client.get(
+        "/api/v1/admin/audit-logs?actor_email=admin@example&limit=20",
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 200
+    logs = response.json()["logs"]
+    assert logs
+    assert all(
+        log.get("actor_email")
+        and "admin@example" in log["actor_email"].lower()
+        for log in logs
+    )
+
+
+def test_admin_audit_logs_endpoint_filters_by_success(client):
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@example.com", "password": "password123"},
+    )
+
+    response = client.get(
+        "/api/v1/admin/audit-logs?success=false&limit=20",
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 200
+    logs = response.json()["logs"]
+    assert all(log["success"] is False for log in logs)
+
+
+def test_admin_audit_logs_endpoint_filters_by_created_after(client):
+    from datetime import datetime, timedelta, timezone
+
+    before = datetime.now(timezone.utc)
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "instructor@example.com", "password": "password123"},
+    )
+    after_login = datetime.now(timezone.utc)
+
+    # Window that starts just before this login should include it.
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "action": "auth.login.success",
+            "actor_email": "instructor@example.com",
+            "created_after": before.isoformat(),
+            "limit": 20,
+        },
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 200
+    logs = response.json()["logs"]
+    assert logs
+    assert all(log["actor_email"] == "instructor@example.com" for log in logs)
+
+    # Window that starts after this login should exclude it.
+    future = after_login + timedelta(minutes=1)
+    empty = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "action": "auth.login.success",
+            "actor_email": "instructor@example.com",
+            "created_after": future.isoformat(),
+            "limit": 20,
+        },
+        headers=_admin_headers(),
+    )
+    assert empty.status_code == 200
+    assert empty.json()["total"] == 0
+
+
+def test_admin_audit_logs_rejects_inverted_time_window(client):
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "created_after": "2026-07-02T00:00:00Z",
+            "created_before": "2026-07-01T00:00:00Z",
+        },
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 422
+
+
+def test_admin_audit_logs_shows_recent_logins_for_multiple_accounts(client, db_cursor):
+    from datetime import datetime, timedelta, timezone
+
+    # Ensure a second instructor can log in even if prior tests left them inactive.
+    db_cursor.execute(
+        """
+        UPDATE "user"
+        SET is_active = TRUE,
+            activated_at = COALESCE(activated_at, NOW())
+        WHERE email = 'instructor2@example.com'
+        """
+    )
+    db_cursor.connection.commit()
+
+    window_start = datetime.now(timezone.utc) - timedelta(minutes=5)
+
+    accounts = [
+        "admin@example.com",
+        "instructor@example.com",
+        "instructor2@example.com",
+    ]
+    for email in accounts:
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "password123"},
+        )
+        assert response.status_code == 200, (email, response.json())
+
+    listed = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "action": "auth.login.success",
+            "success": True,
+            "created_after": window_start.isoformat(),
+            "limit": 50,
+        },
+        headers=_admin_headers(),
+    )
+    assert listed.status_code == 200
+    body = listed.json()
+    emails = {log["actor_email"] for log in body["logs"]}
+    for email in accounts:
+        assert email in emails, f"expected login for {email} in recent audit logs"
+
+
 def test_instructor_cannot_access_audit_logs(client):
     token = jwt.encode(
         {"sub": "2", "role": "instructor"},
