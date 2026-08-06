@@ -43,6 +43,8 @@ def test_password_reset_request_sends_email_for_active_instructor(client, monkey
     assert captured["expiry_minutes"] > 0
     assert "forgot-password" in captured["reset_url"]
     assert "instructor%40example.com" in captured["reset_url"]
+    assert "step=reset" in captured["reset_url"]
+    assert captured["otp_code"] not in captured["reset_url"]
 
 
 def test_password_reset_request_does_not_email_unknown_address(client, monkeypatch):

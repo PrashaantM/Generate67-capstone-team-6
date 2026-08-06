@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { it, expect, beforeEach, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import ForgotPasswordPage from '../pages/ForgotPasswordPage'
 import client from '../api/client'
 
@@ -15,6 +15,23 @@ function renderPage(initialEntry = '/forgot-password') {
     <MemoryRouter initialEntries={[initialEntry]}>
       <ForgotPasswordPage />
     </MemoryRouter>
+  )
+}
+
+function LocationDisplay() {
+  const location = useLocation()
+  return <div data-testid="location-search">{location.search}</div>
+}
+
+// Simulates following a second emailed link (e.g. from a different account)
+// via client-side routing, i.e. without the full page reload a typed/pasted
+// URL would normally trigger — the worst case for stale in-memory state.
+function NavigateButton({ to }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(to)}>
+      go to second link
+    </button>
   )
 }
 
@@ -32,6 +49,22 @@ it('renders the email step first', () => {
 it('prefills email from the convenience link query param', () => {
   renderPage('/forgot-password?email=instructor%40example.com')
   expect(screen.getByLabelText('Email')).toHaveValue('instructor@example.com')
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+})
+
+it('opens the reset step from the emailed link without putting OTP in the URL', () => {
+  renderPage('/forgot-password?email=instructor%40example.com&step=reset')
+  expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
+  expect(screen.getByLabelText('New Password')).toBeInTheDocument()
+  expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Send Verification Code' })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Development code/i)).not.toBeInTheDocument()
+})
+
+it('ignores step=reset when email is missing so users still request a code first', () => {
+  renderPage('/forgot-password?step=reset')
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Verification Code')).not.toBeInTheDocument()
 })
 
 it('validates missing email', async () => {
@@ -149,4 +182,79 @@ it('resends a code when requested', async () => {
   })
   expect(await screen.findByText('Code resent.')).toBeInTheDocument()
   expect(screen.queryByText(/Development code/i)).not.toBeInTheDocument()
+})
+
+it('removes email and step from the URL once consumed, so they do not linger in history', async () => {
+  render(
+    <MemoryRouter initialEntries={['/forgot-password?email=instructor%40example.com&step=reset']}>
+      <LocationDisplay />
+      <ForgotPasswordPage />
+    </MemoryRouter>
+  )
+
+  expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
+  await waitFor(() => {
+    expect(screen.getByTestId('location-search')).toHaveTextContent('')
+  })
+})
+
+it('uses only the first occurrence of a duplicated email/step param, per URLSearchParams.get() semantics', async () => {
+  renderPage(
+    '/forgot-password?email=first%40example.com&email=second%40example.com&step=reset&step=other'
+  )
+
+  // The first "step" wins ("reset"), so the confirm form renders directly.
+  expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
+
+  client.post.mockResolvedValueOnce({ data: { message: 'Password updated successfully' } })
+  fireEvent.change(screen.getByLabelText('Verification Code'), { target: { value: '123456' } })
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Update Password' }).closest('form'))
+
+  // The first "email" wins ("first@example.com"), not the second.
+  await waitFor(() => {
+    expect(client.post).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      email: 'first@example.com',
+      otp_code: '123456',
+      new_password: 'newSecurePass1',
+    })
+  })
+})
+
+it('clears stale OTP/password and re-syncs to the new email when the URL changes without remounting', async () => {
+  render(
+    <MemoryRouter initialEntries={['/forgot-password?email=first%40example.com&step=reset']}>
+      <NavigateButton to="/forgot-password?email=second%40example.com&step=reset" />
+      <ForgotPasswordPage />
+    </MemoryRouter>
+  )
+
+  fireEvent.change(screen.getByLabelText('Verification Code'), { target: { value: '111111' } })
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'firstAccountPass1' } })
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'firstAccountPass1' } })
+
+  fireEvent.click(screen.getByText('go to second link'))
+
+  // Landing on a different account's link must not carry over the first
+  // account's typed-in OTP or password into the newly rendered form.
+  await waitFor(() => {
+    expect(screen.getByLabelText('Verification Code')).toHaveValue('')
+  })
+  expect(screen.getByLabelText('New Password')).toHaveValue('')
+  expect(screen.getByLabelText('Confirm Password')).toHaveValue('')
+
+  client.post.mockResolvedValueOnce({ data: { message: 'Password updated successfully' } })
+  fireEvent.change(screen.getByLabelText('Verification Code'), { target: { value: '222222' } })
+  fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'secondAccountPass1' } })
+  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'secondAccountPass1' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Update Password' }).closest('form'))
+
+  await waitFor(() => {
+    expect(client.post).toHaveBeenCalledWith('/auth/password-reset/confirm', {
+      email: 'second@example.com',
+      otp_code: '222222',
+      new_password: 'secondAccountPass1',
+    })
+  })
 })

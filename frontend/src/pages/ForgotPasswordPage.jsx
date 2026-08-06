@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import { PASSWORD_RULES_MESSAGE, validateNewPassword } from '../utils/passwordRules'
@@ -8,11 +8,21 @@ export default function ForgotPasswordPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
-  const [email, setEmail] = useState(() => searchParams.get('email') || '')
+  // URLSearchParams.get() returns only the first occurrence of a repeated
+  // key (e.g. ?email=a@x.com&email=b@x.com resolves to "a@x.com") — a
+  // duplicated param is silently ignored rather than merged or erroring.
+  const urlEmail = searchParams.get('email') || ''
+  const urlStep = searchParams.get('step')
+
+  const [email, setEmail] = useState(urlEmail)
   const [emailError, setEmailError] = useState('')
   const [serverError, setServerError] = useState('')
   const [requestMessage, setRequestMessage] = useState('')
-  const [codeRequested, setCodeRequested] = useState(false)
+  // Email reset links include step=reset so recipients land on the code +
+  // new-password form. OTP is never taken from the URL.
+  const [codeRequested, setCodeRequested] = useState(
+    () => urlStep === 'reset' && Boolean(urlEmail),
+  )
 
   const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
@@ -20,6 +30,37 @@ export default function ForgotPasswordPage() {
   const [confirmErrors, setConfirmErrors] = useState({})
   const [confirmServerError, setConfirmServerError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+
+  // Which email/step combo from the URL has already been applied to state,
+  // so a client-side navigation to a different emailed link — without a
+  // full page reload — re-syncs the form instead of silently keeping a
+  // previous session's OTP/password inputs (or wrong account) around.
+  const consumedParams = useRef(`${urlEmail}|${urlStep || ''}`)
+
+  useEffect(() => {
+    if (!urlEmail && !urlStep) return
+
+    const signature = `${urlEmail}|${urlStep || ''}`
+    if (signature !== consumedParams.current) {
+      consumedParams.current = signature
+      setEmail(urlEmail)
+      setCodeRequested(urlStep === 'reset' && Boolean(urlEmail))
+      setOtpCode('')
+      setPassword('')
+      setConfirmPassword('')
+      setConfirmErrors({})
+      setConfirmServerError('')
+      setRequestMessage('')
+      setServerError('')
+      setSuccessMessage('')
+    }
+
+    // The email (and step flag) only need to reach this component's state
+    // once. Strip them from the visible URL immediately so they don't
+    // linger in the address bar, browser history, or get replayed via the
+    // Referer header on later same-app navigation.
+    navigate('/forgot-password', { replace: true })
+  }, [urlEmail, urlStep, navigate])
 
   async function requestCode() {
     setServerError('')

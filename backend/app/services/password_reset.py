@@ -35,6 +35,11 @@ def is_development_environment() -> bool:
 
 
 def build_password_reset_url(email: str) -> str:
-    """Convenience link to the forgot-password page. OTP is never in the URL."""
+    """
+    Convenience link to the forgot-password confirm step.
+
+    Carries email + a non-secret step flag only. The OTP code is never placed
+    in the URL (it stays in the email body and is stored hashed server-side).
+    """
     frontend_base = os.getenv("APP_FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    return f"{frontend_base}/forgot-password?email={quote(email)}"
+    return f"{frontend_base}/forgot-password?email={quote(email)}&step=reset"
