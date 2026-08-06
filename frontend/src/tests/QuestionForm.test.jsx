@@ -218,20 +218,26 @@ describe('QuestionForm', () => {
     )
   })
 
-  it('rejects a negative points value', () => {
+  it('strips +/- signs from points input as the user types', () => {
     renderForm()
-    enterQuestion()
-    completeOptions({ correct: ['B'] })
-    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
-    fireEvent.change(screen.getByLabelText(/points/i), {
-      target: { value: '-1' },
-    })
 
-    attemptSave()
+    const pointsInput = screen.getByLabelText(/points/i)
 
-    expect(
-      screen.getByText('Points must be zero or greater, if set.')
-    ).toBeInTheDocument()
+    fireEvent.change(pointsInput, { target: { value: '-1' } })
+    expect(pointsInput).toHaveValue(1)
+
+    fireEvent.change(pointsInput, { target: { value: '+5' } })
+    expect(pointsInput).toHaveValue(5)
+  })
+
+  it('truncates points input to at most 2 decimal places', () => {
+    renderForm()
+
+    const pointsInput = screen.getByLabelText(/points/i)
+
+    fireEvent.change(pointsInput, { target: { value: '3.14159' } })
+
+    expect(pointsInput).toHaveValue(3.14)
   })
 
   it('labels the correct-answer column so it is not mistaken for decoration', () => {

@@ -21,6 +21,17 @@ const MIN_FILL_IN_OPTIONS = 2
 const MAX_FILL_IN_OPTIONS = 12
 const MAX_CLOZE_BLANKS = 8
 
+// Points must be a plain non-negative number: strips +/- (a native number
+// input otherwise accepts a leading sign even though negative/explicit-
+// positive values are meaningless here) and truncates to at most 2 decimal
+// places (matching the points NUMERIC(6,2) column, which would otherwise
+// silently round anything more precise).
+function sanitizePointsInput (raw) {
+  const withoutSigns = raw.replace(/[+-]/g, '')
+  const match = withoutSigns.match(/^\d*(\.\d{0,2})?/)
+  return match ? match[0] : ''
+}
+
 function letterLabel (index) {
   return String.fromCharCode(65 + index)
 }
@@ -975,7 +986,7 @@ export default function QuestionForm ({
                 className={styles.input}
                 placeholder="e.g. 2"
                 value={points}
-                onChange={event => setPoints(event.target.value)}
+                onChange={event => setPoints(sanitizePointsInput(event.target.value))}
                 aria-invalid={saveAttempted && !pointsOK}
               />
               <p className={styles.helpText}>
