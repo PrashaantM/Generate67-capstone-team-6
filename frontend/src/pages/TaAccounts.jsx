@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import client from '../api/client'
+import client, { getBackendErrorMessage } from '../api/client'
+import { deriveAccountStatus } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
 
 const EMPTY_FORM = {
@@ -10,17 +11,14 @@ const EMPTY_FORM = {
   is_active: true,
 }
 
-function accountStatus(account) {
-  if (!account.is_active) return 'Inactive'
-  return account.activated_at ? 'Active' : 'Pending'
-}
-
 export default function TaAccounts() {
   const [accounts, setAccounts] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [togglingId, setTogglingId] = useState(null)
+  const [resendingId, setResendingId] = useState(null)
 
   async function loadAccounts() {
     setLoading(true)
@@ -29,7 +27,7 @@ export default function TaAccounts() {
       const response = await client.get('/admin/tas')
       setAccounts(response.data || [])
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to load teaching assistant accounts.')
+      setError(getBackendErrorMessage(err, 'Could not load teaching assistant accounts.'))
     } finally {
       setLoading(false)
     }
@@ -51,7 +49,7 @@ export default function TaAccounts() {
       setForm(EMPTY_FORM)
       await loadAccounts()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create teaching assistant account.')
+      setError(getBackendErrorMessage(err, 'Could not create teaching assistant account.'))
     } finally {
       setSaving(false)
     }
@@ -59,29 +57,34 @@ export default function TaAccounts() {
 
   async function setActive(account, isActive) {
     setError('')
+    setTogglingId(account.user_id)
     try {
-      await client.patch(`/admin/tas/${account.user_id}`, { is_active: isActive })
-      await loadAccounts()
+      const res = await client.patch(`/admin/tas/${account.user_id}`, { is_active: isActive })
+      setAccounts((prev) => prev.map((a) => (a.user_id === res.data.user_id ? res.data : a)))
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update teaching assistant account.')
+      setError(getBackendErrorMessage(err, 'Could not update teaching assistant account.'))
+    } finally {
+      setTogglingId(null)
     }
   }
 
   async function resendActivation(account) {
     setError('')
+    setResendingId(account.user_id)
     try {
       await client.post(`/admin/tas/${account.user_id}/resend-activation`)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to resend activation.')
+      setError(getBackendErrorMessage(err, 'Could not resend activation email.'))
+    } finally {
+      setResendingId(null)
     }
   }
 
   return (
-    <main className={styles.page}>
-      <div className={styles.header}>
+    <div className={styles.page}>
+      <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Teaching Assistant Accounts</h1>
-          <p>Create, identify, activate, and deactivate TA accounts.</p>
         </div>
       </div>
 
@@ -109,30 +112,78 @@ export default function TaAccounts() {
       </form>
 
       {loading ? (
-        <p>Loading accounts…</p>
+        <p className={styles.loading}>Loading accounts…</p>
       ) : (
-        <table className={styles.table}>
-          <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead>
-          <tbody>
-            {accounts.map((account) => (
-              <tr key={account.user_id}>
-                <td>{account.first_name} {account.last_name}</td>
-                <td>{account.email}</td>
-                <td>{accountStatus(account)}</td>
-                <td>Teaching Assistant</td>
-                <td>
-                  <button type="button" onClick={() => setActive(account, !account.is_active)}>
-                    {account.is_active ? 'Deactivate' : 'Activate'}
-                  </button>{' '}
-                  {!account.activated_at && (
-                    <button type="button" onClick={() => resendActivation(account)}>Resend activation</button>
-                  )}
-                </td>
+        <div className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>NAME</th>
+                <th>EMAIL</th>
+                <th>DEPARTMENT</th>
+                <th>STATUS</th>
+                <th>ACTIONS</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {accounts.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className={styles.empty}>No teaching assistants found.</td>
+                </tr>
+              ) : (
+                accounts.map((account) => {
+                  const status = deriveAccountStatus(account)
+                  const isToggling = togglingId === account.user_id
+                  const isResending = resendingId === account.user_id
+                  return (
+                    <tr key={account.user_id}>
+                      <td>{account.first_name} {account.last_name}</td>
+                      <td>{account.email}</td>
+                      <td>{account.department ?? <span className={styles.na}>—</span>}</td>
+                      <td>
+                        <span className={`${styles.badge} ${styles[`badge${status}`]}`}>
+                          {status}
+                        </span>
+                      </td>
+                      <td className={styles.actions}>
+                        {account.is_active ? (
+                          <button
+                            type="button"
+                            className={styles.deactivateBtn}
+                            disabled={isToggling}
+                            onClick={() => setActive(account, false)}
+                          >
+                            {isToggling ? '…' : 'Deactivate'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.activateBtn}
+                            disabled={isToggling}
+                            onClick={() => setActive(account, true)}
+                          >
+                            {isToggling ? '…' : 'Activate'}
+                          </button>
+                        )}
+                        {status === 'Pending' && (
+                          <button
+                            type="button"
+                            className={styles.editBtn}
+                            disabled={isResending}
+                            onClick={() => resendActivation(account)}
+                          >
+                            {isResending ? '…' : 'Resend Activation'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
-    </main>
+    </div>
   )
 }

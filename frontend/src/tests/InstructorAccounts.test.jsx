@@ -108,6 +108,57 @@ it('shows Inactive badge for deactivated instructor', async () => {
   expect(within(tr).getByText('Inactive')).toBeInTheDocument()
 })
 
+it('activating an inactive instructor flips its own row without reshuffling other rows', async () => {
+  // Two inactive instructors, with Mia *not* adjacent to the active/inactive
+  // boundary. Activating her used to trigger a live re-sort that moved her
+  // above Linda — so the row a user just clicked "Activate" on would still
+  // show "Activate" a moment later (a different account had slid into that
+  // screen position), leading to an accidental double-activation.
+  const withTwoInactive = [
+    ...INSTRUCTORS,
+    {
+      user_id: 5,
+      first_name: 'Mia',
+      last_name: 'Torres',
+      email: 'm.torres@univ.edu',
+      role: 'instructor',
+      is_active: false,
+      department: null,
+      last_login: null,
+      created_at: '2026-03-01T00:00:00',
+      activated_at: '2026-03-01T00:05:00',
+    },
+  ]
+  client.get.mockResolvedValue({ data: withTwoInactive })
+  renderPage()
+  await screen.findByText('Sarah Chen')
+
+  const namesInOrder = () =>
+    screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0].querySelector('span').textContent)
+
+  expect(namesInOrder()).toEqual(['Sarah Chen', 'Tom Nguyen', 'Linda Wu', 'Mia Torres'])
+
+  client.patch.mockResolvedValueOnce({
+    data: { ...withTwoInactive[3], is_active: true },
+  })
+
+  const miaRow = screen.getByText('Mia Torres').closest('tr')
+  fireEvent.click(within(miaRow).getByRole('button', { name: 'Activate' }))
+
+  await waitFor(() => {
+    expect(within(miaRow).getByRole('button', { name: 'Deactivate' })).toBeInTheDocument()
+  })
+
+  // Row order is unchanged — Mia flipped in place instead of jumping above Linda.
+  expect(namesInOrder()).toEqual(['Sarah Chen', 'Tom Nguyen', 'Linda Wu', 'Mia Torres'])
+  const lindaRow = screen.getByText('Linda Wu').closest('tr')
+  expect(within(lindaRow).getByText('Inactive')).toBeInTheDocument()
+  expect(within(lindaRow).getByRole('button', { name: 'Activate' })).toBeInTheDocument()
+})
+
 it('shows error when API fails', async () => {
   client.get.mockRejectedValueOnce(new Error('Network error'))
   renderPage()

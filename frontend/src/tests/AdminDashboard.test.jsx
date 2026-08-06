@@ -1,6 +1,6 @@
 import React from 'react'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminDashboard from '../pages/AdminDashboard'
 import { NotificationProvider } from '../context/NotificationContext'
@@ -16,9 +16,12 @@ vi.mock('../api/client', () => ({
 
 function renderDashboard() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/admin']}>
       <NotificationProvider>
-        <AdminDashboard />
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/audit-logs" element={<div>Audit Logs Page</div>} />
+        </Routes>
       </NotificationProvider>
     </MemoryRouter>,
   )
@@ -30,7 +33,7 @@ describe('AdminDashboard', () => {
   })
 
   it('renders live platform stats without admin tool shortcut cards', async () => {
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -46,6 +49,29 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        const action = config?.params?.action
+        if (action === 'auth.login.success') {
+          return Promise.resolve({
+            data: {
+              logs: [
+                {
+                  audit_id: 11,
+                  action: 'auth.login.success',
+                  actor_email: 'instructor@example.com',
+                  details: 'instructor',
+                  created_at: '2026-07-01T13:00:00Z',
+                },
+                {
+                  audit_id: 10,
+                  action: 'auth.login.success',
+                  actor_email: 'admin@example.com',
+                  details: 'admin',
+                  created_at: '2026-07-01T12:30:00Z',
+                },
+              ],
+            },
+          })
+        }
         return Promise.resolve({
           data: {
             logs: [
@@ -86,11 +112,25 @@ describe('AdminDashboard', () => {
     expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Audit Logs' })).toBeNull()
     expect(screen.getByText('admin.instructor.create')).toBeInTheDocument()
-    expect(screen.getByText('admin@example.com')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recent logins' })).toBeInTheDocument()
+    expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
+    expect(screen.getAllByText('admin@example.com').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByRole('link', { name: 'View in audit logs' })).toBeNull()
+
+    const recentLoginsCard = screen.getByRole('link', {
+      name: 'Recent logins — view in Audit Logs',
+    })
+
+    // Clicking Refresh inside the card must not also navigate the card away.
+    fireEvent.click(within(recentLoginsCard).getByRole('button', { name: 'Refresh' }))
+    expect(screen.queryByText('Audit Logs Page')).toBeNull()
+
+    fireEvent.click(recentLoginsCard)
+    expect(await screen.findByText('Audit Logs Page')).toBeInTheDocument()
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -106,6 +146,11 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        // Recent logins uses action=auth.login.success; keep that path healthy
+        // so this test isolates the general recent-activity failure.
+        if (config?.params?.action === 'auth.login.success') {
+          return Promise.resolve({ data: { logs: [] } })
+        }
         return Promise.reject({ response: { data: { detail: 'Activity unavailable' } } })
       }
       return Promise.reject(new Error(`unexpected ${url}`))
@@ -116,7 +161,7 @@ describe('AdminDashboard', () => {
     expect(await screen.findByText('Activity unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry activity' })).toBeInTheDocument()
 
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -132,12 +177,15 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        if (config?.params?.action === 'auth.login.success') {
+          return Promise.resolve({ data: { logs: [] } })
+        }
         return Promise.resolve({
           data: {
             logs: [
               {
                 audit_id: 21,
-                action: 'auth.login.success',
+                action: 'course.create',
                 actor_email: 'instructor@example.com',
                 created_at: '2026-07-01T12:00:00Z',
               },
@@ -150,7 +198,7 @@ describe('AdminDashboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry activity' }))
     await waitFor(() => {
-      expect(screen.getByText('auth.login.success')).toBeInTheDocument()
+      expect(screen.getByText('course.create')).toBeInTheDocument()
       expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
     })
   })

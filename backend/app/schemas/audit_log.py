@@ -5,7 +5,7 @@ Schemas for audit log records and admin audit queries.
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class AuditLogResponse(BaseModel):
@@ -30,6 +30,17 @@ class AuditLogListResponse(BaseModel):
 
 
 class AuditLogQueryParams(BaseModel):
-    limit: int = Field(default=50, ge=1, le=200)
-    offset: int = Field(default=0, ge=0)
+    """Query params for GET /admin/audit-logs.
+
+    limit/offset are intentionally unconstrained here: the endpoint clamps
+    them itself (limit to [1, 200], offset to >= 0) instead of rejecting
+    out-of-range values with a 422.
+    """
+
+    limit: int = 50
+    offset: int = 0
     action: Optional[str] = None
+    actor_email: Optional[str] = None
+    success: Optional[bool] = None
+    created_after: Optional[datetime] = None
+    created_before: Optional[datetime] = None

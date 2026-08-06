@@ -1,9 +1,12 @@
 # Admin-only endpoints for managing instructor accounts
 
 import logging
+import re
 import secrets
+from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_admin, require_god_admin
 from app.database import get_db
@@ -18,7 +21,11 @@ from app.schemas.admin import (
     ResendActivationResponse,
     UpdateInstructorRequest,
 )
-from app.schemas.audit_log import AuditLogListResponse, AuditLogResponse
+from app.schemas.audit_log import (
+    AuditLogListResponse,
+    AuditLogQueryParams,
+    AuditLogResponse,
+)
 from app.security.passwords import hash_password
 from app.services.account_activation import (
     activation_code_expires_at,
@@ -31,8 +38,27 @@ from app.services.god_admin import get_god_admin_email, is_god_admin_email
 from app.services.otp import generate_otp_code, hash_otp_code
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+# Matches audit_log.action's VARCHAR(100) column (see
+# infrastructure/database/init/09_audit_log.sql).
+_ACTION_FILTER_RE = re.compile(r"^[a-zA-Z0-9._-]{1,100}$")
+
+
+def _as_naive_utc(value: datetime) -> datetime:
+    """Normalize aware timestamps to naive UTC for naive created_at columns."""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _escape_like_pattern(value: str) -> str:
+    """Escape LIKE wildcards so user input cannot broaden the match."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
 
 
 async def _write_activation_code(db, user_id: int) -> str:
@@ -698,71 +724,104 @@ async def get_admin_stats(
 
 @router.get("/audit-logs", response_model=AuditLogListResponse)
 async def list_audit_logs(
-    limit: int = 50,
-    offset: int = 0,
-    action: str | None = None,
+    filters: Annotated[AuditLogQueryParams, Query()],
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
     """
     Admin-only audit log viewer.
 
-    Audit records capture authentication events and privileged/destructive actions.
-    Supports pagination via limit (max 200) and offset so the full history is
-    reachable beyond a single page.
+    Filter by action, actor email (partial, case-insensitive), success, and
+    created_at time window (created_after / created_before).
+    Supports pagination via limit (max 200) and offset.
     """
-    bounded_limit = max(1, min(limit, 200))
-    bounded_offset = max(0, offset)
+    bounded_limit = max(1, min(filters.limit, 200))
+    bounded_offset = max(0, filters.offset)
 
-    if action:
-        total = await db.fetchval(
-            "SELECT COUNT(*) FROM audit_log WHERE action = $1",
+    action = filters.action
+    actor_email = filters.actor_email
+    success = filters.success
+
+    after_utc = _as_naive_utc(filters.created_after) if filters.created_after is not None else None
+    before_utc = _as_naive_utc(filters.created_before) if filters.created_before is not None else None
+
+    if after_utc is not None and before_utc is not None and after_utc > before_utc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="created_after must be earlier than or equal to created_before.",
+        )
+
+    clauses: list[str] = []
+    params: list = []
+
+    if action and action.strip():
+        cleaned_action = action.strip()
+        if not _ACTION_FILTER_RE.fullmatch(cleaned_action):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="action must contain only letters, numbers, dots, underscores, or hyphens.",
+            )
+        params.append(cleaned_action)
+        clauses.append(f"action = ${len(params)}")
+
+    if actor_email and actor_email.strip():
+        # Cap length and escape LIKE wildcards so user input cannot widen matches
+        # or abuse oversized patterns. Values stay parameterized ($N).
+        cleaned_email = actor_email.strip().lower()
+        if len(cleaned_email) > 254:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="actor_email must be at most 254 characters.",
+            )
+        escaped = _escape_like_pattern(cleaned_email)
+        params.append(f"%{escaped}%")
+        clauses.append(
+            f"LOWER(COALESCE(actor_email, '')) LIKE ${len(params)} ESCAPE '\\'"
+        )
+
+    if success is not None:
+        params.append(success)
+        clauses.append(f"success = ${len(params)}")
+
+    if after_utc is not None:
+        params.append(after_utc)
+        clauses.append(f"created_at >= ${len(params)}")
+
+    if before_utc is not None:
+        params.append(before_utc)
+        clauses.append(f"created_at <= ${len(params)}")
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    total = await db.fetchval(
+        f"SELECT COUNT(*) FROM audit_log {where_sql}",
+        *params,
+    )
+
+    limit_idx = len(params) + 1
+    offset_idx = len(params) + 2
+    rows = await db.fetch(
+        f"""
+        SELECT
+            audit_id,
+            actor_user_id,
+            actor_email,
             action,
-        )
-        rows = await db.fetch(
-            """
-            SELECT
-                audit_id,
-                actor_user_id,
-                actor_email,
-                action,
-                target_type,
-                target_id,
-                target_label,
-                success,
-                details,
-                created_at
-            FROM audit_log
-            WHERE action = $1
-            ORDER BY created_at DESC, audit_id DESC
-            LIMIT $2 OFFSET $3
-            """,
-            action,
-            bounded_limit,
-            bounded_offset,
-        )
-    else:
-        total = await db.fetchval("SELECT COUNT(*) FROM audit_log")
-        rows = await db.fetch(
-            """
-            SELECT
-                audit_id,
-                actor_user_id,
-                actor_email,
-                action,
-                target_type,
-                target_id,
-                target_label,
-                success,
-                details,
-                created_at
-            FROM audit_log
-            ORDER BY created_at DESC, audit_id DESC
-            LIMIT $1 OFFSET $2
-            """,
-            bounded_limit,
-            bounded_offset,
-        )
+            target_type,
+            target_id,
+            target_label,
+            success,
+            details,
+            created_at
+        FROM audit_log
+        {where_sql}
+        ORDER BY created_at DESC, audit_id DESC
+        LIMIT ${limit_idx} OFFSET ${offset_idx}
+        """,
+        *params,
+        bounded_limit,
+        bounded_offset,
+    )
 
     logs = [AuditLogResponse(**dict(row)) for row in rows]
     return {

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import client, { getBackendErrorMessage } from '../api/client'
 import EmptyState from '../components/common/EmptyState'
 import { useNotify } from '../context/NotificationContext'
-import { formatAuditActivityTime } from '../utils/datetime'
+import { formatAuditActivityTime, hoursAgoIso } from '../utils/datetime'
 import styles from './AdminDashboard.module.css'
+
+const RECENT_LOGINS_AUDIT_URL = '/admin/audit-logs?action=auth.login.success&success=true&time=7d'
 
 function formatCount(value) {
   if (value == null) return '—'
@@ -24,11 +26,15 @@ function StatTile({ label, value, sub }) {
 
 export default function AdminDashboard() {
   const notify = useNotify()
+  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
+  const [recentLogins, setRecentLogins] = useState([])
   const [error, setError] = useState(null)
   const [activityError, setActivityError] = useState(null)
+  const [loginsError, setLoginsError] = useState(null)
   const [activityLoading, setActivityLoading] = useState(true)
+  const [loginsLoading, setLoginsLoading] = useState(true)
   const [statsLoading, setStatsLoading] = useState(true)
 
   const loadStats = useCallback((context = 'view') => {
@@ -63,10 +69,36 @@ export default function AdminDashboard() {
       .finally(() => setActivityLoading(false))
   }, [notify])
 
+  const loadRecentLogins = useCallback(() => {
+    setLoginsLoading(true)
+    setLoginsError(null)
+    const createdAfter = hoursAgoIso(7 * 24)
+    client
+      .get('/admin/audit-logs', {
+        params: {
+          limit: 8,
+          action: 'auth.login.success',
+          success: true,
+          created_after: createdAfter,
+        },
+      })
+      .then((res) => {
+        setRecentLogins(res.data?.logs ?? [])
+      })
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load recent logins.')
+        setRecentLogins([])
+        setLoginsError(message)
+        notify.error(message)
+      })
+      .finally(() => setLoginsLoading(false))
+  }, [notify])
+
   useEffect(() => {
     loadStats('view')
     loadActivity()
-  }, [loadStats, loadActivity])
+    loadRecentLogins()
+  }, [loadStats, loadActivity, loadRecentLogins])
 
   const pendingCount = stats?.pending_count ?? 0
   const pendingSub = statsLoading
@@ -104,19 +136,88 @@ export default function AdminDashboard() {
           <StatTile
             label="Active courses"
             value={formatCount(stats?.active_course_count)}
-            sub="Not archived"
           />
           <StatTile
             label="Exams"
             value={formatCount(stats?.exam_count)}
-            sub="Not archived"
           />
           <StatTile
             label="Imported results"
             value={formatCount(stats?.result_row_count)}
-            sub="Student exam result records"
           />
         </div>
+      </section>
+
+      <section
+        className={`${styles.panel} ${styles.clickablePanel}`}
+        aria-label="Recent logins — view in Audit Logs"
+        role="link"
+        tabIndex={0}
+        onClick={() => navigate(RECENT_LOGINS_AUDIT_URL)}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            navigate(RECENT_LOGINS_AUDIT_URL)
+          }
+        }}
+      >
+        <div className={styles.panelHeaderRow}>
+          <h2 className={styles.sectionTitle}>Recent logins</h2>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={(event) => {
+                event.stopPropagation()
+                loadRecentLogins()
+              }}
+              disabled={loginsLoading}
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {loginsError && (
+          <div className={styles.feedback} role="alert">
+            <p className={styles.error}>{loginsError}</p>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={(event) => {
+                event.stopPropagation()
+                loadRecentLogins()
+              }}
+            >
+              Retry logins
+            </button>
+          </div>
+        )}
+        {loginsLoading ? (
+          <p className={styles.placeholder}>Loading recent logins…</p>
+        ) : recentLogins.length === 0 && !loginsError ? (
+          <EmptyState
+            title="No recent logins"
+            description="Successful sign-ins from the last 7 days will appear here."
+          />
+        ) : (
+          <ul className={styles.activityList}>
+            {recentLogins.map((log) => (
+              <li key={`login-${log.audit_id}`} className={styles.activityItem}>
+                <div className={styles.activityTop}>
+                  <span className={styles.activityEmail}>{log.actor_email || 'unknown actor'}</span>
+                  <span className={styles.activityTime}>
+                    {log.created_at ? formatAuditActivityTime(log.created_at) : ''}
+                  </span>
+                </div>
+                <span className={styles.activityMeta}>
+                  {log.details ? `${log.details} account` : 'Signed in'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className={styles.panel} aria-label="Recent activity">

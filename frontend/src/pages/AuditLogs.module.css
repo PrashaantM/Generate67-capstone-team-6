@@ -12,11 +12,19 @@
   flex-wrap: wrap;
 }
 
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .title {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 1.75rem;
+  font-weight: 700;
   color: var(--text);
-  letter-spacing: -0.4px;
+  letter-spacing: -0.02em;
+  margin: 0;
 }
 
 .refreshBtn {
@@ -38,6 +46,30 @@
 }
 
 .refreshBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  padding: 10px 18px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  background: var(--surface-2, color-mix(in srgb, var(--text) 4%, var(--surface)));
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+.secondaryBtn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
@@ -82,6 +114,11 @@
   outline: none;
 }
 
+/* 2x the default filter width — the email filter benefits from more room. */
+.emailInput {
+  min-width: 360px;
+}
+
 .select:focus,
 .input:focus {
   border-color: var(--primary);
@@ -98,14 +135,26 @@
 .error {
   color: var(--red);
   font-size: 13px;
+  margin: 0;
+}
+
+.feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
 }
 
 .tableWrapper {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   overflow: auto;
-  box-shadow: var(--shadow-sm);
 }
 
 .placeholder {
@@ -172,4 +221,10 @@
   max-width: 240px;
   color: var(--text-2);
   word-break: break-word;
+}
+
+
+.actorEmail {
+  font-weight: 600;
+  color: var(--text);
 }

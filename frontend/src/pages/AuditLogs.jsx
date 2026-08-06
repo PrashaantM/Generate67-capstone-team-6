@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import client from '../api/client'
+import { useSearchParams } from 'react-router-dom'
+import client, { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
-import { formatAuditTimestamp } from '../utils/datetime'
+import { useNotify } from '../context/NotificationContext'
+import { formatAuditTimestamp, hoursAgoIso } from '../utils/datetime'
 import styles from './AuditLogs.module.css'
 
 const LIMIT_OPTIONS = [25, 50, 100, 200]
 const CUSTOM_ACTION_DEBOUNCE_MS = 300
+const ACTOR_DEBOUNCE_MS = 300
+const TIME_PRESET_VALUES = new Set(['', '24h', '7d', '30d', 'custom'])
+const SUCCESS_FILTER_VALUES = new Set(['', 'true', 'false'])
 
 const ACTION_PRESETS = [
   { value: '', label: 'All actions' },
@@ -45,6 +50,27 @@ const ACTION_PRESETS = [
   { value: 'preset.create', label: 'Create preset' },
 ]
 
+const RESULT_OPTIONS = [
+  { value: '', label: 'All results' },
+  { value: 'true', label: 'Success only' },
+  { value: 'false', label: 'Failures only' },
+]
+
+const TIME_PRESETS = [
+  { value: '', label: 'Any time' },
+  { value: '24h', label: 'Last 24 hours' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: 'custom', label: 'Custom range…' },
+]
+
+function localInputToIso(localValue) {
+  if (!localValue) return null
+  const parsed = new Date(localValue)
+  if (Number.isNaN(parsed.getTime())) return null
+  return parsed.toISOString()
+}
+
 function formatTarget(log) {
   const parts = []
   if (log.target_type) parts.push(log.target_type)
@@ -53,14 +79,54 @@ function formatTarget(log) {
   return parts.length ? parts.join(' · ') : '—'
 }
 
+function filtersFromSearchParams(searchParams) {
+  const actionRaw = (searchParams.get('action') || '').trim()
+  const knownActions = new Set(ACTION_PRESETS.map((opt) => opt.value).filter(Boolean))
+  const successRaw = (searchParams.get('success') || '').trim().toLowerCase()
+  const timeRaw = (searchParams.get('time') || '').trim()
+
+  let action = ''
+  let customAction = ''
+  if (actionRaw && knownActions.has(actionRaw)) {
+    action = actionRaw
+  } else if (actionRaw) {
+    action = '__custom__'
+    customAction = actionRaw
+  }
+
+  return {
+    action,
+    customAction,
+    debouncedCustomAction: customAction,
+    successFilter: SUCCESS_FILTER_VALUES.has(successRaw) ? successRaw : '',
+    timePreset: TIME_PRESET_VALUES.has(timeRaw) ? timeRaw : '',
+  }
+}
+
 export default function AuditLogs() {
+  const notify = useNotify()
+  const [searchParams] = useSearchParams()
+  const initialFiltersRef = useRef(null)
+  if (initialFiltersRef.current == null) {
+    initialFiltersRef.current = filtersFromSearchParams(searchParams)
+  }
+  const initialFilters = initialFiltersRef.current
+
   const [logs, setLogs] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [action, setAction] = useState('')
-  const [customAction, setCustomAction] = useState('')
-  const [debouncedCustomAction, setDebouncedCustomAction] = useState('')
+  const [action, setAction] = useState(initialFilters.action)
+  const [customAction, setCustomAction] = useState(initialFilters.customAction)
+  const [debouncedCustomAction, setDebouncedCustomAction] = useState(
+    initialFilters.debouncedCustomAction,
+  )
+  const [actorEmail, setActorEmail] = useState('')
+  const [debouncedActorEmail, setDebouncedActorEmail] = useState('')
+  const [successFilter, setSuccessFilter] = useState(initialFilters.successFilter)
+  const [timePreset, setTimePreset] = useState(initialFilters.timePreset)
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
   const [limit, setLimit] = useState(50)
   const [offset, setOffset] = useState(0)
   const requestIdRef = useRef(0)
@@ -73,6 +139,13 @@ export default function AuditLogs() {
     }, CUSTOM_ACTION_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [action, customAction])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedActorEmail(actorEmail.trim())
+    }, ACTOR_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [actorEmail])
 
   const isCustom = action === '__custom__'
   const effectiveAction = isCustom ? debouncedCustomAction : action
@@ -94,6 +167,31 @@ export default function AuditLogs() {
     try {
       const params = { limit, offset }
       if (effectiveAction) params.action = effectiveAction
+      if (debouncedActorEmail) params.actor_email = debouncedActorEmail
+      if (successFilter === 'true') params.success = true
+      if (successFilter === 'false') params.success = false
+
+      if (timePreset === '24h') params.created_after = hoursAgoIso(24)
+      else if (timePreset === '7d') params.created_after = hoursAgoIso(24 * 7)
+      else if (timePreset === '30d') params.created_after = hoursAgoIso(24 * 30)
+      else if (timePreset === 'custom') {
+        const created_after = localInputToIso(customFrom)
+        const created_before = localInputToIso(customTo)
+        if (
+          created_after &&
+          created_before &&
+          new Date(created_after).getTime() > new Date(created_before).getTime()
+        ) {
+          setError('From must be earlier than or equal to To.')
+          setLogs([])
+          setTotal(0)
+          setLoading(false)
+          return
+        }
+        if (created_after) params.created_after = created_after
+        if (created_before) params.created_before = created_before
+      }
+
       const res = await client.get('/admin/audit-logs', {
         params,
         signal: controller.signal,
@@ -104,13 +202,26 @@ export default function AuditLogs() {
     } catch (err) {
       if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return
       if (requestId !== requestIdRef.current) return
-      setError('Failed to load audit logs.')
+      const message = getBackendErrorMessage(err, 'Could not load audit logs. Please try again.')
+      setError(message)
+      notify.error(message)
       setLogs([])
       setTotal(0)
     } finally {
       if (requestId === requestIdRef.current) setLoading(false)
     }
-  }, [effectiveAction, limit, offset, readyToFetch])
+  }, [
+    effectiveAction,
+    debouncedActorEmail,
+    successFilter,
+    timePreset,
+    customFrom,
+    customTo,
+    limit,
+    offset,
+    readyToFetch,
+    notify,
+  ])
 
   useEffect(() => {
     loadLogs()
@@ -128,6 +239,17 @@ export default function AuditLogs() {
     }
   }
 
+  function showRecentLogins() {
+    setAction('auth.login.success')
+    setCustomAction('')
+    setDebouncedCustomAction('')
+    setSuccessFilter('true')
+    setTimePreset('24h')
+    setCustomFrom('')
+    setCustomTo('')
+    setOffset(0)
+  }
+
   const pageStart = total === 0 ? 0 : offset + 1
   const pageEnd = offset + logs.length
   const canGoPrev = offset > 0
@@ -139,17 +261,42 @@ export default function AuditLogs() {
         <div>
           <h1 className={styles.title}>Audit Logs</h1>
         </div>
-        <button
-          type="button"
-          className={styles.refreshBtn}
-          onClick={loadLogs}
-          disabled={loading || !readyToFetch}
-        >
-          Refresh
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondaryBtn}
+            onClick={showRecentLogins}
+            disabled={loading}
+          >
+            Recent logins
+          </button>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={loadLogs}
+            disabled={loading || !readyToFetch}
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className={styles.toolbar}>
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Email</span>
+          <input
+            className={`${styles.input} ${styles.emailInput}`}
+            type="search"
+            value={actorEmail}
+            onChange={(e) => {
+              setActorEmail(e.target.value)
+              setOffset(0)
+            }}
+            placeholder="e.g. instructor@example.com"
+            aria-label="Filter by actor email"
+          />
+        </label>
+
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Action</span>
           <select
@@ -182,6 +329,75 @@ export default function AuditLogs() {
               aria-label="Custom action filter"
             />
           </label>
+        )}
+
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Result</span>
+          <select
+            className={styles.select}
+            value={successFilter}
+            onChange={(e) => {
+              setSuccessFilter(e.target.value)
+              setOffset(0)
+            }}
+            aria-label="Filter by result"
+          >
+            {RESULT_OPTIONS.map((opt) => (
+              <option key={opt.value || 'all-results'} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={styles.field}>
+          <span className={styles.fieldLabel}>Time</span>
+          <select
+            className={styles.select}
+            value={timePreset}
+            onChange={(e) => {
+              setTimePreset(e.target.value)
+              setOffset(0)
+            }}
+            aria-label="Filter by time"
+          >
+            {TIME_PRESETS.map((opt) => (
+              <option key={opt.value || 'any-time'} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {timePreset === 'custom' && (
+          <>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>From</span>
+              <input
+                className={styles.input}
+                type="datetime-local"
+                value={customFrom}
+                onChange={(e) => {
+                  setCustomFrom(e.target.value)
+                  setOffset(0)
+                }}
+                aria-label="Filter from time"
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>To</span>
+              <input
+                className={styles.input}
+                type="datetime-local"
+                value={customTo}
+                onChange={(e) => {
+                  setCustomTo(e.target.value)
+                  setOffset(0)
+                }}
+                aria-label="Filter to time"
+              />
+            </label>
+          </>
         )}
 
         <label className={styles.field}>
@@ -233,7 +449,19 @@ export default function AuditLogs() {
         </div>
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{error}</p>
+          <button
+            type="button"
+            className={styles.refreshBtn}
+            onClick={loadLogs}
+            disabled={loading || !readyToFetch}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className={styles.tableWrapper}>
         {!readyToFetch ? (
@@ -248,9 +476,9 @@ export default function AuditLogs() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>When</th>
+                <th>Date & Time</th>
+                <th>Email</th>
                 <th>Action</th>
-                <th>Actor</th>
                 <th>Target</th>
                 <th>Result</th>
                 <th>Details</th>
@@ -261,9 +489,11 @@ export default function AuditLogs() {
                 <tr key={log.audit_id}>
                   <td className={styles.mono}>{formatAuditTimestamp(log.created_at)}</td>
                   <td>
+                    <span className={styles.actorEmail}>{log.actor_email || '—'}</span>
+                  </td>
+                  <td>
                     <code className={styles.actionCode}>{log.action}</code>
                   </td>
-                  <td>{log.actor_email || '—'}</td>
                   <td>{formatTarget(log)}</td>
                   <td>
                     <StatusBadge
