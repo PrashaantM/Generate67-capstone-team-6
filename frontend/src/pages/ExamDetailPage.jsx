@@ -877,8 +877,10 @@ export default function ExamDetailPage () {
   // Once an exam is finalized, its structure is locked, so this header
   // button downloads just that original (unshuffled) exam as PDF/DOCX --
   // picking a specific generated variant instead is "Export Variants" in
-  // the Exam Variants section below.
-  const exportUrl = exam.status === 'finalized'
+  // the Exam Variants section below. Same rule for every later status
+  // (completed/analytics available) since the exam stays locked from here on.
+  const isPastDraft = ['finalized', 'completed', 'analytics_available'].includes(exam.status)
+  const exportUrl = isPastDraft
     ? `/exports?examId=${examId}&scope=original`
     : `/exports?examId=${examId}`
 

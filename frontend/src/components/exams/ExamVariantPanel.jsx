@@ -340,64 +340,58 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
     )
   }
 
+  // Only a finalized exam can still generate new variants, so it's the only
+  // status that gets a "Generate Variants" tab alongside "Export Variants" --
+  // every later status (completed/analytics available/archived) shows just
+  // the one Export Variants tab.
+  const canGenerate = isFinalized && !readOnly
+
   return (
     <section className={styles.panel}>
-      {isFinalized ? (
-        <div className={layoutStyles.selectHeaderRow}>
+      <div className={layoutStyles.selectHeaderRow}>
+        <button
+          type="button"
+          className={layoutStyles.sectionToggle}
+          onClick={() => setPanelCollapsed(current => !current)}
+          aria-expanded={!panelCollapsed}
+        >
+          <span className={layoutStyles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
+          Exam Variants
+        </button>
+
+        <div className={layoutStyles.headerSpacer} aria-hidden="true" />
+
+        {/* "Generate Variants" doubles as this section's action trigger
+            (not just a label) since there's only ever one real content
+            view here -- "Export Variants" is a navigation shortcut styled
+            to match, so it never actually becomes the "selected" tab the
+            way Manual/Auto-generation do on the draft panel. */}
+        <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
+          {canGenerate && (
+            <Tooltip content="Generate new exam variants">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                className={layoutStyles.modeActive}
+                onClick={openGenerateModal}
+                disabled={submitting}
+              >
+                Generate Variants
+              </button>
+            </Tooltip>
+          )}
           <button
             type="button"
-            className={layoutStyles.sectionToggle}
-            onClick={() => setPanelCollapsed(current => !current)}
-            aria-expanded={!panelCollapsed}
+            role="tab"
+            aria-selected={!canGenerate}
+            className={canGenerate ? layoutStyles.modeButton : layoutStyles.modeActive}
+            onClick={handleExportVariantsClick}
           >
-            <span className={layoutStyles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
-            Exam Variants
+            Export Variants
           </button>
-
-          <div className={layoutStyles.headerSpacer} aria-hidden="true" />
-
-          {/* "Generate Variants" doubles as this section's action trigger
-              (not just a label) since there's only ever one real content
-              view here -- "Export Variants" is a navigation shortcut
-              styled to match, so it never actually becomes the "selected"
-              tab the way Manual/Auto-generation do on the draft panel. */}
-          <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
-            {!readOnly && (
-              <Tooltip content="Generate new exam variants">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="true"
-                  className={layoutStyles.modeActive}
-                  onClick={openGenerateModal}
-                  disabled={submitting}
-                >
-                  Generate Variants
-                </button>
-              </Tooltip>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected="false"
-              className={layoutStyles.modeButton}
-              onClick={handleExportVariantsClick}
-            >
-              Export Variants
-            </button>
-          </div>
         </div>
-      ) : (
-        <div className={styles.panelHeader}>
-          <h2 className={styles.panelTitle}>Exam Variants</h2>
-        </div>
-      )}
-
-      {!isFinalized && (
-        <p className={styles.hint}>
-          This exam has moved past Finalized, so new variants can no longer be generated.
-        </p>
-      )}
+      </div>
 
       {!panelCollapsed && <>
 

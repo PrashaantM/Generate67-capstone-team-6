@@ -75,9 +75,10 @@ describe('ExportsPage — rendering', () => {
     expect(await screen.findByRole('heading', { name: /export exam/i })).toBeInTheDocument()
   })
 
-  it('renders the description text', async () => {
+  it('does not render the old variant-only description text', async () => {
     renderPage()
-    expect(await screen.findByText(/answer key included at the end of the file/i)).toBeInTheDocument()
+    await screen.findByRole('heading', { name: /export exam/i })
+    expect(screen.queryByText(/answer key included at the end of the file/i)).not.toBeInTheDocument()
   })
 
   it('renders the how-exporting-works explainer sidebar', async () => {

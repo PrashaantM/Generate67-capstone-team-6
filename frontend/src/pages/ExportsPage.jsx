@@ -187,10 +187,6 @@ export default function ExportsPage() {
 
       <header className={styles.header}>
         <h1 className={styles.title}>Export Exam</h1>
-        <p className={styles.description}>
-          Download a ready-to-print instructor copy of a generated exam variant, with the answer key
-          included at the end of the file.
-        </p>
       </header>
 
       {error && <div className={styles.alertError}>{error}</div>}

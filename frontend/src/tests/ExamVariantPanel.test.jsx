@@ -143,14 +143,15 @@ describe('ExamVariantPanel', () => {
   })
 
   it.each(['completed', 'analytics_available', 'archived'])(
-    'still shows existing variants once %s, but hides the generate button',
+    'still shows existing variants once %s, but hides the generate tab and shows only Export Variants',
     async (examStatus) => {
       fetchVariants.mockResolvedValueOnce([VARIANT_A])
       render(<ExamVariantPanel examId="5" examStatus={examStatus} />)
 
       expect(await screen.findByText('V1')).toBeInTheDocument()
       expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
-      expect(screen.getByText(/new variants can no longer be generated/i)).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
+      expect(screen.queryByText(/new variants can no longer be generated/i)).not.toBeInTheDocument()
     }
   )
 
@@ -195,6 +196,27 @@ describe('ExamVariantPanel', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
 
     expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
+  })
+
+  it('navigates to the exports page from the single Export Variants tab on a completed exam', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
+
+    expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
+  })
+
+  it('collapses a completed exam\'s variants table too, using the same toggle', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Exam Variants/ }))
+
+    expect(screen.queryByText('V1')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
   })
 
   it('lets teaching assistants inspect variants without mutation controls', async () => {

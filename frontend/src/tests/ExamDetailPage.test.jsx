@@ -1169,17 +1169,20 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByText('Exports page opened: /exports?examId=5')).toBeInTheDocument()
     })
 
-    it('Export Exam is scoped to the original exam only once finalized', async () => {
-      fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
-      renderPage()
-      await screen.findByRole('heading', { name: 'Midterm A Details' })
+    it.each(['finalized', 'completed', 'analytics_available'])(
+      'Export Exam is scoped to the original exam only once %s',
+      async (status) => {
+        fetchExamById.mockResolvedValue({ data: { ...DRAFT_EXAM, status } })
+        renderPage()
+        await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-      fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
 
-      expect(
-        await screen.findByText('Exports page opened: /exports?examId=5&scope=original')
-      ).toBeInTheDocument()
-    })
+        expect(
+          await screen.findByText('Exports page opened: /exports?examId=5&scope=original')
+        ).toBeInTheDocument()
+      }
+    )
 
     it('duplicates a draft exam immediately and navigates to the new draft', async () => {
       duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
