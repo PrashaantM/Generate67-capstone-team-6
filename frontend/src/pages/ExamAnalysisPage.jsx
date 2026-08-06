@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   getCoursePerformance,
   getExamSimilarity,
@@ -7,6 +7,7 @@ import {
 } from "../api/analysis";
 import { getBackendErrorMessage } from "../api/client";
 import { fetchExam } from "../api/exams";
+import { removeExamResults } from "../api/results";
 import { formatVariantDisplayLabel } from "../api/variants";
 import {
   AnalysisInsights,
@@ -246,8 +247,10 @@ function DashboardCard({
 
 export default function ExamAnalysisPage() {
   const { examId } = useParams();
+  const navigate = useNavigate();
 
   const [exam, setExam] = useState(null);
+  const [isRemovingAnalytics, setIsRemovingAnalytics] = useState(false);
   const [similarity, setSimilarity] = useState(null);
   const [summary, setSummary] = useState(null);
   const [coursePerformance, setCoursePerformance] = useState(null);
@@ -413,6 +416,36 @@ export default function ExamAnalysisPage() {
 
   function handleRetry() {
     setRefreshToken((currentToken) => currentToken + 1);
+  }
+
+  // Same backend action and confirm copy as Manage Exams' "Remove Results"
+  // (handleRemoveResults in ExamListView) so the two entry points can't
+  // drift. Once removed, this exam is no longer analytics_available, so
+  // there's nothing left to show here -- send the instructor back to Exam
+  // Details rather than leaving them on a page whose data just vanished.
+  async function handleRemoveAnalytics() {
+    if (isRemovingAnalytics) return;
+
+    const confirmed = window.confirm(
+      `Remove all uploaded results for "${examTitle}"?\n\n` +
+        "This will delete student responses, scores, upload history, and the " +
+        "current analysis. You will be able to import a new results CSV afterward."
+    );
+    if (!confirmed) return;
+
+    setIsRemovingAnalytics(true);
+    try {
+      await removeExamResults(examId);
+      navigate(`/exams/${examId}`);
+    } catch (err) {
+      setErrorMessage(
+        getBackendErrorMessage(
+          err,
+          "Unable to remove the uploaded results. Please try again."
+        )
+      );
+      setIsRemovingAnalytics(false);
+    }
   }
 
   async function refreshAnalysis() {
@@ -687,11 +720,7 @@ async function handleExport() {
         {exam && (
           <Breadcrumbs
             items={[
-              { label: 'Courses', to: '/' },
-              {
-                label: `${exam.offering_term} ${exam.offering_year} · Section ${exam.offering_section}`,
-                to: `/?course=${exam.course_id}`,
-              },
+              { label: 'Back to Exam Details', to: `/exams/${examId}` },
               { label: 'Analysis' },
             ]}
           />
@@ -702,14 +731,25 @@ async function handleExport() {
             <h1>{examTitle} Analysis</h1>
           </div>
 
-          <button
-            type="button"
-            className={styles.exportButton}
-            onClick={handleExport}
-            disabled={isExporting || !hasResults}
-          >
-            {isExporting ? "Preparing PDF..." : "Export"}
-          </button>
+          <div className={styles.headerActionsColumn}>
+            <button
+              type="button"
+              className={styles.removeAnalyticsButton}
+              onClick={handleRemoveAnalytics}
+              disabled={isRemovingAnalytics}
+            >
+              {isRemovingAnalytics ? "Removing..." : "Remove Analytics"}
+            </button>
+
+            <button
+              type="button"
+              className={styles.exportButton}
+              onClick={handleExport}
+              disabled={isExporting || !hasResults}
+            >
+              {isExporting ? "Preparing PDF..." : "Export"}
+            </button>
+          </div>
         </div>
       </header>
 

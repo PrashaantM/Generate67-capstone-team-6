@@ -263,7 +263,7 @@ describe("ExamAnalysisPage", () => {
     ).toBeDisabled();
   });
 
-  it("renders a breadcrumb to Courses and the offering", async () => {
+  it("renders a breadcrumb back to Exam Details", async () => {
     analysisApi.getExamSimilarity.mockResolvedValue(
       SIMILARITY_RESPONSE
     );
@@ -281,17 +281,17 @@ describe("ExamAnalysisPage", () => {
       name: "Breadcrumb",
     });
 
-    expect(
-      within(breadcrumb).getByRole("link", {
-        name: "Courses",
-      })
-    ).toBeInTheDocument();
+    const backLink = within(breadcrumb).getByRole("link", {
+      name: "Back to Exam Details",
+    });
+    expect(backLink).toBeInTheDocument();
+    expect(backLink).toHaveAttribute("href", "/exams/10");
 
     expect(
-      within(breadcrumb).getByRole("link", {
-        name: "Fall 2026 · Section A",
+      within(breadcrumb).queryByRole("link", {
+        name: "Courses",
       })
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
 
     expect(
       within(breadcrumb).getByText("Analysis")

@@ -136,9 +136,16 @@
 /* Legacy analysis/exam-panel palette — a distinct, un-migrated design
    system used ONLY by ExamAnalysisPage/AnalysisCharts/
    ExamAutoGenerationPanel/ExamVariantPanel's answer-key section.
-   Deliberately NOT redefined per [data-theme] (unlike the tokens above) so
-   these surfaces stay pixel-identical in every theme until a dedicated
-   redesign pass themes them for real.
+   Values below are the LIGHT-mode palette and stay fixed across themes —
+   dark/grey mode instead override the specific custom properties that
+   ExamAnalysisPage/AnalysisCharts actually use, down in the
+   [data-theme="dark"]/[data-theme="grey"] blocks below (see the "Legacy
+   analysis palette" subsection in each). Most of those overrides just
+   reuse the real tokens above (e.g. legacy-green-* -> --green*) rather
+   than inventing parallel dark values, since the legacy names already
+   line up with real semantic slots (status colors, neutrals, --primary).
+   ExamAutoGenerationPanel and ExamVariantPanel's answer-key section still
+   render pixel-identical across themes pending their own pass.
 
    DO NOT use these tokens outside those four files — anywhere else in the
    app should use the theme-reactive tokens in the :root block above
@@ -313,6 +320,87 @@
   --shadow:       0 6px 16px rgba(0,0,0,0.45);
   --shadow-lg:    0 16px 36px rgba(0,0,0,0.55);
   --shadow-focus: 0 0 0 3px rgba(91,141,239,0.4);
+
+  /* Legacy analysis palette (ExamAnalysisPage/AnalysisCharts only — see
+     the header comment on the :root legacy block above). Neutrals and
+     status-shaped families (green/amber/red/blue/indigo) reuse the real
+     tokens above; violet/teal have no real equivalent so they get their
+     own Tailwind dark-shade swap (e.g. violet-50 <-> violet-900). */
+  --legacy-white: var(--surface);
+  --legacy-white-a75: rgba(25,28,34,0.75);
+  --legacy-neutral-50: var(--surface-hover);
+  --legacy-slate-50: var(--bg);
+  --legacy-slate-150: var(--border-strong);
+  --legacy-slate-200: var(--border);
+  --legacy-slate-300: var(--border-strong);
+  --legacy-slate-400: var(--text-3);
+  --legacy-slate-500: var(--text-3);
+  --legacy-slate-600: var(--text-2);
+  --legacy-slate-700: var(--text-2);
+  --legacy-slate-800: var(--text);
+  --legacy-slate-900: var(--text);
+  --legacy-track-bg: var(--surface-2);
+  --legacy-track-border: var(--border);
+  --legacy-shadow-04: rgba(0,0,0,0.15);
+  --legacy-shadow-045: rgba(0,0,0,0.17);
+  --legacy-shadow-05: rgba(0,0,0,0.18);
+  --legacy-shadow-08: rgba(0,0,0,0.28);
+  --legacy-shadow-30: rgba(0,0,0,0.55);
+  --legacy-shadow-62: rgba(0,0,0,0.8);
+
+  --legacy-green-100: var(--green-light);
+  --legacy-green-500: var(--green);
+  --legacy-green-700: var(--green);
+  --legacy-green-800: var(--green-h);
+  --legacy-emerald-50: var(--green-light);
+  --legacy-emerald-100: var(--green-light);
+  --legacy-emerald-200: var(--green-light);
+  --legacy-emerald-500: var(--green);
+  --legacy-emerald-700: var(--green);
+  --legacy-amber-300: var(--amber-light);
+  --legacy-amber-400: var(--amber);
+  --legacy-amber-500: var(--amber);
+  --legacy-amber-700: var(--amber-h);
+  --legacy-red-50: var(--red-light);
+  --legacy-red-100: var(--red-light);
+  --legacy-red-200: var(--red-light);
+  --legacy-red-300: var(--red);
+  --legacy-red-500: var(--red);
+  --legacy-red-700: var(--red);
+  --legacy-red-800: var(--red-h);
+  --legacy-red-900: var(--red-h);
+  --legacy-blue-50: var(--primary-light);
+  --legacy-blue-100: var(--primary-light);
+  --legacy-blue-200: var(--primary-mid);
+  --legacy-blue-500: var(--primary);
+  --legacy-blue-700: var(--primary-h);
+  --legacy-blue-800: var(--primary-h);
+  --legacy-indigo-50: var(--primary-light);
+  --legacy-indigo-100: var(--primary-light);
+  --legacy-indigo-200: var(--primary-mid);
+  --legacy-indigo-400: var(--primary);
+  --legacy-indigo-500: var(--primary);
+  --legacy-indigo-600: var(--primary);
+  --legacy-indigo-700: var(--primary-h);
+  --legacy-indigo-800: var(--primary-h);
+  --legacy-indigo-900: var(--primary-h);
+  --legacy-indigo-a10: rgba(91,141,239,0.1);
+  --legacy-indigo-a16: rgba(91,141,239,0.16);
+  --legacy-indigo-a18: rgba(91,141,239,0.18);
+  --legacy-indigo-a30: rgba(91,141,239,0.3);
+  --legacy-indigo-a35: rgba(91,141,239,0.35);
+  --legacy-indigo-glow: rgba(91,141,239,0.25);
+  --legacy-orange-50: var(--amber-light);
+  --legacy-orange-100: var(--amber-light);
+  --legacy-orange-200: var(--amber-light);
+  --legacy-orange-700: var(--amber-h);
+  --legacy-orange-800: var(--amber-h);
+  --legacy-violet-50: #4c1d95;
+  --legacy-violet-500: #a78bfa;
+  --legacy-violet-700: #ddd6fe;
+  --legacy-teal-50: #134e4a;
+  --legacy-teal-500: #2dd4bf;
+  --legacy-teal-700: #99f6e4;
 }
 
 /* Grey mode — flat charcoal neutrals with a neon-blue accent on primary/
@@ -371,6 +459,85 @@
   --shadow:       0 6px 16px rgba(0,0,0,0.4), 0 0 12px rgba(34,211,238,0.08);
   --shadow-lg:    0 16px 36px rgba(0,0,0,0.5), 0 0 24px rgba(34,211,238,0.12);
   --shadow-focus: 0 0 0 3px rgba(34,211,238,0.45);
+
+  /* Legacy analysis palette (ExamAnalysisPage/AnalysisCharts only) — same
+     approach as dark mode's block above: reuse the real tokens for
+     neutrals and status-shaped families, bespoke swap for violet/teal. */
+  --legacy-white: var(--surface);
+  --legacy-white-a75: rgba(51,53,57,0.75);
+  --legacy-neutral-50: var(--surface-hover);
+  --legacy-slate-50: var(--bg);
+  --legacy-slate-150: var(--border-strong);
+  --legacy-slate-200: var(--border);
+  --legacy-slate-300: var(--border-strong);
+  --legacy-slate-400: var(--text-3);
+  --legacy-slate-500: var(--text-3);
+  --legacy-slate-600: var(--text-2);
+  --legacy-slate-700: var(--text-2);
+  --legacy-slate-800: var(--text);
+  --legacy-slate-900: var(--text);
+  --legacy-track-bg: var(--surface-2);
+  --legacy-track-border: var(--border);
+  --legacy-shadow-04: rgba(0,0,0,0.15);
+  --legacy-shadow-045: rgba(0,0,0,0.17);
+  --legacy-shadow-05: rgba(0,0,0,0.18);
+  --legacy-shadow-08: rgba(0,0,0,0.28);
+  --legacy-shadow-30: rgba(0,0,0,0.55);
+  --legacy-shadow-62: rgba(0,0,0,0.8);
+
+  --legacy-green-100: var(--green-light);
+  --legacy-green-500: var(--green);
+  --legacy-green-700: var(--green);
+  --legacy-green-800: var(--green-h);
+  --legacy-emerald-50: var(--green-light);
+  --legacy-emerald-100: var(--green-light);
+  --legacy-emerald-200: var(--green-light);
+  --legacy-emerald-500: var(--green);
+  --legacy-emerald-700: var(--green);
+  --legacy-amber-300: var(--amber-light);
+  --legacy-amber-400: var(--amber);
+  --legacy-amber-500: var(--amber);
+  --legacy-amber-700: var(--amber-h);
+  --legacy-red-50: var(--red-light);
+  --legacy-red-100: var(--red-light);
+  --legacy-red-200: var(--red-light);
+  --legacy-red-300: var(--red);
+  --legacy-red-500: var(--red);
+  --legacy-red-700: var(--red);
+  --legacy-red-800: var(--red-h);
+  --legacy-red-900: var(--red-h);
+  --legacy-blue-50: var(--primary-light);
+  --legacy-blue-100: var(--primary-light);
+  --legacy-blue-200: var(--primary-mid);
+  --legacy-blue-500: var(--primary);
+  --legacy-blue-700: var(--primary-h);
+  --legacy-blue-800: var(--primary-h);
+  --legacy-indigo-50: var(--primary-light);
+  --legacy-indigo-100: var(--primary-light);
+  --legacy-indigo-200: var(--primary-mid);
+  --legacy-indigo-400: var(--primary);
+  --legacy-indigo-500: var(--primary);
+  --legacy-indigo-600: var(--primary);
+  --legacy-indigo-700: var(--primary-h);
+  --legacy-indigo-800: var(--primary-h);
+  --legacy-indigo-900: var(--primary-h);
+  --legacy-indigo-a10: rgba(34,211,238,0.1);
+  --legacy-indigo-a16: rgba(34,211,238,0.16);
+  --legacy-indigo-a18: rgba(34,211,238,0.18);
+  --legacy-indigo-a30: rgba(34,211,238,0.3);
+  --legacy-indigo-a35: rgba(34,211,238,0.35);
+  --legacy-indigo-glow: rgba(34,211,238,0.25);
+  --legacy-orange-50: var(--amber-light);
+  --legacy-orange-100: var(--amber-light);
+  --legacy-orange-200: var(--amber-light);
+  --legacy-orange-700: var(--amber-h);
+  --legacy-orange-800: var(--amber-h);
+  --legacy-violet-50: #4c1d95;
+  --legacy-violet-500: #a78bfa;
+  --legacy-violet-700: #ddd6fe;
+  --legacy-teal-50: #134e4a;
+  --legacy-teal-500: #2dd4bf;
+  --legacy-teal-700: #99f6e4;
 }
 
 /* Base element resets — applies once, globally, before any component CSS
