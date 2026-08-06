@@ -186,7 +186,7 @@ def test_send_password_reset_email_includes_code_expiry_and_link(monkeypatch):
         "instructor@example.com",
         "123456",
         30,
-        "http://localhost:5173/forgot-password?email=instructor%40example.com",
+        "http://localhost:5173/forgot-password?email=instructor%40example.com&step=reset",
     )
 
     assert result is True
@@ -195,8 +195,11 @@ def test_send_password_reset_email_includes_code_expiry_and_link(monkeypatch):
     assert "123456" in captured["text_body"]
     assert "30 minutes" in captured["text_body"]
     assert (
-        "http://localhost:5173/forgot-password?email=instructor%40example.com"
+        "http://localhost:5173/forgot-password?email=instructor%40example.com&step=reset"
         in captured["text_body"]
+    )
+    assert "123456" not in (
+        "http://localhost:5173/forgot-password?email=instructor%40example.com&step=reset"
     )
 
 
