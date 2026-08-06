@@ -1,8 +1,9 @@
 # Admin-only endpoints for managing instructor accounts
 
 import logging
+import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -32,8 +33,25 @@ from app.services.god_admin import get_god_admin_email, is_god_admin_email
 from app.services.otp import generate_otp_code, hash_otp_code
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+_ACTION_FILTER_RE = re.compile(r"^[a-zA-Z0-9._-]{1,120}$")
+
+
+def _as_naive_utc(value: datetime) -> datetime:
+    """Normalize aware timestamps to naive UTC for naive created_at columns."""
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _escape_like_pattern(value: str) -> str:
+    """Escape LIKE wildcards so user input cannot broaden the match."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
 
 
 async def _write_activation_code(db, user_id: int) -> str:
@@ -719,7 +737,10 @@ async def list_audit_logs(
     bounded_limit = max(1, min(limit, 200))
     bounded_offset = max(0, offset)
 
-    if created_after is not None and created_before is not None and created_after > created_before:
+    after_utc = _as_naive_utc(created_after) if created_after is not None else None
+    before_utc = _as_naive_utc(created_before) if created_before is not None else None
+
+    if after_utc is not None and before_utc is not None and after_utc > before_utc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="created_after must be earlier than or equal to created_before.",
@@ -729,23 +750,33 @@ async def list_audit_logs(
     params: list = []
 
     if action and action.strip():
-        params.append(action.strip())
+        cleaned_action = action.strip()
+        if not _ACTION_FILTER_RE.fullmatch(cleaned_action):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="action must contain only letters, numbers, dots, underscores, or hyphens.",
+            )
+        params.append(cleaned_action)
         clauses.append(f"action = ${len(params)}")
 
     if actor_email and actor_email.strip():
-        params.append(f"%{actor_email.strip().lower()}%")
-        clauses.append(f"LOWER(COALESCE(actor_email, '')) LIKE ${len(params)}")
+        # Parameterized LIKE with escaped wildcards: user %/_ cannot widen matches.
+        escaped = _escape_like_pattern(actor_email.strip().lower())
+        params.append(f"%{escaped}%")
+        clauses.append(
+            f"LOWER(COALESCE(actor_email, '')) LIKE ${len(params)} ESCAPE '\\'"
+        )
 
     if success is not None:
         params.append(success)
         clauses.append(f"success = ${len(params)}")
 
-    if created_after is not None:
-        params.append(created_after.replace(tzinfo=None) if created_after.tzinfo else created_after)
+    if after_utc is not None:
+        params.append(after_utc)
         clauses.append(f"created_at >= ${len(params)}")
 
-    if created_before is not None:
-        params.append(created_before.replace(tzinfo=None) if created_before.tzinfo else created_before)
+    if before_utc is not None:
+        params.append(before_utc)
         clauses.append(f"created_at <= ${len(params)}")
 
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
