@@ -391,6 +391,7 @@ class TestAdminStats:
         assert body["active_course_count"] == 3
         assert body["exam_count"] == 12
         assert body["result_row_count"] == 40
+        assert body["audit_event_count"] == 99
 
     def test_instructor_cannot_access_stats(self, client):
         response = client.get("/api/v1/admin/stats", headers=INSTRUCTOR_HEADERS)
