@@ -481,7 +481,6 @@ export default function ExamDetailPage () {
       }
       setAttachedQuestions(nextAttached)
       setDraftDirty(true)
-      setSuccess('Question removed.')
       if (!hadUnsavedEdits) {
         await syncTotalMarksToQuestions(nextAttached)
       }
@@ -544,8 +543,6 @@ export default function ExamDetailPage () {
             ? `${failedCount} of ${count} questions could not be removed.`
             : 'Unable to remove the selected questions.'
         ))
-      } else {
-        setSuccess(`${count} question${count === 1 ? '' : 's'} removed.`)
       }
       return Array.from(removedIds)
     } finally {

@@ -345,6 +345,7 @@ async def list_available_questions(
             q.learning_outcome,
             q.status,
             q.usage_count,
+            q.points,
             COUNT(ao.answer_option_id)::int AS option_count
         FROM exam e
         JOIN course_offering co
@@ -373,7 +374,8 @@ async def list_available_questions(
             q.topic,
             q.learning_outcome,
             q.status,
-            q.usage_count
+            q.usage_count,
+            q.points
         ORDER BY qb.bank_name, q.question_id
         """,
         *args,

@@ -1094,7 +1094,7 @@ export default function ExamQuestionSelectionPanel ({
                             {question.option_count ?? '—'} options
                           </button>
                         </td>
-                        <td style={columnStyle('marks')}>—</td>
+                        <td style={columnStyle('marks')}>{question.points || '—'}</td>
                         <td style={columnStyle('actions')} />
                         <td style={columnStyle('select')}>
                           <span className={styles.availableSelectCell}>

@@ -507,6 +507,31 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByText('2 selected')).not.toBeInTheDocument()
   })
 
+  it('does not show a success banner after removing a group of questions', async () => {
+    fetchExamQuestions.mockResolvedValue({
+      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
+    })
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage()
+
+    await screen.findByText('Attached question')
+    await screen.findByText('Second attached question')
+    fireEvent.click(screen.getByText('Attached question'))
+    fireEvent.click(screen.getByText('Second attached question'))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+
+    // The bulk actions bar's "Remove" renders before each row's own
+    // per-row "Remove" icon button, so it's the first match.
+    const [bulkRemoveButton] = screen.getAllByRole('button', { name: 'Remove' })
+    fireEvent.click(bulkRemoveButton)
+
+    await waitFor(() => {
+      expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
+      expect(deleteExamQuestion).toHaveBeenCalledWith('5', 901)
+    })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('clears the attached multi-selection when clicking whitespace inside the panel but outside the table', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
@@ -627,6 +652,26 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview Question1' }))
 
     expect(await screen.findByText('Bank preview unavailable')).toBeInTheDocument()
+  })
+
+  it("shows an available question's marks, the same way its labels already show, before it's added", async () => {
+    fetchAvailableExamQuestions.mockResolvedValue({
+      data: [{ ...AVAILABLE_QUESTION, points: 3 }],
+    })
+    renderPage()
+
+    const row = await screen.findByText('Available question').then(el => el.closest('tr'))
+    expect(within(row).getByText('3')).toBeInTheDocument()
+  })
+
+  it("shows a dash for an available question's marks when it has no points set", async () => {
+    renderPage()
+
+    const row = await screen.findByText('Available question').then(el => el.closest('tr'))
+    // Marks is the 6th cell (order, question, difficulty, labels, options,
+    // marks); Labels (4th) is also a dash here, so scope by column position.
+    const cells = within(row).getAllByRole('cell')
+    expect(cells[5]).toHaveTextContent('—')
   })
 
   it('adds an available question to the exam', async () => {
@@ -851,6 +896,9 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
     })
+    // No success banner at the top of the page for a removal -- unlike
+    // adding a question, which still shows one.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('does not remove the question if the confirmation prompt is declined', async () => {
