@@ -1,16 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { NavLink, useParams, useNavigate, useSearchParams } from 'react-router-dom'
+import { NavLink, useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   fetchQuestionBanks,
   updateBankStatus,
   deleteQuestionBank,
   updateQuestionBank,
   duplicateQuestionBank,
-  fetchOfferingBanks,
-  assignBankToOffering,
-  removeBankFromOffering,
 } from '../api/question_bank'
-import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { fetchCourse, fetchCourses } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import StatusBadge from '../components/common/StatusBadge'
@@ -37,9 +34,12 @@ function getErrorMessage(error, fallback) {
 export default function QuestionBanks() {
   const { courseId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth() || {}
-  const [searchParams] = useSearchParams()
-  const offeringId = searchParams.get('offeringId')
+  // Set when this page is reached from an exam draft's "Manage question
+  // banks" link (see ExamQuestionSelectionPanel) -- lets the breadcrumb send
+  // the instructor straight back to that exam instead of Course Details.
+  const backExamId = location.state?.examId ?? null
   const [banks, setBanks] = useState([])
   const [courseArchived, setCourseArchived] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -59,15 +59,10 @@ export default function QuestionBanks() {
   const [deleting, setDeleting] = useState(false)
   const [busyBankId, setBusyBankId] = useState(null)
   const [order, setOrder] = useState([])
-  const [assignedBankIds, setAssignedBankIds] = useState(new Set())
-  const [assigningBankId, setAssigningBankId] = useState(null)
-  const [assignError, setAssignError] = useState('')
   const [listOpen, setListOpen] = useState(true)
   const [copyBank, setCopyBank] = useState(null)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
-  const [copyOfferings, setCopyOfferings] = useState([])
-  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
   const [shareBank, setShareBank] = useState(null)
@@ -96,10 +91,7 @@ export default function QuestionBanks() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId])
 
-  function handleBankImported (bank) {
-    if (offeringId) {
-      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
-    }
+  function handleBankImported () {
     setShowForm(false)
     setCreateMode('manual')
     loadBanks()
@@ -113,58 +105,11 @@ export default function QuestionBanks() {
     })
   }
 
-  useEffect(() => {
-    if (!offeringId) {
-      setAssignedBankIds(new Set())
-      return
-    }
-    let stale = false
-    fetchOfferingBanks(offeringId)
-      .then((data) => {
-        if (stale) return // a later offering change superseded this request
-        setAssignedBankIds(new Set(data.map((bank) => bank.bank_id)))
-      })
-      .catch(() => {
-        if (stale) return
-        setAssignedBankIds(new Set())
-      })
-    return () => { stale = true }
-  }, [courseId, offeringId])
-
-  function handleAssignToggle(bank) {
-    if (!offeringId) return
-    setAssigningBankId(bank.bank_id)
-    setAssignError('')
-    const isAssigned = assignedBankIds.has(bank.bank_id)
-    const request = isAssigned
-      ? removeBankFromOffering(offeringId, bank.bank_id)
-      : assignBankToOffering(offeringId, bank.bank_id)
-
-    request
-      .then(() => {
-        setAssignedBankIds((prev) => {
-          const next = new Set(prev)
-          if (isAssigned) {
-            next.delete(bank.bank_id)
-          } else {
-            next.add(bank.bank_id)
-          }
-          return next
-        })
-      })
-      .catch((err) =>
-        setAssignError(getErrorMessage(err, 'Failed to update offering assignment.'))
-      )
-      .finally(() => setAssigningBankId(null))
-  }
-
   function openCopyModal(bank) {
     setCopyBank(bank)
     setCopyError('')
     setCopyName('')
     setCopyTargetCourseId('')
-    setCopyTargetOfferingId('')
-    setCopyOfferings([])
     fetchCourses()
       .then((res) => {
         const eligibleOtherCourses = res.data.filter(
@@ -183,18 +128,6 @@ export default function QuestionBanks() {
 
   function handleCopyTargetCourseChange(targetCourseId) {
     setCopyTargetCourseId(targetCourseId)
-    setCopyTargetOfferingId('')
-
-    if (!targetCourseId) {
-      setCopyOfferings([])
-      return
-    }
-
-    fetchCourseOfferings(targetCourseId)
-      .then((res) => {
-        setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived'))
-      })
-      .catch(() => setCopyOfferings([]))
   }
 
   async function handleCopySubmit(event) {
@@ -214,7 +147,6 @@ export default function QuestionBanks() {
     try {
       const response = await duplicateQuestionBank(copyBank.bank_id, {
         targetCourseId: Number(copyTargetCourseId),
-        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
         newName: copyName,
       })
       setCopyBank(null)
@@ -230,9 +162,6 @@ export default function QuestionBanks() {
     setBanks(prev => [...prev, bank])
     setShowForm(false)
     setCreateMode('manual')
-    if (offeringId) {
-      setAssignedBankIds(prev => new Set(prev).add(bank.bank_id))
-    }
   }
 
   function handleEdit(e, bank) {
@@ -325,7 +254,9 @@ export default function QuestionBanks() {
         <div className={styles.titleBlock}>
           <Breadcrumbs
             items={[
-              { label: 'Back to Course Details', to: `/?course=${courseId}` },
+              backExamId
+                ? { label: 'Back to Exam', to: `/exams/${backExamId}` }
+                : { label: 'Back to Course Details', to: `/?course=${courseId}` },
               { label: 'Question Banks' },
             ]}
           />
@@ -366,12 +297,6 @@ export default function QuestionBanks() {
         </p>
       )}
 
-      {assignError && (
-        <p className={styles.error} role="alert">
-          {assignError}
-        </p>
-      )}
-
       {!loading && showForm && (
         <div className={styles.createPanel}>
           <div className={styles.createPanelHeader}>
@@ -408,14 +333,12 @@ export default function QuestionBanks() {
           {createMode === 'manual' ? (
             <QuestionBankCreateForm
               courseId={courseId}
-              offeringId={offeringId}
               onCreated={handleBankCreated}
               onCancel={() => setShowForm(false)}
             />
           ) : (
             <QuestionBankImportPanel
               courseId={Number(courseId)}
-              offeringId={offeringId ? Number(offeringId) : null}
               bare
               alwaysHighlightSubmit
               onImported={handleBankImported}
@@ -536,8 +459,8 @@ export default function QuestionBanks() {
             key={bank.bank_id}
             className={`${styles.card} ${draggedId === bank.bank_id ? styles.dragging : ''}`}
             onClick={() => editingBank !== bank.bank_id && navigate(
-              `/banks/${bank.bank_id}${offeringId ? `?offering=${offeringId}` : ''}`,
-              { state: { bankName: bank.bank_name } }
+              `/banks/${bank.bank_id}`,
+              { state: { bankName: bank.bank_name, backExamId } }
             )}
             {...(dragEnabled ? dropProps(bank) : {})}
           >
@@ -639,38 +562,9 @@ export default function QuestionBanks() {
                     )
                   )}
                 </div>
-                {offeringId && (
-                  <div className={styles.assignmentRow} onClick={e => e.stopPropagation()}>
-                    <span
-                      className={
-                        assignedBankIds.has(bank.bank_id)
-                          ? styles.assignedBadge
-                          : styles.unassignedBadge
-                      }
-                    >
-                      {assignedBankIds.has(bank.bank_id)
-                        ? 'Assigned to this offering'
-                        : 'Not assigned'}
-                    </span>
-                    {!assignedBankIds.has(bank.bank_id) && (
-                      <Tooltip
-                        content={bank.status === 'archived' ? 'Archived banks cannot be assigned' : ''}
-                      >
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          disabled={assigningBankId === bank.bank_id || bank.status === 'archived'}
-                          onClick={() => handleAssignToggle(bank)}
-                        >
-                          {assigningBankId === bank.bank_id ? 'Updating...' : 'Assign to this offering'}
-                        </button>
-                      </Tooltip>
-                    )}
-                  </div>
-                )}
                 <div className={styles.cardFooter} onClick={e => e.stopPropagation()}>
                   <StatusBadge status={bank.status || 'active'} />
-                  {(bank.can_copy || bank.can_delete_bank || (offeringId && assignedBankIds.has(bank.bank_id))) && (
+                  {(bank.can_copy || bank.can_delete_bank) && (
                     <Dropdown
                       align="right"
                       placement="top"
@@ -700,20 +594,9 @@ export default function QuestionBanks() {
                               Copy to Another Course
                             </button>
                           )}
-                          {offeringId && assignedBankIds.has(bank.bank_id) && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className={menuStyles.menuItem}
-                              disabled={assigningBankId === bank.bank_id}
-                              onClick={() => { handleAssignToggle(bank); close() }}
-                            >
-                              {assigningBankId === bank.bank_id ? 'Updating...' : 'Unassign from Course Offering'}
-                            </button>
-                          )}
                           {bank.can_delete_bank && (
                             <>
-                              {(bank.can_copy || (offeringId && assignedBankIds.has(bank.bank_id))) && (
+                              {bank.can_copy && (
                                 <div className={menuStyles.menuDivider} />
                               )}
                               <button
@@ -773,26 +656,6 @@ export default function QuestionBanks() {
               {copyCourses.map((course) => (
                 <option key={course.course_id} value={course.course_id}>
                   {course.course_code} — {course.course_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="copy-target-offering">
-              Course offering (optional)
-            </label>
-            <select
-              id="copy-target-offering"
-              className={styles.select}
-              value={copyTargetOfferingId}
-              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
-              disabled={!copyTargetCourseId || copyOfferings.length === 0}
-            >
-              <option value="">No offering</option>
-              {copyOfferings.map((offering) => (
-                <option key={offering.offering_id} value={offering.offering_id}>
-                  {offering.term} {offering.year} · Section {offering.section}
                 </option>
               ))}
             </select>

@@ -776,32 +776,6 @@
   gap: 0.5rem;
 }
 
-.assignmentRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.assignedBadge,
-.unassignedBadge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-pill, 999px);
-}
-
-.assignedBadge {
-  background: var(--green-light);
-  color: var(--green);
-}
-
-.unassignedBadge {
-  background: var(--surface-hover);
-  color: var(--text-2);
-}
-
 .form {
   background: var(--surface);
   border: 1px solid var(--border);
