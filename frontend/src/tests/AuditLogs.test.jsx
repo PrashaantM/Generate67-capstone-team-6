@@ -40,9 +40,9 @@ const SAMPLE_LOGS = [
   },
 ]
 
-function renderPage() {
+function renderPage(initialEntry = '/admin/audit-logs') {
   return render(
-    <MemoryRouter initialEntries={['/admin/audit-logs']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <NotificationProvider>
         <Routes>
           <Route path="/admin/audit-logs" element={<AuditLogs />} />
@@ -284,6 +284,33 @@ it('shows recent logins with login action and last-24h filter', async () => {
   })
   expect(screen.getByLabelText('Filter by action')).toHaveValue('auth.login.success')
   expect(screen.getByLabelText('Filter by time')).toHaveValue('24h')
+})
+
+it('initializes filters from Overview recent-login URL params', async () => {
+  renderPage('/admin/audit-logs?action=auth.login.success&success=true&time=7d')
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith(
+      '/admin/audit-logs',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'auth.login.success',
+          success: true,
+          created_after: expect.any(String),
+        }),
+        signal: expect.any(AbortSignal),
+      }),
+    )
+  })
+  expect(screen.getByLabelText('Filter by action')).toHaveValue('auth.login.success')
+  expect(screen.getByLabelText('Filter by result')).toHaveValue('true')
+  expect(screen.getByLabelText('Filter by time')).toHaveValue('7d')
+})
+
+it('includes Create admin in the action preset list', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+  expect(screen.getByRole('option', { name: 'Create admin' })).toHaveValue('admin.admin.create')
 })
 
 it('sends custom from/to time range', async () => {

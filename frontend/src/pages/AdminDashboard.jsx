@@ -162,7 +162,7 @@ export default function AdminDashboard() {
             </button>
             <Link
               className={styles.textLink}
-              to="/admin/audit-logs"
+              to="/admin/audit-logs?action=auth.login.success&success=true&time=7d"
             >
               View in audit logs
             </Link>

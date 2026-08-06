@@ -59,6 +59,17 @@ def _insert_activated_instructor(db_cursor, email: str) -> None:
 
 
 def _cleanup_users(db_cursor, emails: list[str]) -> None:
+    """Remove generated users and their audit rows.
+
+    audit_log.actor_user_id is ON DELETE SET NULL, so deleting users alone
+    leaves actor_email rows behind and pollutes shared DBs / pagination checks.
+    """
+    if not emails:
+        return
+    db_cursor.execute(
+        "DELETE FROM audit_log WHERE actor_email = ANY(%s)",
+        (list(emails),),
+    )
     for email in emails:
         db_cursor.execute('DELETE FROM "user" WHERE email = %s', (email,))
     db_cursor.connection.commit()

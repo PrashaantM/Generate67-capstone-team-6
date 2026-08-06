@@ -21,3 +21,10 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_action
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_actor_user
     ON audit_log (actor_user_id);
+
+-- Supports admin partial actor_email filters (LEADING wildcard LIKE).
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_actor_email_trgm
+    ON audit_log
+    USING gin (LOWER(COALESCE(actor_email, '')) gin_trgm_ops);

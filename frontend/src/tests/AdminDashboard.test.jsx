@@ -112,6 +112,10 @@ describe('AdminDashboard', () => {
     expect(screen.getByRole('heading', { name: 'Recent logins' })).toBeInTheDocument()
     expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('link', { name: 'View in audit logs' })).toHaveAttribute(
+      'href',
+      '/admin/audit-logs?action=auth.login.success&success=true&time=7d',
+    )
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {

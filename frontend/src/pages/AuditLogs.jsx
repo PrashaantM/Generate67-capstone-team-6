@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import client, { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import { useNotify } from '../context/NotificationContext'
@@ -8,6 +9,8 @@ import styles from './AuditLogs.module.css'
 const LIMIT_OPTIONS = [25, 50, 100, 200]
 const CUSTOM_ACTION_DEBOUNCE_MS = 300
 const ACTOR_DEBOUNCE_MS = 300
+const TIME_PRESET_VALUES = new Set(['', '24h', '7d', '30d', 'custom'])
+const SUCCESS_FILTER_VALUES = new Set(['', 'true', 'false'])
 
 const ACTION_PRESETS = [
   { value: '', label: 'All actions' },
@@ -20,6 +23,7 @@ const ACTION_PRESETS = [
   { value: 'admin.instructor.update', label: 'Update instructor' },
   { value: 'admin.instructor.deactivate', label: 'Deactivate instructor' },
   { value: 'admin.instructor.delete', label: 'Delete instructor' },
+  { value: 'admin.admin.create', label: 'Create admin' },
   { value: 'course.create', label: 'Create course' },
   { value: 'course.update', label: 'Update course' },
   { value: 'course.archive', label: 'Archive course' },
@@ -79,19 +83,52 @@ function formatTarget(log) {
   return parts.length ? parts.join(' · ') : '—'
 }
 
+function filtersFromSearchParams(searchParams) {
+  const actionRaw = (searchParams.get('action') || '').trim()
+  const knownActions = new Set(ACTION_PRESETS.map((opt) => opt.value).filter(Boolean))
+  const successRaw = (searchParams.get('success') || '').trim().toLowerCase()
+  const timeRaw = (searchParams.get('time') || '').trim()
+
+  let action = ''
+  let customAction = ''
+  if (actionRaw && knownActions.has(actionRaw)) {
+    action = actionRaw
+  } else if (actionRaw) {
+    action = '__custom__'
+    customAction = actionRaw
+  }
+
+  return {
+    action,
+    customAction,
+    debouncedCustomAction: customAction,
+    successFilter: SUCCESS_FILTER_VALUES.has(successRaw) ? successRaw : '',
+    timePreset: TIME_PRESET_VALUES.has(timeRaw) ? timeRaw : '',
+  }
+}
+
 export default function AuditLogs() {
   const notify = useNotify()
+  const [searchParams] = useSearchParams()
+  const initialFiltersRef = useRef(null)
+  if (initialFiltersRef.current == null) {
+    initialFiltersRef.current = filtersFromSearchParams(searchParams)
+  }
+  const initialFilters = initialFiltersRef.current
+
   const [logs, setLogs] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [action, setAction] = useState('')
-  const [customAction, setCustomAction] = useState('')
-  const [debouncedCustomAction, setDebouncedCustomAction] = useState('')
+  const [action, setAction] = useState(initialFilters.action)
+  const [customAction, setCustomAction] = useState(initialFilters.customAction)
+  const [debouncedCustomAction, setDebouncedCustomAction] = useState(
+    initialFilters.debouncedCustomAction,
+  )
   const [actorEmail, setActorEmail] = useState('')
   const [debouncedActorEmail, setDebouncedActorEmail] = useState('')
-  const [successFilter, setSuccessFilter] = useState('')
-  const [timePreset, setTimePreset] = useState('')
+  const [successFilter, setSuccessFilter] = useState(initialFilters.successFilter)
+  const [timePreset, setTimePreset] = useState(initialFilters.timePreset)
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [limit, setLimit] = useState(50)
