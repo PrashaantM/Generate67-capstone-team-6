@@ -144,6 +144,17 @@ export default function AuditLogs() {
       else if (timePreset === 'custom') {
         const created_after = localInputToIso(customFrom)
         const created_before = localInputToIso(customTo)
+        if (
+          created_after &&
+          created_before &&
+          new Date(created_after).getTime() > new Date(created_before).getTime()
+        ) {
+          setError('From must be earlier than or equal to To.')
+          setLogs([])
+          setTotal(0)
+          setLoading(false)
+          return
+        }
         if (created_after) params.created_after = created_after
         if (created_before) params.created_before = created_before
       }

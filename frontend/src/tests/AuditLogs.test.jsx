@@ -314,6 +314,29 @@ it('sends custom from/to time range', async () => {
   })
 })
 
+it('blocks inverted custom ranges before calling the API', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+
+  fireEvent.change(screen.getByLabelText('Filter by time'), {
+    target: { value: 'custom' },
+  })
+  const fromInput = await screen.findByLabelText('Filter from time')
+  const toInput = screen.getByLabelText('Filter to time')
+  await waitFor(() => expect(client.get).toHaveBeenCalled())
+  client.get.mockClear()
+
+  fireEvent.change(fromInput, { target: { value: '2026-07-26T20:00' } })
+  fireEvent.change(toInput, { target: { value: '2026-07-26T10:00' } })
+
+  expect(await screen.findByText(/From must be earlier than or equal to To/i)).toBeInTheDocument()
+  const requestedInvertedWindow = client.get.mock.calls.some(([, options]) => {
+    const params = options?.params || {}
+    return params.created_after && params.created_before
+  })
+  expect(requestedInvertedWindow).toBe(false)
+})
+
 it('treats naive timestamps as UTC', () => {
   const formatted = formatAuditTimestamp('2026-07-26 18:00:00')
   expect(formatted).toBe(formatAuditTimestamp('2026-07-26T18:00:00Z'))
