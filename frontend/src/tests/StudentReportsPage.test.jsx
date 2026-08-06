@@ -12,8 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import StudentReportsPage from "../pages/StudentReportsPage";
 import {
-  downloadBulkStudentReports,
-  downloadStudentReport,
+  fetchBulkStudentReportsExport,
+  fetchStudentReportExport,
   getExamReportOverview,
   getOfferingReportAvailability,
   getReportFilterOptions,
@@ -28,12 +28,22 @@ vi.mock("../api/reports", () => ({
   getOfferingReportAvailability: vi.fn(),
   getReportFilterOptions: vi.fn(),
   getExamReportOverview: vi.fn(),
-  downloadStudentReport: vi.fn(),
-  downloadBulkStudentReports: vi.fn(),
+  fetchStudentReportExport: vi.fn(),
+  fetchBulkStudentReportsExport: vi.fn(),
 }));
 
 vi.mock("../api/client", () => ({
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+}));
+
+vi.mock("../components/reports/ReportExportPreviewModal", () => ({
+  default: ({ preview, onClose }) =>
+    preview ? (
+      <section role="dialog" aria-label="Export preview">
+        <span>{preview.filename}</span>
+        <button type="button" onClick={onClose}>Close preview</button>
+      </section>
+    ) : null,
 }));
 
 vi.mock("../pages/StudentReportPage", () => ({
@@ -268,8 +278,16 @@ beforeEach(() => {
   );
   getReportFilterOptions.mockResolvedValue(FILTER_OPTIONS);
   getExamReportOverview.mockResolvedValue(OVERVIEW);
-  downloadStudentReport.mockResolvedValue(undefined);
-  downloadBulkStudentReports.mockResolvedValue(undefined);
+  fetchStudentReportExport.mockResolvedValue({
+    blob: {},
+    filename: "fatima-ali-report.pdf",
+    format: "pdf",
+  });
+  fetchBulkStudentReportsExport.mockResolvedValue({
+    blob: {},
+    filename: "selected-student-reports.csv",
+    format: "csv",
+  });
 });
 
 
@@ -389,7 +407,7 @@ describe("StudentReportsPage", () => {
       screen.getAllByRole("button", { name: "Export PDF" })[0]
     );
     await waitFor(() => {
-      expect(downloadStudentReport).toHaveBeenCalledWith({
+      expect(fetchStudentReportExport).toHaveBeenCalledWith({
         examId: "99",
         studentId: 5,
         format: "pdf",
@@ -397,6 +415,11 @@ describe("StudentReportsPage", () => {
         includeAnswerKey: true,
       });
     });
+    expect(
+      screen.getByRole("dialog", { name: "Export preview" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("fatima-ali-report.pdf")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
 
     await user.click(
       screen.getByRole("checkbox", {
@@ -411,7 +434,7 @@ describe("StudentReportsPage", () => {
     );
 
     await waitFor(() => {
-      expect(downloadBulkStudentReports).toHaveBeenCalledWith({
+      expect(fetchBulkStudentReportsExport).toHaveBeenCalledWith({
         examId: "99",
         studentIds: [5],
         format: "csv",
@@ -419,6 +442,10 @@ describe("StudentReportsPage", () => {
         includeAnswerKey: true,
       });
     });
+    expect(
+      screen.getByRole("dialog", { name: "Export preview" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("selected-student-reports.csv")).toBeInTheDocument();
   });
 
   it("supports course, year, offering, exam, and selected-student filters", async () => {

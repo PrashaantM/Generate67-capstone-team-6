@@ -6,13 +6,14 @@ import {
 } from "react-router-dom";
 
 import {
-  downloadStudentReport,
+  fetchStudentReportExport,
   getOfferingReportAvailability,
   getStudentReport,
 } from "../api/reports";
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
+import ReportExportPreviewModal from "../components/reports/ReportExportPreviewModal";
 import styles from "./StudentReportPage.module.css";
 
 
@@ -212,6 +213,7 @@ export default function StudentReportPage({
   const [loadingAvailability, setLoadingAvailability] = useState(true);
   const [loadingReport, setLoadingReport] = useState(false);
   const [exporting, setExporting] = useState("");
+  const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
@@ -385,12 +387,23 @@ export default function StudentReportPage({
     setExporting(format);
     setError("");
     try {
-      await downloadStudentReport({
+      const file = await fetchStudentReportExport({
         examId: selectedExamId,
         studentId,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          { label: "Student", value: report?.student
+            ? `${report.student.first_name} ${report.student.last_name}`.trim()
+            : studentId },
+          { label: "Exam", value: report?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -902,6 +915,11 @@ export default function StudentReportPage({
           </section>
         </>
       ) : null}
+
+      <ReportExportPreviewModal
+        preview={exportPreview}
+        onClose={() => setExportPreview(null)}
+      />
     </PageElement>
   );
 }

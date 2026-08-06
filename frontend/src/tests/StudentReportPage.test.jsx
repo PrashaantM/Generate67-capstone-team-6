@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import StudentReportPage from "../pages/StudentReportPage";
 import {
-  downloadStudentReport,
+  fetchStudentReportExport,
   getOfferingReportAvailability,
   getStudentReport,
 } from "../api/reports";
@@ -25,11 +25,22 @@ vi.mock("../components/Layout", () => ({
 vi.mock("../api/reports", () => ({
   getOfferingReportAvailability: vi.fn(),
   getStudentReport: vi.fn(),
-  downloadStudentReport: vi.fn(),
+  fetchStudentReportExport: vi.fn(),
 }));
 
 vi.mock("../api/client", () => ({
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
+}));
+
+
+vi.mock("../components/reports/ReportExportPreviewModal", () => ({
+  default: ({ preview, onClose }) =>
+    preview ? (
+      <section role="dialog" aria-label="Export preview">
+        <span>{preview.filename}</span>
+        <button type="button" onClick={onClose}>Close preview</button>
+      </section>
+    ) : null,
 }));
 
 
@@ -186,7 +197,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   getOfferingReportAvailability.mockResolvedValue(AVAILABILITY);
   getStudentReport.mockResolvedValue(REPORT);
-  downloadStudentReport.mockResolvedValue(undefined);
+  fetchStudentReportExport.mockResolvedValue({
+    blob: {},
+    filename: "fatima-ali-report.csv",
+    format: "csv",
+  });
 });
 
 
@@ -275,7 +290,7 @@ describe("StudentReportPage", () => {
     await user.click(screen.getByRole("button", { name: "Export CSV" }));
 
     await waitFor(() => {
-      expect(downloadStudentReport).toHaveBeenCalledWith({
+      expect(fetchStudentReportExport).toHaveBeenCalledWith({
         examId: "99",
         studentId: "5",
         format: "csv",
@@ -283,6 +298,15 @@ describe("StudentReportPage", () => {
         includeAnswerKey: false,
       });
     });
+    expect(
+      screen.getByRole("dialog", { name: "Export preview" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("fatima-ali-report.csv")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Export preview" })
+    ).not.toBeInTheDocument();
   });
 
   it("changes exams without refetching student availability", async () => {

@@ -40,23 +40,19 @@ function filenameFromDisposition(disposition, fallbackName) {
 }
 
 
-function saveBlobResponse(response, fallbackName) {
-  const filename = filenameFromDisposition(
-    response.headers?.["content-disposition"],
-    fallbackName
-  );
-  const url = window.URL.createObjectURL(response.data);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
+function exportFileFromResponse(response, fallbackName, format) {
+  return {
+    blob: response.data,
+    filename: filenameFromDisposition(
+      response.headers?.["content-disposition"],
+      fallbackName
+    ),
+    format,
+  };
 }
 
 
-export async function downloadStudentReport({
+export async function fetchStudentReportExport({
   examId,
   studentId,
   format,
@@ -73,14 +69,11 @@ export async function downloadStudentReport({
       responseType: "blob",
     }
   );
-  saveBlobResponse(
-    response,
-    `student-report.${format}`
-  );
+  return exportFileFromResponse(response, `student-report.${format}`, format);
 }
 
 
-export async function downloadBulkStudentReports({
+export async function fetchBulkStudentReportsExport({
   examId,
   studentIds,
   format,
@@ -98,8 +91,5 @@ export async function downloadBulkStudentReports({
       responseType: "blob",
     }
   );
-  saveBlobResponse(
-    response,
-    `student-reports.${format}`
-  );
+  return exportFileFromResponse(response, `student-reports.${format}`, format);
 }

@@ -7,8 +7,8 @@ import {
 } from "react-router-dom";
 
 import {
-  downloadBulkStudentReports,
-  downloadStudentReport,
+  fetchBulkStudentReportsExport,
+  fetchStudentReportExport,
   getExamReportOverview,
   getOfferingReportAvailability,
   getReportFilterOptions,
@@ -16,6 +16,7 @@ import {
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
+import ReportExportPreviewModal from "../components/reports/ReportExportPreviewModal";
 import StudentReportPage from "./StudentReportPage";
 import styles from "./StudentReportsPage.module.css";
 
@@ -199,6 +200,7 @@ export default function StudentReportsPage({
   const [loadingAvailability, setLoadingAvailability] = useState(true);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [exportingKey, setExportingKey] = useState("");
+  const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
@@ -655,12 +657,22 @@ export default function StudentReportsPage({
     setExportingKey(key);
     setError("");
     try {
-      await downloadStudentReport({
+      const file = await fetchStudentReportExport({
         examId: selectedExamId,
         studentId: student.student_id,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          { label: "Scope", value: "Individual report" },
+          { label: "Student", value: fullName(student) },
+          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -679,15 +691,33 @@ export default function StudentReportsPage({
     setExportingKey(key);
     setError("");
     try {
-      await downloadBulkStudentReports({
+      const studentIds =
+        selectedIds.length > 0
+          ? selectedIds
+          : visibleStudents.map((student) => student.student_id);
+      const file = await fetchBulkStudentReportsExport({
         examId: selectedExamId,
-        studentIds:
-          selectedIds.length > 0
-            ? selectedIds
-            : visibleStudents.map((student) => student.student_id),
+        studentIds,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          {
+            label: "Scope",
+            value: selectedIds.length > 0
+              ? "Selected students"
+              : selectedScoreBand
+                ? "Filtered students"
+                : "All students",
+          },
+          { label: "Students", value: studentIds.length },
+          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -1599,6 +1629,11 @@ export default function StudentReportsPage({
           </section>
         </>
       ) : null}
+
+      <ReportExportPreviewModal
+        preview={exportPreview}
+        onClose={() => setExportPreview(null)}
+      />
     </main>
   );
 }
