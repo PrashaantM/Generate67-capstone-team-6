@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchCourseLabels } from '../api/client'
@@ -228,6 +228,24 @@ describe('QuestionForm', () => {
 
     fireEvent.change(pointsInput, { target: { value: '+5' } })
     expect(pointsInput).toHaveValue(5)
+  })
+
+  it('blocks +/- keystrokes in the points field before they land', () => {
+    renderForm()
+
+    const pointsInput = screen.getByLabelText(/points/i)
+
+    const plusKeyDown = createEvent.keyDown(pointsInput, { key: '+' })
+    fireEvent(pointsInput, plusKeyDown)
+    expect(plusKeyDown.defaultPrevented).toBe(true)
+
+    const minusKeyDown = createEvent.keyDown(pointsInput, { key: '-' })
+    fireEvent(pointsInput, minusKeyDown)
+    expect(minusKeyDown.defaultPrevented).toBe(true)
+
+    const digitKeyDown = createEvent.keyDown(pointsInput, { key: '5' })
+    fireEvent(pointsInput, digitKeyDown)
+    expect(digitKeyDown.defaultPrevented).toBe(false)
   })
 
   it('truncates points input to at most 2 decimal places', () => {

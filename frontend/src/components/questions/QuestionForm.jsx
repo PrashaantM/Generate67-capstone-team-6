@@ -32,6 +32,19 @@ function sanitizePointsInput (raw) {
   return match ? match[0] : ''
 }
 
+// Blocks +/- at the keystroke itself. A controlled <input type="number">
+// reports event.target.value as '' for a not-yet-valid sequence like "+-1"
+// (two sign characters in a row), and since sanitizePointsInput's onChange
+// result is also '', React sees no change in the "value" prop and skips
+// re-rendering the DOM node -- leaving the browser's own display of the
+// invalid text in place even though state never adopted it. Stopping the
+// keystroke before it lands avoids that stuck-invalid-text case entirely.
+function blockPointsSignKeys (event) {
+  if (event.key === '+' || event.key === '-') {
+    event.preventDefault()
+  }
+}
+
 function letterLabel (index) {
   return String.fromCharCode(65 + index)
 }
@@ -987,6 +1000,7 @@ export default function QuestionForm ({
                 placeholder="e.g. 2"
                 value={points}
                 onChange={event => setPoints(sanitizePointsInput(event.target.value))}
+                onKeyDown={blockPointsSignKeys}
                 aria-invalid={saveAttempted && !pointsOK}
               />
               <p className={styles.helpText}>
