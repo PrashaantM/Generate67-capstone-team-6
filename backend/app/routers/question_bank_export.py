@@ -241,6 +241,12 @@ async def export_question_banks_bulk(
             content_bytes, included_count = render_export(
                 export_format, extension, questions, title=bank_row["bank_name"]
             )
+            if included_count == 0:
+                # Nothing to write for this bank -- either it has no
+                # questions, or none of them are exportable in this format
+                # (e.g. every question skipped by AIKEN/Blackboard). An
+                # empty file in the zip would just be noise.
+                continue
             total_included_count += included_count
 
             filename = _export_filename(

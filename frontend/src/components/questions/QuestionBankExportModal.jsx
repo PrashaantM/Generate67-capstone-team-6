@@ -201,7 +201,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
 
       {isBulk && (
         <p className={styles.preview}>
-          All {bankIds.length} question banks will be downloaded together as one zip file.
+          Every bank with at least one exportable question will be downloaded together as one zip file. Empty banks are skipped.
         </p>
       )}
 
