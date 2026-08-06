@@ -512,6 +512,7 @@ export default function InstructorAccounts() {
             options={ACCOUNT_STATUS_FILTER_OPTIONS}
             ariaLabel="Filter by status"
             idPrefix="instructor-status"
+            panelId="instructor-status-panel"
           />
         </div>
       </div>
@@ -541,6 +542,12 @@ export default function InstructorAccounts() {
         </div>
       )}
 
+      <div
+        id="instructor-status-panel"
+        role="tabpanel"
+        aria-labelledby={`instructor-status-tab-${filter}`}
+        tabIndex={0}
+      >
       {loading ? (
         <p className={styles.loading}>Loading…</p>
       ) : (
@@ -637,6 +644,7 @@ export default function InstructorAccounts() {
           </table>
         </div>
       )}
+      </div>
 
       {showModal && (
         <AddAccountModal
