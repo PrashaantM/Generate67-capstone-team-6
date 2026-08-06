@@ -172,16 +172,26 @@ describe('ExamListView Component', () => {
     expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument()
   })
 
-  it('navigates to /exams/new with the chosen offering when Create Draft is clicked', async () => {
+  it('defaults to a placeholder until the user picks an offering, then navigates to /exams/new with it', async () => {
     renderWithRouter(<ExamListView />)
 
     await screen.findByText('Math Final')
-    fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Exam' }))
 
     const offeringSelect = await screen.findByRole('combobox', { name: 'Course offering' })
+    expect(offeringSelect).toHaveValue('')
+    expect(
+      within(offeringSelect).getByText('Select your Course * Course Offering * Year * Section')
+    ).toBeInTheDocument()
     expect(within(offeringSelect).getByText(/MATH 101/)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }))
+    const createButton = screen.getByRole('button', { name: 'Create Draft' })
+    expect(createButton).toBeDisabled()
+
+    fireEvent.change(offeringSelect, { target: { value: '32' } })
+    expect(createButton).toBeEnabled()
+
+    fireEvent.click(createButton)
 
     expect(mockNavigate).toHaveBeenCalledWith('/exams/new', {
       state: {
@@ -195,7 +205,7 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
 
     await screen.findByText('Math Final')
-    fireEvent.click(screen.getByRole('button', { name: '+ Create New Exam' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Exam' }))
 
     expect(await screen.findByText('Create a New Exam')).toBeInTheDocument()
     expect(screen.queryByLabelText(/exam title/i)).not.toBeInTheDocument()
