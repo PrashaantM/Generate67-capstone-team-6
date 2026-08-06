@@ -116,3 +116,55 @@ docker compose exec -T frontend npm test -- --run \
 - Activation links only prefill email (or point at the page); the OTP is still required
 - Password reset responses are identical for known and unknown emails (no `dev_otp`)
 - Do not commit real SMTP credentials or personal inboxes into git
+
+### Password reset link security review (fix/628)
+
+**No exploitable vulnerability was found** in the `?email=...&step=reset`
+emailed link: the URL only ever carries a non-secret email + step flag (the
+OTP is never in it), and `/auth/password-reset/confirm` independently
+re-validates the OTP against the DB row for the *submitted* `email` no
+matter which URL got the user to the form — a code minted for one account
+cannot be replayed against another (`test_confirm_rejects_cross_account_otp_substitution`
+in `backend/tests/test_password_reset.py`). Landing on the reset step via a
+crafted/pasted link changes only client-side UI state; it triggers no
+request and grants no capability the public, unauthenticated
+`/password-reset/request` and `/password-reset/confirm` endpoints didn't
+already expose.
+
+That said, an email address in a URL is exposure surface even without a
+technical bypass, so this PR also hardens the flow against **privacy,
+abuse, and phishing** risk rather than an authentication flaw:
+
+- **Referrer leakage**: `frontend/index.html` now sets
+  `<meta name="referrer" content="strict-origin-when-cross-origin">` so the
+  email in the URL isn't replayed via the `Referer` header to a
+  cross-origin destination (or over a downgraded connection) if the user
+  navigates away from the page.
+- **Browser history / URL bar exposure**: `ForgotPasswordPage` strips
+  `email`/`step` from the visible URL via `history.replaceState` (React
+  Router's `navigate(..., { replace: true })`) immediately after reading
+  them into component state, instead of leaving them in the address bar
+  and history entry for the rest of the session.
+- **Stale state across accounts**: if the SPA navigates from one emailed
+  link to a different one without a full page reload, the form now
+  re-syncs to the new email and clears any OTP/password already typed for
+  the previous account (`test_confirm_rejects_cross_account_otp_substitution`,
+  and the frontend's "clears stale OTP/password and re-syncs to the new
+  email" test).
+- **Phishing pretext (not a technical bypass)**: a personalized reset link
+  (`.../forgot-password?email=victim@...&step=reset`) reads as more
+  legitimate than a generic one, which could make a phishing email more
+  convincing. This is a social-engineering risk inherent to any
+  personalized deep link, not something the code can close — user
+  awareness / anti-phishing training is the mitigation, not a code change.
+- **CSRF model**: `/password-reset/confirm` has no cookie/session for a
+  forged cross-site request to ride on, and only accepts
+  `application/json` (a plain HTML `<form>` cannot send that), so a
+  classic CSRF-style form POST is rejected outright — see
+  `test_password_reset_confirm_rejects_non_json_form_encoded_request`.
+- **Server-side enforcement**: password strength (8+ chars, letter + digit)
+  and OTP validity (correct, unexpired, unused, correct account) are
+  enforced by the API itself, not just the frontend form — confirmed by
+  posting directly to `/password-reset/confirm` with a bypassed/absent
+  frontend in `test_password_reset_confirm_rejects_password_without_digit`,
+  `..._without_letter`, and the existing `..._rejects_short_password`.
