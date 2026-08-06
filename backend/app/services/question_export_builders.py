@@ -14,9 +14,16 @@ Each question is expected as a dict shaped like QuestionResponse:
         "difficulty": str | None,
         "topic": str | None,
         "learning_outcome": str | None,
-        "answer_options": [{"option_text": str, "is_correct": bool}, ...],
+        "points": float | None,
+        "general_feedback_correct": str | None,
+        "general_feedback_incorrect": str | None,
+        "answer_options": [
+            {"option_text": str, "is_correct": bool, "feedback": str | None}, ...
+        ],
     }
-answer_options must already be in default_label order (A, B, C, ...).
+answer_options must already be in default_label order (A, B, C, ...). Only
+the Respondus builders (txt/rtf/docx/csv) read points/feedback -- AIKEN and
+Blackboard have no such concept and ignore them.
 """
 import csv
 import io
@@ -145,12 +152,23 @@ def build_blackboard(questions: list[dict]) -> tuple[str, int]:
     return "\n".join(lines), skipped_count
 
 
+def _format_points(points) -> str:
+    """Formats a points value the way a human would type it after "Points:
+    " -- "2" rather than "2.0", but "2.5" kept as-is."""
+    return f"{float(points):g}"
+
+
 def build_respondus_txt(questions: list[dict]) -> tuple[str, int]:
     """Numbered blocks per question_respondus.py.
 
     MC/TF: "1. text" / "A. opt" / "*B. opt" for the correct option(s). MA
     questions get a "Type: MR" line immediately above the question number,
-    and every correct option is starred.
+    and every correct option is starred. A "Points: N" line precedes any
+    question that has a points value (emitted per-question rather than only
+    on change, so reordering/filtering questions can never leave a later
+    question under the wrong carried-forward value). General feedback (~ for
+    correct, @ for incorrect) follows the question line when set, and each
+    option's own feedback follows that option as an "@" line.
 
     Returns (respondus_text, skipped_count). Short-answer / cloze are skipped.
     """
@@ -169,10 +187,25 @@ def build_respondus_txt(questions: list[dict]) -> tuple[str, int]:
         if classify_question({**question, "answer_options": options}) == "MA":
             lines.append("Type: MR")
 
+        points = question.get("points")
+        if points is not None:
+            lines.append(f"Points: {_format_points(points)}")
+
         lines.append(f"{number}. {question['question_text']}")
+
+        general_correct = question.get("general_feedback_correct")
+        if general_correct:
+            lines.append(f"~ {general_correct}")
+        general_incorrect = question.get("general_feedback_incorrect")
+        if general_incorrect:
+            lines.append(f"@ {general_incorrect}")
+
         for index, option in enumerate(options):
             star = "*" if option["is_correct"] else ""
             lines.append(f"{star}{_option_label(index)}. {option['option_text']}")
+            option_feedback = option.get("feedback")
+            if option_feedback:
+                lines.append(f"@ {option_feedback}")
 
         blocks.append("\n".join(lines))
 
@@ -291,16 +324,23 @@ def build_respondus_csv(questions: list[dict]) -> tuple[bytes, int]:
             if option["is_correct"]
         ]
 
+        points = question.get("points")
         row: list[str] = [
             question_type,
             "",
-            "",
+            _format_points(points) if points is not None else "",
             _neutralize_csv_formula(question["question_text"]),
             " ".join(correct_labels),
         ]
         choices = [_neutralize_csv_formula(option["option_text"]) for option in options]
         row.extend(choices + [""] * (_CHOICE_COUNT - len(choices)))
-        row.extend([""] * _FEEDBACK_COUNT)
+        # Feedback N pairs positionally with Choice N -- general (~/@)
+        # feedback has no column in this fixed CSV layout, matching the
+        # real Respondus CSV format, so only per-choice feedback survives.
+        feedbacks = [
+            _neutralize_csv_formula(option.get("feedback") or "") for option in options
+        ]
+        row.extend(feedbacks + [""] * (_FEEDBACK_COUNT - len(feedbacks)))
         row.append(_neutralize_csv_formula(question["topic"] or ""))
         row.append(_neutralize_csv_formula(question["difficulty"] or ""))
         row.extend([""] * 4)

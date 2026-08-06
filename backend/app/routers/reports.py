@@ -380,15 +380,19 @@ async def _load_student_question_rows(
             q.question_id,
             q.question_text,
             q.topic,
+            q.general_feedback_correct,
+            q.general_feedback_incorrect,
             qt.tag,
             eq.marks,
             sqr.is_correct,
             sqr.marks_awarded,
             selected.selected_option_label,
             selected.selected_option_text,
+            selected.selected_option_feedback,
             answer_vao.option_label AS answer_option_label,
             answer_ao.option_text AS answer_option_text,
-            answer_ao.is_correct AS answer_is_correct
+            answer_ao.is_correct AS answer_is_correct,
+            answer_ao.feedback AS answer_option_feedback
         FROM student_question_response sqr
         JOIN variant_question vq
           ON vq.variant_question_id = sqr.variant_question_id
@@ -405,7 +409,11 @@ async def _load_student_question_rows(
                 STRING_AGG(
                     COALESCE(selected_ao.option_text, ''),
                     ' | ' ORDER BY selected_vao.option_label
-                ) AS selected_option_text
+                ) AS selected_option_text,
+                STRING_AGG(
+                    selected_ao.feedback,
+                    ' | ' ORDER BY selected_vao.option_label
+                ) FILTER (WHERE selected_ao.feedback IS NOT NULL) AS selected_option_feedback
             FROM student_response_selected_option selected_link
             JOIN variant_answer_option selected_vao
               ON selected_vao.variant_answer_option_id =
@@ -448,6 +456,7 @@ def _aggregate_question_rows(
                     {
                         "label": row["selected_option_label"],
                         "text": row["selected_option_text"] or "",
+                        "feedback": row["selected_option_feedback"],
                     }
                     if row["selected_option_label"] is not None
                     else None
@@ -456,6 +465,8 @@ def _aggregate_question_rows(
                 "is_correct": bool(row["is_correct"]),
                 "marks_awarded": _to_float(row["marks_awarded"]),
                 "marks_possible": _to_float(row["marks"]),
+                "general_feedback_correct": row["general_feedback_correct"],
+                "general_feedback_incorrect": row["general_feedback_incorrect"],
             },
         )
 
@@ -468,6 +479,7 @@ def _aggregate_question_rows(
             question["correct_answers"][row["answer_option_label"]] = {
                 "label": row["answer_option_label"],
                 "text": row["answer_option_text"] or "",
+                "feedback": row["answer_option_feedback"],
             }
 
     questions: list[dict[str, Any]] = []
@@ -499,6 +511,8 @@ def _aggregate_question_rows(
             "is_correct": question["is_correct"],
             "marks_awarded": question["marks_awarded"],
             "marks_possible": question["marks_possible"],
+            "general_feedback_correct": question["general_feedback_correct"],
+            "general_feedback_incorrect": question["general_feedback_incorrect"],
             "item_difficulty": metrics.get("item_difficulty"),
             "point_biserial": metrics.get("point_biserial"),
             "point_biserial_unavailable_reason": metrics.get(
@@ -828,6 +842,21 @@ def _format_answer(answer: dict[str, Any] | None) -> str:
     return f"{answer['label']} — {answer['text']}"
 
 
+def _format_feedback(question: dict[str, Any]) -> str:
+    parts = []
+    selected = question.get("selected_answer")
+    if selected and selected.get("feedback"):
+        parts.append(selected["feedback"])
+    general = (
+        question.get("general_feedback_correct")
+        if question["is_correct"]
+        else question.get("general_feedback_incorrect")
+    )
+    if general:
+        parts.append(general)
+    return " | ".join(parts)
+
+
 def _escape_spreadsheet_formula(value: Any) -> Any:
     """Prefix formula-like text so spreadsheet apps treat it as literal data."""
 
@@ -874,6 +903,7 @@ def _student_reports_csv(
         "selected_answer",
         "correct_answer",
         "is_correct",
+        "feedback",
         "marks_awarded",
         "marks_possible",
         "item_difficulty",
@@ -906,11 +936,13 @@ def _student_reports_csv(
 
         for question in report["questions"]:
             correct_answer = ""
+            feedback = ""
             if include_answer_key:
                 correct_answer = " | ".join(
                     _format_answer(answer)
                     for answer in question["correct_answers"]
                 )
+                feedback = _format_feedback(question)
 
             row = {
                 "course_code": context["course_code"],
@@ -961,6 +993,7 @@ def _student_reports_csv(
                 ),
                 "correct_answer": correct_answer,
                 "is_correct": question["is_correct"],
+                "feedback": feedback,
                 "marks_awarded": question["marks_awarded"],
                 "marks_possible": question["marks_possible"],
                 "item_difficulty": (
@@ -1649,8 +1682,9 @@ def _student_reports_pdf(
         story.append(
             Paragraph(
                 "Each row shows the printed question, the student's selected "
-                "answer, the answer key, marks, item difficulty, point-biserial "
-                "correlation, and upper-versus-lower-group discrimination.",
+                "answer, the answer key, instructor feedback, marks, item "
+                "difficulty, point-biserial correlation, and "
+                "upper-versus-lower-group discrimination.",
                 section_note_style,
             )
         )
@@ -1691,6 +1725,12 @@ def _student_reports_pdf(
                     f"<b>Selected:</b> {escape(selected_answer)}<br/>"
                     f"<b>Correct:</b> {escape(correct_answer)}"
                 )
+            if include_answer_key:
+                feedback_text = _format_feedback(question)
+                if feedback_text:
+                    answer_review += (
+                        f"<br/><b>Feedback:</b> {escape(feedback_text)}"
+                    )
             question_data.append(
                 [
                     Paragraph(str(question["question_number"]), compact_cell_style),

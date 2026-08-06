@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchCourseLabels } from '../api/client'
@@ -88,6 +88,38 @@ describe('QuestionForm', () => {
       'true'
     )
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('scrolls to the topmost error message on a failed save', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+
+    renderForm()
+    attemptSave()
+
+    expect(scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: 'smooth', block: 'center' })
+    )
+    // "Question text is required." is the first role="alert" in the form
+    // (it's the first field), so it must be the element scrolled to --
+    // not e.g. a later error like the missing-difficulty one.
+    expect(scrollIntoView.mock.instances[0]).toHaveTextContent(
+      'Question text is required.'
+    )
+  })
+
+  it('does not scroll when the save actually succeeds', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    attemptSave()
+
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('enforces the 5,000-character question limit', () => {
@@ -197,6 +229,182 @@ describe('QuestionForm', () => {
     expect(
       screen.getByText('Select exactly one non-empty correct answer.')
     ).toBeInTheDocument()
+  })
+
+  it('has no general feedback section -- per-option feedback replaces it', () => {
+    renderForm()
+
+    expect(screen.queryByText(/GENERAL FEEDBACK/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/If correct/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/If incorrect/i)).not.toBeInTheDocument()
+  })
+
+  it('starts each option feedback box collapsed behind a "Feedback" toggle', () => {
+    renderForm()
+    enterQuestion()
+
+    const toggles = screen.getAllByRole('button', { name: /^Feedback$/ })
+    expect(toggles).toHaveLength(5)
+    toggles.forEach((toggle) => {
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    })
+    expect(
+      screen.queryByLabelText('Explain why for option A')
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens a feedback textarea labeled "Explain Why" when the toggle is clicked', () => {
+    renderForm()
+    enterQuestion()
+
+    const toggles = screen.getAllByRole('button', { name: /^Feedback$/ })
+    fireEvent.click(toggles[0])
+
+    const feedbackBox = screen.getByLabelText('Explain why for option A')
+    expect(feedbackBox).toBeInTheDocument()
+    expect(feedbackBox).toHaveAttribute('placeholder', 'Explain Why')
+    expect(toggles[0]).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(toggles[0])
+    expect(
+      screen.queryByLabelText('Explain why for option A')
+    ).not.toBeInTheDocument()
+  })
+
+  it('saves per-option feedback typed into an opened feedback box', () => {
+    const { onSave } = renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Feedback$/ })[1])
+    fireEvent.change(screen.getByLabelText('Explain why for option B'), {
+      target: { value: 'Correct -- nice work.' },
+    })
+
+    attemptSave()
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        optionFeedback: expect.arrayContaining(['Correct -- nice work.']),
+      })
+    )
+  })
+
+  it('starts a feedback box already open when editing a question that has feedback set', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        optionFeedback: ['Not quite.', ''],
+        correct: [1],
+      },
+    })
+
+    expect(
+      screen.getByLabelText('Explain why for option A')
+    ).toHaveValue('Not quite.')
+    expect(
+      screen.queryByLabelText('Explain why for option B')
+    ).not.toBeInTheDocument()
+  })
+
+  it('warns up front when editing a question already attached to an exam', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+        examCoverageCount: 2,
+      },
+    })
+
+    expect(screen.getByText(/used in 2 exams/i)).toBeInTheDocument()
+    expect(screen.getByText(/used in 2 exams/i)).toHaveAttribute('role', 'status')
+  })
+
+  it('uses singular "exam" in the lock warning when coverage count is 1', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+        examCoverageCount: 1,
+      },
+    })
+
+    expect(screen.getByText(/used in 1 exam\b/i)).toBeInTheDocument()
+  })
+
+  it('shows no exam-lock warning for a question not attached to any exam', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+      },
+    })
+
+    expect(screen.queryByText(/used in \d+ exam/i)).not.toBeInTheDocument()
+  })
+
+  it('accepts a points value of exactly 0 (e.g. an ungraded Respondus question)', () => {
+    const { onSave } = renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+    fireEvent.change(screen.getByLabelText(/points/i), {
+      target: { value: '0' },
+    })
+
+    attemptSave()
+
+    expect(
+      screen.queryByText('Points must be zero or greater, if set.')
+    ).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ points: 0 })
+    )
+  })
+
+  it('strips +/- signs from points input as the user types', () => {
+    renderForm()
+
+    const pointsInput = screen.getByLabelText(/points/i)
+
+    fireEvent.change(pointsInput, { target: { value: '-1' } })
+    expect(pointsInput).toHaveValue(1)
+
+    fireEvent.change(pointsInput, { target: { value: '+5' } })
+    expect(pointsInput).toHaveValue(5)
+  })
+
+  it('blocks +/- keystrokes in the points field before they land', () => {
+    renderForm()
+
+    const pointsInput = screen.getByLabelText(/points/i)
+
+    const plusKeyDown = createEvent.keyDown(pointsInput, { key: '+' })
+    fireEvent(pointsInput, plusKeyDown)
+    expect(plusKeyDown.defaultPrevented).toBe(true)
+
+    const minusKeyDown = createEvent.keyDown(pointsInput, { key: '-' })
+    fireEvent(pointsInput, minusKeyDown)
+    expect(minusKeyDown.defaultPrevented).toBe(true)
+
+    const digitKeyDown = createEvent.keyDown(pointsInput, { key: '5' })
+    fireEvent(pointsInput, digitKeyDown)
+    expect(digitKeyDown.defaultPrevented).toBe(false)
+  })
+
+  it('truncates points input to at most 2 decimal places', () => {
+    renderForm()
+
+    const pointsInput = screen.getByLabelText(/points/i)
+
+    fireEvent.change(pointsInput, { target: { value: '3.14159' } })
+
+    expect(pointsInput).toHaveValue(3.14)
   })
 
   it('labels the correct-answer column so it is not mistaken for decoration', () => {
@@ -380,6 +588,7 @@ describe('QuestionForm', () => {
     expect(onSave).toHaveBeenCalledWith({
       prompt: 'What is the sum?',
       options: ['Three', 'Four', 'Five', 'Six'],
+      optionFeedback: ['', '', '', ''],
       correct: [1],
       difficulty: 'medium',
       labels: [{ label_id: 1, name: 'Arithmetic', color: null }],
@@ -387,6 +596,9 @@ describe('QuestionForm', () => {
       status: 'draft',
       questionType: 'mc',
       acceptedAnswers: [],
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
   })
 
@@ -489,6 +701,7 @@ describe('QuestionForm', () => {
       prompt: 'Capital of France?',
       questionType: 'short_answer',
       options: ['', '', '', '', ''],
+      optionFeedback: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: '' },
@@ -499,6 +712,9 @@ describe('QuestionForm', () => {
       labels: [],
       outcome: '',
       status: 'active',
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
     expect(screen.queryByLabelText('Option A')).not.toBeInTheDocument()
   })
@@ -532,6 +748,7 @@ describe('QuestionForm', () => {
       prompt: '(a) is the capital of (b).',
       questionType: 'cloze',
       options: ['', '', '', '', ''],
+      optionFeedback: ['', '', '', '', ''],
       correct: [],
       acceptedAnswers: [
         { text: 'Paris', blankKey: 'a' },
@@ -543,6 +760,9 @@ describe('QuestionForm', () => {
       labels: [],
       outcome: '',
       status: 'active',
+      generalFeedbackCorrect: '',
+      generalFeedbackIncorrect: '',
+      points: null,
     })
   })
 

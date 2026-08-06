@@ -42,6 +42,7 @@ from app.services.exam_auto_generation import (
     auto_generate_exam_questions,
     get_pool_capacity,
     preview_reconciliation,
+    resolve_default_marks,
     select_questions_by_criteria,
     validate_question_pool,
 )
@@ -1175,7 +1176,7 @@ async def bulk_add_exam_questions(
 
     eligible_rows = await db.fetch(
         """
-        SELECT DISTINCT q.question_id
+        SELECT DISTINCT q.question_id, q.points, q.difficulty
         FROM exam e
         JOIN course_offering co
           ON co.offering_id = e.offering_id
@@ -1203,6 +1204,10 @@ async def bulk_add_exam_questions(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="One or more questions are not eligible for this exam",
         )
+
+    # Keyed lookup for resolve_default_marks -- used below for any question
+    # in this batch whose payload didn't supply an explicit marks value.
+    eligible_rows_by_id = {row["question_id"]: row for row in eligible_rows}
 
     existing_rows = await db.fetch(
         """
@@ -1247,6 +1252,12 @@ async def bulk_add_exam_questions(
 
     created_ids = []
     for question in payload.questions:
+        if question.marks is not None:
+            marks = Decimal(str(question.marks))
+        else:
+            eligible_row = eligible_rows_by_id[question.question_id]
+            marks = resolve_default_marks(eligible_row["points"], eligible_row["difficulty"])
+
         row = await db.fetchrow(
             """
             INSERT INTO exam_question (
@@ -1264,7 +1275,7 @@ async def bulk_add_exam_questions(
             exam_id,
             question.question_id,
             question.question_number,
-            question.marks,
+            marks,
             question.is_mandatory,
             question.is_excluded,
             question.grading_mode,

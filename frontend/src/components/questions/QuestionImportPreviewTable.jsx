@@ -1,4 +1,5 @@
 import React from 'react'
+import Tooltip from '../common/Tooltip'
 import DifficultySelector from './DifficultySelector'
 import styles from './QuestionImportPreviewTable.module.css'
 
@@ -17,6 +18,25 @@ function importQuestionTypeLabel (questionType) {
     default:
       return '—'
   }
+}
+
+// Respondus-only: builds a tooltip summary of general + per-choice feedback
+// for a parsed question, or null if it has none. Other formats never set
+// these fields, so this is a no-op for them.
+function describeFeedback (question) {
+  const parts = []
+  if (question.generalFeedbackCorrect) {
+    parts.push(`Correct: ${question.generalFeedbackCorrect}`)
+  }
+  if (question.generalFeedbackIncorrect) {
+    parts.push(`Incorrect: ${question.generalFeedbackIncorrect}`)
+  }
+  for (const option of question.options || []) {
+    if (option.feedback) {
+      parts.push(`${option.label}: ${option.feedback}`)
+    }
+  }
+  return parts.length > 0 ? parts.join('\n') : null
 }
 
 // Shared question-import preview table: one row per located question block,
@@ -55,6 +75,8 @@ export default function QuestionImportPreviewTable ({
             <col className={styles.colOptions} />
             <col className={styles.colAnswer} />
             {showLabelsColumn && <col className={styles.colLabels} />}
+            <col className={styles.colPoints} />
+            <col className={styles.colFeedback} />
             <col className={styles.colDifficulty} />
             <col className={styles.colIssues} />
           </colgroup>
@@ -66,6 +88,8 @@ export default function QuestionImportPreviewTable ({
               <th><div className={styles.thResizer}>Options</div></th>
               <th><div className={styles.thResizer}>Answer</div></th>
               {showLabelsColumn && <th><div className={styles.thResizer}>Labels</div></th>}
+              <th><div className={styles.thResizer}>Points</div></th>
+              <th><div className={styles.thResizer}>Feedback</div></th>
               <th><div className={styles.thResizer}>Difficulty</div></th>
               <th><div className={styles.thResizer}>Issues</div></th>
             </tr>
@@ -75,6 +99,7 @@ export default function QuestionImportPreviewTable ({
               const isInvalid = question.issues.length > 0
               const hasWarning = !isInvalid && question.warnings?.length > 0
               const questionNumber = questionIndex + 1
+              const feedbackSummary = describeFeedback(question)
               const isFillIn = (question.acceptedAnswers?.length > 0)
                 || question.questionType === 'short_answer'
                 || question.questionType === 'cloze'
@@ -137,6 +162,16 @@ export default function QuestionImportPreviewTable ({
                       {question.labels?.length > 0 ? question.labels.join('; ') : '—'}
                     </td>
                   )}
+                  <td>{question.points ?? '—'}</td>
+                  <td>
+                    {feedbackSummary
+                      ? (
+                        <Tooltip content={feedbackSummary}>
+                          <span className={styles.feedbackBadge} aria-label="Has feedback">💬</span>
+                        </Tooltip>
+                      )
+                      : '—'}
+                  </td>
                   <td>
                     {difficultyMode === 'editable' ? (
                       <DifficultySelector

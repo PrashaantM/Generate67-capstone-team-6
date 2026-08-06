@@ -34,6 +34,21 @@ function answerText(answer) {
 }
 
 
+function feedbackParts(question) {
+  const parts = [];
+  if (question.selected_answer?.feedback) {
+    parts.push(question.selected_answer.feedback);
+  }
+  const general = question.is_correct
+    ? question.general_feedback_correct
+    : question.general_feedback_incorrect;
+  if (general) {
+    parts.push(general);
+  }
+  return parts;
+}
+
+
 function clampPercentage(value) {
   return Math.min(100, Math.max(0, Number(value) || 0));
 }
@@ -725,6 +740,7 @@ export default function StudentReportPage() {
                     <th>Selected answer</th>
                     <th>Correct answer</th>
                     <th>Result</th>
+                    <th>Feedback</th>
                     <th>Marks</th>
                     <th>
                       Item difficulty
@@ -738,7 +754,9 @@ export default function StudentReportPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {report.questions.map((question) => (
+                  {report.questions.map((question) => {
+                    const feedback = feedbackParts(question);
+                    return (
                     <tr key={question.exam_question_id}>
                       <td>
                         <strong>Q{question.question_number}</strong>
@@ -765,6 +783,17 @@ export default function StudentReportPage() {
                         </span>
                       </td>
                       <td>
+                        {feedback.length > 0 ? (
+                          feedback.map((text, index) => (
+                            <span key={index} className={styles.feedbackLine}>
+                              {text}
+                            </span>
+                          ))
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td>
                         {Number(question.marks_awarded).toFixed(2)} /{" "}
                         {Number(question.marks_possible).toFixed(2)}
                       </td>
@@ -788,7 +817,8 @@ export default function StudentReportPage() {
                         />
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

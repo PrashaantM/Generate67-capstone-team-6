@@ -262,6 +262,8 @@ const summaryFixture = {
       discrimination_index: 0.45,
       correct_count: 17,
       response_count: 20,
+      general_feedback_correct: "Nice work.",
+      general_feedback_incorrect: "Review chapter 2.",
     },
     {
       exam_question_id: 102,
@@ -845,6 +847,14 @@ describe("ExamAnalysisPage", () => {
     expect(
       within(rows[3]).getAllByText("Review")
     ).toHaveLength(2);
+
+    expect(
+      within(rows[1]).getByLabelText("Has feedback")
+    ).toBeInTheDocument();
+    expect(
+      within(rows[2]).queryByLabelText("Has feedback")
+    ).not.toBeInTheDocument();
+    expect(within(rows[2]).getByText("—")).toBeInTheDocument();
   });
 
   it("renders question-level variant performance", async () => {

@@ -92,6 +92,7 @@ class ExamReportOverview(BaseModel):
 class AnswerDisplay(BaseModel):
     label: str
     text: str
+    feedback: str | None = None
 
 
 class TopicPerformance(BaseModel):
@@ -113,6 +114,8 @@ class QuestionPerformance(BaseModel):
     is_correct: bool
     marks_awarded: float
     marks_possible: float
+    general_feedback_correct: str | None = None
+    general_feedback_incorrect: str | None = None
     item_difficulty: float | None = None
     point_biserial: float | None = None
     point_biserial_unavailable_reason: str | None = None

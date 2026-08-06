@@ -157,6 +157,163 @@ class TestParseQuestionRespondusCsvMR:
         assert "does not match any option" in blocks[0].issues[0]
 
 
+def _row_full(type_code, points, question, correct, choices, feedbacks=()):
+    """Builds a full-width row (Choice 1..10, Feedback 1..10 padded with
+    blanks) the way build_respondus_csv writes them, so Feedback N always
+    lands in its real column regardless of how few choices are given."""
+    fields = [type_code, "", points, question, correct]
+    fields += list(choices) + [""] * (10 - len(choices))
+    fields += list(feedbacks) + [""] * (10 - len(feedbacks))
+    return _row(*fields)
+
+
+class TestParseQuestionRespondusCsvPointsAndFeedback:
+    def test_points_column_sets_the_points_value(self):
+        content = _row_full(
+            "MC", "2.5", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 2.5
+
+    def test_blank_points_column_leaves_points_unset(self):
+        content = _row_full(
+            "MC", "", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+
+    def test_points_of_zero_is_accepted(self):
+        content = _row_full(
+            "MC", "0", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 0
+
+    def test_invalid_points_value_is_warned_and_ignored_not_fatal(self):
+        content = _row_full(
+            "MC", "not-a-number", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_negative_points_value_is_warned_and_ignored(self):
+        content = _row_full(
+            "MC", "-1", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("zero or greater" in warning for warning in blocks[0].warnings)
+
+    def test_infinite_points_value_is_warned_and_ignored_not_a_crash(self):
+        # float("Infinity") doesn't raise, and inf is neither negative nor
+        # unbounded by Pydantic's ge=0 -- without an explicit finite check,
+        # this used to reach the database and blow up with an unhandled
+        # asyncpg.NumericValueOutOfRangeError instead of a row warning.
+        content = _row_full(
+            "MC", "Infinity", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_negative_infinite_points_value_is_warned_and_ignored(self):
+        content = _row_full(
+            "MC", "-Infinity", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_nan_points_value_is_warned_and_ignored(self):
+        content = _row_full(
+            "MC", "nan", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_feedback_columns_pair_positionally_with_choices(self):
+        content = _row_full(
+            "MC",
+            "",
+            "What is 2+2?",
+            "B",
+            ["3", "4"],
+            feedbacks=["Too low.", "Correct!"],
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        options = blocks[0].payload.answer_options
+        assert options[0].option_text == "3"
+        assert options[0].feedback == "Too low."
+        assert options[1].option_text == "4"
+        assert options[1].feedback == "Correct!"
+
+    def test_feedback_beyond_the_choice_count_is_ignored(self):
+        content = _row_full(
+            "MC",
+            "",
+            "What is 2+2?",
+            "B",
+            ["3", "4"],
+            feedbacks=["Too low.", "Correct!", "Unused, no matching choice"],
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert len(blocks[0].payload.answer_options) == 2
+
+    def test_choice_without_matching_feedback_column_has_no_feedback(self):
+        content = _row_full(
+            "MC", "", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert [o.feedback for o in blocks[0].payload.answer_options] == [None, None]
+
+    def test_tf_feedback_pairs_with_true_false_by_position(self):
+        content = _row_full(
+            "TF",
+            "",
+            "The sky is blue.",
+            "1",
+            [],
+            feedbacks=["Correct!", "Incorrect."],
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        options = blocks[0].payload.answer_options
+        assert options[0].option_text == "True"
+        assert options[0].feedback == "Correct!"
+        assert options[1].option_text == "False"
+        assert options[1].feedback == "Incorrect."
+
+    def test_points_applies_to_fb_short_answer_too(self):
+        content = _row_full(
+            "FB", "1.5", "The chemical symbol for water is.", "H2O; water", []
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points == 1.5
+
+
 class TestParseQuestionRespondusCsvUnsupportedTypes:
     def test_fb_parses_to_short_answer(self):
         content = _row(

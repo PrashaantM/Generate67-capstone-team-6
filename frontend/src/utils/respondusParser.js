@@ -43,9 +43,31 @@
 // behavior -- reported as a warning, since Respondus itself warns about
 // this before completing an import, and the question remains importable.
 //
-// Title:/Points: lines and feedback lines (starting with ~ or @) are
-// recognized and discarded without being treated as question text or
-// reported as an issue. [HTML]...[/HTML] blocks are replaced by their
+// Title: lines are recognized and discarded without being treated as
+// question text or reported as an issue.
+//
+// "Points: <number>" sets the point value for the question it precedes and
+// every question after it, until the next Points: line changes it -- unlike
+// Type:, it is not consumed by a single question, and it may appear
+// anywhere in the file (even before the first question). A Points: line
+// with no valid decimal number is reported as a file-level warning and
+// otherwise ignored, leaving whatever value was previously in effect
+// (none, if it's the first Points: line in the file) unchanged.
+//
+// Feedback lines start with "~" (shown for a correct answer) or "@" (shown
+// for an incorrect answer), and need at least one space after the symbol to
+// be captured -- a line that merely starts with one of these characters
+// with no following space is treated as noise and dropped, same as before.
+// Placed before any answer choice, a feedback line is general feedback for
+// the whole question (~ sets generalFeedbackCorrect, @ sets
+// generalFeedbackIncorrect; multiple such lines are joined with a space).
+// Placed immediately after a specific answer choice, an "@" line is that
+// choice's own feedback instead -- there is no per-choice "~" form, and a
+// "~" line in that position is dropped. Feedback is only stored for
+// MC/TF/MR questions; Type: F (short answer) questions ignore any feedback
+// lines the same way they always could, though they still pick up Points:.
+//
+// [HTML]...[/HTML] blocks are replaced by their
 // extracted text content (HTML tags stripped) in a preprocessing pass over
 // the raw text, before any question or block parsing, since the block may
 // sit inline within a question or option line rather than on a line of its
@@ -69,6 +91,8 @@ const OPTION_RE = /^(\*)?([A-Za-z])[.)]\s+(.*)$/
 const TYPE_DECL_RE = /^Type:\s*(\S+)\s*$/i
 const TITLE_RE = /^Title:/i
 const POINTS_RE = /^Points:/i
+const POINTS_VALUE_RE = /^Points:\s*([0-9]+(?:\.[0-9]+)?)\s*$/i
+const FEEDBACK_LINE_RE = /^([~@])\s+(.*)$/
 const ANSWERS_HEADER_RE = /^Answers:\s*$/i
 const ANSWERS_ENTRY_RE = /^(\d+)[.)]\s+(.*)$/
 const IMG_TAG_RE = /\[img:\s*"([^"]*)"(?:\s+"([^"]*)")?\s*\]/gi
@@ -127,8 +151,14 @@ function stripImgTags (line) {
 }
 
 function isDiscardableContentLine (stripped) {
+  // Points: is handled earlier in buildRawBlocks's main loop (it carries
+  // forward across questions rather than belonging to one block), so it
+  // never reaches here. Title: and feedback (~/@) lines still land in a
+  // block's restLines -- finalizeBlock reads the feedback ones for their
+  // content; this function only decides they don't split into a new
+  // question the way an unrecognized stray line would.
   if (!stripped) return true
-  if (TITLE_RE.test(stripped) || POINTS_RE.test(stripped)) return true
+  if (TITLE_RE.test(stripped)) return true
   return stripped.startsWith('~') || stripped.startsWith('@')
 }
 
@@ -206,7 +236,10 @@ function resolveCorrectLabels (qType, labels, starredLabels, answerEntry, questi
 }
 
 function finalizeBlock (block, answerEntries) {
-  const { questionNumber, firstRow, declaredTypeRaw, wording, restLines, warnings: blockWarnings } = block
+  const {
+    questionNumber, firstRow, declaredTypeRaw, wording, restLines,
+    warnings: blockWarnings, points,
+  } = block
   const issues = []
   const entries = Array.isArray(answerEntries)
     ? answerEntries
@@ -230,20 +263,52 @@ function finalizeBlock (block, answerEntries) {
         correctLabels: [],
         issues: [`Unsupported question type (${declaredTypeRaw})`],
         warnings: [],
+        points,
+        generalFeedbackCorrect: null,
+        generalFeedbackIncorrect: null,
       }
     }
     declaredType = normalized
   }
 
   const questionTextParts = [wording.trim()]
+  // Each option is { label, text, starred, feedback }; feedback starts as
+  // null and is filled in by an "@" line encountered right after it.
   const options = []
   let seenOption = false
+  const generalFeedbackCorrectParts = []
+  const generalFeedbackIncorrectParts = []
 
   for (const [row, rawLine] of restLines) {
     const line = rawLine.trim()
     if (!line) continue
-    if (TITLE_RE.test(line) || POINTS_RE.test(line)) continue
-    if (line.startsWith('~') || line.startsWith('@')) continue
+    if (TITLE_RE.test(line)) continue
+
+    if (line.startsWith('~') || line.startsWith('@')) {
+      // Needs a space after the symbol to count as real feedback (per the
+      // Respondus format); without one it's noise, same as before.
+      const feedbackMatch = line.match(FEEDBACK_LINE_RE)
+      if (feedbackMatch) {
+        const symbol = feedbackMatch[1]
+        const text = feedbackMatch[2].trim()
+        if (text) {
+          if (seenOption) {
+            // Per-choice feedback attaches to the choice it directly
+            // follows. Only "@" has a defined meaning here -- Respondus
+            // has no per-choice "~" form, so a "~" this late is dropped.
+            if (symbol === '@' && options.length > 0) {
+              const last = options[options.length - 1]
+              last.feedback = last.feedback ? `${last.feedback} ${text}` : text
+            }
+          } else if (symbol === '~') {
+            generalFeedbackCorrectParts.push(text)
+          } else {
+            generalFeedbackIncorrectParts.push(text)
+          }
+        }
+      }
+      continue
+    }
 
     const optionMatch = line.match(OPTION_RE)
     if (optionMatch) {
@@ -252,6 +317,7 @@ function finalizeBlock (block, answerEntries) {
         label: optionMatch[2].toUpperCase(),
         text: optionMatch[3].trim(),
         starred: optionMatch[1] === '*',
+        feedback: null,
       })
       continue
     }
@@ -267,11 +333,20 @@ function finalizeBlock (block, answerEntries) {
   const questionText = questionTextParts.filter(Boolean).join(' ').trim()
   if (!questionText) issues.push('Missing question text')
 
+  const generalFeedbackCorrect = generalFeedbackCorrectParts.length > 0
+    ? generalFeedbackCorrectParts.join(' ')
+    : null
+  const generalFeedbackIncorrect = generalFeedbackIncorrectParts.length > 0
+    ? generalFeedbackIncorrectParts.join(' ')
+    : null
+
   // FR3.5: Type F = fill-in / short answer. Letter lines are accepted answer
   // strings, not displayed MC options. When inline answers are missing, fall
   // back to Answers: — all synonym lines for this question number, plus
   // comma/semicolon splits within each line.
   if (declaredType === 'F') {
+    // Feedback lines don't apply to Type: F (short answer); Points: still
+    // does, so `points` still flows into the returned object below.
     let acceptedAnswers = options
       .map((option) => ({ text: option.text, blankKey: null }))
       .filter((entry) => entry.text)
@@ -302,6 +377,9 @@ function finalizeBlock (block, answerEntries) {
       correctLabels: acceptedAnswers.map((entry) => entry.text),
       issues,
       warnings: [...blockWarnings],
+      points,
+      generalFeedbackCorrect: null,
+      generalFeedbackIncorrect: null,
     }
   }
 
@@ -330,9 +408,10 @@ function finalizeBlock (block, answerEntries) {
 
   // Displayed with contiguous labels (by position), not the source file's
   // own letters -- see indexToDisplayLabel.
-  const displayOptions = options.map(({ text }, index) => ({
+  const displayOptions = options.map(({ text, feedback }, index) => ({
     label: indexToDisplayLabel(index),
     text,
+    feedback,
   }))
 
   if (issues.length > 0) {
@@ -345,6 +424,9 @@ function finalizeBlock (block, answerEntries) {
       correctLabels: [],
       issues,
       warnings: [],
+      points,
+      generalFeedbackCorrect,
+      generalFeedbackIncorrect,
     }
   }
 
@@ -362,6 +444,9 @@ function finalizeBlock (block, answerEntries) {
       correctLabels: [],
       issues: [issue],
       warnings: [],
+      points,
+      generalFeedbackCorrect,
+      generalFeedbackIncorrect,
     }
   }
 
@@ -380,6 +465,9 @@ function finalizeBlock (block, answerEntries) {
     correctLabels,
     issues: [],
     warnings: warning ? [...blockWarnings, warning] : [...blockWarnings],
+    points,
+    generalFeedbackCorrect,
+    generalFeedbackIncorrect,
   }
 }
 
@@ -419,10 +507,15 @@ function buildRawBlocks (rawBodyLines) {
   })
 
   const rawBlocks = []
+  const fileWarnings = []
   let current = null
   let currentSeenOption = false
   let pendingTypeRaw = null
   let pendingTypeRow = null
+  // Unlike Type:, a Points: value is never "pending" for just the next
+  // question -- it applies from here on until another Points: line changes
+  // it, so it's tracked as running state rather than reset per block.
+  let currentPoints = null
 
   const total = bodyLines.length
   let index = 0
@@ -445,6 +538,24 @@ function buildRawBlocks (rawBodyLines) {
       continue
     }
 
+    const pointsMatch = stripped ? stripped.match(POINTS_RE) : null
+    if (pointsMatch) {
+      // A Points: line is always fully consumed as a directive -- it never
+      // becomes part of any block's restLines, and it neither opens nor
+      // closes a question block itself.
+      const valueMatch = stripped.match(POINTS_VALUE_RE)
+      if (valueMatch) {
+        currentPoints = Number(valueMatch[1])
+      } else {
+        fileWarnings.push({
+          row: offset,
+          message: `Points: line on line ${offset} has no valid numeric value and was ignored`,
+        })
+      }
+      index += 1
+      continue
+    }
+
     const numMatch = stripped ? stripped.match(QUESTION_START_RE) : null
     if (numMatch) {
       if (current) rawBlocks.push(current)
@@ -455,6 +566,7 @@ function buildRawBlocks (rawBodyLines) {
         wording: numMatch[2],
         restLines: [],
         warnings: lineWarnings.get(offset) ?? [],
+        points: currentPoints,
       }
       currentSeenOption = false
       pendingTypeRaw = null
@@ -501,6 +613,7 @@ function buildRawBlocks (rawBodyLines) {
         wording: stripped,
         restLines: [],
         warnings: lineWarnings.get(offset) ?? [],
+        points: currentPoints,
       }
       currentSeenOption = false
       index += 1
@@ -515,7 +628,7 @@ function buildRawBlocks (rawBodyLines) {
   }
 
   if (current) rawBlocks.push(current)
-  return rawBlocks
+  return { rawBlocks, fileWarnings }
 }
 
 // Returns { questions, noQuestionsFound, fileWarnings }. `questions` includes
@@ -555,7 +668,8 @@ export function parseRespondusText (text) {
     answersMap = {}
   }
 
-  const rawBlocks = buildRawBlocks(bodyLines)
+  const { rawBlocks, fileWarnings: blockWarnings } = buildRawBlocks(bodyLines)
+  fileWarnings.push(...blockWarnings)
 
   if (rawBlocks.length === 0) {
     return { questions: [], noQuestionsFound: true, fileWarnings: [] }

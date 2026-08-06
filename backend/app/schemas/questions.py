@@ -30,6 +30,9 @@ _TF_OPTION_TEXTS = ("true", "false")
 
 class AnswerOptionCreate(BaseModel):
     option_text: str = Field(..., min_length=1, max_length=2000)
+    # Respondus per-choice "@" feedback (MC/MA/TF only). Shown for this
+    # choice regardless of whether it's the correct answer.
+    feedback: Optional[str] = Field(default=None, max_length=2000)
 
     @field_validator("option_text")
     @classmethod
@@ -38,6 +41,14 @@ class AnswerOptionCreate(BaseModel):
         if not value:
             raise ValueError("option_text must not be blank")
         return value
+
+    @field_validator("feedback")
+    @classmethod
+    def feedback_strip(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
 
 
 class AcceptedAnswerCreate(BaseModel):
@@ -131,6 +142,16 @@ class QuestionCreate(BaseModel):
     status: QuestionStatus = "active"
     question_type: QuestionType = "mc"
 
+    # Respondus general feedback: "~" (shown for a correct answer) and "@"
+    # (shown for an incorrect answer), placed before any answer choice.
+    general_feedback_correct: Optional[str] = Field(default=None, max_length=5000)
+    general_feedback_incorrect: Optional[str] = Field(default=None, max_length=5000)
+
+    # Suggested point value (Respondus "Points:"). A bank-level default,
+    # distinct from exam_question.marks (the value actually used on a
+    # specific exam).
+    points: Optional[float] = Field(default=None, ge=0)
+
     # Reusable question_label rows to attach on creation, alongside the
     # legacy free-text topic above. Both are accepted and written
     # independently until the frontend cuts over to labels.
@@ -153,7 +174,12 @@ class QuestionCreate(BaseModel):
             raise ValueError("question_text must not be blank")
         return value
 
-    @field_validator("topic", "learning_outcome")
+    @field_validator(
+        "topic",
+        "learning_outcome",
+        "general_feedback_correct",
+        "general_feedback_incorrect",
+    )
     @classmethod
     def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -203,6 +229,9 @@ class QuestionUpdate(BaseModel):
     learning_outcome: Optional[str] = Field(default=None, max_length=255)
     status: QuestionStatus | None = None
     question_type: Optional[QuestionType] = None
+    general_feedback_correct: Optional[str] = Field(default=None, max_length=5000)
+    general_feedback_incorrect: Optional[str] = Field(default=None, max_length=5000)
+    points: Optional[float] = Field(default=None, ge=0)
 
     # When supplied, replaces the question's full set of assigned labels,
     # independently of the legacy topic field above.
@@ -228,7 +257,12 @@ class QuestionUpdate(BaseModel):
             raise ValueError("question_text must not be blank")
         return value
 
-    @field_validator("topic", "learning_outcome")
+    @field_validator(
+        "topic",
+        "learning_outcome",
+        "general_feedback_correct",
+        "general_feedback_incorrect",
+    )
     @classmethod
     def optional_text_strip(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
@@ -345,6 +379,7 @@ class AnswerOptionResponse(BaseModel):
     is_correct: bool
     is_displayed: bool = True
     blank_key: str | None = None
+    feedback: str | None = None
 
 
 class QuestionResponse(BaseModel):
@@ -353,6 +388,9 @@ class QuestionResponse(BaseModel):
     question_text: str
     difficulty: Optional[str] = None
     topic: Optional[str] = None
+    general_feedback_correct: Optional[str] = None
+    general_feedback_incorrect: Optional[str] = None
+    points: Optional[float] = None
     learning_outcome: Optional[str] = None
     status: QuestionStatus
     question_type: QuestionType = "mc"

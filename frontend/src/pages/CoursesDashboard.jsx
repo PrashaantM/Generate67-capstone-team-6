@@ -33,7 +33,9 @@ import CourseOfferingModal from '../components/courseOffering/CourseOfferingModa
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
 import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
+import ColumnResizer from '../components/common/ColumnResizer'
 import useExamCompletion from '../hooks/useExamCompletion'
+import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
@@ -70,30 +72,6 @@ const HISTORY_RESIZE_CURSORS = {
   se: 'nwse-resize',
 }
 const MAX_SIDEBAR_WIDTH = 560
-
-// The default split (28%/72%, via CSS) is represented by a null width —
-// only a user drag switches the sidebar to an explicit pixel width, and
-// resetting clears it back to null so the CSS default takes over again.
-function loadSidebarWidth() {
-  try {
-    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)
-    return raw ? Number(raw) : null
-  } catch {
-    return null
-  }
-}
-
-function saveSidebarWidth(width) {
-  try {
-    if (width == null) {
-      window.localStorage.removeItem(SIDEBAR_WIDTH_STORAGE_KEY)
-    } else {
-      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(width))
-    }
-  } catch {
-    // Ignore storage failures — the resize just won't persist across reloads.
-  }
-}
 
 // Once a finalized exam's date matches "today" it's flagged Ongoing and
 // pinned to the top of the list (see CourseExamCards). The pin itself is
@@ -176,49 +154,17 @@ export default function CoursesDashboard() {
 
   const selectedCourseId = searchParams.get('course')
 
-  const pageRef = useRef(null)
-  const [sidebarWidth, setSidebarWidth] = useState(() => loadSidebarWidth())
-  const [isResizing, setIsResizing] = useState(false)
-
-  function handleResizerMouseDown(event) {
-    event.preventDefault()
-    setIsResizing(true)
-  }
-
-  function handleResetLayout() {
-    setSidebarWidth(null)
-    saveSidebarWidth(null)
-  }
-
-  useEffect(() => {
-    if (!isResizing) return
-
-    function handleMouseMove(event) {
-      const pageEl = pageRef.current
-      if (!pageEl) return
-      const rect = pageEl.getBoundingClientRect()
-      const next = Math.min(
-        MAX_SIDEBAR_WIDTH,
-        Math.max(MIN_SIDEBAR_WIDTH, event.clientX - rect.left)
-      )
-      setSidebarWidth(next)
-    }
-
-    function handleMouseUp() {
-      setIsResizing(false)
-      setSidebarWidth((current) => {
-        saveSidebarWidth(current)
-        return current
-      })
-    }
-
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [isResizing])
+  const sidebarRef = useRef(null)
+  const {
+    widths: sidebarWidths,
+    resizingKey: resizingSidebar,
+    startResizing: startSidebarResizing,
+    resetWidth: resetSidebarWidth,
+  } = useResizableSplit(SIDEBAR_WIDTH_STORAGE_KEY, {
+    min: MIN_SIDEBAR_WIDTH,
+    max: MAX_SIDEBAR_WIDTH,
+  })
+  const sidebarWidth = sidebarWidths.sidebar ?? null
 
   const [course, setCourse] = useState(null)
   const [courseLoading, setCourseLoading] = useState(false)
@@ -1008,8 +954,9 @@ export default function CoursesDashboard() {
           : []
 
   return (
-    <div className={styles.page} ref={pageRef}>
+    <div className={styles.page}>
       <aside
+        ref={sidebarRef}
         className={styles.sidebar}
         style={sidebarWidth != null ? { flexBasis: sidebarWidth, maxWidth: sidebarWidth } : undefined}
         aria-label="Courses"
@@ -1093,28 +1040,15 @@ export default function CoursesDashboard() {
         </div>
       </aside>
 
-      <div
-        className={`${styles.resizer}${isResizing ? ' ' + styles.resizerActive : ''}`}
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize courses and workspace columns"
-        onMouseDown={handleResizerMouseDown}
-        onDoubleClick={handleResetLayout}
-        title="Drag to resize. Double-click to reset."
-      >
-        <span className={styles.resizerGrip} aria-hidden="true" />
-        {sidebarWidth != null && (
-          <button
-            type="button"
-            className={styles.resetLayoutBtn}
-            onClick={handleResetLayout}
-            title="Reset layout to default"
-            aria-label="Reset layout to default"
-          >
-            ⟲
-          </button>
-        )}
-      </div>
+      <ColumnResizer
+        className={styles.sidebarResizer}
+        active={resizingSidebar === 'sidebar'}
+        resettable={sidebarWidth != null}
+        onMouseDown={startSidebarResizing('sidebar', sidebarRef)}
+        onDoubleClick={() => resetSidebarWidth('sidebar')}
+        onReset={() => resetSidebarWidth('sidebar')}
+        ariaLabel="Resize courses and workspace columns"
+      />
 
       <section className={styles.workspace}>
         <div className={styles.detailsPanel} ref={detailsPanelRef}>

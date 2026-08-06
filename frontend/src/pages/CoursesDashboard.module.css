@@ -5,54 +5,6 @@
   min-height: 0;
 }
 
-/* ==================== COLUMN RESIZER ==================== */
-.resizer {
-  flex: 0 0 20px;
-  width: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  cursor: col-resize;
-  user-select: none;
-  touch-action: none;
-}
-
-.resizerGrip {
-  width: 4px;
-  height: 48px;
-  border-radius: 2px;
-  background: var(--border-strong);
-  transition: background-color 140ms ease;
-}
-.resizer:hover .resizerGrip,
-.resizer.resizerActive .resizerGrip {
-  background: var(--primary);
-}
-
-.resetLayoutBtn {
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 22px;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-}
-.resetLayoutBtn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
 /* ==================== LEFT SIDEBAR ==================== */
 .sidebar {
   flex: 0 0 28%;
@@ -1028,7 +980,7 @@
     max-width: none !important;
     flex: none !important;
   }
-  .resizer {
+  .sidebarResizer {
     display: none;
   }
   .bottomSplit {

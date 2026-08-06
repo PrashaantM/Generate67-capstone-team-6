@@ -45,9 +45,31 @@ choice A is treated as correct, matching Respondus behavior -- reported as
 a warning, since Respondus itself warns about this before completing an
 import, and the question remains importable.
 
-Title:/Points: lines and feedback lines (starting with ~ or @) are recognized
-and discarded without being treated as question text or reported as an
-issue. [HTML]...[/HTML] blocks are replaced by their extracted text content
+Title: lines are recognized and discarded without being treated as question
+text or reported as an issue.
+
+"Points: <number>" sets the point value for the question it precedes and
+every question after it, until the next Points: line changes it -- unlike
+Type:, it is not consumed by a single question, and it may appear anywhere
+in the file (even before the first question). A Points: line with no valid
+decimal number is reported as a file-level warning and otherwise ignored,
+leaving whatever value was previously in effect (none, if it's the first
+Points: line in the file) unchanged.
+
+Feedback lines start with "~" (shown for a correct answer) or "@" (shown
+for an incorrect answer), and need at least one space after the symbol to
+be captured -- a line that merely starts with one of these characters with
+no following space is treated as noise and dropped, same as before. Placed
+before any answer choice, a feedback line is general feedback for the whole
+question (~ sets general_feedback_correct, @ sets
+general_feedback_incorrect; multiple such lines are joined with a space).
+Placed immediately after a specific answer choice, an "@" line is that
+choice's own feedback instead -- there is no per-choice "~" form, and a "~"
+line in that position is dropped. Feedback is only stored for MC/TF/MR
+questions; Type: F (short answer) questions ignore any feedback lines the
+same way they always could, though they still pick up Points:.
+
+[HTML]...[/HTML] blocks are replaced by their extracted text content
 (HTML tags stripped) in a preprocessing pass over the raw text, before any
 question or block parsing, since the block may sit inline within a question
 or option line rather than on a line of its own. [img: "file"] tags are
@@ -82,6 +104,8 @@ _OPTION_RE = re.compile(r"^(\*)?([A-Za-z])[\.\)]\s+(.*)$")
 _TYPE_DECL_RE = re.compile(r"^Type:\s*(\S+)\s*$", re.IGNORECASE)
 _TITLE_RE = re.compile(r"^Title:", re.IGNORECASE)
 _POINTS_RE = re.compile(r"^Points:", re.IGNORECASE)
+_POINTS_VALUE_RE = re.compile(r"^Points:\s*([0-9]+(?:\.[0-9]+)?)\s*$", re.IGNORECASE)
+_FEEDBACK_LINE_RE = re.compile(r"^([~@])\s+(.*)$")
 _ANSWERS_HEADER_RE = re.compile(r"^Answers:\s*$", re.IGNORECASE)
 _ANSWERS_ENTRY_RE = re.compile(r"^(\d+)[\.\)]\s+(.*)$")
 _IMG_TAG_RE = re.compile(
@@ -103,15 +127,19 @@ _MISSING_ANSWER_WARNING = "No correct answer indicated; defaulted to A"
 class _RawBlock:
     __slots__ = (
         "declared_type_raw", "first_row", "question_number", "wording", "rest_lines", "warnings",
+        "points",
     )
 
-    def __init__(self, declared_type_raw, first_row, question_number, wording, warnings=None):
+    def __init__(
+        self, declared_type_raw, first_row, question_number, wording, warnings=None, points=None,
+    ):
         self.declared_type_raw = declared_type_raw
         self.first_row = first_row
         self.question_number = question_number
         self.wording = wording
         self.rest_lines: list[tuple[int, str]] = []
         self.warnings: list[str] = warnings if warnings is not None else []
+        self.points = points
 
 
 class _HtmlTextExtractor(HTMLParser):
@@ -165,14 +193,20 @@ def _strip_img_tags(line: str) -> tuple[str, list[str]]:
 
 
 def _is_discardable_content_line(stripped: str) -> bool:
+    # Points: is handled earlier in _build_raw_blocks's main loop (it carries
+    # forward across questions rather than belonging to one block), so it
+    # never reaches here. Title: and feedback (~/@) lines still land in a
+    # block's rest_lines -- _finalize_block reads the feedback ones for their
+    # content; this function only decides they don't split into a new
+    # question the way an unrecognized stray line would.
     if not stripped:
         return True
-    if _TITLE_RE.match(stripped) or _POINTS_RE.match(stripped):
+    if _TITLE_RE.match(stripped):
         return True
     return stripped.startswith("~") or stripped.startswith("@")
 
 
-def _is_tf_choice_set(options: list[tuple[str, str, bool]]) -> bool:
+def _is_tf_choice_set(options: list[list]) -> bool:
     if len(options) != 2:
         return False
     first_text = options[0][1].strip().lower()
@@ -257,16 +291,42 @@ def _finalize_block(
 
     question_text_parts: list[str] = [block.wording.strip()]
 
-    options: list[tuple[str, str, bool]] = []
+    # Each option is [label, text, starred, feedback]; feedback starts as
+    # None and is filled in by an "@" line encountered right after it. A
+    # list (not a tuple) so an already-appended entry can be mutated when
+    # its feedback line follows.
+    options: list[list] = []
     seen_option = False
+    general_feedback_correct_parts: list[str] = []
+    general_feedback_incorrect_parts: list[str] = []
 
     for row, raw_line in block.rest_lines:
         line = raw_line.strip()
         if not line:
             continue
-        if _TITLE_RE.match(line) or _POINTS_RE.match(line):
+        if _TITLE_RE.match(line):
             continue
+
         if line.startswith("~") or line.startswith("@"):
+            # Needs a space after the symbol to count as real feedback (per
+            # the Respondus format); without one it's noise, same as before.
+            feedback_match = _FEEDBACK_LINE_RE.match(line)
+            if feedback_match:
+                symbol = feedback_match.group(1)
+                text = feedback_match.group(2).strip()
+                if text:
+                    if seen_option:
+                        # Per-choice feedback attaches to the choice it
+                        # directly follows. Only "@" has a defined meaning
+                        # here -- Respondus has no per-choice "~" form, so a
+                        # "~" this late is dropped.
+                        if symbol == "@" and options:
+                            existing = options[-1][3]
+                            options[-1][3] = f"{existing} {text}" if existing else text
+                    elif symbol == "~":
+                        general_feedback_correct_parts.append(text)
+                    else:
+                        general_feedback_incorrect_parts.append(text)
             continue
 
         option_match = _OPTION_RE.match(line)
@@ -275,7 +335,7 @@ def _finalize_block(
             starred = option_match.group(1) == "*"
             label = option_match.group(2).upper()
             text = option_match.group(3).strip()
-            options.append((label, text, starred))
+            options.append([label, text, starred, None])
             continue
 
         if not seen_option:
@@ -288,13 +348,22 @@ def _finalize_block(
     if not question_text:
         issues.append("Missing question text")
 
+    general_feedback_correct = (
+        " ".join(general_feedback_correct_parts) if general_feedback_correct_parts else None
+    )
+    general_feedback_incorrect = (
+        " ".join(general_feedback_incorrect_parts) if general_feedback_incorrect_parts else None
+    )
+
     # FR3.5: Type F = fill-in-the-blank / short answer. Letter lines are
     # accepted answer strings, not displayed MC options. When inline answers
     # are missing, fall back to the Answers: section — which may list multiple
     # synonym lines for the same question number, and/or comma-separated
     # synonyms on a single line.
     if declared_type == "F":
-        accepted_texts = [text for _, text, _ in options if text.strip()]
+        # Feedback lines don't apply to Type: F (short answer); Points: still
+        # does, so block.points still flows into payload_data below.
+        accepted_texts = [text for _, text, _, _ in options if text.strip()]
         if not accepted_texts and answer_entries:
             accepted_texts = []
             for entry in answer_entries:
@@ -305,7 +374,7 @@ def _finalize_block(
                 )
         if len(accepted_texts) < 1:
             issues.append("Type: F requires at least one accepted answer")
-        for _, text, _ in options:
+        for _, text, _, _ in options:
             if not text:
                 issues.append("Empty accepted answer text")
         if issues:
@@ -327,6 +396,7 @@ def _finalize_block(
                 AcceptedAnswerCreate(answer_text=text).model_dump()
                 for text in accepted_texts
             ],
+            "points": block.points,
         }
         try:
             payload = QuestionCreate.model_validate(payload_data)
@@ -357,15 +427,15 @@ def _finalize_block(
     if len(options) < 2:
         issues.append("At least two answer options are required")
 
-    labels = [label for label, _, _ in options]
+    labels = [label for label, _, _, _ in options]
     if len(set(labels)) != len(labels):
         issues.append("Duplicate answer option label")
 
-    for label, text, _ in options:
+    for label, text, _, _ in options:
         if not text:
             issues.append(f"Empty option text for option {label}")
 
-    star_indices = [index for index, (_, _, starred) in enumerate(options) if starred]
+    star_indices = [index for index, (_, _, starred, _) in enumerate(options) if starred]
     if len(star_indices) > 1 and declared_type != "MR":
         issues.append(
             "Multiple correct answers marked with * for a question not "
@@ -411,14 +481,16 @@ def _finalize_block(
 
     stored_type = {"MC": "mc", "TF": "tf", "MR": "ma"}[q_type]
     if q_type == "TF":
-        # Canonicalize T/F / True/False spellings for schema + bank storage.
+        # Canonicalize T/F / True/False spellings for schema + bank storage,
+        # but keep whatever feedback the source attached to each choice.
         answer_options = [
-            AnswerOptionCreate(option_text="True"),
-            AnswerOptionCreate(option_text="False"),
+            AnswerOptionCreate(option_text="True", feedback=options[0][3]),
+            AnswerOptionCreate(option_text="False", feedback=options[1][3]),
         ]
     else:
         answer_options = [
-            AnswerOptionCreate(option_text=text) for _, text, _ in options
+            AnswerOptionCreate(option_text=text, feedback=feedback)
+            for _, text, _, feedback in options
         ]
     payload_data = {
         "question_text": question_text,
@@ -429,6 +501,9 @@ def _finalize_block(
         "question_type": stored_type,
         "answer_options": answer_options,
         "correct_option_indices": correct_indices,
+        "general_feedback_correct": general_feedback_correct,
+        "general_feedback_incorrect": general_feedback_incorrect,
+        "points": block.points,
     }
 
     try:
@@ -538,6 +613,11 @@ def _build_raw_blocks(
     current_seen_option = False
     pending_type_raw: Optional[str] = None
     pending_type_row: Optional[int] = None
+    # Unlike Type:, a Points: value is never "pending" for just the next
+    # question -- it applies from here on until another Points: line
+    # changes it, so it's tracked as running state rather than reset per
+    # block.
+    current_points: Optional[float] = None
 
     def _discard_pending_type() -> None:
         # A "Type:" declaration only ever applies to the question number
@@ -577,6 +657,27 @@ def _build_raw_blocks(
             index += 1
             continue
 
+        points_match = _POINTS_RE.match(stripped) if stripped else None
+        if points_match:
+            # A Points: line is always fully consumed as a directive -- it
+            # never becomes part of any block's rest_lines, and it neither
+            # opens nor closes a question block itself.
+            value_match = _POINTS_VALUE_RE.match(stripped)
+            if value_match:
+                current_points = float(value_match.group(1))
+            else:
+                file_warnings.append(
+                    QuestionImportRowError(
+                        row=offset,
+                        message=(
+                            f"Points: line on line {offset} has no valid "
+                            "numeric value and was ignored"
+                        ),
+                    )
+                )
+            index += 1
+            continue
+
         num_match = _QUESTION_START_RE.match(stripped) if stripped else None
         if num_match:
             if current is not None:
@@ -587,6 +688,7 @@ def _build_raw_blocks(
                 question_number=int(num_match.group(1)),
                 wording=num_match.group(2),
                 warnings=line_warnings.get(offset, []),
+                points=current_points,
             )
             current_seen_option = False
             pending_type_raw = None
@@ -629,6 +731,7 @@ def _build_raw_blocks(
                 question_number=None,
                 wording=stripped,
                 warnings=line_warnings.get(offset, []),
+                points=current_points,
             )
             current_seen_option = False
             index += 1
@@ -696,8 +799,8 @@ def parse_question_respondus(
         answers_map = {}
         entry_rows = {}
 
-    raw_blocks, type_warnings = _build_raw_blocks(body_lines)
-    file_warnings.extend(type_warnings)
+    raw_blocks, block_warnings = _build_raw_blocks(body_lines)
+    file_warnings.extend(block_warnings)
 
     if not raw_blocks:
         return [], [QuestionImportRowError(row=1, message="Respondus file has no question rows")], []

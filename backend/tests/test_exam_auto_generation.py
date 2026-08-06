@@ -14,6 +14,7 @@ from app.services.exam_auto_generation import (
     apply_difficulty_distribution,
     calculate_marks_by_difficulty,
     normalize_distribution,
+    resolve_default_marks,
 )
 
 
@@ -45,6 +46,56 @@ class TestDistributionHelpers:
     def test_calculate_marks_by_difficulty_uses_custom_map(self):
         custom = {"easy": Decimal("2.5"), "medium": Decimal("4"), "hard": Decimal("6")}
         assert calculate_marks_by_difficulty("medium", custom) == Decimal("4")
+
+
+class TestResolveDefaultMarks:
+    def test_falls_back_to_difficulty_default_with_no_points_or_override(self):
+        assert resolve_default_marks(None, "medium") == DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+
+    def test_uses_points_when_no_override_is_given(self):
+        assert resolve_default_marks(Decimal("2.5"), "easy") == Decimal("2.5")
+
+    def test_zero_points_falls_back_to_difficulty_default_instead_of_zero_marks(self):
+        # points == 0 is a legitimate bank-level "ungraded" default (see
+        # QuestionCreate.points), but exam_question.marks must stay positive
+        # -- Finalize rejects any active question with marks <= 0 -- so this
+        # must land on the difficulty default, not propagate a 0.
+        assert resolve_default_marks(Decimal("0"), "medium") == DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+        assert resolve_default_marks(0, "hard") == Decimal("3")
+
+    def test_uses_points_when_marks_by_difficulty_is_none(self):
+        assert resolve_default_marks(Decimal("4"), "hard", None) == Decimal("4")
+
+    def test_explicit_override_for_this_difficulty_wins_over_points(self):
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(Decimal("2.5"), "easy", override) == Decimal("9")
+
+    def test_points_wins_when_override_does_not_cover_this_difficulty(self):
+        # A partial marks_by_difficulty override (only "easy" here) doesn't
+        # count as an explicit decision for "medium" -- points still applies.
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(Decimal("2.5"), "medium", override) == Decimal("2.5")
+
+    def test_partial_override_falls_through_to_difficulty_default_for_uncovered_level(self):
+        # A partial marks_by_difficulty override (only "easy" here) doesn't
+        # cover "medium", and there's no points either -- this must land on
+        # DEFAULT_MARKS_BY_DIFFICULTY["medium"], not calculate_marks_by_
+        # difficulty's flat-1 fallback for a key its dict doesn't contain.
+        # This is exactly the case the auto-generation UI produces whenever
+        # an instructor edits only one difficulty's marks field.
+        override = {"easy": Decimal("9")}
+        expected = DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+        assert resolve_default_marks(None, "medium", override) == expected
+
+    def test_partial_override_does_not_leak_into_an_uncovered_level_with_custom_values(self):
+        # Same as above but with a non-default custom map, to prove the
+        # fallback truly ignores the caller's partial dict for an uncovered
+        # difficulty rather than merely happening to match the default.
+        override = {"easy": Decimal("9")}
+        assert resolve_default_marks(None, "hard", override) == Decimal("3")
+
+    def test_accepts_a_float_points_value(self):
+        assert resolve_default_marks(2.5, "easy") == Decimal("2.5")
 
 
 class TestApplyDifficultyDistribution:

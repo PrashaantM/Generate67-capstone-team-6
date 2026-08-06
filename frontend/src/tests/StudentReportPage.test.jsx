@@ -110,11 +110,17 @@ const REPORT = {
       question_number: 1,
       question_text: "Which answer is correct?",
       topics: ["Testing"],
-      selected_answer: { label: "B", text: "Selected answer" },
+      selected_answer: {
+        label: "B",
+        text: "Selected answer",
+        feedback: "Not quite.",
+      },
       correct_answers: [{ label: "A", text: "Correct answer" }],
       is_correct: false,
       marks_awarded: 0,
       marks_possible: 1,
+      general_feedback_correct: "Nice work.",
+      general_feedback_incorrect: "Review chapter 2.",
       item_difficulty: 0.5,
       point_biserial: 0.25,
       point_biserial_unavailable_reason: null,
@@ -163,6 +169,9 @@ describe("StudentReportPage", () => {
     expect(screen.getByText("fatima@example.edu")).toBeInTheDocument();
     expect(screen.getByText("B — Selected answer")).toBeInTheDocument();
     expect(screen.getByText("A — Correct answer")).toBeInTheDocument();
+    expect(screen.getByText("Not quite.")).toBeInTheDocument();
+    expect(screen.getByText("Review chapter 2.")).toBeInTheDocument();
+    expect(screen.queryByText("Nice work.")).not.toBeInTheDocument();
     expect(screen.getByText("0.5000")).toBeInTheDocument();
     expect(screen.getAllByText("0.2500")).toHaveLength(2);
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);

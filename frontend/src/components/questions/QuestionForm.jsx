@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { formatCorrectAnswerLabel } from './correctAnswerLabels'
 import QuestionLabelPicker from './QuestionLabelPicker'
 import DifficultySelector from './DifficultySelector'
 import DifficultyBadge from './DifficultyBadge'
 import Tooltip from '../common/Tooltip'
+import ColumnResizer from '../common/ColumnResizer'
+import useResizableSplit from '../../hooks/useResizableSplit'
 import styles from './QuestionForm.module.css'
 
 // Answer options start at a fixed A-E bubble-sheet layout; unused slots
@@ -17,9 +19,51 @@ function padToMinOptions (options) {
   return next
 }
 
+// Mirrors padToMinOptions but for the per-option "is its feedback box
+// expanded" flags, which need to grow/shrink in lockstep with options/
+// optionFeedback whenever a slot is added or removed.
+function padBooleans (values) {
+  const next = values ? [...values] : []
+  while (next.length < MIN_OPTION_SLOTS) next.push(false)
+  return next
+}
+
+// Grows a feedback textarea to fit its content instead of scrolling --
+// called both on mount (via ref, so an existing value is sized correctly
+// right away) and on every keystroke (via onChange).
+function autoResizeTextarea (element) {
+  if (!element) return
+  element.style.height = 'auto'
+  element.style.height = `${element.scrollHeight}px`
+}
+
 const MIN_FILL_IN_OPTIONS = 2
 const MAX_FILL_IN_OPTIONS = 12
 const MAX_CLOZE_BLANKS = 8
+
+// Points must be a plain non-negative number: strips +/- (a native number
+// input otherwise accepts a leading sign even though negative/explicit-
+// positive values are meaningless here) and truncates to at most 2 decimal
+// places (matching the points NUMERIC(6,2) column, which would otherwise
+// silently round anything more precise).
+function sanitizePointsInput (raw) {
+  const withoutSigns = raw.replace(/[+-]/g, '')
+  const match = withoutSigns.match(/^\d*(\.\d{0,2})?/)
+  return match ? match[0] : ''
+}
+
+// Blocks +/- at the keystroke itself. A controlled <input type="number">
+// reports event.target.value as '' for a not-yet-valid sequence like "+-1"
+// (two sign characters in a row), and since sanitizePointsInput's onChange
+// result is also '', React sees no change in the "value" prop and skips
+// re-rendering the DOM node -- leaving the browser's own display of the
+// invalid text in place even though state never adopted it. Stopping the
+// keystroke before it lands avoids that stuck-invalid-text case entirely.
+function blockPointsSignKeys (event) {
+  if (event.key === '+' || event.key === '-') {
+    event.preventDefault()
+  }
+}
 
 function letterLabel (index) {
   return String.fromCharCode(65 + index)
@@ -130,6 +174,10 @@ function flattenClozeBlanks (blanks) {
 }
 
 
+const COLUMN_WIDTHS_STORAGE_KEY = 'questionForm.columnWidths'
+const MIN_FORM_COLUMN_WIDTH = 260
+const MAX_FORM_COLUMN_WIDTH = 900
+
 function TrashIcon () {
   return (
     <svg
@@ -159,6 +207,36 @@ export default function QuestionForm ({
      messages stay quiet until then, then update live as fields change. */
   const [saveAttempted, setSaveAttempted] = useState(false)
 
+  // Scoped so "scroll to the first error" (see handleSave) only ever
+  // searches inside this form, never some unrelated alert elsewhere on
+  // the page (e.g. a notification toast).
+  const formRef = useRef(null)
+
+  // Draggable dividers between the question/settings/preview columns, same
+  // shared drag-to-resize + double-click-to-reset splitter as the Courses
+  // page's sidebar. The preview column always fills whatever space is left,
+  // so only the question and settings columns get an explicit width.
+  const questionColumnRef = useRef(null)
+  const metaColumnRef = useRef(null)
+  const { widths: columnWidths, resizingKey: resizingColumn, startResizing, resetWidth } =
+    useResizableSplit(COLUMN_WIDTHS_STORAGE_KEY, {
+      min: MIN_FORM_COLUMN_WIDTH,
+      max: MAX_FORM_COLUMN_WIDTH,
+    })
+
+  // Bumped on every failed save click -- the effect below reacts to the
+  // change (not to a boolean, which could stay the same across two failed
+  // clicks in a row and never re-fire) and scrolls to whichever error is
+  // now first in the freshly-rendered form.
+  const [scrollToErrorToken, setScrollToErrorToken] = useState(0)
+
+  // Set once from `initial` and never changes for the life of this form
+  // instance -- how many exams this question is already attached to, if
+  // any. Mirrors update_question's changes_exam_content check on the
+  // backend (question_text/question_type/answer_options are rejected once
+  // a question is exam-attached; everything else stays editable).
+  const examCoverageCount = initial?.examCoverageCount ?? 0
+
   /* Form state */
   const [questionType, setQuestionType] = useState(
     initial?.questionType ?? 'mc'
@@ -168,6 +246,21 @@ export default function QuestionForm ({
     questionType === 'tf'
       ? (initial?.options ?? ['True', 'False'])
       : padToMinOptions(initial?.options)
+  )
+  const [optionFeedback, setOptionFeedback] = useState(() =>
+    questionType === 'tf'
+      ? (initial?.optionFeedback ?? ['', ''])
+      : padToMinOptions(initial?.optionFeedback)
+  )
+  // Each option's feedback box starts expanded only if it already has
+  // content (e.g. editing a question that has feedback set) -- otherwise
+  // collapsed behind the "Feedback ▸" toggle. Kept in sync with
+  // options/optionFeedback's length everywhere those change.
+  const [feedbackOpen, setFeedbackOpen] = useState(() =>
+    (questionType === 'tf'
+      ? (initial?.optionFeedback ?? ['', ''])
+      : padToMinOptions(initial?.optionFeedback)
+    ).map((text) => Boolean((text || '').trim()))
   )
   const [correct, setCorrect] = useState(initial?.correct ?? [])
   const [shortAnswerOptions, setShortAnswerOptions] = useState(() =>
@@ -182,6 +275,16 @@ export default function QuestionForm ({
   const [labels, setLabels] = useState(initial?.labels ?? [])
   const [outcome, setOutcome] = useState(initial?.outcome ?? '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
+  // General feedback has no UI here anymore -- per-option feedback (see
+  // optionFeedback above) replaces it for questions edited through this
+  // form. Not state (nothing edits it), just passed through unchanged so
+  // resaving a Respondus-imported question that already has general
+  // feedback set doesn't silently wipe it.
+  const generalFeedbackCorrect = initial?.generalFeedbackCorrect ?? ''
+  const generalFeedbackIncorrect = initial?.generalFeedbackIncorrect ?? ''
+  const [points, setPoints] = useState(
+    initial?.points != null ? String(initial.points) : ''
+  )
 
   // Keep cloze blank cards in sync with (a)/(b)/… markers in the prompt so
   // instructors cannot define answers for blanks the question text never shows.
@@ -200,6 +303,16 @@ export default function QuestionForm ({
     })
     return undefined
   }, [prompt, questionType])
+
+  // Runs after a failed save click (see handleSave) re-renders the form
+  // with error messages visible, and scrolls to whichever [role="alert"]
+  // now appears first in the DOM -- the exam-locked banner is role="status"
+  // instead specifically so it can't be mistaken for a validation error here.
+  useEffect(() => {
+    if (scrollToErrorToken === 0) return
+    const firstError = formRef.current?.querySelector('[role="alert"]')
+    firstError?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [scrollToErrorToken])
 
   const isFillIn =
     questionType === 'short_answer' || questionType === 'cloze'
@@ -271,9 +384,13 @@ export default function QuestionForm ({
 
   const difficultyOK = difficulty !== ''
 
+  const trimmedPoints = points.trim()
+  const pointsValue = trimmedPoints === '' ? null : Number(trimmedPoints)
+  const pointsOK = trimmedPoints === '' || (Number.isFinite(pointsValue) && pointsValue >= 0)
+
   const canSave = isFillIn
-    ? promptOK && acceptedOK && difficultyOK
-    : promptOK && optionsOK && correctOK && difficultyOK
+    ? promptOK && acceptedOK && difficultyOK && pointsOK
+    : promptOK && optionsOK && correctOK && difficultyOK && pointsOK
 
   const acceptedAnswersError = (() => {
     if (!saveAttempted || !isFillIn || acceptedOK) return null
@@ -301,6 +418,8 @@ export default function QuestionForm ({
   function addOption () {
     if (options.length >= 26) return
     setOptions(current => [...current, ''])
+    setOptionFeedback(current => [...current, ''])
+    setFeedbackOpen(current => [...current, false])
   }
 
   function updateOption (index, value) {
@@ -317,11 +436,31 @@ export default function QuestionForm ({
     }
   }
 
+  function updateOptionFeedback (index, value) {
+    setOptionFeedback(current =>
+      current.map((feedback, feedbackIndex) =>
+        feedbackIndex === index ? value : feedback
+      )
+    )
+  }
+
+  function toggleFeedbackOpen (index) {
+    setFeedbackOpen(current =>
+      current.map((open, openIndex) => (openIndex === index ? !open : open))
+    )
+  }
+
   function removeOption (index) {
     if (index < MIN_OPTION_SLOTS) return
 
     setOptions(current =>
       current.filter((_, optionIndex) => optionIndex !== index)
+    )
+    setOptionFeedback(current =>
+      current.filter((_, feedbackIndex) => feedbackIndex !== index)
+    )
+    setFeedbackOpen(current =>
+      current.filter((_, openIndex) => openIndex !== index)
     )
 
     setCorrect(current =>
@@ -357,7 +496,10 @@ export default function QuestionForm ({
   function handleSave () {
     setSaveAttempted(true)
 
-    if (!canSave) return
+    if (!canSave) {
+      setScrollToErrorToken(token => token + 1)
+      return
+    }
 
     // Blank option slots (e.g. an unused D/E) are dropped before saving;
     // correct-answer indexes are remapped to match the filtered list so
@@ -373,17 +515,24 @@ export default function QuestionForm ({
       : correct
         .map(index => filledIndices.indexOf(index))
         .filter(index => index !== -1)
+    const savedOptionFeedback = isFillIn
+      ? optionFeedback.map(feedback => feedback.trim())
+      : filledIndices.map(index => optionFeedback[index].trim())
 
     onSave({
       prompt: normalizedPrompt,
       questionType,
       options: savedOptions,
+      optionFeedback: savedOptionFeedback,
       correct: savedCorrect,
       acceptedAnswers: filledAccepted,
       difficulty,
       labels,
       outcome: outcome.trim(),
       status,
+      generalFeedbackCorrect: generalFeedbackCorrect.trim(),
+      generalFeedbackIncorrect: generalFeedbackIncorrect.trim(),
+      points: pointsValue,
     })
   }
 
@@ -396,6 +545,7 @@ export default function QuestionForm ({
 
   return (
     <div
+      ref={formRef}
       className={`${styles.form} ${styles.formWide}`}
       role="dialog"
       aria-modal="true"
@@ -407,9 +557,28 @@ export default function QuestionForm ({
           : 'Create Question'}
       </h2>
 
+      {examCoverageCount > 0 && (
+        // status, not alert -- this banner is persistent (not a
+        // saveAttempted validation error), and must not be the element
+        // handleSave's scroll-to-first-error effect latches onto.
+        <p className={styles.examLockedBanner} role="status">
+          Used in {examCoverageCount} exam{examCoverageCount === 1 ? '' : 's'} —
+          question text, question type, and answer options can no longer be
+          changed. Difficulty, points, feedback, labels, and status can still
+          be edited.
+        </p>
+      )}
+
       <div className={styles.formGrid}>
-        <div className={styles.formMain}>
-          <div className={styles.questionColumn}>
+          <div
+            className={styles.questionColumn}
+            ref={questionColumnRef}
+            style={
+              columnWidths.question != null
+                ? { '--question-col-flex': `0 0 ${columnWidths.question}px` }
+                : undefined
+            }
+          >
             <div className={styles.section}>
               <label className={styles.label} htmlFor="question-type">
                 QUESTION TYPE
@@ -469,12 +638,16 @@ export default function QuestionForm ({
                   }
                   if (nextType === 'tf') {
                     setOptions(['True', 'False'])
+                    setOptionFeedback(current => [current[0] ?? '', current[1] ?? ''])
+                    setFeedbackOpen(current => [current[0] ?? false, current[1] ?? false])
                     setCorrect([0])
                   } else if (questionType === 'tf') {
                     // Leaving the fixed True/False layout — start fresh with
                     // the standard 5-slot A-E layout instead of carrying
                     // over "True"/"False".
                     setOptions(padToMinOptions([]))
+                    setOptionFeedback(padToMinOptions([]))
+                    setFeedbackOpen(padBooleans([]))
                     setCorrect([])
                   }
                 }}
@@ -745,8 +918,8 @@ export default function QuestionForm ({
                 const cannotDelete = index < MIN_OPTION_SLOTS
 
                 return (
+                  <React.Fragment key={index}>
                   <div
-                    key={index}
                     className={`${styles.optionRow}${
                       correct.includes(index)
                         ? ` ${styles.selectedOption}`
@@ -804,6 +977,40 @@ export default function QuestionForm ({
                     )}
                     {questionType === 'tf' && <span />}
                   </div>
+                  <div className={styles.optionFeedbackRow}>
+                    <button
+                      type="button"
+                      className={styles.feedbackToggle}
+                      onClick={() => toggleFeedbackOpen(index)}
+                      aria-expanded={Boolean(feedbackOpen[index])}
+                    >
+                      <span
+                        className={`${styles.feedbackToggleArrow}${
+                          feedbackOpen[index] ? ` ${styles.feedbackToggleArrowOpen}` : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        ▸
+                      </span>
+                      Feedback
+                    </button>
+
+                    {feedbackOpen[index] && (
+                      <textarea
+                        className={`${styles.textarea} ${styles.optionFeedbackInput}`}
+                        placeholder="Explain Why"
+                        rows={1}
+                        value={optionFeedback[index] ?? ''}
+                        aria-label={`Explain why for option ${label}`}
+                        ref={autoResizeTextarea}
+                        onChange={event => {
+                          updateOptionFeedback(index, event.target.value)
+                          autoResizeTextarea(event.target)
+                        }}
+                      />
+                    )}
+                  </div>
+                  </React.Fragment>
                 )
               })}
 
@@ -856,7 +1063,25 @@ export default function QuestionForm ({
             )}
           </div>
 
-          <div className={styles.metaColumn}>
+          <ColumnResizer
+            className={styles.formColumnResizer}
+            active={resizingColumn === 'question'}
+            resettable={columnWidths.question != null}
+            onMouseDown={startResizing('question', questionColumnRef)}
+            onDoubleClick={() => resetWidth('question')}
+            onReset={() => resetWidth('question')}
+            ariaLabel="Resize question and settings columns"
+          />
+
+          <div
+            className={styles.metaColumn}
+            ref={metaColumnRef}
+            style={
+              columnWidths.meta != null
+                ? { '--meta-col-flex': `0 0 ${columnWidths.meta}px` }
+                : undefined
+            }
+          >
             {/* Metadata */}
             <div className={styles.card}>
               <label className={styles.label}>
@@ -873,6 +1098,33 @@ export default function QuestionForm ({
                 {saveAttempted && !difficultyOK && (
                   <p className={styles.error} role="alert">
                     Select a difficulty.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className={styles.card}>
+              <label className={styles.label} htmlFor="points">
+                POINTS (OPTIONAL)
+              </label>
+
+              <input
+                id="points"
+                type="number"
+                min="0"
+                step="0.01"
+                className={styles.input}
+                placeholder="e.g. 2"
+                value={points}
+                onChange={event => setPoints(sanitizePointsInput(event.target.value))}
+                onKeyDown={blockPointsSignKeys}
+                aria-invalid={saveAttempted && !pointsOK}
+              />
+
+              <div className={styles.errorSlot}>
+                {saveAttempted && !pointsOK && (
+                  <p className={styles.error} role="alert">
+                    Points must be zero or greater, if set.
                   </p>
                 )}
               </div>
@@ -929,9 +1181,18 @@ export default function QuestionForm ({
               <div className={styles.errorSlot} />
             </div>
           </div>
-        </div>
 
-        <div className={styles.previewColumn}>
+          <ColumnResizer
+            className={styles.formColumnResizer}
+            active={resizingColumn === 'meta'}
+            resettable={columnWidths.meta != null}
+            onMouseDown={startResizing('meta', metaColumnRef)}
+            onDoubleClick={() => resetWidth('meta')}
+            onReset={() => resetWidth('meta')}
+            ariaLabel="Resize settings and preview columns"
+          />
+
+          <div className={styles.previewColumn}>
           <div className={`${styles.card} ${styles.previewCard}`}>
             <h3 className={styles.previewCardTitle}>
               PREVIEW
@@ -946,6 +1207,9 @@ export default function QuestionForm ({
               </span>
               <span>
                 Status: <strong>{status.toUpperCase()}</strong>
+              </span>
+              <span>
+                Points: <strong>{pointsValue != null ? pointsValue : 'NONE'}</strong>
               </span>
             </div>
 
@@ -1015,28 +1279,43 @@ export default function QuestionForm ({
               </p>
 
               <div className={styles.previewOptions}>
-                {previewOptions.map(({ text, index }) => (
-                  <div
-                    key={index}
-                    className={`${styles.previewOption}${
-                      correct.includes(index)
-                        ? ` ${styles.correctOption}`
-                        : ''
-                    }`}
-                  >
-                    <span className={styles.previewLetter}>
-                      {String.fromCharCode(65 + index)}.
-                    </span>
+                {previewOptions.map(({ text, index }) => {
+                  const feedback = (optionFeedback[index] || '').trim()
+                  return (
+                    <React.Fragment key={index}>
+                      <div
+                        className={`${styles.previewOption}${
+                          correct.includes(index)
+                            ? ` ${styles.correctOption}`
+                            : ''
+                        }`}
+                      >
+                        <span className={styles.previewLetter}>
+                          {String.fromCharCode(65 + index)}.
+                        </span>
 
-                    <span>{text}</span>
+                        <span>{text}</span>
 
-                    {correct.includes(index) && (
-                      <span className={styles.correctMark}>
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                ))}
+                        {correct.includes(index) && (
+                          <span className={styles.correctMark}>
+                            ✓
+                          </span>
+                        )}
+                      </div>
+
+                      {feedback && (
+                        <div
+                          className={`${styles.previewOption} ${styles.previewOptionFeedbackRow}`}
+                        >
+                          <span />
+                          <span className={styles.previewOptionFeedback}>
+                            {feedback}
+                          </span>
+                        </div>
+                      )}
+                    </React.Fragment>
+                  )
+                })}
               </div>
                 </>
               )}

@@ -1,0 +1,54 @@
+.resizer {
+  flex: 0 0 20px;
+  width: 20px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Full-height line (not a short centered grip) in --text-3 -- a floating
+   segment with nothing else nearby to anchor against needs more contrast
+   than a bordered edge does to read clearly in dark/grey mode, and needs
+   its full length to stay easy to spot while scrolled partway down a tall
+   section; --border-strong (tuned for bordered edges) and a short grip both
+   all but disappear there. */
+.grip {
+  width: 2px;
+  height: 100%;
+  background: var(--text-3);
+  transition: background-color 140ms ease;
+}
+
+.resizer:hover .grip,
+.resizer.active .grip {
+  background: var(--primary);
+}
+
+.resetBtn {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.resetBtn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}

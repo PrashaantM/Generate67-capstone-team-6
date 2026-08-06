@@ -574,7 +574,7 @@
 }
 
 .questionTable {
-  min-width: 1500px;
+  min-width: 1700px;
 }
 
 .table th,
@@ -612,6 +612,17 @@
   margin-top: 5px;
   color: var(--text-2);
   line-height: 1.4;
+}
+
+.feedbackLine {
+  display: block;
+  max-width: 280px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.feedbackLine + .feedbackLine {
+  margin-top: 6px;
 }
 
 .correctBadge,

@@ -5,9 +5,12 @@
 // Nothing is sent to the backend until the user confirms the import.
 //
 // Columns, in this fixed order (no header row): Type, Title/ID, Points,
-// Question Wording, Correct Answer, Choice 1 through Choice 10, the
-// feedback columns, Topic, Difficulty Level, and Meta 1 through Meta 4.
-// Only the first 15 columns (Type through Choice 10) are ever read.
+// Question Wording, Correct Answer, Choice 1 through Choice 10, Feedback 1
+// through Feedback 10, Topic, Difficulty Level, and Meta 1 through Meta 4.
+// Title/ID and Topic/Difficulty Level/Meta 1-4 are still discarded; Points
+// and Feedback N (paired positionally with Choice N) are read. This format
+// has no column for general (~/@) feedback -- only per-choice feedback
+// survives, matching the real Respondus CSV layout.
 //
 // Type codes differ from the text format: MC, TF, MR, FB, ES. MC, TF, MR,
 // and FB (fill in the blank → short_answer) are supported; ES and any
@@ -22,6 +25,24 @@ import Papa from 'papaparse'
 
 const SUPPORTED_TYPES = new Set(['MC', 'TF', 'MR', 'FB'])
 const CHOICE_COUNT = 10
+const FEEDBACK_COUNT = 10
+
+// Returns { points, warning }. A blank field is fine (no points set); a
+// non-blank field that isn't a valid non-negative number is ignored with a
+// warning rather than invalidating the whole row, matching how a malformed
+// "Points:" line is handled in the text format.
+function parsePointsField (raw) {
+  const trimmed = (raw || '').trim()
+  if (!trimmed) return { points: null, warning: null }
+  const value = Number(trimmed)
+  if (!Number.isFinite(value)) {
+    return { points: null, warning: `Points '${raw}' is not a valid number and was ignored` }
+  }
+  if (value < 0) {
+    return { points: null, warning: `Points '${raw}' must be zero or greater and was ignored` }
+  }
+  return { points: value, warning: null }
+}
 
 function letterOrNumberToIndex (token, optionCount) {
   const trimmed = token.trim()
@@ -104,6 +125,12 @@ function finalizeRecord (position, fields) {
   const questionText = (fields[3] || '').trim()
   const correctRaw = (fields[4] || '').trim()
   const rawChoices = Array.from({ length: CHOICE_COUNT }, (_, i) => fields[5 + i] || '')
+  const rawFeedbacks = Array.from(
+    { length: FEEDBACK_COUNT },
+    (_, i) => fields[5 + CHOICE_COUNT + i] || ''
+  )
+  const { points, warning: pointsWarning } = parsePointsField(fields[2])
+  const warnings = pointsWarning ? [pointsWarning] : []
 
   if (!SUPPORTED_TYPES.has(typeCode)) {
     return {
@@ -157,6 +184,8 @@ function finalizeRecord (position, fields) {
       options: [],
       correctLabels: acceptedAnswers.map((entry) => entry.text),
       issues: [],
+      points,
+      warnings,
     }
   }
 
@@ -185,7 +214,14 @@ function finalizeRecord (position, fields) {
   else if (typeCode === 'TF') resolved = resolveTfAnswer(correctRaw)
   else resolved = resolveMrAnswer(correctRaw, optionTexts.length)
 
-  const options = optionTexts.map((text, index) => ({ label: labelFor(index), text }))
+  const options = optionTexts.map((text, index) => {
+    const trimmedFeedback = (rawFeedbacks[index] || '').trim()
+    return {
+      label: labelFor(index),
+      text,
+      feedback: trimmedFeedback || null,
+    }
+  })
 
   if (resolved.error) {
     return { row: position, questionText, options, correctLabels: [], issues: [resolved.error] }
@@ -197,6 +233,8 @@ function finalizeRecord (position, fields) {
     options,
     correctLabels: resolved.indices.map(labelFor),
     issues: [],
+    points,
+    warnings,
   }
 }
 

@@ -419,9 +419,12 @@ describe('QuestionBankDetailPage', () => {
         learning_outcome: 'Test integrations',
         status: 'active',
         question_type: 'mc',
+        points: null,
+        general_feedback_correct: null,
+        general_feedback_incorrect: null,
         answer_options: [
-          { option_text: 'Wrong' },
-          { option_text: 'Correct' },
+          { option_text: 'Wrong', feedback: null },
+          { option_text: 'Correct', feedback: null },
         ],
         correct_option_indices: [1],
         label_ids: [1],
@@ -452,6 +455,7 @@ describe('QuestionBankDetailPage', () => {
         status: 'active',
         question_type: 'short_answer',
         label_ids: [],
+        points: null,
         accepted_answers: [
           { answer_text: 'Paris', blank_key: null },
           { answer_text: 'paris', blank_key: null },
@@ -478,6 +482,7 @@ describe('QuestionBankDetailPage', () => {
         status: 'active',
         question_type: 'cloze',
         label_ids: [],
+        points: null,
         accepted_answers: [
           { answer_text: 'Paris', blank_key: 'a' },
           { answer_text: 'France', blank_key: 'b' },

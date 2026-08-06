@@ -12,8 +12,8 @@ describe('parseRespondusText', () => {
     expect(questions[0].issues).toEqual([])
     expect(questions[0].questionText).toBe('What is 2+2?')
     expect(questions[0].options).toEqual([
-      { label: 'A', text: '3' },
-      { label: 'B', text: '4' },
+      { label: 'A', text: '3', feedback: null },
+      { label: 'B', text: '4', feedback: null },
     ])
     expect(questions[0].correctLabels).toEqual(['B'])
   })
@@ -28,8 +28,8 @@ describe('parseRespondusText', () => {
 
     expect(questions[0].issues).toEqual([])
     expect(questions[0].options).toEqual([
-      { label: 'A', text: 'Wrong one' },
-      { label: 'B', text: 'Right one' },
+      { label: 'A', text: 'Wrong one', feedback: null },
+      { label: 'B', text: 'Right one', feedback: null },
     ])
     expect(questions[0].correctLabels).toEqual(['B'])
   })
@@ -67,8 +67,8 @@ describe('parseRespondusText', () => {
     const { questions } = parseRespondusText('1. The sky is blue.\nA. False\n*B. True\n')
 
     expect(questions[0].options).toEqual([
-      { label: 'A', text: 'False' },
-      { label: 'B', text: 'True' },
+      { label: 'A', text: 'False', feedback: null },
+      { label: 'B', text: 'True', feedback: null },
     ])
     expect(questions[0].correctLabels).toEqual(['B'])
   })
@@ -138,16 +138,88 @@ describe('parseRespondusText', () => {
     expect(questions[0].correctLabels).toEqual(['B'])
   })
 
-  it('discards Title:/Points: lines and feedback lines', () => {
+  it('discards a Title: line', () => {
     const { questions } = parseRespondusText(
-      '1. What is 2+2?\nTitle: Basic Math\nPoints: 5\nA. 3\n~Nope.\n*B. 4\n@Good job!\n'
+      '1. What is 2+2?\nTitle: Basic Math\nA. 3\n*B. 4\n'
     )
 
     expect(questions[0].questionText).toBe('What is 2+2?')
     expect(questions[0].options).toEqual([
-      { label: 'A', text: '3' },
-      { label: 'B', text: '4' },
+      { label: 'A', text: '3', feedback: null },
+      { label: 'B', text: '4', feedback: null },
     ])
+  })
+
+  it('does not capture feedback lines with no space after the symbol', () => {
+    const { questions } = parseRespondusText(
+      '1. What is 2+2?\nA. 3\n~Nope.\n*B. 4\n@Good job!\n'
+    )
+
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: '3', feedback: null },
+      { label: 'B', text: '4', feedback: null },
+    ])
+    expect(questions[0].generalFeedbackCorrect).toBeNull()
+    expect(questions[0].generalFeedbackIncorrect).toBeNull()
+  })
+
+  it('captures general feedback placed before any answer choice', () => {
+    const { questions } = parseRespondusText(
+      '3) Who determined the exact speed of light?\n'
+      + '~ Yes. Albert Michelson won the Nobel Prize for Physics.\n'
+      + '@ No. The correct answer is Albert Michelson.\n'
+      + 'a. Albert Einstein\n*b. Albert Michelson\nc. Thomas Edison\n'
+    )
+
+    expect(questions[0].generalFeedbackCorrect).toBe(
+      'Yes. Albert Michelson won the Nobel Prize for Physics.'
+    )
+    expect(questions[0].generalFeedbackIncorrect).toBe(
+      'No. The correct answer is Albert Michelson.'
+    )
+  })
+
+  it('attaches per-choice feedback to the choice it directly follows', () => {
+    const { questions } = parseRespondusText(
+      'Type: MR\n3) Which of these are sorting algorithms?\n'
+      + 'a. Binary Search\n@ No. Binary search is a search algorithm.\n'
+      + '*b. Merge Sort\n@ Yes.\n*c. Quick Sort\nd. Hash Table\n'
+    )
+
+    const feedbackByText = Object.fromEntries(
+      questions[0].options.map((option) => [option.text, option.feedback])
+    )
+    expect(feedbackByText['Binary Search']).toBe('No. Binary search is a search algorithm.')
+    expect(feedbackByText['Merge Sort']).toBe('Yes.')
+    expect(feedbackByText['Quick Sort']).toBeNull()
+    expect(feedbackByText['Hash Table']).toBeNull()
+  })
+
+  it('applies Points: to the question it precedes and every question after', () => {
+    const { questions } = parseRespondusText(
+      'Points: 2.5\n1. First?\nA. a\n*B. b\n2. Second?\nA. a\n*B. b\n'
+    )
+
+    expect(questions[0].points).toBe(2.5)
+    expect(questions[1].points).toBe(2.5)
+  })
+
+  it('changes the point value only for questions after a new Points: line', () => {
+    const { questions } = parseRespondusText(
+      'Points: 1\n1. First?\nA. a\n*B. b\nPoints: 5\n2. Second?\nA. a\n*B. b\n'
+    )
+
+    expect(questions[0].points).toBe(1)
+    expect(questions[1].points).toBe(5)
+  })
+
+  it('reports a malformed Points: line as a file warning and keeps points null', () => {
+    const { questions, fileWarnings } = parseRespondusText(
+      'Points: not-a-number\n1. What is 2+2?\nA. 3\n*B. 4\n'
+    )
+
+    expect(questions[0].points).toBeNull()
+    expect(fileWarnings.some((warning) => warning.message.includes('no valid numeric value'))).toBe(true)
   })
 
   it('removes an inline [img: ...] tag with no alt text and warns', () => {
@@ -177,9 +249,9 @@ describe('parseRespondusText', () => {
     expect(questions[0].issues).toEqual([])
     expect(questions[0].questionText).toBe('Which data structure uses FIFO ordering?')
     expect(questions[0].options).toEqual([
-      { label: 'A', text: 'Stack' },
-      { label: 'B', text: 'Queue' },
-      { label: 'C', text: 'Hash Table' },
+      { label: 'A', text: 'Stack', feedback: null },
+      { label: 'B', text: 'Queue', feedback: null },
+      { label: 'C', text: 'Hash Table', feedback: null },
     ])
   })
 
@@ -296,8 +368,8 @@ describe('parseRespondusText', () => {
     expect(questions).toHaveLength(2)
     expect(questions[0].issues).toEqual([])
     expect(questions[0].options).toEqual([
-      { label: 'A', text: '3' },
-      { label: 'B', text: '4' },
+      { label: 'A', text: '3', feedback: null },
+      { label: 'B', text: '4', feedback: null },
     ])
     expect(questions[1].issues).toEqual(['Missing question number'])
   })
