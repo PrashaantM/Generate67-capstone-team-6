@@ -11,22 +11,14 @@ function formatCount(value) {
   return Number(value).toLocaleString()
 }
 
-function StatTile({ label, value, sub, to }) {
-  const body = (
-    <>
+function StatTile({ label, value, sub }) {
+  return (
+    <div className={styles.statTile}>
       <div className={styles.statLabel}>{label}</div>
       <div className={styles.statValue}>{value}</div>
       {sub ? <div className={styles.statSub}>{sub}</div> : null}
-    </>
+    </div>
   )
-  if (to) {
-    return (
-      <Link to={to} className={`${styles.statTile} ${styles.statTileLink}`}>
-        {body}
-      </Link>
-    )
-  }
-  return <div className={styles.statTile}>{body}</div>
 }
 
 export default function AdminDashboard() {
@@ -38,11 +30,11 @@ export default function AdminDashboard() {
   const [activityLoading, setActivityLoading] = useState(true)
   const [statsLoading, setStatsLoading] = useState(true)
 
-  const loadStats = useCallback(() => {
+  const loadStats = useCallback((context = 'view') => {
     setStatsLoading(true)
     setError(null)
     client
-      .get('/admin/stats')
+      .get('/admin/stats', { params: { context } })
       .then((res) => setStats(res.data))
       .catch((err) => {
         const message = getBackendErrorMessage(err, 'Could not load system usage stats.')
@@ -71,7 +63,7 @@ export default function AdminDashboard() {
   }, [notify])
 
   useEffect(() => {
-    loadStats()
+    loadStats('view')
     loadActivity()
   }, [loadStats, loadActivity])
 
@@ -87,9 +79,6 @@ export default function AdminDashboard() {
       <header className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Administrator Overview</h1>
-          <p className={styles.description}>
-            Platform usage and recent activity across instructor accounts.
-          </p>
         </div>
         <nav className={styles.headerNav} aria-label="Admin shortcuts">
           <Link className={styles.headerNavLink} to="/admin/instructors">
@@ -104,7 +93,7 @@ export default function AdminDashboard() {
       {error && (
         <div className={styles.feedback} role="alert">
           <p className={styles.error}>{error}</p>
-          <button type="button" className={styles.retryBtn} onClick={loadStats}>
+          <button type="button" className={styles.retryBtn} onClick={() => loadStats('retry')}>
             Retry stats
           </button>
         </div>
@@ -117,13 +106,11 @@ export default function AdminDashboard() {
             label="Instructor accounts"
             value={formatCount(stats?.instructor_count)}
             sub={pendingSub}
-            to="/admin/instructors"
           />
           <StatTile
             label="Audit events"
             value={formatCount(stats?.audit_event_count)}
             sub="Logged platform actions"
-            to="/admin/audit-logs"
           />
           <StatTile
             label="Active courses"
@@ -131,13 +118,14 @@ export default function AdminDashboard() {
             sub="Not archived"
           />
           <StatTile
-            label="Exams & results"
-            value={
-              stats
-                ? `${formatCount(stats.exam_count)} / ${formatCount(stats.result_row_count)}`
-                : '—'
-            }
-            sub="Exams · result rows"
+            label="Exams"
+            value={formatCount(stats?.exam_count)}
+            sub="Not archived"
+          />
+          <StatTile
+            label="Result rows"
+            value={formatCount(stats?.result_row_count)}
+            sub="Imported student results"
           />
         </div>
       </section>
