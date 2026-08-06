@@ -5,10 +5,12 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import AuditLogs from '../pages/AuditLogs'
 import client from '../api/client'
 import { formatAuditTimestamp } from '../utils/datetime'
+import { NotificationProvider } from '../context/NotificationContext'
 
 vi.mock('../api/client', () => ({
   default: { get: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
 }))
 
 const SAMPLE_LOGS = [
@@ -41,9 +43,11 @@ const SAMPLE_LOGS = [
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/admin/audit-logs']}>
-      <Routes>
-        <Route path="/admin/audit-logs" element={<AuditLogs />} />
-      </Routes>
+      <NotificationProvider>
+        <Routes>
+          <Route path="/admin/audit-logs" element={<AuditLogs />} />
+        </Routes>
+      </NotificationProvider>
     </MemoryRouter>,
   )
 }
@@ -87,6 +91,27 @@ it('loads and displays audit logs', async () => {
     params: { limit: 50, offset: 0 },
     signal: expect.any(AbortSignal),
   })
+})
+
+it('filters by actor email', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+
+  client.get.mockResolvedValue(mockLogsResponse([SAMPLE_LOGS[0]]))
+  fireEvent.change(screen.getByLabelText('Filter by actor email'), {
+    target: { value: 'admin@' },
+  })
+
+  await vi.advanceTimersByTimeAsync(350)
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith('/admin/audit-logs', {
+      params: { limit: 50, offset: 0, actor_email: 'admin@' },
+      signal: expect.any(AbortSignal),
+    })
+  })
+  vi.useRealTimers()
 })
 
 it('filters by action preset', async () => {
@@ -196,7 +221,8 @@ it('shows an error state when the request fails', async () => {
   client.get.mockRejectedValue(new Error('network'))
   renderPage()
 
-  expect(await screen.findByText('Failed to load audit logs.')).toBeInTheDocument()
+  expect(await screen.findByText('Could not load audit logs. Please try again.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   expect(screen.getByText('No audit logs match this filter.')).toBeInTheDocument()
 })
 
@@ -209,6 +235,82 @@ it('refreshes on button click', async () => {
 
   await waitFor(() => {
     expect(client.get).toHaveBeenCalledTimes(2)
+  })
+})
+
+it('filters by time preset', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+
+  client.get.mockResolvedValue(mockLogsResponse([SAMPLE_LOGS[0]]))
+  fireEvent.change(screen.getByLabelText('Filter by time'), {
+    target: { value: '24h' },
+  })
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith(
+      '/admin/audit-logs',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          limit: 50,
+          offset: 0,
+          created_after: expect.any(String),
+        }),
+        signal: expect.any(AbortSignal),
+      }),
+    )
+  })
+})
+
+it('shows recent logins with login action and last-24h filter', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+
+  client.get.mockResolvedValue(mockLogsResponse([SAMPLE_LOGS[0]]))
+  fireEvent.click(screen.getByRole('button', { name: 'Recent logins' }))
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith(
+      '/admin/audit-logs',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          action: 'auth.login.success',
+          success: true,
+          created_after: expect.any(String),
+        }),
+        signal: expect.any(AbortSignal),
+      }),
+    )
+  })
+  expect(screen.getByLabelText('Filter by action')).toHaveValue('auth.login.success')
+  expect(screen.getByLabelText('Filter by time')).toHaveValue('24h')
+})
+
+it('sends custom from/to time range', async () => {
+  renderPage()
+  await screen.findByRole('heading', { name: 'Audit Logs' })
+
+  fireEvent.change(screen.getByLabelText('Filter by time'), {
+    target: { value: 'custom' },
+  })
+  const fromInput = await screen.findByLabelText('Filter from time')
+  const toInput = screen.getByLabelText('Filter to time')
+
+  client.get.mockResolvedValue(mockLogsResponse([SAMPLE_LOGS[0]]))
+  fireEvent.change(fromInput, { target: { value: '2026-07-26T10:00' } })
+  fireEvent.change(toInput, { target: { value: '2026-07-26T20:00' } })
+
+  await waitFor(() => {
+    expect(client.get).toHaveBeenCalledWith(
+      '/admin/audit-logs',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          created_after: expect.any(String),
+          created_before: expect.any(String),
+        }),
+        signal: expect.any(AbortSignal),
+      }),
+    )
   })
 })
 
