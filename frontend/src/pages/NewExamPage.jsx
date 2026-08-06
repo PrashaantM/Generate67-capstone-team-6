@@ -64,7 +64,10 @@ export default function NewExamPage () {
 
     try {
       const existing = await fetchExams({ offering_id: Number(offeringId) })
-      const duplicate = (existing.data || []).some(exam => exam.exam_title?.trim().toLocaleLowerCase() === title.toLocaleLowerCase())
+      const duplicate = (existing.data || []).some(exam => (
+        exam.status !== 'archived' &&
+        exam.exam_title?.trim().toLocaleLowerCase() === title.toLocaleLowerCase()
+      ))
       if (duplicate) {
         setError('An exam with this title already exists for this course offering.')
         return

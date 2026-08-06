@@ -281,7 +281,7 @@ export default function ExamParametersPanel({
         fetchPoolAvailability(examId),
       ])
 
-      const rawCapacity = availabilityResponse.data.capacity_by_difficulty || {}
+      const rawCapacity = availabilityResponse.data?.capacity_by_difficulty || {}
       const capacityValues = {
         easy: Number(rawCapacity.easy) || 0,
         medium: Number(rawCapacity.medium) || 0,
@@ -321,6 +321,7 @@ export default function ExamParametersPanel({
         if (storedDraft) clearStoredDraft(examId)
         setDraft(next)
         distributionBaselineRef.current = next.difficulty_distribution
+        setEditing(defaultExpandedRef.current && examStatus === 'draft')
       }
 
       setHistory(historyResponse.data || [])
@@ -1244,10 +1245,11 @@ export default function ExamParametersPanel({
                   {percentageMode ? 'Enter Count' : 'Enter Percentage'}
                 </button>
               </legend>
+              <div className={styles.difficultyFields}>
               {DIFFICULTY_LEVELS.map((level) => {
                 const previewCount = percentageMode ? percentagePreviewCount(level) : null
                 return (
-                  <label key={level} className={styles.paramLine}>
+                  <label key={level} className={`${styles.paramLine} ${styles.difficultyField}`}>
                     <span className={styles.levelLabel}>{level}</span>
                     {percentageMode ? (
                       <span className={styles.percentageInputRow}>
@@ -1270,16 +1272,19 @@ export default function ExamParametersPanel({
                     ) : (
                       <input
                         className={styles.compactInput}
+                        aria-label={level}
                         type="number"
                         min="0"
                         value={draft.difficulty_distribution[level] ?? ''}
                         onChange={(e) => updateDifficulty(level, e.target.value)}
                       />
                     )}
+                    <span className={styles.availableCount}>{capacity[level] || 0} available</span>
                     {autoFilledLevel === level && <span className={styles.autoFilledNote}>Auto-filled</span>}
                   </label>
                 )
               })}
+              </div>
             </fieldset>
           </div>
 

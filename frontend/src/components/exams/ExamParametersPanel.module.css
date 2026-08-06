@@ -165,6 +165,7 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: center;
   margin-top: 20px;
 }
 
@@ -199,9 +200,9 @@
 /* Left column: Questions Per Exam / Shuffle Strategy lines. Right column:
    the easy/medium/hard difficulty fieldset, stacked vertically next to it. */
 .paramGrid {
-  display: flex;
-  gap: 48px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(420px, 1.4fr);
+  gap: 24px;
   align-items: flex-start;
 }
 
@@ -215,17 +216,45 @@
   gap: 10px;
 }
 
+.difficultyFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  gap: 12px;
+}
+
+.difficultyField {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.difficultyField .levelLabel {
+  width: auto;
+  color: var(--text);
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.availableCount {
+  color: var(--text-2);
+  font-size: 0.78rem;
+}
+
 .quadrantFieldset legend {
   padding: 0;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 @media (max-width: 720px) {
-  .paramGrid { flex-direction: column; gap: 20px; }
+  .paramGrid { grid-template-columns: 1fr; gap: 20px; }
+  .difficultyFields { grid-template-columns: 1fr; }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -311,8 +340,9 @@
   border-left: 3px solid var(--primary);
   border-radius: var(--radius-sm);
   padding: 14px 20px 14px 16px;
-  width: fit-content;
-  max-width: calc(100% - 24px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }

@@ -227,6 +227,9 @@ describe('ExamDetailPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Exam Parameters' })
     expect(within(dialog).getByRole('button', { name: 'Exam Parameters' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('easy')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('0 available')).toHaveLength(3)
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
@@ -543,7 +546,7 @@ describe('ExamDetailPage', () => {
     expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('lets the user unselect the question bank without it being auto-reselected', async () => {
+  it('lets the user clear a pending question-bank selection', async () => {
     renderPage()
 
     await screen.findByText('Attached question')
@@ -918,7 +921,7 @@ describe('ExamDetailPage', () => {
     expect(finalizeButton.parentElement.parentElement).toBe(headerRow)
   })
 
-  it('unlinks a bank from the shared selector while using auto-generation', async () => {
+  it('uses the same clear control to unlink a bank while using auto-generation', async () => {
     let bankLinked = true
     fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
       data: bankLinked ? [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }] : [],
@@ -933,8 +936,7 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
     await screen.findByRole('heading', { name: 'Generation Configuration' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Unlink Question1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
 
     await waitFor(() => {
       expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)

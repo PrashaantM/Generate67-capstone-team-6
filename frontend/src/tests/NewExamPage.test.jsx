@@ -71,6 +71,20 @@ describe('NewExamPage', () => {
     expect(createExam).not.toHaveBeenCalled()
   })
 
+  it('allows reuse of a title held only by an archived exam', async () => {
+    fetchExams.mockResolvedValueOnce({
+      data: [{ exam_id: 7, exam_title: 'Midterm 1', status: 'archived' }],
+    })
+    createExam.mockResolvedValue({ data: { exam_id: 42 } })
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+
+    fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'Midterm 1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(createExam).toHaveBeenCalled())
+    expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
+  })
+
   it('surfaces a backend error and does not navigate away', async () => {
     createExam.mockRejectedValue({ response: { data: { detail: 'Course offering is archived' } } })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })

@@ -10,6 +10,7 @@ export default function QuestionBankSelect ({
   onPreview,
   linkedBankIds = new Set(),
   onUnlink,
+  onClear,
   unlinkingBankId = null,
 }) {
   const [open, setOpen] = useState(false)
@@ -82,7 +83,8 @@ export default function QuestionBankSelect ({
               type="button"
               className={styles.clearButton}
               aria-label="Clear selected question bank"
-              onClick={() => onChange('')}
+              disabled={unlinkingBankId === selectedBank.bank_id}
+              onClick={() => (onClear ? onClear(selectedBank.bank_id) : onChange(''))}
             >
               ×
             </button>

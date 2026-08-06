@@ -799,14 +799,41 @@ async def remove_exam_question_pool(
 
     row = await db.fetchrow(
         """
+        WITH target_pool AS (
+            SELECT p.pool_id, p.bank_id
+            FROM exam_question_pool p
+            JOIN exam e ON e.exam_id = p.exam_id
+            JOIN course_offering co ON co.offering_id = e.offering_id
+            WHERE p.exam_id = $1
+              AND p.pool_id = $2
+              AND user_can_access_course(co.course_id, $3)
+        ),
+        excluded_questions AS (
+            UPDATE exam_question eq
+            SET is_excluded = TRUE
+            WHERE eq.exam_id = $1
+              AND EXISTS (
+                SELECT 1
+                FROM question_bank_question qbq
+                JOIN target_pool tp ON tp.bank_id = qbq.bank_id
+                WHERE qbq.question_id = eq.question_id
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM question_bank_question other_qbq
+                JOIN exam_question_pool other_pool
+                  ON other_pool.bank_id = other_qbq.bank_id
+                 AND other_pool.exam_id = $1
+                WHERE other_qbq.question_id = eq.question_id
+                  AND other_pool.pool_id != $2
+              )
+            RETURNING eq.exam_question_id
+        )
         DELETE FROM exam_question_pool p
-        USING exam e
-        JOIN course_offering co ON co.offering_id = e.offering_id
-        WHERE p.exam_id = e.exam_id
-          AND p.exam_id = $1
-          AND p.pool_id = $2
-          AND user_can_access_course(co.course_id, $3)
-        RETURNING p.pool_id
+        USING target_pool tp
+        WHERE p.pool_id = tp.pool_id
+        RETURNING p.pool_id,
+                  (SELECT COUNT(*) FROM excluded_questions) AS excluded_question_count
         """,
         exam_id,
         pool_id,
@@ -826,7 +853,10 @@ async def remove_exam_question_pool(
         actor_user_id=int(current_user["sub"]),
         target_type="exam_question_pool",
         target_id=pool_id,
-        details=f"exam_id={exam_id}",
+        details=(
+            f"exam_id={exam_id}; "
+            f"excluded_question_count={int(row['excluded_question_count'] or 0)}"
+        ),
     )
 
     return None

@@ -52,10 +52,10 @@
 .configurationGroup {
   display: grid;
   gap: 0.65rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--legacy-gray-200);
   border-radius: 8px;
   padding: 0.85rem;
-  background: #f9fafb;
+  background: var(--legacy-gray-50);
 }
 
 .configurationGroup h4 {
@@ -273,14 +273,14 @@
 .questionTable th,
 .questionTable td {
   padding: 0.7rem 0.75rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--legacy-gray-200);
   text-align: left;
   vertical-align: middle;
 }
 
 .questionTable th {
-  color: #4b5563;
-  background: #f9fafb;
+  color: var(--legacy-gray-600);
+  background: var(--legacy-gray-50);
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.025em;
@@ -329,7 +329,7 @@
 .generationSuccessMessage {
   margin: 0;
   line-height: 1.55;
-  color: #374151;
+  color: var(--legacy-gray-700);
 }
 
 @media (max-width: 700px) {

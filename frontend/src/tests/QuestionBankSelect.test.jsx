@@ -55,8 +55,8 @@ describe('QuestionBankSelect', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('shows linked banks and lets the user unlink one from the list', () => {
-    const onUnlink = vi.fn()
+  it('uses the clear control to unlink a selected linked bank', () => {
+    const onClear = vi.fn()
     render(
       <QuestionBankSelect
         banks={BANKS}
@@ -64,14 +64,12 @@ describe('QuestionBankSelect', () => {
         onChange={vi.fn()}
         onPreview={vi.fn()}
         linkedBankIds={new Set([1])}
-        onUnlink={onUnlink}
+        onClear={onClear}
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
-    expect(screen.getByText('Linked')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink Midterm Bank' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
 
-    expect(onUnlink).toHaveBeenCalledWith(1)
+    expect(onClear).toHaveBeenCalledWith(1)
   })
 })

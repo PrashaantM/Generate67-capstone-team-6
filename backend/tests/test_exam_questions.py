@@ -1681,7 +1681,7 @@ class FakeExamQuestionPoolDB:
             for index, pool in enumerate(self.pools):
                 if pool["exam_id"] == exam_id and pool["pool_id"] == pool_id:
                     self.pools.pop(index)
-                    return {"pool_id": pool_id}
+                    return {"pool_id": pool_id, "excluded_question_count": 2}
 
             return None
 
@@ -1989,6 +1989,13 @@ def test_instructor_can_remove_question_bank_pool_from_draft_exam():
 
     assert response.status_code == 204
     assert db.pools == []
+    unlink_query = next(
+        query for query in db.fetchrow_queries
+        if "DELETE FROM exam_question_pool" in query
+    )
+    assert "UPDATE exam_question" in unlink_query
+    assert "SET is_excluded = TRUE" in unlink_query
+    assert "other_pool.pool_id != $2" in unlink_query
 
 
 def test_remove_question_bank_pool_returns_404_when_missing():

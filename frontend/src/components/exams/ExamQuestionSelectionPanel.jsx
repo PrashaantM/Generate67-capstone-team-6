@@ -286,6 +286,15 @@ export default function ExamQuestionSelectionPanel ({
     }
   }
 
+  async function handleClearBank (bankId) {
+    if (linkedBankIds.has(Number(bankId))) {
+      await handleUnlinkBank(Number(bankId))
+      return
+    }
+    bankSelectionTouchedRef.current = true
+    setSelectedBankId('')
+  }
+
   // Shared by Save Draft and Finalize Exam (which saves the draft as its
   // first step) -- a pending bank change must be persisted before either
   // can proceed, the same way draftDirty edits already are.
@@ -686,7 +695,7 @@ export default function ExamQuestionSelectionPanel ({
               onChange={handleBankSelectionChange}
               onPreview={handlePreviewBank}
               linkedBankIds={linkedBankIds}
-              onUnlink={handleUnlinkBank}
+              onClear={handleClearBank}
               unlinkingBankId={unlinkingBankId}
             />
           )}
