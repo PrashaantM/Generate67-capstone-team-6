@@ -15,6 +15,7 @@ vi.mock('../api/client', () => ({
   deleteExam: vi.fn(),
   deleteExamQuestion: vi.fn(),
   duplicateExam: vi.fn(),
+  downloadOriginalExport: vi.fn(),
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
   fetchExamQuestions: vi.fn(),
@@ -1160,17 +1161,8 @@ describe('ExamDetailPage', () => {
       expect(screen.getByRole('button', { name: 'Finalize' })).toBeInTheDocument()
     })
 
-    it('Export Exam navigates to the full exports page for a draft exam (no scope)', async () => {
-      renderPage()
-      await screen.findByRole('heading', { name: 'Midterm A Details' })
-
-      fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
-
-      expect(await screen.findByText('Exports page opened: /exports?examId=5')).toBeInTheDocument()
-    })
-
-    it.each(['finalized', 'completed', 'analytics_available'])(
-      'Export Exam is scoped to the original exam only once %s',
+    it.each(['draft', 'finalized', 'completed', 'analytics_available'])(
+      'Export Exam opens an inline popover to download the original exam, without navigating, on a %s exam',
       async (status) => {
         fetchExamById.mockResolvedValue({ data: { ...DRAFT_EXAM, status } })
         renderPage()
@@ -1179,8 +1171,10 @@ describe('ExamDetailPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
 
         expect(
-          await screen.findByText('Exports page opened: /exports?examId=5&scope=original')
+          await screen.findByRole('button', { name: /Download Original Exam/ })
         ).toBeInTheDocument()
+        expect(screen.queryByText(/Exports page opened/)).not.toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
       }
     )
 

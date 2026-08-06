@@ -11,8 +11,6 @@ vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
-  downloadOriginalExport: vi.fn(),
-  getBackendErrorMessage: vi.fn((_err, fallback) => fallback),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -60,7 +58,6 @@ beforeEach(() => {
   api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
-  api.downloadOriginalExport.mockResolvedValue(undefined)
   coursesApi.fetchCourses.mockResolvedValue({ data: [] })
   coursesApi.fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
@@ -613,36 +610,15 @@ describe('ExportsPage — back navigation', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Original (unshuffled) exam export -- entered via ?scope=original
+// Variant picker is always shown (the header "Export Exam" button downloads
+// the original exam inline now, without navigating here -- see
+// ExamDetailPage.test.jsx / ExamOriginalExportPanel.test.jsx)
 // ---------------------------------------------------------------------------
 
-describe('ExportsPage — original exam export scope', () => {
-  it('shows the variant picker by default (no scope param)', async () => {
+describe('ExportsPage — variant picker', () => {
+  it('always shows the variant picker for a preselected exam', async () => {
     renderPage('/exports?examId=10')
     await screen.findByRole('heading', { name: /choose a variant/i })
     expect(await screen.findByLabelText(/variant/i)).toBeInTheDocument()
-  })
-
-  it('shows a plain format picker instead of the variant picker when scope=original', async () => {
-    renderPage('/exports?examId=10&scope=original')
-    await screen.findByRole('heading', { name: /download the original exam/i })
-
-    expect(screen.queryByLabelText(/variant/i)).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/format/i)).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /download original exam \(pdf\)/i })
-    ).toBeInTheDocument()
-  })
-
-  it('downloads the original exam in the format chosen from the dropdown', async () => {
-    renderPage('/exports?examId=10&scope=original')
-    await screen.findByRole('heading', { name: /download the original exam/i })
-
-    fireEvent.change(screen.getByLabelText(/format/i), { target: { value: 'docx' } })
-    fireEvent.click(screen.getByRole('button', { name: /download original exam \(docx\)/i }))
-
-    await waitFor(() => {
-      expect(api.downloadOriginalExport).toHaveBeenCalledWith('10', 'docx')
-    })
   })
 })

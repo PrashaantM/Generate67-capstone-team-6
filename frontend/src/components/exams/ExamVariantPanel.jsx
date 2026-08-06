@@ -359,13 +359,13 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
           Exam Variants
         </button>
 
-        <div className={layoutStyles.headerSpacer} aria-hidden="true" />
-
-        {/* "Generate Variants" doubles as this section's action trigger
-            (not just a label) since there's only ever one real content
-            view here -- "Export Variants" is a navigation shortcut styled
-            to match, so it never actually becomes the "selected" tab the
-            way Manual/Auto-generation do on the draft panel. */}
+        {/* Sits right after the toggle, same position as Manual Selection/
+            Auto-generation on the draft panel -- not pushed to the far
+            right. "Generate Variants" doubles as this section's action
+            trigger (not just a label) since there's only ever one real
+            content view here -- "Export Variants" is a navigation
+            shortcut styled to match, so it never actually becomes the
+            "selected" tab the way Manual/Auto-generation do. */}
         <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
           {canGenerate && (
             <Tooltip content="Generate new exam variants">
@@ -391,6 +391,8 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
             Export Variants
           </button>
         </div>
+
+        <div className={layoutStyles.headerSpacer} aria-hidden="true" />
       </div>
 
       {!panelCollapsed && <>

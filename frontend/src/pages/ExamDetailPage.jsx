@@ -16,9 +16,11 @@ import {
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import IconButton, { ICONS } from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
+import PopoverCard from '../components/common/PopoverCard'
 import StatusBadge from '../components/common/StatusBadge'
 import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
+import ExamOriginalExportPanel from '../components/exams/ExamOriginalExportPanel'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import ExamQuestionSelectionPanel from '../components/exams/ExamQuestionSelectionPanel'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
@@ -103,6 +105,8 @@ export default function ExamDetailPage () {
   // Manage Exams' shared `saving` flag for its Actions column.
   const [examActionBusy, setExamActionBusy] = useState(false)
   const [showDuplicateVariantsDialog, setShowDuplicateVariantsDialog] = useState(false)
+  const [showExportPopover, setShowExportPopover] = useState(false)
+  const exportButtonRef = useRef(null)
   const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   // Bumped whenever a question bank is linked/unlinked so ExamParametersPanel
   // (which only refetches pool-availability capacity when attachedQuestions
@@ -874,16 +878,6 @@ export default function ExamDetailPage () {
     }
   }
 
-  // Once an exam is finalized, its structure is locked, so this header
-  // button downloads just that original (unshuffled) exam as PDF/DOCX --
-  // picking a specific generated variant instead is "Export Variants" in
-  // the Exam Variants section below. Same rule for every later status
-  // (completed/analytics available) since the exam stays locked from here on.
-  const isPastDraft = ['finalized', 'completed', 'analytics_available'].includes(exam.status)
-  const exportUrl = isPastDraft
-    ? `/exports?examId=${examId}&scope=original`
-    : `/exports?examId=${examId}`
-
   return (
     <div className={styles.page}>
       <div className={styles.topNavigationRow}>
@@ -910,10 +904,25 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleArchiveExam}
             />
-            <button type="button" className={styles.headerActionButton} onClick={() => navigate(exportUrl)}>
+            <button
+              ref={exportButtonRef}
+              type="button"
+              className={styles.headerActionButton}
+              onClick={() => setShowExportPopover(current => !current)}
+            >
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
               Export Exam
             </button>
+            <PopoverCard
+              open={showExportPopover}
+              onClose={() => setShowExportPopover(false)}
+              anchorEl={exportButtonRef.current}
+            >
+              {/* Downloads the original exam directly, no navigation --
+                  picking a specific generated variant is "Export Variants"
+                  in the Exam Variants section below instead. */}
+              <ExamOriginalExportPanel examId={examId} />
+            </PopoverCard>
             {statusAction && (
               <button
                 type="button"
