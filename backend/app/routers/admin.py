@@ -2,6 +2,7 @@
 
 import logging
 import secrets
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -701,68 +702,83 @@ async def list_audit_logs(
     limit: int = 50,
     offset: int = 0,
     action: str | None = None,
+    actor_email: str | None = None,
+    success: bool | None = None,
+    created_after: datetime | None = None,
+    created_before: datetime | None = None,
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
     """
     Admin-only audit log viewer.
 
-    Audit records capture authentication events and privileged/destructive actions.
-    Supports pagination via limit (max 200) and offset so the full history is
-    reachable beyond a single page.
+    Filter by action, actor email (partial, case-insensitive), success, and
+    created_at time window (created_after / created_before).
+    Supports pagination via limit (max 200) and offset.
     """
     bounded_limit = max(1, min(limit, 200))
     bounded_offset = max(0, offset)
 
-    if action:
-        total = await db.fetchval(
-            "SELECT COUNT(*) FROM audit_log WHERE action = $1",
+    if created_after is not None and created_before is not None and created_after > created_before:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="created_after must be earlier than or equal to created_before.",
+        )
+
+    clauses: list[str] = []
+    params: list = []
+
+    if action and action.strip():
+        params.append(action.strip())
+        clauses.append(f"action = ${len(params)}")
+
+    if actor_email and actor_email.strip():
+        params.append(f"%{actor_email.strip().lower()}%")
+        clauses.append(f"LOWER(COALESCE(actor_email, '')) LIKE ${len(params)}")
+
+    if success is not None:
+        params.append(success)
+        clauses.append(f"success = ${len(params)}")
+
+    if created_after is not None:
+        params.append(created_after.replace(tzinfo=None) if created_after.tzinfo else created_after)
+        clauses.append(f"created_at >= ${len(params)}")
+
+    if created_before is not None:
+        params.append(created_before.replace(tzinfo=None) if created_before.tzinfo else created_before)
+        clauses.append(f"created_at <= ${len(params)}")
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    total = await db.fetchval(
+        f"SELECT COUNT(*) FROM audit_log {where_sql}",
+        *params,
+    )
+
+    limit_idx = len(params) + 1
+    offset_idx = len(params) + 2
+    rows = await db.fetch(
+        f"""
+        SELECT
+            audit_id,
+            actor_user_id,
+            actor_email,
             action,
-        )
-        rows = await db.fetch(
-            """
-            SELECT
-                audit_id,
-                actor_user_id,
-                actor_email,
-                action,
-                target_type,
-                target_id,
-                target_label,
-                success,
-                details,
-                created_at
-            FROM audit_log
-            WHERE action = $1
-            ORDER BY created_at DESC, audit_id DESC
-            LIMIT $2 OFFSET $3
-            """,
-            action,
-            bounded_limit,
-            bounded_offset,
-        )
-    else:
-        total = await db.fetchval("SELECT COUNT(*) FROM audit_log")
-        rows = await db.fetch(
-            """
-            SELECT
-                audit_id,
-                actor_user_id,
-                actor_email,
-                action,
-                target_type,
-                target_id,
-                target_label,
-                success,
-                details,
-                created_at
-            FROM audit_log
-            ORDER BY created_at DESC, audit_id DESC
-            LIMIT $1 OFFSET $2
-            """,
-            bounded_limit,
-            bounded_offset,
-        )
+            target_type,
+            target_id,
+            target_label,
+            success,
+            details,
+            created_at
+        FROM audit_log
+        {where_sql}
+        ORDER BY created_at DESC, audit_id DESC
+        LIMIT ${limit_idx} OFFSET ${offset_idx}
+        """,
+        *params,
+        bounded_limit,
+        bounded_offset,
+    )
 
     logs = [AuditLogResponse(**dict(row)) for row in rows]
     return {
