@@ -91,6 +91,14 @@ export default function AdminDashboard() {
             Platform usage and recent activity across instructor accounts.
           </p>
         </div>
+        <nav className={styles.headerNav} aria-label="Admin shortcuts">
+          <Link className={styles.headerNavLink} to="/admin/instructors">
+            Instructor Accounts
+          </Link>
+          <Link className={styles.headerNavLink} to="/admin/audit-logs">
+            Audit Logs
+          </Link>
+        </nav>
       </header>
 
       {error && (
