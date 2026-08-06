@@ -463,8 +463,8 @@
 
 /* Pushed to the far right of .selectHeaderRow by .headerSpacer -- holds the
    controls that used to live in .tableToolbarActions (Excluded/mandatory on
-   top, Save Draft, Finalize Exam) once the bank picker and mode toggle moved
-   next to the section heading and vacated this space. */
+   top, Finalize Exam) once the bank picker and mode toggle moved next to the
+   section heading and vacated this space. */
 .headerActions {
   display: flex;
   align-items: center;
@@ -687,8 +687,8 @@
 }
 
 /* Inline (not a separate full-width bar) -- sits in the space
-   .tableToolbarActions freed up once Save Draft/Finalize Exam moved to the
-   header, tinted light red since Remove is a destructive bulk action. */
+   .tableToolbarActions freed up once Finalize Exam moved to the header,
+   tinted light red since Remove is a destructive bulk action. */
 .bulkActionsMenu {
   display: flex;
   align-items: center;

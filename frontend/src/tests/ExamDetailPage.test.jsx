@@ -389,7 +389,7 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
-  it('surfaces a partial-save error on Save Draft instead of silently discarding successfully-saved edits', async () => {
+  it('surfaces a partial-save error on autosave instead of silently discarding successfully-saved edits', async () => {
     // Mirrors handleBulkRemoveQuestions' allSettled behavior: one failed
     // updateExamQuestion call must not prevent the others' server-confirmed
     // success from being reflected locally.
@@ -412,8 +412,8 @@ describe('ExamDetailPage', () => {
       return Promise.resolve({ data: { ...ATTACHED_QUESTION, ...payload } })
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
-
+    // No Save Draft button anymore -- both edits autosave together once the
+    // debounce settles.
     await waitFor(() => {
       expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {
         marks: 5,
@@ -425,7 +425,7 @@ describe('ExamDetailPage', () => {
         is_mandatory: false,
         is_excluded: false,
       })
-    })
+    }, { timeout: 2000 })
 
     expect(await screen.findByText('1 of 2 questions could not be saved.')).toBeInTheDocument()
     expect(updateExam).not.toHaveBeenCalled()
@@ -444,8 +444,7 @@ describe('ExamDetailPage', () => {
     const middleRow = screen.getByText('Second attached question').closest('tr')
     fireEvent.click(within(middleRow).getByRole('button', { name: 'Exclude this question' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
-
+    // No Save Draft button anymore -- the exclude edit autosaves on its own.
     await waitFor(() => {
       expect(reorderExamQuestions).toHaveBeenCalledWith('5', {
         questions: [
@@ -454,7 +453,7 @@ describe('ExamDetailPage', () => {
           { exam_question_id: 902, question_number: 2 },
         ],
       })
-    })
+    }, { timeout: 2000 })
     expect(updateExamQuestion).toHaveBeenCalledWith('5', 901, {
       marks: 1,
       is_mandatory: false,
@@ -774,7 +773,7 @@ describe('ExamDetailPage', () => {
     })
     // Syncing now would persist a total computed from the second question's
     // unsaved "9", while its actually-saved marks value is still 1 — so the
-    // sync must be deferred until a Save Draft persists that edit first.
+    // sync must be deferred until that edit's own autosave persists it first.
     expect(updateExam).not.toHaveBeenCalled()
   })
 
@@ -891,16 +890,16 @@ describe('ExamDetailPage', () => {
     expect(fetchExamQuestions).toHaveBeenCalledTimes(1)
   })
 
-  it('lets a question be added back right after removing another, without saving the draft first', async () => {
+  it('lets a question be added back right after removing another, before the removal has autosaved', async () => {
     // Regression test: removing a question locally compacts the surviving
     // rows' displayed question_number (e.g. #1, #3 -> #1, #2) without
-    // persisting that renumbering to the backend until Save Draft. Adding a
-    // question from the local (compacted) max would then send a
-    // question_number the backend still has assigned to a different,
+    // persisting that renumbering to the backend until the pending edit
+    // autosaves. Adding a question from the local (compacted) max would then
+    // send a question_number the backend still has assigned to a different,
     // untouched row (#3 in this example), which the backend rejects with a
-    // 409 conflict -- forcing an unwanted Save Draft first. The fix assigns
-    // new question_numbers from a counter that only ever increases,
-    // independent of local display compaction.
+    // 409 conflict -- forcing an unwanted wait on that autosave first. The
+    // fix assigns new question_numbers from a counter that only ever
+    // increases, independent of local display compaction.
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION],
     })
@@ -954,10 +953,8 @@ describe('ExamDetailPage', () => {
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
 
-    const saveDraftButton = screen.getByRole('button', { name: 'Save Draft' })
     const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
     const headerRow = generateTab.parentElement.parentElement
-    expect(saveDraftButton.parentElement.parentElement).toBe(headerRow)
     expect(finalizeButton.parentElement.parentElement).toBe(headerRow)
   })
 
