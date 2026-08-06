@@ -217,10 +217,15 @@
    or not) so a validation message appearing/disappearing never shifts the
    cards around it. */
 
+/* Flex, not grid, for this outer pairing: a grid row's track height is the
+   tallest item in it, which forced this row to formMain's full height even
+   though previewCard is short and sticky -- leaving a tall empty strip of
+   page background below the card on any question with enough fields to
+   make the two columns' natural heights diverge. Flex items each size to
+   their own content, so the preview column just ends where its card ends. */
 .formGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
   gap: 24px;
   margin-bottom: 1rem;
 }
@@ -231,6 +236,7 @@
   align-items: start;
   gap: 24px;
   min-width: 0;
+  flex: 1 1 0%;
 }
 
 .questionColumn {
@@ -249,6 +255,10 @@
 
 .previewColumn {
   min-width: 0;
+  /* Narrower than before (was 380px) -- the preview only ever holds a
+     recap of the fields entered on the left, so it doesn't need as much
+     room as formMain's two columns of actual inputs. */
+  flex: 0 0 320px;
 }
 
 .cardRow {
@@ -454,8 +464,8 @@
 }
 
 @media (max-width: 1279px) {
-  .formGrid {
-    grid-template-columns: minmax(0, 1fr) 360px;
+  .previewColumn {
+    flex-basis: 300px;
   }
 
   .formMain {
@@ -469,7 +479,12 @@
   }
 
   .formGrid {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+
+  .previewColumn {
+    flex-basis: auto;
+    width: 100%;
   }
 
   .cardRow {
