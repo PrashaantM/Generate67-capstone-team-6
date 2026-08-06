@@ -1,103 +1,203 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
-.header { display: flex; flex-direction: column; gap: 4px; }
-.title  { font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; }
-.subtitle { font-size: 13px; color: var(--primary); font-weight: 500; }
-.error  { color: var(--red); font-size: 13px; }
-
-/* ── stat grid ── */
-.statGrid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
-.statCard {
+.titleBlock h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.description {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-2);
+  max-width: 42rem;
+}
+
+.error {
+  color: var(--red);
+  font-size: 13px;
+  margin: 0;
+}
+
+.feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+}
+
+.retryBtn {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retryBtn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.retryBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-top: 3px solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   padding: 20px 22px;
-  box-shadow: var(--shadow-sm);
+}
+
+.panelHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sectionTitle {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.panelHeaderRow .sectionTitle {
+  margin-bottom: 0;
+}
+
+.sectionHint {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.statTile {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2, var(--bg));
+}
+
+.statTileLink {
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.statTileLink:hover {
+  border-color: var(--primary);
+  background: var(--surface-selected, var(--primary-light));
 }
 
 .statLabel {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-3);
 }
 
 .statValue {
-  font-size: 30px;
-  font-weight: 800;
+  font-size: 1.75rem;
+  font-weight: 700;
   color: var(--text);
-  letter-spacing: -1px;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .statSub {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--text-2);
   font-weight: 500;
 }
 
-/* ── accordion ── */
-.accordion {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
+.quickGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.accordionHeader {
-  width: 100%;
+.quickLink {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 24px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font);
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: inherit;
+  background: var(--surface);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.quickLink:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover, var(--surface-2));
+}
+
+.quickTitle {
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
-  text-align: left;
 }
 
-.accordionHeader:hover { background: var(--surface-2); }
-
-.accordionChevron {
-  width: 16px;
-  height: 16px;
-  color: var(--text-3);
-  transition: transform 0.2s;
-}
-.accordionChevron.open { transform: rotate(180deg); }
-
-.accordionBody {
-  padding: 16px 24px 20px;
-  border-top: 1px solid var(--border);
+.quickDescription {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.4;
 }
 
 .placeholder {
   font-size: 13px;
   color: var(--text-3);
+  margin: 0;
 }
 
 .activityList {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -107,7 +207,30 @@
 .activityItem {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2, var(--bg));
+}
+
+.activityTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.activityEmail {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.activityTime {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
 .activityAction {
@@ -122,17 +245,34 @@
   color: var(--text-3);
 }
 
-.activityLink {
+.textLink {
   font-size: 13px;
   font-weight: 600;
   color: var(--primary);
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.activityLink:hover {
+.textLink:hover {
   text-decoration: underline;
 }
 
 @media (max-width: 900px) {
-  .statGrid { grid-template-columns: repeat(2, 1fr); }
+  .statGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quickGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .panelHeaderRow {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 560px) {
+  .statGrid {
+    grid-template-columns: 1fr;
+  }
 }

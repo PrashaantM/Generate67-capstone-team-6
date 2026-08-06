@@ -1,140 +1,217 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import client from '../api/client'
+import client, { getBackendErrorMessage } from '../api/client'
+import EmptyState from '../components/common/EmptyState'
+import { useNotify } from '../context/NotificationContext'
 import { formatAuditActivityTime } from '../utils/datetime'
 import styles from './AdminDashboard.module.css'
-import React from 'react'
 
-function StatCard({ label, value, sub, accent }) {
-  return (
-    <div className={styles.statCard} style={{ '--accent': accent }}>
+function formatCount(value) {
+  if (value == null) return '—'
+  return Number(value).toLocaleString()
+}
+
+function StatTile({ label, value, sub, to }) {
+  const body = (
+    <>
       <div className={styles.statLabel}>{label}</div>
       <div className={styles.statValue}>{value}</div>
-      <div className={styles.statSub}>{sub}</div>
-    </div>
+      {sub ? <div className={styles.statSub}>{sub}</div> : null}
+    </>
   )
+  if (to) {
+    return (
+      <Link to={to} className={`${styles.statTile} ${styles.statTileLink}`}>
+        {body}
+      </Link>
+    )
+  }
+  return <div className={styles.statTile}>{body}</div>
 }
 
-function Accordion({ title, children }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className={styles.accordion}>
-      <button
-        className={styles.accordionHeader}
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-      >
-        <span>{title}</span>
-        <svg
-          className={`${styles.accordionChevron} ${open ? styles.open : ''}`}
-          viewBox="0 0 16 16"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && <div className={styles.accordionBody}>{children}</div>}
-    </div>
-  )
-}
+const QUICK_LINKS = [
+  {
+    to: '/admin/instructors',
+    title: 'Instructor Accounts',
+    description: 'Invite instructors and manage account access.',
+  },
+  {
+    to: '/admin/audit-logs',
+    title: 'Audit Logs',
+    description: 'Review who did what by email, action, and result.',
+  },
+]
 
 export default function AdminDashboard() {
+  const notify = useNotify()
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
   const [error, setError] = useState(null)
   const [activityError, setActivityError] = useState(null)
   const [activityLoading, setActivityLoading] = useState(true)
+  const [statsLoading, setStatsLoading] = useState(true)
 
-  useEffect(() => {
+  const loadStats = useCallback(() => {
+    setStatsLoading(true)
+    setError(null)
     client
       .get('/admin/stats')
       .then((res) => setStats(res.data))
-      .catch(() => setError('Failed to load stats'))
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load system usage stats.')
+        setError(message)
+        notify.error(message)
+        setStats(null)
+      })
+      .finally(() => setStatsLoading(false))
+  }, [notify])
 
+  const loadActivity = useCallback(() => {
     setActivityLoading(true)
+    setActivityError(null)
     client
-      .get('/admin/audit-logs', { params: { limit: 5 } })
+      .get('/admin/audit-logs', { params: { limit: 8 } })
       .then((res) => {
         setRecentLogs(res.data?.logs ?? [])
-        setActivityError(null)
       })
-      .catch(() => {
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load recent activity.')
         setRecentLogs([])
-        setActivityError('Failed to load recent activity.')
+        setActivityError(message)
+        notify.error(message)
       })
       .finally(() => setActivityLoading(false))
-  }, [])
+  }, [notify])
 
-  const instructorCount = stats?.instructor_count ?? '—'
+  useEffect(() => {
+    loadStats()
+    loadActivity()
+  }, [loadStats, loadActivity])
+
   const pendingCount = stats?.pending_count ?? 0
-  const pendingSub = stats
-    ? `${pendingCount} pending activation`
-    : 'Loading...'
+  const pendingSub = statsLoading
+    ? 'Loading…'
+    : stats
+      ? `${pendingCount} pending · ${formatCount(stats.active_count)} active`
+      : 'Unavailable'
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Administrator Overview</h1>
-        <p className={styles.subtitle}>System health and account management</p>
-      </div>
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1>Administrator Overview</h1>
+          <p className={styles.description}>
+            Platform usage and recent activity across instructor accounts.
+          </p>
+        </div>
+      </header>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{error}</p>
+          <button type="button" className={styles.retryBtn} onClick={loadStats}>
+            Retry stats
+          </button>
+        </div>
+      )}
 
-      <div className={styles.statGrid}>
-        <StatCard
-          label="INSTRUCTOR ACCOUNTS"
-          value={instructorCount}
-          sub={pendingSub}
-          accent="var(--primary)"
-        />
-        <StatCard
-          label="ACTIVE COURSES"
-          value="—"
-          sub="This term"
-          accent="var(--green)"
-        />
-        <StatCard
-          label="TOTAL EXAMS"
-          value="—"
-          sub="Across all instructors"
-          accent="var(--amber)"
-        />
-        <StatCard
-          label="DATA RECORDS"
-          value="—"
-          sub="Student result rows"
-          accent="var(--primary-h)"
-        />
-      </div>
+      <section className={styles.panel} aria-label="System usage">
+        <h2 className={styles.sectionTitle}>System usage</h2>
+        <div className={styles.statGrid}>
+          <StatTile
+            label="Instructor accounts"
+            value={formatCount(stats?.instructor_count)}
+            sub={pendingSub}
+            to="/admin/instructors"
+          />
+          <StatTile
+            label="Audit events"
+            value={formatCount(stats?.audit_event_count)}
+            sub="Logged platform actions"
+            to="/admin/audit-logs"
+          />
+          <StatTile
+            label="Active courses"
+            value={formatCount(stats?.active_course_count)}
+            sub="Not archived"
+          />
+          <StatTile
+            label="Exams & results"
+            value={
+              stats
+                ? `${formatCount(stats.exam_count)} / ${formatCount(stats.result_row_count)}`
+                : '—'
+            }
+            sub="Exams · result rows"
+          />
+        </div>
+      </section>
 
-      <Accordion title="Recent Activity">
-        {activityError && <p className={styles.error}>{activityError}</p>}
+      <section className={styles.panel} aria-label="Admin shortcuts">
+        <h2 className={styles.sectionTitle}>Admin tools</h2>
+        <div className={styles.quickGrid}>
+          {QUICK_LINKS.map((link) => (
+            <Link key={link.to} to={link.to} className={styles.quickLink}>
+              <span className={styles.quickTitle}>{link.title}</span>
+              <span className={styles.quickDescription}>{link.description}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.panel} aria-label="Recent activity">
+        <div className={styles.panelHeaderRow}>
+          <h2 className={styles.sectionTitle}>Recent activity</h2>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={loadActivity}
+              disabled={activityLoading}
+            >
+              Refresh
+            </button>
+            <Link className={styles.textLink} to="/admin/audit-logs">
+              View all
+            </Link>
+          </div>
+        </div>
+
+        {activityError && (
+          <div className={styles.feedback} role="alert">
+            <p className={styles.error}>{activityError}</p>
+            <button type="button" className={styles.retryBtn} onClick={loadActivity}>
+              Retry activity
+            </button>
+          </div>
+        )}
         {activityLoading ? (
           <p className={styles.placeholder}>Loading recent activity…</p>
         ) : recentLogs.length === 0 && !activityError ? (
-          <p className={styles.placeholder}>No recent activity to display.</p>
+          <EmptyState
+            title="No recent activity"
+            description="New actions will appear here as people use the system."
+          />
         ) : (
           <ul className={styles.activityList}>
             {recentLogs.map((log) => (
               <li key={log.audit_id} className={styles.activityItem}>
+                <div className={styles.activityTop}>
+                  <span className={styles.activityEmail}>{log.actor_email || 'unknown actor'}</span>
+                  <span className={styles.activityTime}>
+                    {log.created_at ? formatAuditActivityTime(log.created_at) : ''}
+                  </span>
+                </div>
                 <span className={styles.activityAction}>{log.action}</span>
                 <span className={styles.activityMeta}>
-                  {log.actor_email || 'unknown'}
-                  {log.created_at ? ` · ${formatAuditActivityTime(log.created_at)}` : ''}
+                  {log.target_label || log.target_type || 'No target'}
+                  {log.success === false ? ' · failed' : ''}
                 </span>
               </li>
             ))}
           </ul>
         )}
-        <Link className={styles.activityLink} to="/admin/audit-logs">
-          View all audit logs
-        </Link>
-      </Accordion>
-
-      <Accordion title="System Permissions">
-        <p className={styles.placeholder}>No permission overrides configured.</p>
-      </Accordion>
+      </section>
     </div>
   )
 }
