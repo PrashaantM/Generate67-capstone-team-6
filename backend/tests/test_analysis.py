@@ -1061,6 +1061,33 @@ def test_course_performance_returns_404_when_course_not_owned(client):
     assert response.json()["detail"] == "Course not found"
 
 
+def test_ta_with_analytics_access_can_open_course_performance(client):
+    response, mock_db = get_course_performance(
+        client,
+        role="ta",
+    )
+
+    assert response.status_code == 200
+    access_query = mock_db.fetchrow.await_args.args[0]
+    assert "user_can_manage_course(c.course_id, $2)" in access_query
+    assert (
+        "user_can_access_offering(co.offering_id, $2, 'analytics')"
+        in access_query
+    )
+
+
+def test_roster_only_ta_cannot_open_course_performance(client):
+    response, mock_db = get_course_performance(
+        client,
+        course_row=None,
+        role="ta",
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+    mock_db.fetch.assert_not_awaited()
+
+
 def test_course_performance_rejects_admin_user(client):
     response = client.get(
         PERFORMANCE_URL,

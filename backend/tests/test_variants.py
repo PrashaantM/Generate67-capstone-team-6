@@ -501,7 +501,7 @@ class TestVariantAnswerKey:
         assert body["questions"][0]["exam_question_id"] == 55
         assert body["questions"][0]["answer_options"][1]["answer_option_id"] == 702
 
-    def test_ta_with_exam_access_can_open_variant_answer_key(self, client):
+    def test_ta_with_exam_access_cannot_open_variant_answer_key(self, client):
         mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = [
             {**FINALIZED_EXAM, "course_id": 1},
@@ -535,8 +535,10 @@ class TestVariantAnswerKey:
                 headers=TA_HEADERS,
             )
 
-        assert response.status_code == 200
-        assert response.json()["questions"][0]["correct_labels"] == ["B"]
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Invalid role"
+        mock_db.fetchrow.assert_not_awaited()
+        mock_db.fetch.assert_not_awaited()
 
     def test_reports_missing_correct_answer_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())

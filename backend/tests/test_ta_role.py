@@ -304,6 +304,33 @@ def test_ta_access_is_offering_scoped_granular_and_read_only(client, db_cursor):
         files={"file": ("results.csv", b"student_number,email,q1\n", "text/csv")},
     ).status_code == 403
 
+    results_only = client.put(
+        f"/api/v1/courses/{course_id}/tas/{ta_id}/assignments",
+        headers=owner_headers,
+        json={
+            "assignments": [
+                {
+                    "offering_id": offering_ids[0],
+                    "can_view_exams": False,
+                    "can_view_roster": False,
+                    "can_view_results": True,
+                    "can_view_analytics": False,
+                }
+            ]
+        },
+    )
+    assert results_only.status_code == 200
+    assert results_only.json()[0]["can_view_exams"] is False
+    assert results_only.json()[0]["can_view_results"] is True
+    assert client.get(
+        f"/api/v1/exams/{exam_ids[0]}",
+        headers=ta_headers,
+    ).status_code == 404
+    assert client.get(
+        f"/api/v1/reports/offerings/{offering_ids[0]}/availability",
+        headers=ta_headers,
+    ).status_code == 200
+
     removed = client.put(
         f"/api/v1/courses/{course_id}/tas/{ta_id}/assignments",
         headers=owner_headers,

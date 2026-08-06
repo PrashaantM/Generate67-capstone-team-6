@@ -417,7 +417,7 @@ it('lets the owner assign granular offering access to a teaching assistant', asy
   await waitFor(() => expect(replaceTaAssignments).toHaveBeenCalledWith('1', 44, [
     expect.objectContaining({
       offering_id: 10,
-      can_view_exams: true,
+      can_view_exams: false,
       can_view_roster: true,
       can_view_results: true,
       can_view_analytics: false,

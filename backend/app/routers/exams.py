@@ -1580,7 +1580,7 @@ async def get_variant_answer_key(
     exam_id: int,
     variant_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_course_staff),
+    current_user: dict = Depends(require_instructor),
 ):
     """
     Return and validate the generated answer key for one exam variant.

@@ -733,9 +733,6 @@ export default function CoursesDashboard() {
       const assignment = currentForTa[offeringKey] || { offering_id: Number(offeringId) }
       const nextValue = !assignment[permission]
       const nextAssignment = { ...assignment, [permission]: nextValue }
-      if (nextValue && (permission === 'can_view_results' || permission === 'can_view_analytics')) {
-        nextAssignment.can_view_exams = true
-      }
       return {
         ...current,
         [taUserId]: {

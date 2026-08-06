@@ -61,10 +61,18 @@ async def _verify_owned_exam(db, exam_id: int, user_id: int):
 async def _verify_owned_course(db, course_id: int, user_id: int):
     course = await db.fetchrow(
         """
-        SELECT course_id
-        FROM course
-        WHERE course_id = $1
-        AND user_can_access_course(course_id, $2)
+        SELECT c.course_id
+        FROM course c
+        WHERE c.course_id = $1
+          AND (
+            user_can_manage_course(c.course_id, $2)
+            OR EXISTS (
+              SELECT 1
+              FROM course_offering co
+              WHERE co.course_id = c.course_id
+                AND user_can_access_offering(co.offering_id, $2, 'analytics')
+            )
+          )
         """,
         course_id,
         user_id,

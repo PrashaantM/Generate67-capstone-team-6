@@ -1312,11 +1312,6 @@ async def replace_ta_assignments(
             ta_user_id,
         )
         for assignment in assignments:
-            can_view_exams = (
-                assignment.can_view_exams
-                or assignment.can_view_results
-                or assignment.can_view_analytics
-            )
             await db.execute(
                 """
                 INSERT INTO offering_ta_assignment (
@@ -1329,7 +1324,7 @@ async def replace_ta_assignments(
                 assignment.offering_id,
                 ta_user_id,
                 actor_id,
-                can_view_exams,
+                assignment.can_view_exams,
                 assignment.can_view_roster,
                 assignment.can_view_results,
                 assignment.can_view_analytics,

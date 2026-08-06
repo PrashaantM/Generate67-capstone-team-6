@@ -1,6 +1,5 @@
--- Teaching assistant role support. Run after 18_course_member_and_anonymous_id.sql.
--- A course_member row identifies the TA as a collaborator, but grants no data
--- access by itself. Access is assigned per offering and per read-only workflow.
+-- Offering-level, granular, read-only teaching-assistant access.
+-- Kept separate from 0015 so role support and offering permissions are applied in order.
 
 CREATE TABLE IF NOT EXISTS offering_ta_assignment (
     offering_ta_assignment_id SERIAL PRIMARY KEY,
@@ -18,28 +17,6 @@ CREATE TABLE IF NOT EXISTS offering_ta_assignment (
 
 CREATE INDEX IF NOT EXISTS offering_ta_assignment_ta_idx
     ON offering_ta_assignment (ta_user_id, offering_id);
-
-CREATE OR REPLACE FUNCTION user_can_manage_course(p_course_id INTEGER, p_user_id INTEGER)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM course c
-    WHERE c.course_id = p_course_id
-      AND (
-        c.created_by_user_id = p_user_id
-        OR EXISTS (
-          SELECT 1
-          FROM course_member cm
-          WHERE cm.course_id = c.course_id
-            AND cm.user_id = p_user_id
-            AND cm.role = 'co_instructor'
-        )
-      )
-  );
-$$;
 
 CREATE OR REPLACE FUNCTION user_can_access_offering(
     p_offering_id INTEGER,
