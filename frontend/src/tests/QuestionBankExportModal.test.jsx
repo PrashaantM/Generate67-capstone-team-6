@@ -85,15 +85,36 @@ describe('QuestionBankExportModal', () => {
     ).toBeInTheDocument()
   })
 
-  it('only shows the extension picker for Respondus', async () => {
+  it('only shows the extension picker for Respondus and Printable', async () => {
     render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
     await screen.findByText(/will be exported/)
 
     expect(screen.queryByLabelText('File type')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'respondus' } })
-
     expect(screen.getByLabelText('File type')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'printable' } })
+    expect(screen.getByLabelText('File type')).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '.pdf' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '.csv' })).not.toBeInTheDocument()
+  })
+
+  it('never skips short_answer/cloze questions for Printable', async () => {
+    fetchQuestions.mockResolvedValue({
+      data: [
+        mcQuestion(2),
+        { question_id: 2, question_type: 'short_answer', answer_options: [] },
+        { question_id: 3, question_type: 'cloze', answer_options: [] },
+      ],
+    })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'printable' } })
+
+    expect(
+      await screen.findByText('3 questions will be exported in Printable (PDF/Docx) format.')
+    ).toBeInTheDocument()
   })
 
   it('refetches the preview when the status filter changes', async () => {

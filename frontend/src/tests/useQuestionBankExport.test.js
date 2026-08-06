@@ -63,6 +63,30 @@ describe('useQuestionBankExport', () => {
     expect(result.current.lastExported).toBe(true)
   })
 
+  it('defaults extension to pdf when switching to Printable', () => {
+    const { result } = renderHook(() => useQuestionBankExport([471]))
+
+    act(() => result.current.setFormat('printable'))
+
+    expect(result.current.extension).toBe('pdf')
+  })
+
+  it('passes the selected extension through for Printable exports', async () => {
+    downloadQuestionBankExport.mockResolvedValueOnce()
+    const { result } = renderHook(() => useQuestionBankExport([471]))
+
+    act(() => result.current.setFormat('printable'))
+    act(() => result.current.setExtension('docx'))
+
+    await act(async () => result.current.handleExport())
+
+    expect(downloadQuestionBankExport).toHaveBeenCalledWith(471, {
+      format: 'printable',
+      status: 'active',
+      extension: 'docx',
+    })
+  })
+
   it('surfaces a backend error message on failure', async () => {
     downloadQuestionBankExport.mockRejectedValueOnce({
       response: { data: { detail: 'Question bank not found' } },

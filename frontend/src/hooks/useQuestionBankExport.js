@@ -3,6 +3,11 @@ import { downloadQuestionBankExport, downloadQuestionBankExportBulk } from '../a
 
 const SUCCESS_MESSAGE_TIMEOUT_MS = 5000
 
+// Formats with more than one extension choice -- everything else is always
+// sent as 'txt' regardless of what `extension` state currently holds.
+const EXTENSION_AWARE_FORMATS = new Set(['respondus', 'printable'])
+const DEFAULT_EXTENSION_BY_FORMAT = { respondus: 'txt', printable: 'pdf' }
+
 export default function useQuestionBankExport (bankIds, courseId) {
   const [format, setFormat] = useState('aiken')
   const [statusFilter, setStatusFilter] = useState('active')
@@ -16,7 +21,7 @@ export default function useQuestionBankExport (bankIds, courseId) {
 
   function setFormatAndResetExtension (nextFormat) {
     setFormat(nextFormat)
-    setExtension('txt')
+    setExtension(DEFAULT_EXTENSION_BY_FORMAT[nextFormat] || 'txt')
   }
 
   async function handleExport () {
@@ -30,7 +35,7 @@ export default function useQuestionBankExport (bankIds, courseId) {
     const options = {
       format,
       status: statusFilter,
-      extension: format === 'respondus' ? extension : 'txt',
+      extension: EXTENSION_AWARE_FORMATS.has(format) ? extension : 'txt',
     }
 
     try {

@@ -8,6 +8,20 @@ const FORMAT_LABELS = {
   aiken: 'AIKEN',
   blackboard: 'Blackboard',
   respondus: 'Respondus',
+  printable: 'Printable (PDF/Docx)',
+}
+
+const EXTENSION_OPTIONS = {
+  respondus: [
+    ['txt', '.txt'],
+    ['rtf', '.rtf'],
+    ['docx', '.docx'],
+    ['csv', '.csv'],
+  ],
+  printable: [
+    ['pdf', '.pdf'],
+    ['docx', '.docx'],
+  ],
 }
 
 const FILL_IN_TYPES = new Set(['short_answer', 'cloze'])
@@ -22,7 +36,10 @@ function countCorrectOptions (question) {
 
 // Mirror backend export builders: short_answer/cloze are skipped for every
 // lettered format, and AIKEN additionally skips multi-correct questions.
+// Printable is the exception -- it includes every question type, so it
+// never skips.
 function countExportSkips (questions, format) {
+  if (format === 'printable') return 0
   return questions.filter((question) => {
     if (isFillInQuestion(question)) return true
     if (format === 'aiken' && countCorrectOptions(question) !== 1) return true
@@ -31,6 +48,7 @@ function countExportSkips (questions, format) {
 }
 
 function describeExportSkips (questions, format) {
+  if (format === 'printable') return ''
   const fillInSkips = questions.filter(isFillInQuestion).length
   const aikenMultiSkips = format === 'aiken'
     ? questions.filter(
@@ -147,6 +165,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
           <option value="aiken">AIKEN</option>
           <option value="blackboard">Blackboard</option>
           <option value="respondus">Respondus</option>
+          <option value="printable">Printable (PDF/Docx)</option>
         </select>
       </div>
 
@@ -164,7 +183,7 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
         </select>
       </div>
 
-      {format === 'respondus' && (
+      {EXTENSION_OPTIONS[format] && (
         <div className={styles.fieldGroup}>
           <label className={styles.label} htmlFor="export-extension-select">File type</label>
           <select
@@ -173,10 +192,9 @@ export default function QuestionBankExportModal ({ open, onClose, bankIds, cours
             value={extension}
             onChange={(event) => setExtension(event.target.value)}
           >
-            <option value="txt">.txt</option>
-            <option value="rtf">.rtf</option>
-            <option value="docx">.docx</option>
-            <option value="csv">.csv</option>
+            {EXTENSION_OPTIONS[format].map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </div>
       )}
