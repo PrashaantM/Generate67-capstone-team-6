@@ -936,7 +936,6 @@ export default function CoursesDashboard() {
       state: {
         openCreateBank: true,
         courseId: selectedCourseId,
-        offeringId: currentOffering?.offering_id ?? null,
       },
     })
   }
