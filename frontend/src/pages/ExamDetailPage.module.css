@@ -29,9 +29,25 @@
   margin-left: auto;
 }
 
+.headerActionsCluster {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Matches the Duplicate/Archive icon buttons in Manage Exams' Actions
+   column, but sized to align with the Export/status text buttons in this
+   row (38px square instead of IconButton's default 30px) -- !important
+   overrides IconButton's own .button sizing rule from its CSS module. */
+.headerIconButton {
+  width: 38px !important;
+  height: 38px !important;
+}
+
 .headerActionButton { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 38px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .headerActionButton svg { width: 18px; height: 18px; }
-.headerActionButton:hover { border-color: var(--primary); color: var(--primary); }
+.headerActionButton:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.headerActionButton:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .title {
   font-size: 22px;
@@ -89,6 +105,15 @@
   border: 1px solid var(--red-light);
   background: var(--red-light);
   color: var(--red);
+}
+
+.warning {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+  padding: 0.75rem 1rem;
+  margin: 0;
 }
 
 .muted {

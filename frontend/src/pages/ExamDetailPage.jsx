@@ -4,6 +4,7 @@ import {
   bulkAttachExamQuestions,
   deleteExam,
   deleteExamQuestion,
+  duplicateExam,
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestions,
@@ -16,6 +17,7 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import IconButton, { ICONS } from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
 import StatusBadge from '../components/common/StatusBadge'
+import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import ExamQuestionSelectionPanel from '../components/exams/ExamQuestionSelectionPanel'
@@ -24,6 +26,7 @@ import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
+import useExamCompletion from '../hooks/useExamCompletion'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
 import { validateDisplayName } from '../utils/nameValidation'
@@ -95,6 +98,12 @@ export default function ExamDetailPage () {
   const [showFinalizePreview, setShowFinalizePreview] = useState(false)
   const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
+  // Busy flag shared by the header row's Duplicate/Archive/Complete Exam
+  // actions -- they're mutually exclusive, one-at-a-time actions, same as
+  // Manage Exams' shared `saving` flag for its Actions column.
+  const [examActionBusy, setExamActionBusy] = useState(false)
+  const [showDuplicateVariantsDialog, setShowDuplicateVariantsDialog] = useState(false)
+  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   // Bumped whenever a question bank is linked/unlinked so ExamParametersPanel
   // (which only refetches pool-availability capacity when attachedQuestions
   // changes) knows to refresh too -- linking a bank changes capacity without
@@ -747,6 +756,75 @@ export default function ExamDetailPage () {
     }
   }
 
+  // Duplicate/Archive/Complete Exam below mirror the identically-named
+  // handlers on the Manage Exams list (ExamListView) so the two entry
+  // points can't drift -- same confirm copy, same keep/discard-variants
+  // gate, same completion guard.
+  async function runExamDuplicate (keepVariants) {
+    if (examActionBusy) return
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await duplicateExam(examId, { keep_variants: keepVariants })
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to duplicate this exam.'))
+      setExamActionBusy(false)
+    }
+  }
+
+  function handleDuplicateClick () {
+    if (exam.status === 'completed' || exam.status === 'analytics_available') {
+      setShowDuplicateVariantsDialog(true)
+      return
+    }
+    runExamDuplicate(false)
+  }
+
+  function confirmDuplicateWithVariants (keepVariants) {
+    setShowDuplicateVariantsDialog(false)
+    runExamDuplicate(keepVariants)
+  }
+
+  async function handleArchiveExam () {
+    if (examActionBusy) return
+    if (!window.confirm('Archive this exam?')) return
+
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await updateExam(examId, { status: 'archived' })
+      setExam(current => ({ ...current, ...response.data }))
+      setSuccess('Exam archived successfully.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to archive this exam. Please try again.'))
+    } finally {
+      setExamActionBusy(false)
+    }
+  }
+
+  async function handleCompleteExamClick () {
+    if (examActionBusy) return
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const updated = await completeExam(exam)
+      if (!updated) return
+      setExam(current => ({ ...current, ...updated }))
+      setSuccess('Exam marked complete.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
+    } finally {
+      setExamActionBusy(false)
+    }
+  }
+
   /* ------------------------------ render ------------------------------ */
 
   if (loading) {
@@ -763,6 +841,42 @@ export default function ExamDetailPage () {
     exam.offering_term && exam.offering_year ? `${exam.offering_term} ${exam.offering_year}` : null,
   ].filter(Boolean).join(' · ')
 
+  // The rightmost header button cycles through the exam's lifecycle: each
+  // stage reuses the same handler as its existing entry point elsewhere
+  // (Finalize preview, useExamCompletion, Upload Results, View Analysis).
+  let statusAction = null
+  if (isDraft) {
+    statusAction = {
+      icon: ICONS.finalize,
+      label: 'Finalize',
+      onClick: handleOpenFinalizePreview,
+      disabled: !canFinalize || saving || finalizing,
+    }
+  } else if (exam.status === 'finalized') {
+    statusAction = {
+      icon: ICONS.finalize,
+      label: 'Complete Exam',
+      onClick: handleCompleteExamClick,
+      disabled: examActionBusy,
+    }
+  } else if (exam.status === 'completed') {
+    statusAction = {
+      icon: ICONS.upload,
+      label: 'Upload Results',
+      onClick: () => navigate(`/exams/${examId}/results/upload`, {
+        state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
+      }),
+      disabled: false,
+    }
+  } else if (exam.status === 'analytics_available') {
+    statusAction = {
+      icon: ICONS.analytics,
+      label: 'View Analytics',
+      onClick: () => navigate(`/exams/${examId}/analysis`),
+      disabled: false,
+    }
+  }
+
   return (
     <div className={styles.page}>
       <div className={styles.topNavigationRow}>
@@ -772,10 +886,40 @@ export default function ExamDetailPage () {
             { label: exam.exam_title },
           ]}
         />
-        {canManageExam && <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Export Exam
-        </button>}
+        {canManageExam && (
+          <div className={styles.headerActionsCluster}>
+            <IconButton
+              icon="duplicate"
+              label="Duplicate"
+              className={styles.headerIconButton}
+              disabled={examActionBusy}
+              onClick={handleDuplicateClick}
+            />
+            <IconButton
+              icon="archive"
+              label="Archive"
+              danger
+              className={styles.headerIconButton}
+              disabled={examActionBusy}
+              onClick={handleArchiveExam}
+            />
+            <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
+              Export Exam
+            </button>
+            {statusAction && (
+              <button
+                type="button"
+                className={styles.headerActionButton}
+                disabled={statusAction.disabled}
+                onClick={statusAction.onClick}
+              >
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={statusAction.icon} strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {statusAction.label}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className={styles.titleRow}>
@@ -783,15 +927,10 @@ export default function ExamDetailPage () {
         <StatusBadge status={exam.status} />
         {!isDraft && (
           <div className={styles.hubActions}>
-            {canManageExam && exam.status === 'completed' && (
-              <IconButton
-                icon="upload"
-                label="Upload Results"
-                onClick={() => navigate(`/exams/${examId}/results/upload`, {
-                  state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
-                })}
-              />
-            )}
+            {/* canManageExam's equivalents (Upload Results / View Analytics)
+                now live in the header row above as the status-cycling
+                action button -- these two stay for viewers who can see
+                results/analytics without being able to manage the exam. */}
             {!canManageExam && exam.can_view_results && (
               <IconButton
                 icon="upload"
@@ -801,7 +940,7 @@ export default function ExamDetailPage () {
                 })}
               />
             )}
-            {exam.can_view_analytics && exam.status === 'analytics_available' && (
+            {!canManageExam && exam.can_view_analytics && exam.status === 'analytics_available' && (
               <IconButton
                 icon="analytics"
                 label="View Analysis"
@@ -916,6 +1055,38 @@ export default function ExamDetailPage () {
           onAcknowledgeChange={setFinalizeAcknowledged}
         />
       )}
+
+      <ExamCompletionBlockedModal
+        exam={completionBlockedExam}
+        onClose={closeCompletionBlocked}
+        onOpenExam={(id) => navigate(`/exams/${id}`)}
+      />
+
+      <Modal
+        open={showDuplicateVariantsDialog}
+        onClose={() => setShowDuplicateVariantsDialog(false)}
+        title="Duplicate Exam"
+        footer={
+          <>
+            <button type="button" className={styles.secondary} onClick={() => setShowDuplicateVariantsDialog(false)}>
+              Cancel
+            </button>
+            <button type="button" className={styles.secondary} onClick={() => confirmDuplicateWithVariants(false)}>
+              Discard Variants
+            </button>
+            <button type="button" className={styles.primary} onClick={() => confirmDuplicateWithVariants(true)}>
+              Keep Variants
+            </button>
+          </>
+        }
+      >
+        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
+        {exam.status === 'analytics_available' && (
+          <p className={styles.warning}>
+            Analytics and imported results will not carry over to the duplicate.
+          </p>
+        )}
+      </Modal>
     </div>
   )
 }

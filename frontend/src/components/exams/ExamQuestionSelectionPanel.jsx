@@ -813,14 +813,6 @@ export default function ExamQuestionSelectionPanel ({
               </label>
             )}
             </div>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={handleFinalizeClick}
-              disabled={saving || finalizing || bankReconciling || !canFinalize}
-            >
-              Finalize Exam
-            </button>
           </div>
         )}
       </div>

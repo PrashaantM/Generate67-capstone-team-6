@@ -7,6 +7,7 @@ vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
   deleteExam: vi.fn(),
   deleteExamQuestion: vi.fn(),
+  duplicateExam: vi.fn(),
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
   fetchExamQuestions: vi.fn(),
@@ -55,6 +56,7 @@ import {
   bulkAttachExamQuestions,
   deleteExam,
   deleteExamQuestion,
+  duplicateExam,
   fetchAvailableExamQuestions,
   fetchExamById,
   fetchExamQuestionPools,
@@ -84,7 +86,9 @@ const DRAFT_EXAM = {
   offering_year: 2026,
 }
 
-const FINALIZED_EXAM = { ...DRAFT_EXAM, status: 'finalized' }
+const FINALIZED_EXAM = { ...DRAFT_EXAM, status: 'finalized', variant_count: 1 }
+const COMPLETED_EXAM = { ...DRAFT_EXAM, status: 'completed', variant_count: 1 }
+const ANALYTICS_EXAM = { ...DRAFT_EXAM, status: 'analytics_available', variant_count: 1, can_view_analytics: true }
 
 const BANK = { bank_id: 1, bank_name: 'Question1' }
 
@@ -154,6 +158,8 @@ function renderPage (initialPath = '/exams/5', locationState) {
       <Routes>
         <Route path="/" element={<p>Course Details opened</p>} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
+        <Route path="/exams/:examId/results/upload" element={<p>Upload Results page opened</p>} />
+        <Route path="/exams/:examId/analysis" element={<p>Analysis page opened</p>} />
         <Route path="/banks/:bankId" element={<p>Question bank opened</p>} />
       </Routes>
     </MemoryRouter>
@@ -952,10 +958,6 @@ describe('ExamDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
-
-    const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
-    const headerRow = generateTab.parentElement.parentElement
-    expect(finalizeButton.parentElement.parentElement).toBe(headerRow)
   })
 
   it('uses the same clear control to unlink a bank while using auto-generation', async () => {
@@ -1027,7 +1029,7 @@ describe('ExamDetailPage', () => {
 
     await screen.findByText('Attached question')
 
-    const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize' })
     expect(finalizeButton).toBeEnabled()
     fireEvent.click(finalizeButton)
 
@@ -1068,7 +1070,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'Finalize Exam' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finalize' }))
 
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('checkbox', {
@@ -1089,5 +1091,124 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Select Your Questions' })).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeEnabled()
+  })
+
+  describe('header action row', () => {
+    it('shows Duplicate, Archive, Export, and Finalize for a draft exam', async () => {
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+      expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Finalize' })).toBeInTheDocument()
+    })
+
+    it('duplicates a draft exam immediately and navigates to the new draft', async () => {
+      duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+
+      await waitFor(() => {
+        expect(duplicateExam).toHaveBeenCalledWith('5', { keep_variants: false })
+      })
+      expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+      expect(fetchExamById).toHaveBeenCalledWith('42')
+    })
+
+    it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {
+      fetchExamById.mockResolvedValue({ data: COMPLETED_EXAM })
+      duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+      fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Duplicate Exam' })
+      expect(duplicateExam).not.toHaveBeenCalled()
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep Variants' }))
+      await waitFor(() => {
+        expect(duplicateExam).toHaveBeenCalledWith('5', { keep_variants: true })
+      })
+    })
+
+    it('archives the exam after confirmation', async () => {
+      vi.stubGlobal('confirm', vi.fn(() => true))
+      updateExam.mockResolvedValue({ data: { ...DRAFT_EXAM, status: 'archived' } })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+      fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+
+      expect(window.confirm).toHaveBeenCalledWith('Archive this exam?')
+      await waitFor(() => {
+        expect(updateExam).toHaveBeenCalledWith('5', { status: 'archived' })
+      })
+      expect(await screen.findByText('Exam archived successfully.')).toBeInTheDocument()
+    })
+
+    it('does not archive the exam when confirmation is declined', async () => {
+      vi.stubGlobal('confirm', vi.fn(() => false))
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+      fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+
+      expect(updateExam).not.toHaveBeenCalled()
+    })
+
+    it('marks a finalized exam complete via Complete Exam', async () => {
+      fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
+      vi.stubGlobal('confirm', vi.fn(() => true))
+      updateExam.mockResolvedValue({ data: { ...FINALIZED_EXAM, status: 'completed' } })
+      renderPage()
+
+      const completeButton = await screen.findByRole('button', { name: 'Complete Exam' })
+      fireEvent.click(completeButton)
+
+      expect(window.confirm).toHaveBeenCalledWith('Mark this exam as complete?')
+      await waitFor(() => {
+        // useExamCompletion's completeExam calls updateExam with exam.exam_id
+        // (a number, from the loaded exam object) rather than the string
+        // route param other handlers on this page use -- same as its other
+        // callers (ExamListView, CoursesDashboard).
+        expect(updateExam).toHaveBeenCalledWith(5, { status: 'completed' })
+      })
+      expect(await screen.findByText('Exam marked complete.')).toBeInTheDocument()
+    })
+
+    it('blocks completing an exam with no generated variants', async () => {
+      fetchExamById.mockResolvedValue({ data: { ...FINALIZED_EXAM, variant_count: 0 } })
+      renderPage()
+
+      const completeButton = await screen.findByRole('button', { name: 'Complete Exam' })
+      fireEvent.click(completeButton)
+
+      expect(await screen.findByRole('dialog', { name: 'Generate a variant first' })).toBeInTheDocument()
+      expect(updateExam).not.toHaveBeenCalled()
+    })
+
+    it('shows Upload Results for a completed exam and navigates to the upload page', async () => {
+      fetchExamById.mockResolvedValue({ data: COMPLETED_EXAM })
+      renderPage()
+
+      const uploadButton = await screen.findByRole('button', { name: 'Upload Results' })
+      fireEvent.click(uploadButton)
+
+      expect(await screen.findByText('Upload Results page opened')).toBeInTheDocument()
+    })
+
+    it('shows View Analytics for an exam with analytics available and navigates to the analysis page', async () => {
+      fetchExamById.mockResolvedValue({ data: ANALYTICS_EXAM })
+      renderPage()
+
+      const viewAnalyticsButton = await screen.findByRole('button', { name: 'View Analytics' })
+      fireEvent.click(viewAnalyticsButton)
+
+      expect(await screen.findByText('Analysis page opened')).toBeInTheDocument()
+    })
   })
 })

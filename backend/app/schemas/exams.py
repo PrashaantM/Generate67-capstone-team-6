@@ -65,6 +65,7 @@ class ExamDetailResponse(ExamResponse):
     offering_year: int
     can_view_results: bool = True
     can_view_analytics: bool = True
+    variant_count: int = 0
 
 
 class ExamBankSummary(BaseModel):
