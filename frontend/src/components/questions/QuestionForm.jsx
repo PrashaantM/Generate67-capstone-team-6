@@ -183,6 +183,13 @@ export default function QuestionForm ({
      messages stay quiet until then, then update live as fields change. */
   const [saveAttempted, setSaveAttempted] = useState(false)
 
+  // Set once from `initial` and never changes for the life of this form
+  // instance -- how many exams this question is already attached to, if
+  // any. Mirrors update_question's changes_exam_content check on the
+  // backend (question_text/question_type/answer_options are rejected once
+  // a question is exam-attached; everything else stays editable).
+  const examCoverageCount = initial?.examCoverageCount ?? 0
+
   /* Form state */
   const [questionType, setQuestionType] = useState(
     initial?.questionType ?? 'mc'
@@ -467,6 +474,15 @@ export default function QuestionForm ({
           ? `Edit Question${initial.questionId ? ` ${initial.questionId}` : ''}`
           : 'Create Question'}
       </h2>
+
+      {examCoverageCount > 0 && (
+        <p className={styles.examLockedBanner} role="alert">
+          Used in {examCoverageCount} exam{examCoverageCount === 1 ? '' : 's'} —
+          question text, question type, and answer options can no longer be
+          changed. Difficulty, points, feedback, labels, and status can still
+          be edited.
+        </p>
+      )}
 
       <div className={styles.formGrid}>
         <div className={styles.formMain}>
@@ -1006,10 +1022,6 @@ export default function QuestionForm ({
                 onKeyDown={blockPointsSignKeys}
                 aria-invalid={saveAttempted && !pointsOK}
               />
-              <p className={styles.helpText}>
-                Suggested point value; the marks used on a specific exam
-                are set separately when building that exam.
-              </p>
 
               <div className={styles.errorSlot}>
                 {saveAttempted && !pointsOK && (

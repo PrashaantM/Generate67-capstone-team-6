@@ -199,6 +199,45 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('warns up front when editing a question already attached to an exam', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+        examCoverageCount: 2,
+      },
+    })
+
+    expect(screen.getByText(/used in 2 exams/i)).toBeInTheDocument()
+    expect(screen.getByText(/used in 2 exams/i)).toHaveAttribute('role', 'alert')
+  })
+
+  it('uses singular "exam" in the lock warning when coverage count is 1', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+        examCoverageCount: 1,
+      },
+    })
+
+    expect(screen.getByText(/used in 1 exam\b/i)).toBeInTheDocument()
+  })
+
+  it('shows no exam-lock warning for a question not attached to any exam', () => {
+    renderForm({
+      initial: {
+        prompt: 'Existing question',
+        options: ['Wrong', 'Correct'],
+        correct: [1],
+      },
+    })
+
+    expect(screen.queryByText(/used in \d+ exam/i)).not.toBeInTheDocument()
+  })
+
   it('accepts a points value of exactly 0 (e.g. an ungraded Respondus question)', () => {
     const { onSave } = renderForm()
     enterQuestion()

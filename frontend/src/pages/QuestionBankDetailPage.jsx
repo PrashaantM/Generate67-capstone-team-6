@@ -128,6 +128,11 @@ function toFormValues (question) {
     generalFeedbackCorrect: question.general_feedback_correct || '',
     generalFeedbackIncorrect: question.general_feedback_incorrect || '',
     points: question.points ?? null,
+    // Backend rejects question_text/question_type/answer_options changes
+    // once a question is attached to any exam (see update_question's
+    // changes_exam_content check) -- surfaced here so the form can warn
+    // up front instead of only after a rejected save.
+    examCoverageCount: question.exam_coverage_count ?? 0,
   }
 }
 
