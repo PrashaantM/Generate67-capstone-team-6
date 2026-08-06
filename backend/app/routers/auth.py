@@ -252,7 +252,16 @@ async def confirm_password_reset(
     payload: PasswordResetConfirmRequest,
     db=Depends(get_db),
 ):
-    """Set a new password using a valid, unexpired verification code."""
+    """
+    Set a new password using a valid, unexpired verification code.
+
+    CSRF model: this endpoint carries no ambient authority for a forged
+    cross-site request to ride on — auth here is the OTP in the JSON body,
+    not a cookie/session the browser would attach automatically. A plain
+    HTML <form> also cannot send application/json, so a classic CSRF-style
+    form POST is rejected before it reaches OTP validation (see
+    test_password_reset_confirm_rejects_non_json_form_encoded_request).
+    """
     now = datetime.utcnow()
 
     invalid = HTTPException(

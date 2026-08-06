@@ -359,3 +359,223 @@ def test_concurrent_password_resets_for_multiple_accounts(client, db_cursor, mon
         assert row is not None, email
         assert len(row[0]) == 64
         assert row[0] not in {item["otp_code"] for item in captured}
+
+
+def _password_hash(db_cursor, email: str) -> str:
+    db_cursor.execute('SELECT password_hash FROM "user" WHERE email = %s', (email,))
+    return db_cursor.fetchone()[0]
+
+
+def _restore_password(db_cursor, email: str, plaintext: str = "password123") -> None:
+    db_cursor.execute(
+        'UPDATE "user" SET password_hash = %s WHERE email = %s',
+        (hash_password(plaintext), email),
+    )
+    db_cursor.connection.commit()
+
+
+def test_confirm_rejects_cross_account_otp_substitution(client, db_cursor):
+    """
+    Anyone can put any email in the emailed link's query string — the only
+    thing that must not be substitutable is the OTP-to-account binding.
+    verify_and_lock_otp() joins the OTP row to a user via that user's own
+    email (see app/services/otp.py), so a code minted for account A must
+    never validate when submitted against account B's email, and vice versa.
+    """
+    email_a = "instructor@example.com"
+    email_b = "admin@example.com"
+    otp_a = _insert_reset_otp(db_cursor, email_a, "111111")
+    otp_b = _insert_reset_otp(db_cursor, email_b, "222222")
+
+    hash_a_before = _password_hash(db_cursor, email_a)
+    hash_b_before = _password_hash(db_cursor, email_b)
+
+    try:
+        # B's code submitted against A's email must not touch A's password.
+        response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email_a,
+                "otp_code": otp_b,
+                "new_password": "attackerPass123",
+            },
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid or expired verification code"
+        assert _password_hash(db_cursor, email_a) == hash_a_before
+
+        # A's code submitted against B's email must not touch B's password.
+        response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email_b,
+                "otp_code": otp_a,
+                "new_password": "attackerPass123",
+            },
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid or expired verification code"
+        assert _password_hash(db_cursor, email_b) == hash_b_before
+
+        assert not verify_password("attackerPass123", hash_a_before)
+        assert not verify_password("attackerPass123", hash_b_before)
+
+        # The failed substitution attempts must not have burned or corrupted
+        # either account's own legitimate token.
+        response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email_a,
+                "otp_code": otp_a,
+                "new_password": "legitNewPass123",
+            },
+        )
+        assert response.status_code == 200
+        assert verify_password("legitNewPass123", _password_hash(db_cursor, email_a))
+        # A's own reset must not have touched B's password.
+        assert _password_hash(db_cursor, email_b) == hash_b_before
+    finally:
+        _restore_password(db_cursor, email_a)
+
+
+def test_new_password_reset_request_invalidates_previous_otp(client, db_cursor, monkeypatch):
+    """
+    Requesting a second code must invalidate the first one outright, not
+    just leave it to expire — otherwise two valid codes for the same
+    account would coexist, widening the guessing window.
+    """
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    captured_codes = []
+    monkeypatch.setattr(
+        "app.routers.auth.send_password_reset_email",
+        lambda to_email, otp_code, *a, **kw: captured_codes.append(otp_code) or True,
+    )
+
+    email = "instructor@example.com"
+    first = client.post("/api/v1/auth/password-reset/request", json={"email": email})
+    second = client.post("/api/v1/auth/password-reset/request", json={"email": email})
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(captured_codes) == 2
+    old_otp, new_otp = captured_codes
+    assert old_otp != new_otp
+
+    try:
+        stale_response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email,
+                "otp_code": old_otp,
+                "new_password": "shouldNotApplyPass1",
+            },
+        )
+        assert stale_response.status_code == 400
+        assert stale_response.json()["detail"] == "Invalid or expired verification code"
+
+        fresh_response = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email,
+                "otp_code": new_otp,
+                "new_password": "freshNewPass123",
+            },
+        )
+        assert fresh_response.status_code == 200
+        assert verify_password("freshNewPass123", _password_hash(db_cursor, email))
+    finally:
+        _restore_password(db_cursor, email)
+
+
+def test_used_otp_cannot_be_replayed(client, db_cursor):
+    """One-time use: a code that already reset the password must not work again."""
+    email = "instructor@example.com"
+    otp_code = _insert_reset_otp(db_cursor, email, "135791")
+
+    try:
+        first = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email,
+                "otp_code": otp_code,
+                "new_password": "firstNewPass123",
+            },
+        )
+        assert first.status_code == 200
+
+        replay = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={
+                "email": email,
+                "otp_code": otp_code,
+                "new_password": "secondNewPass456",
+            },
+        )
+        assert replay.status_code == 400
+        assert replay.json()["detail"] == "Invalid or expired verification code"
+
+        password_hash = _password_hash(db_cursor, email)
+        assert verify_password("firstNewPass123", password_hash)
+        assert not verify_password("secondNewPass456", password_hash)
+    finally:
+        _restore_password(db_cursor, email)
+
+
+def test_password_reset_confirm_rejects_password_without_digit(client, db_cursor):
+    """Server-side strength rule enforcement, independent of any frontend check."""
+    otp_code = _insert_reset_otp(db_cursor, "instructor@example.com", "246810")
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "email": "instructor@example.com",
+            "otp_code": otp_code,
+            "new_password": "onlyletters",
+        },
+    )
+    assert response.status_code == 422
+    assert not verify_password(
+        "onlyletters", _password_hash(db_cursor, "instructor@example.com")
+    )
+
+
+def test_password_reset_confirm_rejects_password_without_letter(client, db_cursor):
+    otp_code = _insert_reset_otp(db_cursor, "instructor@example.com", "246811")
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "email": "instructor@example.com",
+            "otp_code": otp_code,
+            "new_password": "12345678",
+        },
+    )
+    assert response.status_code == 422
+    assert not verify_password(
+        "12345678", _password_hash(db_cursor, "instructor@example.com")
+    )
+
+
+def test_password_reset_confirm_rejects_non_json_form_encoded_request(client, db_cursor):
+    """
+    Documents the CSRF model for this unauthenticated endpoint: there is no
+    session cookie to ride on (auth is a bearer token the client attaches
+    itself), and the body must be `application/json` per the request
+    schema — a plain cross-site HTML <form> can only submit
+    application/x-www-form-urlencoded (or multipart/form-data), so a
+    classic CSRF-style form POST never even reaches OTP validation. And
+    even a same-origin JSON request still requires a correct, unexpired,
+    unused OTP for the target account, which a forged request cannot
+    supply.
+    """
+    otp_code = _insert_reset_otp(db_cursor, "instructor@example.com", "864213")
+
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        data={
+            "email": "instructor@example.com",
+            "otp_code": otp_code,
+            "new_password": "csrfAttempt123",
+        },
+    )
+    assert response.status_code == 422
+    assert not verify_password(
+        "csrfAttempt123", _password_hash(db_cursor, "instructor@example.com")
+    )
