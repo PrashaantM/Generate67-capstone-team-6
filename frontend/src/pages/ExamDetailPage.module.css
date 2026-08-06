@@ -23,12 +23,6 @@
   .topNavigationRow { align-items: flex-start; flex-direction: column; }
 }
 
-.freshDraftActions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .hubActions {
   display: flex;
   gap: 8px;
@@ -311,7 +305,7 @@
   display: flex;
   gap: 0.6rem;
   flex: 0 0 auto;
-  margin-left: 0;
+  margin-left: auto;
 }
 
 /* ---- select-questions header ---- */

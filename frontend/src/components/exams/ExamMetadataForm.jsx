@@ -9,7 +9,8 @@ export default function ExamMetadataForm ({
   form,
   isDraft,
   savingMetadata,
-  metadataDirty,
+  saving,
+  deletingDraft,
   totalMarksJustSynced,
   totalMarksSyncError,
   targetTotalMarks,
@@ -104,15 +105,15 @@ export default function ExamMetadataForm ({
             type="button"
             className={styles.secondary}
             onClick={onCancel}
-            disabled={!isDraft || savingMetadata || !metadataDirty}
+            disabled={!isDraft || deletingDraft}
           >
-            Discard Changes
+            {deletingDraft ? 'Discarding...' : 'Cancel'}
           </button>
           <button
             type="button"
             className={styles.primary}
             onClick={onSave}
-            disabled={!isDraft || savingMetadata || !metadataDirty}
+            disabled={!isDraft || savingMetadata || saving || deletingDraft}
           >
             {savingMetadata ? 'Saving...' : 'Save'}
           </button>

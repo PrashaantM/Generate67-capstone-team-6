@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   deleteExam,
@@ -58,10 +58,8 @@ function sortByQuestionNumber (questions) {
 export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
-  const location = useLocation()
   const { role } = useAuth() || {}
   const canManageExam = role !== 'ta'
-  const isFreshlyCreatedDraft = Boolean(location.state?.freshlyCreated)
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -291,18 +289,7 @@ export default function ExamDetailPage () {
     }
   }
 
-  function handleCancelMetadata () {
-    if (!exam) return
-    setForm({
-      exam_title: exam.exam_title || '',
-      exam_date: exam.exam_date || '',
-      instructions: exam.instructions || '',
-    })
-    setMetadataDirty(false)
-    setError('')
-  }
-
-  async function handleSaveAndContinueLater () {
+  async function handleSaveExam () {
     if (metadataDirty) {
       const saved = await handleSaveMetadata()
       if (!saved) return
@@ -314,12 +301,11 @@ export default function ExamDetailPage () {
     navigate(`/?course=${exam.course_id}`)
   }
 
-  // Duplicating an exam persists the new draft row immediately (same as any
-  // other draft), so "Cancel" here is just a convenience shortcut to undo
-  // that specific action, not a save gate. Leaving a freshly duplicated
-  // draft any other way (breadcrumb, back button, another route)
-  // intentionally leaves it in place — identical to how any other draft
-  // exam behaves once it exists. It can still be removed later from Manage
+  // "Cancel" permanently deletes this draft (with confirmation) — the exam
+  // row already exists by the time this page renders, so there's no
+  // in-between "just discard my edits" state to fall back to. Leaving the
+  // page any other way (breadcrumb, back button, another route) intentionally
+  // leaves the draft in place; it can still be removed later from Manage
   // Exams via "Delete Permanently". (Fresh blank creation, by contrast, has
   // no row to leave behind — see NewExamPage, which only calls the create
   // API once the instructor explicitly saves exam details.)
@@ -812,26 +798,6 @@ export default function ExamDetailPage () {
             )}
           </div>
         )}
-        {canManageExam && isFreshlyCreatedDraft && isDraft && (
-          <div className={styles.freshDraftActions}>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={handleCancelDraft}
-              disabled={deletingDraft}
-            >
-              {deletingDraft ? 'Discarding...' : 'Cancel'}
-            </button>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={handleSaveAndContinueLater}
-              disabled={deletingDraft || savingMetadata}
-            >
-              Save &amp; Continue Later
-            </button>
-          </div>
-        )}
       </div>
 
       {success && <p className={styles.success} role="status">{success}</p>}
@@ -842,7 +808,8 @@ export default function ExamDetailPage () {
           form={form}
           isDraft={canManageExam && isDraft}
           savingMetadata={savingMetadata}
-          metadataDirty={metadataDirty}
+          saving={saving}
+          deletingDraft={deletingDraft}
           totalMarksJustSynced={totalMarksJustSynced}
           totalMarksSyncError={totalMarksSyncError}
           targetTotalMarks={targetTotalMarks}
@@ -850,8 +817,8 @@ export default function ExamDetailPage () {
           offeringLabel={offeringLabel}
           onFieldChange={updateField}
           onDateChange={updateExamDate}
-          onSave={handleSaveMetadata}
-          onCancel={handleCancelMetadata}
+          onSave={handleSaveExam}
+          onCancel={handleCancelDraft}
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
         />
 
