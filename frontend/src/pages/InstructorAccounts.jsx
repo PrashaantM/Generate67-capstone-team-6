@@ -387,7 +387,14 @@ export default function InstructorAccounts() {
     setListError(null)
     client
       .get('/admin/users')
-      .then((res) => setInstructors(res.data))
+      .then((res) => {
+        // Sort once, at load time. Sorting live off `instructors` (which
+        // handleSetActive mutates) would reshuffle every row on each
+        // activate/deactivate, moving the row a user just clicked out from
+        // under their cursor.
+        const sorted = [...res.data].sort((a, b) => Number(b.is_active) - Number(a.is_active))
+        setInstructors(sorted)
+      })
       .catch((err) => {
         const message = getBackendErrorMessage(err, 'Could not load instructor accounts.')
         setListError(message)
@@ -466,19 +473,17 @@ export default function InstructorAccounts() {
     }
   }
 
-  const filtered = instructors
-    .filter((inst) => {
-      const status = deriveAccountStatus(inst)
-      const matchesFilter = filter === 'All' || status === filter
-      const q = search.toLowerCase()
-      const matchesSearch =
-        !q ||
-        `${inst.first_name} ${inst.last_name}`.toLowerCase().includes(q) ||
-        inst.email.toLowerCase().includes(q) ||
-        (inst.department ?? '').toLowerCase().includes(q)
-      return matchesFilter && matchesSearch
-    })
-    .sort((a, b) => Number(b.is_active) - Number(a.is_active))
+  const filtered = instructors.filter((inst) => {
+    const status = deriveAccountStatus(inst)
+    const matchesFilter = filter === 'All' || status === filter
+    const q = search.toLowerCase()
+    const matchesSearch =
+      !q ||
+      `${inst.first_name} ${inst.last_name}`.toLowerCase().includes(q) ||
+      inst.email.toLowerCase().includes(q) ||
+      (inst.department ?? '').toLowerCase().includes(q)
+    return matchesFilter && matchesSearch
+  })
 
   return (
     <div className={styles.page}>

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import client, { getBackendErrorMessage } from '../api/client'
 import EmptyState from '../components/common/EmptyState'
 import { useNotify } from '../context/NotificationContext'
-import { formatAuditActivityTime } from '../utils/datetime'
+import { formatAuditActivityTime, hoursAgoIso } from '../utils/datetime'
 import styles from './AdminDashboard.module.css'
+
+const RECENT_LOGINS_AUDIT_URL = '/admin/audit-logs?action=auth.login.success&success=true&time=7d'
 
 function formatCount(value) {
   if (value == null) return '—'
@@ -24,6 +26,7 @@ function StatTile({ label, value, sub }) {
 
 export default function AdminDashboard() {
   const notify = useNotify()
+  const navigate = useNavigate()
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
   const [recentLogins, setRecentLogins] = useState([])
@@ -69,7 +72,7 @@ export default function AdminDashboard() {
   const loadRecentLogins = useCallback(() => {
     setLoginsLoading(true)
     setLoginsError(null)
-    const createdAfter = new Date(Date.now() - 7 * 24 * 3600_000).toISOString()
+    const createdAfter = hoursAgoIso(7 * 24)
     client
       .get('/admin/audit-logs', {
         params: {
@@ -133,46 +136,60 @@ export default function AdminDashboard() {
           <StatTile
             label="Active courses"
             value={formatCount(stats?.active_course_count)}
-            sub="Not archived"
           />
           <StatTile
             label="Exams"
             value={formatCount(stats?.exam_count)}
-            sub="Not archived"
           />
           <StatTile
             label="Imported results"
             value={formatCount(stats?.result_row_count)}
-            sub="Student exam result records"
           />
         </div>
       </section>
 
-      <section className={styles.panel} aria-label="Recent logins">
+      <section
+        className={`${styles.panel} ${styles.clickablePanel}`}
+        aria-label="Recent logins — view in Audit Logs"
+        role="link"
+        tabIndex={0}
+        onClick={() => navigate(RECENT_LOGINS_AUDIT_URL)}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            navigate(RECENT_LOGINS_AUDIT_URL)
+          }
+        }}
+      >
         <div className={styles.panelHeaderRow}>
           <h2 className={styles.sectionTitle}>Recent logins</h2>
           <div className={styles.headerActions}>
             <button
               type="button"
               className={styles.retryBtn}
-              onClick={loadRecentLogins}
+              onClick={(event) => {
+                event.stopPropagation()
+                loadRecentLogins()
+              }}
               disabled={loginsLoading}
             >
               Refresh
             </button>
-            <Link
-              className={styles.textLink}
-              to="/admin/audit-logs?action=auth.login.success&success=true&time=7d"
-            >
-              View in audit logs
-            </Link>
           </div>
         </div>
 
         {loginsError && (
           <div className={styles.feedback} role="alert">
             <p className={styles.error}>{loginsError}</p>
-            <button type="button" className={styles.retryBtn} onClick={loadRecentLogins}>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={(event) => {
+                event.stopPropagation()
+                loadRecentLogins()
+              }}
+            >
               Retry logins
             </button>
           </div>

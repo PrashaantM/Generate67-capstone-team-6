@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import client, { getBackendErrorMessage } from '../api/client'
 import StatusBadge from '../components/common/StatusBadge'
 import { useNotify } from '../context/NotificationContext'
-import { formatAuditTimestamp } from '../utils/datetime'
+import { formatAuditTimestamp, hoursAgoIso } from '../utils/datetime'
 import styles from './AuditLogs.module.css'
 
 const LIMIT_OPTIONS = [25, 50, 100, 200]
@@ -63,10 +63,6 @@ const TIME_PRESETS = [
   { value: '30d', label: 'Last 30 days' },
   { value: 'custom', label: 'Custom range…' },
 ]
-
-function hoursAgoIso(hours) {
-  return new Date(Date.now() - hours * 3600_000).toISOString()
-}
 
 function localInputToIso(localValue) {
   if (!localValue) return null
@@ -287,9 +283,9 @@ export default function AuditLogs() {
 
       <div className={styles.toolbar}>
         <label className={styles.field}>
-          <span className={styles.fieldLabel}>Actor email</span>
+          <span className={styles.fieldLabel}>Email</span>
           <input
-            className={styles.input}
+            className={`${styles.input} ${styles.emailInput}`}
             type="search"
             value={actorEmail}
             onChange={(e) => {
@@ -480,9 +476,9 @@ export default function AuditLogs() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>When</th>
-                <th>Who (email)</th>
-                <th>What (action)</th>
+                <th>Date & Time</th>
+                <th>Email</th>
+                <th>Action</th>
                 <th>Target</th>
                 <th>Result</th>
                 <th>Details</th>
@@ -493,12 +489,7 @@ export default function AuditLogs() {
                 <tr key={log.audit_id}>
                   <td className={styles.mono}>{formatAuditTimestamp(log.created_at)}</td>
                   <td>
-                    <div className={styles.actorCell}>
-                      <span className={styles.actorEmail}>{log.actor_email || '—'}</span>
-                      {log.actor_user_id != null && (
-                        <span className={styles.actorId}>user #{log.actor_user_id}</span>
-                      )}
-                    </div>
+                    <span className={styles.actorEmail}>{log.actor_email || '—'}</span>
                   </td>
                   <td>
                     <code className={styles.actionCode}>{log.action}</code>

@@ -4,8 +4,9 @@ import logging
 import re
 import secrets
 from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_admin, require_god_admin
 from app.database import get_db
@@ -20,7 +21,11 @@ from app.schemas.admin import (
     ResendActivationResponse,
     UpdateInstructorRequest,
 )
-from app.schemas.audit_log import AuditLogListResponse, AuditLogResponse
+from app.schemas.audit_log import (
+    AuditLogListResponse,
+    AuditLogQueryParams,
+    AuditLogResponse,
+)
 from app.security.passwords import hash_password
 from app.services.account_activation import (
     activation_code_expires_at,
@@ -35,7 +40,9 @@ from app.services.otp import generate_otp_code, hash_otp_code
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-_ACTION_FILTER_RE = re.compile(r"^[a-zA-Z0-9._-]{1,120}$")
+# Matches audit_log.action's VARCHAR(100) column (see
+# infrastructure/database/init/09_audit_log.sql).
+_ACTION_FILTER_RE = re.compile(r"^[a-zA-Z0-9._-]{1,100}$")
 
 
 def _as_naive_utc(value: datetime) -> datetime:
@@ -717,13 +724,7 @@ async def get_admin_stats(
 
 @router.get("/audit-logs", response_model=AuditLogListResponse)
 async def list_audit_logs(
-    limit: int = 50,
-    offset: int = 0,
-    action: str | None = None,
-    actor_email: str | None = None,
-    success: bool | None = None,
-    created_after: datetime | None = None,
-    created_before: datetime | None = None,
+    filters: Annotated[AuditLogQueryParams, Query()],
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
@@ -734,11 +735,15 @@ async def list_audit_logs(
     created_at time window (created_after / created_before).
     Supports pagination via limit (max 200) and offset.
     """
-    bounded_limit = max(1, min(limit, 200))
-    bounded_offset = max(0, offset)
+    bounded_limit = max(1, min(filters.limit, 200))
+    bounded_offset = max(0, filters.offset)
 
-    after_utc = _as_naive_utc(created_after) if created_after is not None else None
-    before_utc = _as_naive_utc(created_before) if created_before is not None else None
+    action = filters.action
+    actor_email = filters.actor_email
+    success = filters.success
+
+    after_utc = _as_naive_utc(filters.created_after) if filters.created_after is not None else None
+    before_utc = _as_naive_utc(filters.created_before) if filters.created_before is not None else None
 
     if after_utc is not None and before_utc is not None and after_utc > before_utc:
         raise HTTPException(

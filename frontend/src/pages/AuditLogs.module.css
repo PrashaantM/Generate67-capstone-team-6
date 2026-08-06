@@ -114,6 +114,11 @@
   outline: none;
 }
 
+/* 2x the default filter width — the email filter benefits from more room. */
+.emailInput {
+  min-width: 360px;
+}
+
 .select:focus,
 .input:focus {
   border-color: var(--primary);
@@ -219,18 +224,7 @@
 }
 
 
-.actorCell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .actorEmail {
   font-weight: 600;
   color: var(--text);
-}
-
-.actorId {
-  font-size: 11px;
-  color: var(--text-3);
 }

@@ -1,6 +1,6 @@
 import React from 'react'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminDashboard from '../pages/AdminDashboard'
 import { NotificationProvider } from '../context/NotificationContext'
@@ -16,9 +16,12 @@ vi.mock('../api/client', () => ({
 
 function renderDashboard() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/admin']}>
       <NotificationProvider>
-        <AdminDashboard />
+        <Routes>
+          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/audit-logs" element={<div>Audit Logs Page</div>} />
+        </Routes>
       </NotificationProvider>
     </MemoryRouter>,
   )
@@ -112,10 +115,18 @@ describe('AdminDashboard', () => {
     expect(screen.getByRole('heading', { name: 'Recent logins' })).toBeInTheDocument()
     expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByRole('link', { name: 'View in audit logs' })).toHaveAttribute(
-      'href',
-      '/admin/audit-logs?action=auth.login.success&success=true&time=7d',
-    )
+    expect(screen.queryByRole('link', { name: 'View in audit logs' })).toBeNull()
+
+    const recentLoginsCard = screen.getByRole('link', {
+      name: 'Recent logins — view in Audit Logs',
+    })
+
+    // Clicking Refresh inside the card must not also navigate the card away.
+    fireEvent.click(within(recentLoginsCard).getByRole('button', { name: 'Refresh' }))
+    expect(screen.queryByText('Audit Logs Page')).toBeNull()
+
+    fireEvent.click(recentLoginsCard)
+    expect(await screen.findByText('Audit Logs Page')).toBeInTheDocument()
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {

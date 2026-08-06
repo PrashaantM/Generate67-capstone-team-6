@@ -38,3 +38,10 @@ export function formatAuditActivityTime(value) {
   })
   return formatted === String(value) ? '' : formatted
 }
+
+const MS_PER_HOUR = 3_600_000
+
+/** ISO timestamp for `hours` hours before now — used to build created_after windows. */
+export function hoursAgoIso(hours) {
+  return new Date(Date.now() - hours * MS_PER_HOUR).toISOString()
+}

@@ -212,9 +212,6 @@ export default function AdminAccounts() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Admin Accounts</h1>
-          <p className={styles.subtitle}>
-            God admin only — invite department admins by email. They set their own password.
-          </p>
         </div>
         <button type="button" className={styles.addBtn} onClick={() => setShowInvite(true)}>
           Invite Admin
