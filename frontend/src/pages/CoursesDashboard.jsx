@@ -1669,6 +1669,7 @@ export default function CoursesDashboard() {
                     className={styles.courseCodeInput}
                     value={createForm.course_code}
                     placeholder="ENGL 101"
+                    maxLength={8}
                     autoCapitalize="characters"
                     autoComplete="off"
                     spellCheck={false}
