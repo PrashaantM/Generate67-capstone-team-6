@@ -4,6 +4,8 @@ import QuestionLabelPicker from './QuestionLabelPicker'
 import DifficultySelector from './DifficultySelector'
 import DifficultyBadge from './DifficultyBadge'
 import Tooltip from '../common/Tooltip'
+import ColumnResizer from '../common/ColumnResizer'
+import useResizableSplit from '../../hooks/useResizableSplit'
 import styles from './QuestionForm.module.css'
 
 // Answer options start at a fixed A-E bubble-sheet layout; unused slots
@@ -172,6 +174,10 @@ function flattenClozeBlanks (blanks) {
 }
 
 
+const COLUMN_WIDTHS_STORAGE_KEY = 'questionForm.columnWidths'
+const MIN_FORM_COLUMN_WIDTH = 260
+const MAX_FORM_COLUMN_WIDTH = 900
+
 function TrashIcon () {
   return (
     <svg
@@ -205,6 +211,19 @@ export default function QuestionForm ({
   // searches inside this form, never some unrelated alert elsewhere on
   // the page (e.g. a notification toast).
   const formRef = useRef(null)
+
+  // Draggable dividers between the question/settings/preview columns, same
+  // shared drag-to-resize + double-click-to-reset splitter as the Courses
+  // page's sidebar. The preview column always fills whatever space is left,
+  // so only the question and settings columns get an explicit width.
+  const questionColumnRef = useRef(null)
+  const metaColumnRef = useRef(null)
+  const { widths: columnWidths, resizingKey: resizingColumn, startResizing, resetWidth } =
+    useResizableSplit(COLUMN_WIDTHS_STORAGE_KEY, {
+      min: MIN_FORM_COLUMN_WIDTH,
+      max: MAX_FORM_COLUMN_WIDTH,
+    })
+
   // Bumped on every failed save click -- the effect below reacts to the
   // change (not to a boolean, which could stay the same across two failed
   // clicks in a row and never re-fire) and scrolls to whichever error is
@@ -551,7 +570,15 @@ export default function QuestionForm ({
       )}
 
       <div className={styles.formGrid}>
-          <div className={styles.questionColumn}>
+          <div
+            className={styles.questionColumn}
+            ref={questionColumnRef}
+            style={
+              columnWidths.question != null
+                ? { '--question-col-flex': `0 0 ${columnWidths.question}px` }
+                : undefined
+            }
+          >
             <div className={styles.section}>
               <label className={styles.label} htmlFor="question-type">
                 QUESTION TYPE
@@ -1036,7 +1063,25 @@ export default function QuestionForm ({
             )}
           </div>
 
-          <div className={styles.metaColumn}>
+          <ColumnResizer
+            className={styles.formColumnResizer}
+            active={resizingColumn === 'question'}
+            resettable={columnWidths.question != null}
+            onMouseDown={startResizing('question', questionColumnRef)}
+            onDoubleClick={() => resetWidth('question')}
+            onReset={() => resetWidth('question')}
+            ariaLabel="Resize question and settings columns"
+          />
+
+          <div
+            className={styles.metaColumn}
+            ref={metaColumnRef}
+            style={
+              columnWidths.meta != null
+                ? { '--meta-col-flex': `0 0 ${columnWidths.meta}px` }
+                : undefined
+            }
+          >
             {/* Metadata */}
             <div className={styles.card}>
               <label className={styles.label}>
@@ -1136,6 +1181,16 @@ export default function QuestionForm ({
               <div className={styles.errorSlot} />
             </div>
           </div>
+
+          <ColumnResizer
+            className={styles.formColumnResizer}
+            active={resizingColumn === 'meta'}
+            resettable={columnWidths.meta != null}
+            onMouseDown={startResizing('meta', metaColumnRef)}
+            onDoubleClick={() => resetWidth('meta')}
+            onReset={() => resetWidth('meta')}
+            ariaLabel="Resize settings and preview columns"
+          />
 
           <div className={styles.previewColumn}>
           <div className={`${styles.card} ${styles.previewCard}`}>

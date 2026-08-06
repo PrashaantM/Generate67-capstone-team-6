@@ -9,7 +9,7 @@
 
 .formWide {
   width: 100%;
-  max-width: 1440px;
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -263,7 +263,7 @@
 .formGrid {
   display: flex;
   align-items: flex-start;
-  gap: 24px;
+  gap: 0;
   margin-bottom: 1rem;
 }
 
@@ -286,6 +286,23 @@
 .previewColumn {
   min-width: 0;
   flex: 1 1 0%;
+}
+
+/* Draggable dividers between the three columns -- see the shared
+   ColumnResizer component for the visuals. Widths are only ever pinned via
+   the --question-col-flex/--meta-col-flex custom properties below at
+   desktop widths -- at narrower widths the form wraps/stacks (see the
+   max-width: 1279px block) and dragging no longer applies, so the
+   resizers hide there (via .formColumnResizer) and any pinned widths are
+   simply ignored in favor of the wrap/stack layout's own flex-basis. */
+@media (min-width: 1280px) {
+  .questionColumn {
+    flex: var(--question-col-flex, 1 1 0%);
+  }
+
+  .metaColumn {
+    flex: var(--meta-col-flex, 1 1 0%);
+  }
 }
 
 .cardRow {
@@ -476,14 +493,21 @@
 @media (max-width: 1279px) {
   /* Down to two columns (question + meta side by side), preview wraps to
      its own full-width row below rather than squeezing into a third
-     narrow column. */
+     narrow column. The drag-to-resize dividers only make sense in the
+     three-column desktop layout, so they hide here and any pinned column
+     widths are ignored in favor of this even wrap layout. */
   .formGrid {
     flex-wrap: wrap;
+    gap: 32px;
+  }
+
+  .formColumnResizer {
+    display: none;
   }
 
   .questionColumn,
   .metaColumn {
-    flex-basis: calc(50% - 12px);
+    flex-basis: calc(50% - 16px);
   }
 
   .previewColumn {

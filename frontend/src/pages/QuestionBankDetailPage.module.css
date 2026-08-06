@@ -2,10 +2,6 @@
   padding: 2rem;
 }
 
-.pageFormOpen {
-  max-width: 1440px;
-}
-
 .questionIdentity {
   display: flex;
   align-items: center;
@@ -369,7 +365,7 @@
 }
 
 .formSection {
-  max-width: 76rem;
+  width: 100%;
 }
 
 .modalBody {

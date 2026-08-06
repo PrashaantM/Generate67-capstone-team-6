@@ -615,7 +615,7 @@ export default function QuestionBankDetailPage () {
   }
 
   return (
-    <div className={`${styles.page}${formOpen ? ` ${styles.pageFormOpen}` : ''}`}>
+    <div className={styles.page}>
       <div className={styles.header}>
         <div>
           <Breadcrumbs
