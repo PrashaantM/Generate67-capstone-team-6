@@ -36,6 +36,7 @@ file is when no record could be located at all.
 """
 import csv
 import io
+import math
 import re
 from typing import Literal, Optional
 
@@ -56,13 +57,23 @@ def _parse_points_field(raw: str) -> tuple[Optional[float], Optional[str]]:
     """Returns (points, warning). A blank field is fine (no points set); a
     non-blank field that isn't a valid non-negative number is ignored with
     a warning rather than invalidating the whole row, matching how a
-    malformed "Points:" line is handled in the text format."""
+    malformed "Points:" line is handled in the text format.
+
+    float() accepts "inf"/"Infinity"/"nan" (any case) without raising, so
+    those need an explicit finite check -- otherwise "Infinity" both skips
+    the value < 0 guard below (inf is not negative) and passes Pydantic's
+    ge=0 on QuestionCreate.points (inf >= 0 is also true), reaching the
+    database as a value the points NUMERIC(6,2) column cannot represent
+    and raising an unhandled asyncpg.NumericValueOutOfRangeError instead of
+    the graceful per-row warning this function promises."""
     stripped = raw.strip()
     if not stripped:
         return None, None
     try:
         value = float(stripped)
     except ValueError:
+        return None, f"Points {raw!r} is not a valid number and was ignored"
+    if not math.isfinite(value):
         return None, f"Points {raw!r} is not a valid number and was ignored"
     if value < 0:
         return None, f"Points {raw!r} must be zero or greater and was ignored"

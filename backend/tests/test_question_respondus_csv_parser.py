@@ -215,6 +215,40 @@ class TestParseQuestionRespondusCsvPointsAndFeedback:
         assert blocks[0].payload.points is None
         assert any("zero or greater" in warning for warning in blocks[0].warnings)
 
+    def test_infinite_points_value_is_warned_and_ignored_not_a_crash(self):
+        # float("Infinity") doesn't raise, and inf is neither negative nor
+        # unbounded by Pydantic's ge=0 -- without an explicit finite check,
+        # this used to reach the database and blow up with an unhandled
+        # asyncpg.NumericValueOutOfRangeError instead of a row warning.
+        content = _row_full(
+            "MC", "Infinity", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_negative_infinite_points_value_is_warned_and_ignored(self):
+        content = _row_full(
+            "MC", "-Infinity", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
+    def test_nan_points_value_is_warned_and_ignored(self):
+        content = _row_full(
+            "MC", "nan", "What is 2+2?", "B", ["3", "4"]
+        ).encode("utf-8")
+        blocks, _ = parse_question_respondus_csv(content, {})
+
+        assert blocks[0].payload is not None
+        assert blocks[0].payload.points is None
+        assert any("not a valid number" in warning for warning in blocks[0].warnings)
+
     def test_feedback_columns_pair_positionally_with_choices(self):
         content = _row_full(
             "MC",

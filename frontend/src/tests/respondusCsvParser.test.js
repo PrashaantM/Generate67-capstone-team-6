@@ -145,6 +145,27 @@ describe('parseRespondusCsvText', () => {
     expect(questions[0].warnings.some((w) => w.includes('zero or greater'))).toBe(true)
   })
 
+  it('warns and ignores an Infinity Points value', () => {
+    // Number('Infinity') doesn't return NaN, so this needs the explicit
+    // Number.isFinite check -- matches the backend parser's guard against
+    // the same value reaching the database as an unrepresentable NUMERIC.
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', 'Infinity', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBeNull()
+    expect(questions[0].warnings.some((w) => w.includes('not a valid number'))).toBe(true)
+  })
+
+  it('warns and ignores a NaN Points value', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', 'nan', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBeNull()
+    expect(questions[0].warnings.some((w) => w.includes('not a valid number'))).toBe(true)
+  })
+
   it('pairs Feedback columns positionally with Choice columns', () => {
     const { questions } = parseRespondusCsvText(
       rowFull('MC', '', 'What is 2+2?', 'B', ['3', '4'], ['Too low.', 'Correct!'])
