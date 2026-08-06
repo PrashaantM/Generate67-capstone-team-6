@@ -12,7 +12,11 @@ export default function ForgotPasswordPage() {
   const [emailError, setEmailError] = useState('')
   const [serverError, setServerError] = useState('')
   const [requestMessage, setRequestMessage] = useState('')
-  const [codeRequested, setCodeRequested] = useState(false)
+  // Email reset links include step=reset so recipients land on the code +
+  // new-password form. OTP is never taken from the URL.
+  const [codeRequested, setCodeRequested] = useState(
+    () => searchParams.get('step') === 'reset' && Boolean(searchParams.get('email')),
+  )
 
   const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
