@@ -138,9 +138,6 @@ export default function AuditLogs() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Audit Logs</h1>
-          <p className={styles.subtitle}>
-            Authentication events and privileged system actions
-          </p>
         </div>
         <button
           type="button"
