@@ -85,9 +85,10 @@ Example: `CampusPass1`
 ### 3) Forgot password
 
 1. Log out → **Forgot your password?**
-2. Request a code for an activated account
-3. Read the code in Mailpit → set a new password (letter + number, 8+)
-4. The API never returns the OTP in the JSON body (check Mailpit or console logs)
+2. Request a code for an **activated** account (`activated_at` set). Unactivated accounts get the same generic success message but no email (by design).
+3. Open http://127.0.0.1:8025 → open “Reset your password”
+4. Use the emailed link (`/forgot-password?email=...&step=reset`) or paste the 6-digit code on that screen and set a new password (letter + number, 8+)
+5. The OTP is never in the URL or API JSON response; it is stored hashed server-side
 
 ## Automated tests (Docker)
 
