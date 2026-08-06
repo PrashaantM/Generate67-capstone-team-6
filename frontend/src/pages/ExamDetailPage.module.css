@@ -292,6 +292,15 @@
   min-width: 100px;
 }
 
+.metadataInstructionsField {
+  flex: 1 1 100%;
+}
+
+.instructionsInput {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
 .fieldLabelRow {
   display: flex;
   align-items: center;

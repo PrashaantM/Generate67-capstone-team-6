@@ -88,6 +88,17 @@ export default function ExamMetadataForm ({
           )}
         </div>
 
+        <label className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
+          Instructions
+          <textarea
+            className={`${styles.input} ${styles.instructionsInput}`}
+            value={form.instructions}
+            disabled={!isDraft || savingMetadata}
+            rows={2}
+            onChange={event => onFieldChange('instructions', event.target.value)}
+          />
+        </label>
+
         <div className={styles.metadataActions}>
           <button
             type="button"

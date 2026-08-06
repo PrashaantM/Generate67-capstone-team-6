@@ -613,6 +613,19 @@ describe('ExamAutoGenerationPanel', () => {
     expect(onContinueToFinalize).toHaveBeenCalledTimes(1)
   })
 
+  it('disables continue to finalization when requirements are not met', async () => {
+    renderPanel({ canFinalize: false })
+
+    await previewAndGenerate()
+
+    const continueButton = await screen.findByRole('button', { name: 'Continue to Finalize Exam' })
+    expect(continueButton).toBeDisabled()
+    expect(continueButton).toHaveAttribute(
+      'title',
+      'Complete the finalization requirements before continuing.'
+    )
+  })
+
   it('keeps configuration editable and disables generation when availability cannot load', async () => {
     fetchExamQuestionPools.mockResolvedValue({ data: [] })
     fetchPoolAvailability.mockRejectedValue({

@@ -430,6 +430,9 @@ def test_create_exam_rejects_duplicate_title(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+    title_query = mock_db.fetchrow.call_args_list[1].args[0]
+    assert "created_by_user_id" not in title_query
+    assert "status != 'archived'" in title_query
 
 
 def test_update_exam_rejects_duplicate_title(client):
@@ -450,6 +453,9 @@ def test_update_exam_rejects_duplicate_title(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+    title_query = mock_db.fetchrow.call_args_list[1].args[0]
+    assert "created_by_user_id" not in title_query
+    assert "status != 'archived'" in title_query
 
 
 def _title_unique_violation():

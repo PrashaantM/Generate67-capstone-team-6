@@ -278,6 +278,7 @@ export default function ExamDetailPage () {
       const existing = await fetchExams({ offering_id: Number(exam.offering_id) })
       const duplicate = (existing.data || []).some(item =>
         String(item.exam_id) !== String(examId) &&
+        item.status !== 'archived' &&
         item.exam_title?.trim().toLocaleLowerCase() === title.toLocaleLowerCase()
       )
       if (duplicate) {

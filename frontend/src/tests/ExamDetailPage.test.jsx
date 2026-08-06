@@ -60,6 +60,7 @@ import {
   fetchExamById,
   fetchExamQuestionPools,
   fetchExamQuestions,
+  fetchExams,
   reorderExamQuestions,
   unlinkExamQuestionPool,
   updateExam,
@@ -242,6 +243,9 @@ describe('ExamDetailPage', () => {
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Midterm A Updated' },
     })
+    fireEvent.change(screen.getByLabelText('Instructions'), {
+      target: { value: 'Answer every question.' },
+    })
 
     const saveButton = screen.getByRole('button', { name: 'Save' })
     expect(saveButton).toBeEnabled()
@@ -250,9 +254,30 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
         exam_title: 'Midterm A Updated',
+        instructions: 'Answer every question.',
       }))
     })
     expect(await screen.findByText('Exam details saved.')).toBeInTheDocument()
+  })
+
+  it('allows a draft title to reuse the title of an archived exam', async () => {
+    fetchExams.mockResolvedValueOnce({
+      data: [{ exam_id: 8, exam_title: 'Archived Midterm', status: 'archived' }],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Archived Midterm' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
+        exam_title: 'Archived Midterm',
+      }))
+    })
+    expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
   })
 
   it('disables metadata editing once the exam is finalized', async () => {
@@ -261,6 +286,7 @@ describe('ExamDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
+    expect(screen.getByLabelText('Instructions')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 

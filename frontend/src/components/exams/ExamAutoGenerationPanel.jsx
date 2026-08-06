@@ -70,6 +70,7 @@ export default function ExamAutoGenerationPanel({
   onPeekNextQuestionNumberBase,
   onCommitQuestionNumbers,
   onContinueToFinalize = () => {},
+  canFinalize = true,
 }) {
   const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
@@ -721,6 +722,8 @@ export default function ExamAutoGenerationPanel({
             <button
               type="button"
               className={styles.primary}
+              disabled={!canFinalize}
+              title={!canFinalize ? 'Complete the finalization requirements before continuing.' : undefined}
               onClick={() => {
                 setShowGenerationSuccess(false)
                 onContinueToFinalize()

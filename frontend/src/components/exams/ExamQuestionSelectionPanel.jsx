@@ -1145,6 +1145,7 @@ export default function ExamQuestionSelectionPanel ({
           onPeekNextQuestionNumberBase={onPeekNextQuestionNumberBase}
           onCommitQuestionNumbers={onCommitQuestionNumbers}
           onContinueToFinalize={handleFinalizeClick}
+          canFinalize={canFinalize}
         />
         </div>
         )}
