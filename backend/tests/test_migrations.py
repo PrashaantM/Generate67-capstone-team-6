@@ -18,7 +18,7 @@ EXAM_TITLE_UNIQUENESS_MIGRATION = (
     / "infrastructure"
     / "database"
     / "migrations"
-    / "0017_exam_title_uniqueness_per_offering.sql"
+    / "0018_exam_title_uniqueness_per_offering.sql"
 )
 
 

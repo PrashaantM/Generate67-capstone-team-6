@@ -369,7 +369,7 @@ describe('ExamAutoGenerationPanel', () => {
       expect(autoGenerateExamQuestions).toHaveBeenCalledWith('5', {
         randomization_seed: null,
         clear_existing_non_mandatory: true,
-        marks_by_difficulty: { easy: 1, medium: 2, hard: 3 },
+        marks_by_difficulty: null,
       })
       expect(onGenerated).toHaveBeenCalledWith({ total_marks: 18 })
     })
