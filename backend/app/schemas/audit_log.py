@@ -33,3 +33,7 @@ class AuditLogQueryParams(BaseModel):
     limit: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0)
     action: Optional[str] = None
+    actor_email: Optional[str] = None
+    success: Optional[bool] = None
+    created_after: Optional[datetime] = None
+    created_before: Optional[datetime] = None
