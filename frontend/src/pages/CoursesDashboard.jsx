@@ -72,6 +72,50 @@ const HISTORY_RESIZE_CURSORS = {
   se: 'nwse-resize',
 }
 const MAX_SIDEBAR_WIDTH = 560
+const COURSE_CODE_LETTER_COUNT = 4
+const COURSE_CODE_DIGIT_COUNT = 3
+const COURSE_CODE_EXAMPLE = 'ENGL 101'
+
+// Splits a raw, as-typed course code into its subject/number halves without
+// dropping or reordering anything the user typed — validation (below) is the
+// only place allowed to reject or rewrite the value, and only on submit.
+function splitCourseCodeParts(trimmed) {
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) {
+    const digitIndex = parts[0].search(/\d/)
+    if (digitIndex === -1) return { subject: parts[0], number: '' }
+    return { subject: parts[0].slice(0, digitIndex), number: parts[0].slice(digitIndex) }
+  }
+  return { subject: parts[0], number: parts.slice(1).join('') }
+}
+
+function validateCourseCode(value) {
+  const trimmed = String(value ?? '').trim()
+  if (trimmed === '') {
+    return { error: 'Course code is required.' }
+  }
+
+  const { subject, number } = splitCourseCodeParts(trimmed)
+
+  if (subject.length !== COURSE_CODE_LETTER_COUNT || !/^[A-Za-z]+$/.test(subject)) {
+    return {
+      error: `Course code must contain ${COURSE_CODE_LETTER_COUNT} letters followed by a course number (e.g., ${COURSE_CODE_EXAMPLE}).`,
+    }
+  }
+  if (number === '') {
+    return {
+      error: `Enter a course number after the ${COURSE_CODE_LETTER_COUNT}-letter subject code (e.g., ${COURSE_CODE_EXAMPLE}).`,
+    }
+  }
+  if (!/^\d+$/.test(number)) {
+    return { error: `Enter a valid course number (e.g., ${COURSE_CODE_EXAMPLE}).` }
+  }
+  if (number.length !== COURSE_CODE_DIGIT_COUNT) {
+    return { error: `Enter a complete course code (e.g., ${COURSE_CODE_EXAMPLE}).` }
+  }
+
+  return { normalized: `${subject.toUpperCase()}${number}` }
+}
 
 // Once a finalized exam's date matches "today" it's flagged Ongoing and
 // pinned to the top of the list (see CourseExamCards). The pin itself is
@@ -612,6 +656,13 @@ export default function CoursesDashboard() {
 
   async function handleCreateCourse(event) {
     event.preventDefault()
+    const { normalized: normalizedCourseCode, error: courseCodeError } = validateCourseCode(
+      createForm.course_code
+    )
+    if (courseCodeError) {
+      setCreateError(courseCodeError)
+      return
+    }
     const nameError = validateDisplayName(createForm.course_name, 'Course name')
     if (nameError) {
       setCreateError(nameError)
@@ -621,7 +672,7 @@ export default function CoursesDashboard() {
     setCreateError('')
     try {
       const response = await createCourse({
-        course_code: createForm.course_code.trim(),
+        course_code: normalizedCourseCode,
         course_name: createForm.course_name.trim(),
       })
       setShowCreateModal(false)
@@ -1577,38 +1628,88 @@ export default function CoursesDashboard() {
       </section>
 
       {showCreateModal && !isTa && (
-        <div className={styles.overlay} role="dialog" aria-modal="true">
-          <div className={styles.modal}>
-            <h2>Create Course</h2>
-            <form onSubmit={handleCreateCourse}>
-              <label htmlFor="dashboard-course-code">Course code</label>
-              <input
-                id="dashboard-course-code"
-                value={createForm.course_code}
-                onChange={(event) =>
-                  setCreateForm((current) => ({ ...current, course_code: event.target.value }))
-                }
-                required
-              />
-
-              <label htmlFor="dashboard-course-name">Course name</label>
-              <input
-                id="dashboard-course-name"
-                value={createForm.course_name}
-                maxLength={MAX_NAME_LENGTH}
-                onChange={(event) =>
-                  setCreateForm((current) => ({ ...current, course_name: event.target.value }))
-                }
-                required
-              />
-
-              {createError && <p role="alert">{createError}</p>}
-
+        <div
+          className={styles.overlay}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !creating) setShowCreateModal(false)
+          }}
+        >
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-course-title"
+          >
+            <div className={styles.modalHeader}>
               <div>
-                <button type="button" onClick={() => setShowCreateModal(false)} disabled={creating}>
+                <span className={styles.modalEyebrow}>New course</span>
+                <h2 id="create-course-title">Create Course</h2>
+              </div>
+              <button
+                type="button"
+                className={styles.modalCloseButton}
+                aria-label="Close Create Course"
+                onClick={() => setShowCreateModal(false)}
+                disabled={creating}
+              >
+                <svg aria-hidden="true" viewBox="0 0 20 20">
+                  <path d="M5 5l10 10M15 5L5 15" />
+                </svg>
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCourse} className={styles.modalForm}>
+              <div className={styles.modalField}>
+                <div className={styles.modalLabelRow}>
+                  <label htmlFor="dashboard-course-code">Course code</label>
+                </div>
+                <div className={styles.courseCodeInputShell}>
+                  <input
+                    id="dashboard-course-code"
+                    className={styles.courseCodeInput}
+                    value={createForm.course_code}
+                    placeholder="ENGL 101"
+                    maxLength={8}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => {
+                      setCreateForm((current) => ({ ...current, course_code: event.target.value }))
+                      if (createError) setCreateError('')
+                    }}
+                  />
+                  <span className={styles.courseCodePattern} aria-hidden="true">AAAA 000</span>
+                </div>
+              </div>
+
+              <div className={styles.modalField}>
+                <label htmlFor="dashboard-course-name">Course name</label>
+                <input
+                  id="dashboard-course-name"
+                  className={styles.modalTextInput}
+                  value={createForm.course_name}
+                  maxLength={MAX_NAME_LENGTH}
+                  placeholder='e.g. "English I"'
+                  onChange={(event) => {
+                    setCreateForm((current) => ({ ...current, course_name: event.target.value }))
+                    if (createError) setCreateError('')
+                  }}
+                  required
+                />
+              </div>
+
+              {createError && <p className={styles.modalError} role="alert">{createError}</p>}
+
+              <div className={styles.modalFooter}>
+                <button
+                  type="button"
+                  className={styles.modalCancelButton}
+                  onClick={() => setShowCreateModal(false)}
+                  disabled={creating}
+                >
                   Cancel
                 </button>
-                <button type="submit" disabled={creating}>
+                <button type="submit" className={styles.modalSubmitButton} disabled={creating}>
                   {creating ? 'Creating...' : 'Create Course'}
                 </button>
               </div>

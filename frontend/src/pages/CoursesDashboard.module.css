@@ -808,43 +808,40 @@
   place-items: center;
   background: color-mix(in srgb, var(--scrim) 50%, transparent);
   padding: 1rem;
+  backdrop-filter: blur(4px);
 }
-
 .modal {
-  width: min(440px, 100%);
-  border-radius: var(--radius-lg);
+  width: min(520px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
   background: var(--surface);
-  padding: 1.5rem;
   box-shadow: var(--shadow-lg);
 }
-
 .modal form {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
-
 .modal label {
   font-weight: 700;
   font-size: 0.85rem;
   margin-top: 0.5rem;
 }
-
 .modal input {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: 0.65rem 0.75rem;
   font: inherit;
 }
-
 .modal form > div:last-child {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 0.75rem;
 }
-
 .modal button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -855,11 +852,37 @@
   font-family: var(--font);
   font-weight: 600;
 }
-
 .modal button[type='submit'] {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--on-primary);
+}
+.modalHeader { display: flex; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); }
+.modalEyebrow { display: block; margin-bottom: 4px; color: var(--primary); font-size: 0.7rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.modalHeader h2 { margin: 0; font-size: 1.38rem; }
+.modalHeader p { margin: 7px 0 0; color: var(--text-2); font-size: 0.82rem; line-height: 1.45; }
+.modalCloseButton { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; padding: 0 !important; border-radius: 9px !important; }
+.modalCloseButton:hover:not(:disabled) { background: var(--surface-2); }
+.modalCloseButton svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.modalForm { gap: 16px !important; margin: 0 !important; padding: 20px 24px 22px; }
+.modalField { display: flex; flex-direction: column; gap: 7px; }
+.modalField label { margin: 0; }
+.modalLabelRow { display: flex; justify-content: space-between; gap: 12px; }
+.courseCodeInputShell { position: relative; }
+.courseCodeInput, .modalTextInput { width: 100%; min-height: 44px; padding: 0 12px !important; border-radius: 9px !important; outline: none; }
+.courseCodeInput { padding-right: 86px !important; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.courseCodeInput:focus, .modalTextInput:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.courseCodePattern { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); padding: 4px 7px; border: 1px solid var(--border-strong); border-radius: 6px; background: transparent; color: var(--text-2); font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; pointer-events: none; }
+.modalError { margin: 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--red) 30%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--red) 7%, var(--surface)); color: var(--red); font-size: 0.76rem; font-weight: 600; }
+.modalFooter { display: flex !important; justify-content: flex-end; gap: 10px !important; margin: 0 !important; }
+.modalCancelButton, .modalSubmitButton { min-height: 40px; border-radius: 8px !important; padding: 0 16px !important; font-weight: 700 !important; }
+.modalSubmitButton:hover:not(:disabled) { background: var(--primary-h) !important; border-color: var(--primary-h) !important; }
+.modal button:disabled { cursor: not-allowed; opacity: 0.58; }
+@media (max-width: 560px) {
+  .overlay { align-items: end; padding: 12px; }
+  .modal { width: 100%; }
+  .modalHeader, .modalForm { padding-left: 18px; padding-right: 18px; }
+  .modalFooter { display: grid !important; grid-template-columns: 1fr 1fr; }
 }
 
 /* PopoverCard's own padding is zeroed for this instance (see
