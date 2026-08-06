@@ -115,6 +115,20 @@ it('shows error when API fails', async () => {
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
 
+it('mutation failures show Dismiss only and do not offer list Retry', async () => {
+  renderPage()
+  await screen.findByText('Sarah Chen')
+
+  client.patch.mockRejectedValueOnce({
+    response: { data: { detail: 'Could not update account status.' } },
+  })
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Deactivate' })[0])
+  expect(await screen.findByText(/could not update account status/i)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+})
+
 // ── filter tabs ──
 
 it('All filter shows all instructors', async () => {

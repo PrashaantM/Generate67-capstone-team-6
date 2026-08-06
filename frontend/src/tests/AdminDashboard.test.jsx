@@ -69,13 +69,17 @@ describe('AdminDashboard', () => {
       expect(screen.getByText('4')).toBeInTheDocument()
       expect(screen.getByText('7')).toBeInTheDocument()
       expect(screen.getByText('42')).toBeInTheDocument()
-      expect(screen.getByText('15 / 120')).toBeInTheDocument()
+      expect(screen.getByText('15')).toBeInTheDocument()
+      expect(screen.getByText('120')).toBeInTheDocument()
     })
     expect(screen.getByText(/1 pending/)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Admin tools' })).toBeNull()
+    expect(screen.queryByText(/Platform usage and recent activity/i)).toBeNull()
     expect(screen.queryByRole('link', { name: /Privacy & Retention/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Admin Accounts/ })).toBeNull()
     expect(screen.queryByText(/Privacy compliance/)).toBeNull()
+    expect(screen.getByText('Instructor accounts').closest('a')).toBeNull()
+    expect(screen.getByText('Audit events').closest('a')).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Admin shortcuts' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toHaveAttribute(
       'href',
@@ -87,6 +91,42 @@ describe('AdminDashboard', () => {
     )
     expect(screen.getByText('admin.instructor.create')).toBeInTheDocument()
     expect(screen.getByText('admin@example.com')).toBeInTheDocument()
+  })
+
+  it('retries stats with context=retry after a failed load', async () => {
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') {
+        return Promise.reject({ response: { data: { detail: 'Stats unavailable' } } })
+      }
+      return Promise.resolve({ data: { logs: [] } })
+    })
+
+    renderDashboard()
+    expect(await screen.findByText('Stats unavailable')).toBeInTheDocument()
+
+    client.get.mockImplementation((url, config) => {
+      if (url === '/admin/stats') {
+        expect(config?.params?.context).toBe('retry')
+        return Promise.resolve({
+          data: {
+            instructor_count: 2,
+            pending_count: 0,
+            active_count: 2,
+            inactive_count: 0,
+            active_course_count: 1,
+            exam_count: 1,
+            result_row_count: 0,
+            audit_event_count: 3,
+          },
+        })
+      }
+      return Promise.resolve({ data: { logs: [] } })
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry stats' }))
+    await waitFor(() => {
+      expect(screen.getByText('2')).toBeInTheDocument()
+    })
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {
