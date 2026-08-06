@@ -30,7 +30,7 @@ describe('AdminDashboard', () => {
   })
 
   it('renders live platform stats without admin tool shortcut cards', async () => {
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -46,6 +46,29 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        const action = config?.params?.action
+        if (action === 'auth.login.success') {
+          return Promise.resolve({
+            data: {
+              logs: [
+                {
+                  audit_id: 11,
+                  action: 'auth.login.success',
+                  actor_email: 'instructor@example.com',
+                  details: 'instructor',
+                  created_at: '2026-07-01T13:00:00Z',
+                },
+                {
+                  audit_id: 10,
+                  action: 'auth.login.success',
+                  actor_email: 'admin@example.com',
+                  details: 'admin',
+                  created_at: '2026-07-01T12:30:00Z',
+                },
+              ],
+            },
+          })
+        }
         return Promise.resolve({
           data: {
             logs: [
@@ -86,7 +109,9 @@ describe('AdminDashboard', () => {
     expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Audit Logs' })).toBeNull()
     expect(screen.getByText('admin.instructor.create')).toBeInTheDocument()
-    expect(screen.getByText('admin@example.com')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recent logins' })).toBeInTheDocument()
+    expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
+    expect(screen.getAllByText('admin@example.com').length).toBeGreaterThanOrEqual(1)
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {

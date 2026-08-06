@@ -26,9 +26,12 @@ export default function AdminDashboard() {
   const notify = useNotify()
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
+  const [recentLogins, setRecentLogins] = useState([])
   const [error, setError] = useState(null)
   const [activityError, setActivityError] = useState(null)
+  const [loginsError, setLoginsError] = useState(null)
   const [activityLoading, setActivityLoading] = useState(true)
+  const [loginsLoading, setLoginsLoading] = useState(true)
   const [statsLoading, setStatsLoading] = useState(true)
 
   const loadStats = useCallback((context = 'view') => {
@@ -63,10 +66,36 @@ export default function AdminDashboard() {
       .finally(() => setActivityLoading(false))
   }, [notify])
 
+  const loadRecentLogins = useCallback(() => {
+    setLoginsLoading(true)
+    setLoginsError(null)
+    const createdAfter = new Date(Date.now() - 7 * 24 * 3600_000).toISOString()
+    client
+      .get('/admin/audit-logs', {
+        params: {
+          limit: 8,
+          action: 'auth.login.success',
+          success: true,
+          created_after: createdAfter,
+        },
+      })
+      .then((res) => {
+        setRecentLogins(res.data?.logs ?? [])
+      })
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load recent logins.')
+        setRecentLogins([])
+        setLoginsError(message)
+        notify.error(message)
+      })
+      .finally(() => setLoginsLoading(false))
+  }, [notify])
+
   useEffect(() => {
     loadStats('view')
     loadActivity()
-  }, [loadStats, loadActivity])
+    loadRecentLogins()
+  }, [loadStats, loadActivity, loadRecentLogins])
 
   const pendingCount = stats?.pending_count ?? 0
   const pendingSub = statsLoading
@@ -117,6 +146,61 @@ export default function AdminDashboard() {
             sub="Student exam result records"
           />
         </div>
+      </section>
+
+      <section className={styles.panel} aria-label="Recent logins">
+        <div className={styles.panelHeaderRow}>
+          <h2 className={styles.sectionTitle}>Recent logins</h2>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.retryBtn}
+              onClick={loadRecentLogins}
+              disabled={loginsLoading}
+            >
+              Refresh
+            </button>
+            <Link
+              className={styles.textLink}
+              to="/admin/audit-logs"
+            >
+              View in audit logs
+            </Link>
+          </div>
+        </div>
+
+        {loginsError && (
+          <div className={styles.feedback} role="alert">
+            <p className={styles.error}>{loginsError}</p>
+            <button type="button" className={styles.retryBtn} onClick={loadRecentLogins}>
+              Retry logins
+            </button>
+          </div>
+        )}
+        {loginsLoading ? (
+          <p className={styles.placeholder}>Loading recent logins…</p>
+        ) : recentLogins.length === 0 && !loginsError ? (
+          <EmptyState
+            title="No recent logins"
+            description="Successful sign-ins from the last 7 days will appear here."
+          />
+        ) : (
+          <ul className={styles.activityList}>
+            {recentLogins.map((log) => (
+              <li key={`login-${log.audit_id}`} className={styles.activityItem}>
+                <div className={styles.activityTop}>
+                  <span className={styles.activityEmail}>{log.actor_email || 'unknown actor'}</span>
+                  <span className={styles.activityTime}>
+                    {log.created_at ? formatAuditActivityTime(log.created_at) : ''}
+                  </span>
+                </div>
+                <span className={styles.activityMeta}>
+                  {log.details ? `${log.details} account` : 'Signed in'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className={styles.panel} aria-label="Recent activity">
