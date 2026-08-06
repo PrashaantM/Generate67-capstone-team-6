@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 import pytest
 
+import app.routers.reports as reports_router
 from app.database import close_db_pool, create_db_pool, get_db, get_pool
 from app.routers.reports import (
     PDF_CONTENT_WIDTH,
@@ -703,6 +704,155 @@ def test_ta_without_results_permission_cannot_discover_offering_reports(client):
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Course offering not found"
+
+
+TA_REPORT_ENDPOINTS = [
+    ("GET", "/api/v1/reports/exams/99", None, "application/json"),
+    ("GET", "/api/v1/reports/exams/99/students/5", None, "application/json"),
+    (
+        "GET",
+        "/api/v1/reports/exams/99/students/5/csv",
+        None,
+        "text/csv",
+    ),
+    (
+        "GET",
+        "/api/v1/reports/exams/99/students/5/pdf",
+        None,
+        "application/pdf",
+    ),
+    (
+        "POST",
+        "/api/v1/reports/exams/99/bulk/csv",
+        {"student_ids": [5]},
+        "text/csv",
+    ),
+    (
+        "POST",
+        "/api/v1/reports/exams/99/bulk/pdf",
+        {"student_ids": [5]},
+        "application/pdf",
+    ),
+]
+
+
+def _accessible_exam_context():
+    return {
+        "exam_id": 99,
+        "exam_title": "Final",
+        "exam_date": None,
+        "total_marks": 10,
+        "exam_status": "analytics_available",
+        "previous_status": "results_imported",
+        "offering_id": 10,
+        "course_id": 44,
+        "term": "Summer",
+        "year": 2026,
+        "section": "001",
+        "offering_status": "active",
+        "course_code": "COSC 499",
+        "course_name": "Capstone",
+        "course_status": "active",
+    }
+
+
+def _report_result_row():
+    return {
+        "student_exam_result_id": 77,
+        "student_id": 5,
+        "student_number": "90000005",
+        "first_name": "Taylor",
+        "last_name": "Assistant",
+        "email": "ta.student@example.edu",
+        "variant_id": 3,
+        "variant_label": "1",
+        "generation_id": 2,
+        "total_score": 8,
+        "percentage": 80,
+    }
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload", "content_type"),
+    TA_REPORT_ENDPOINTS,
+)
+def test_ta_with_results_permission_can_access_each_exam_report_endpoint(
+    client,
+    monkeypatch,
+    method,
+    path,
+    payload,
+    content_type,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    async def latest_results(_db, _exam_id):
+        return [_report_result_row()]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+    if content_type == "application/pdf":
+        monkeypatch.setattr(
+            reports_router,
+            "_student_reports_pdf",
+            lambda *_args, **_kwargs: b"%PDF-1.4\n",
+        )
+
+    with db_override(mock_db):
+        response = client.request(
+            method,
+            path,
+            headers=auth_headers(role="ta"),
+            json=payload,
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(content_type)
+    mock_db.fetchval.assert_awaited_once_with(
+        "SELECT user_can_access_offering($1, $2, $3)",
+        10,
+        1,
+        "results",
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload", "_content_type"),
+    TA_REPORT_ENDPOINTS,
+)
+def test_ta_without_results_permission_cannot_access_each_exam_report_endpoint(
+    client,
+    method,
+    path,
+    payload,
+    _content_type,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = False
+
+    with db_override(mock_db):
+        response = client.request(
+            method,
+            path,
+            headers=auth_headers(role="ta"),
+            json=payload,
+        )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Exam report not found"
+    mock_db.fetchval.assert_awaited_once_with(
+        "SELECT user_can_access_offering($1, $2, $3)",
+        10,
+        1,
+        "results",
+    )
 
 
 @pytest.mark.asyncio
