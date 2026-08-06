@@ -69,3 +69,9 @@ This matrix maps each explicit functional requirement for Feature 1 directly to 
 | **[F1-FR12]** | Restrict validation checks on inactive accounts. | Account boolean status flags lookup checks | `test_login_inactive_user()` |
 | **[F1-FR13]** | Data confinement to authorized users only. | Context metadata security parsing layers | `test_admin_route_restriction_for_student()` |
 | **[F1-FR14]** | Support holistic verification testing frameworks. | Comprehensive modular mock suite setup scripts | Complete coverage verified by local test collection run |
+
+---
+
+## License
+
+This project is distributed under the [MIT License](LICENSE).
