@@ -29,7 +29,7 @@ describe('AdminDashboard', () => {
     vi.clearAllMocks()
   })
 
-  it('renders live platform stats and instructor-focused admin shortcuts', async () => {
+  it('renders live platform stats without admin tool shortcut cards', async () => {
     client.get.mockImplementation((url) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
@@ -72,8 +72,7 @@ describe('AdminDashboard', () => {
       expect(screen.getByText('15 / 120')).toBeInTheDocument()
     })
     expect(screen.getByText(/1 pending/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Instructor Accounts/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Audit Logs/ })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Admin tools' })).toBeNull()
     expect(screen.queryByRole('link', { name: /Privacy & Retention/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Admin Accounts/ })).toBeNull()
     expect(screen.queryByText(/Privacy compliance/)).toBeNull()

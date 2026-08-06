@@ -29,19 +29,6 @@ function StatTile({ label, value, sub, to }) {
   return <div className={styles.statTile}>{body}</div>
 }
 
-const QUICK_LINKS = [
-  {
-    to: '/admin/instructors',
-    title: 'Instructor Accounts',
-    description: 'Invite instructors and manage account access.',
-  },
-  {
-    to: '/admin/audit-logs',
-    title: 'Audit Logs',
-    description: 'Review who did what by email, action, and result.',
-  },
-]
-
 export default function AdminDashboard() {
   const notify = useNotify()
   const [stats, setStats] = useState(null)
@@ -144,18 +131,6 @@ export default function AdminDashboard() {
             }
             sub="Exams · result rows"
           />
-        </div>
-      </section>
-
-      <section className={styles.panel} aria-label="Admin shortcuts">
-        <h2 className={styles.sectionTitle}>Admin tools</h2>
-        <div className={styles.quickGrid}>
-          {QUICK_LINKS.map((link) => (
-            <Link key={link.to} to={link.to} className={styles.quickLink}>
-              <span className={styles.quickTitle}>{link.title}</span>
-              <span className={styles.quickDescription}>{link.description}</span>
-            </Link>
-          ))}
         </div>
       </section>
 
