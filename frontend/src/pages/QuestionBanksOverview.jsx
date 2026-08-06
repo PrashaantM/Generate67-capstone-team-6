@@ -1,19 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { fetchCourses, fetchCourseOfferings } from '../api/courses'
+import { fetchCourses } from '../api/courses'
 import {
   fetchQuestionBanks,
   updateQuestionBank,
   updateBankStatus,
-  fetchOfferingBanks,
-  assignBankToOffering,
-  removeBankFromOffering,
   fetchSharedWithMe,
   duplicateQuestionBank,
 } from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import { formatOfferingLabel } from '../utils/offering'
 import StatusBadge from '../components/common/StatusBadge'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import Dropdown from '../components/common/Dropdown'
@@ -22,7 +18,6 @@ import BankActionsMenu from '../components/questions/BankActionsMenu'
 import IconButton from '../components/common/IconButton'
 import QuestionBankImportPanel from '../components/questions/QuestionBankImportPanel'
 import QuestionBankCreateForm from '../components/questions/QuestionBankCreateForm'
-import OfferingAssignModal from '../components/questions/OfferingAssignModal'
 import useBankRowState from '../components/questions/useBankRowState'
 import useMultiSelect from '../hooks/useMultiSelect'
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
@@ -176,18 +171,18 @@ function LabelsFilterChip ({ labelOptions, labelFilter, onToggleLabel, labelMatc
 }
 
 function BankCard ({
-  bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-  onToggleStatus, onOpenAssignModal, onUnassign, onExport,
+  bank, course, courseId, navigate, busyBankIds,
+  onToggleStatus, onExport,
   index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
   onStartEdit, onOpenShareModal, onOpenCopyModal,
 }) {
   const {
-    archived, mode, assignedOffering, isBusy, inlineError,
-    statusActionLabel, assignActionLabel, openBank,
-    handleAssignClick, handleUnassignClick, handleToggleStatusClick,
+    isBusy,
+    statusActionLabel, openBank,
+    handleToggleStatusClick,
   } = useBankRowState({
-    bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-    onToggleStatus, onOpenAssignModal, onUnassign,
+    bank, courseId, navigate, busyBankIds,
+    onToggleStatus,
   })
 
   function handleClick (e) {
@@ -267,11 +262,6 @@ function BankCard ({
         <span className={ws.cardCourseName} title={course.course_name}>
           {course.course_code || course.course_name}
         </span>
-        <span
-          className={`${ws.offeringBadge} ${assignedOffering ? ws.offeringBadgeAssigned : ws.offeringBadgeUnassigned}`}
-        >
-          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
-        </span>
       </div>
 
       <div className={ws.cardFooter} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
@@ -279,25 +269,15 @@ function BankCard ({
           Open
         </button>
         <BankActionsMenu
-          archived={archived}
-          mode={mode}
           isBusy={isBusy}
           bankStatus={bank.status}
-          assignActionLabel={assignActionLabel}
           statusActionLabel={statusActionLabel}
-          onAssignClick={handleAssignClick}
-          onUnassignClick={handleUnassignClick}
           onToggleStatusClick={handleToggleStatusClick}
           canCopy={bank.can_copy}
           canToggleStatus={bank.can_delete_bank}
           onCopyClick={() => onOpenCopyModal(bank)}
         />
       </div>
-
-      {/* Space is always reserved here so an inline error never shifts the card's height. */}
-      <p className={ws.cardInlineErrorSlot} role={inlineError ? 'alert' : undefined}>
-        {inlineError}
-      </p>
     </div>
   )
 }
@@ -507,18 +487,18 @@ function ManageSharesBankCard({ bank, course, onOpenShareModal }) {
 
 
 function BankTableRow ({
-  bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-  onToggleStatus, onOpenAssignModal, onUnassign, onExport,
+  bank, course, courseId, navigate, busyBankIds,
+  onToggleStatus, onExport,
   index, selectionMode, isSelected, onItemMouseDown, onItemMouseEnter, onItemClick,
   onStartEdit, onOpenShareModal, onOpenCopyModal,
 }) {
   const {
-    archived, mode, assignedOffering, isBusy, inlineError,
-    statusActionLabel, assignActionLabel, openBank,
-    handleAssignClick, handleUnassignClick, handleToggleStatusClick,
+    isBusy,
+    statusActionLabel, openBank,
+    handleToggleStatusClick,
   } = useBankRowState({
-    bank, course, offerings, assignedOfferingId, courseId, navigate, busyBankIds,
-    onToggleStatus, onOpenAssignModal, onUnassign,
+    bank, courseId, navigate, busyBankIds,
+    onToggleStatus,
   })
 
   function handleClick (e) {
@@ -554,15 +534,11 @@ function BankTableRow ({
         <div data-row-selection-ignore>
           <CollapsedLabels labels={topicsAsLabels(bank.topics)} />
         </div>
-        {inlineError && <div className={ws.tableInlineError} role="alert">{inlineError}</div>}
       </td>
       <td>{bank.question_count ?? 0}</td>
       <td><StatusBadge status={bank.status} /></td>
       <td className={ws.tableCourseCell}>
         <div className={ws.tableCourseName}>{course.course_code || course.course_name}</div>
-        <div className={ws.tableOfferingName}>
-          {assignedOffering ? formatOfferingLabel(assignedOffering) : 'Unassigned'}
-        </div>
       </td>
       <td className={ws.tableActionsCell} data-row-selection-ignore onClick={(e) => e.stopPropagation()}>
         <div className={ws.tableActionsCellInner}>
@@ -576,14 +552,9 @@ function BankTableRow ({
             onClick={() => onExport(course, bank)}
           />
           <BankActionsMenu
-            archived={archived}
-            mode={mode}
             isBusy={isBusy}
             bankStatus={bank.status}
-            assignActionLabel={assignActionLabel}
             statusActionLabel={statusActionLabel}
-            onAssignClick={handleAssignClick}
-            onUnassignClick={handleUnassignClick}
             onToggleStatusClick={handleToggleStatusClick}
             canEdit={bank.can_edit}
             canManageShares={bank.can_manage_shares}
@@ -600,7 +571,7 @@ function BankTableRow ({
 }
 
 function BankTable ({
-  entries, navigate, busyBankIds, onToggleStatus, onOpenAssignModal, onUnassign, onExport,
+  entries, navigate, busyBankIds, onToggleStatus, onExport,
   selection, onStartEdit, onOpenShareModal, onOpenCopyModal,
 }) {
   const [selectAllEl, setSelectAllEl] = useState(null)
@@ -631,24 +602,20 @@ function BankTable ({
             <th>Name</th>
             <th>Questions</th>
             <th>Status</th>
-            <th>Course / Offering</th>
+            <th>Course</th>
             <th className={ws.tableActionsHeader}>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {entries.map(({ bank, course, offerings, assignedOfferingId }, index) => (
+          {entries.map(({ bank, course }, index) => (
             <BankTableRow
               key={bank.bank_id}
               bank={bank}
               course={course}
-              offerings={offerings}
-              assignedOfferingId={assignedOfferingId}
               courseId={course.course_id}
               navigate={navigate}
               busyBankIds={busyBankIds}
               onToggleStatus={onToggleStatus}
-              onOpenAssignModal={onOpenAssignModal}
-              onUnassign={onUnassign}
               onExport={onExport}
               index={index}
               selectionMode={selectionMode}
@@ -781,8 +748,6 @@ export default function QuestionBanksOverview () {
   const [copyBank, setCopyBank] = useState(null)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
-  const [copyOfferings, setCopyOfferings] = useState([])
-  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState('')
@@ -809,8 +774,6 @@ export default function QuestionBanksOverview () {
     setCopyError('')
     setCopyName('')
     setCopyTargetCourseId('')
-    setCopyTargetOfferingId('')
-    setCopyOfferings([])
     fetchCourses()
       .then((res) => {
         const ownedCourses = res.data.filter(
@@ -831,16 +794,6 @@ export default function QuestionBanksOverview () {
 
   function handleCopyTargetCourseChange(targetCourseId) {
     setCopyTargetCourseId(targetCourseId)
-    setCopyTargetOfferingId('')
-
-    if (!targetCourseId) {
-      setCopyOfferings([])
-      return
-    }
-
-    fetchCourseOfferings(targetCourseId)
-      .then((res) => setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived')))
-      .catch(() => setCopyOfferings([]))
   }
 
   async function handleCopySubmit(event) {
@@ -853,7 +806,6 @@ export default function QuestionBanksOverview () {
     try {
       const response = await duplicateQuestionBank(copyBank.bank_id, {
         targetCourseId: Number(copyTargetCourseId),
-        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
         newName: copyName,
       })
       setCopyBank(null)
@@ -1043,26 +995,14 @@ export default function QuestionBanksOverview () {
 
   const [importCourseOptions, setImportCourseOptions] = useState([])
   const [importCourseId, setImportCourseId] = useState('')
-  const [importOfferingOptions, setImportOfferingOptions] = useState([])
-  const [importOfferingId, setImportOfferingId] = useState('')
-  const [importOfferingsError, setImportOfferingsError] = useState('')
 
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [createMode, setCreateMode] = useState('manual')
   const [createCourseId, setCreateCourseId] = useState('')
-  const [createOfferingOptions, setCreateOfferingOptions] = useState([])
-  const [createOfferingId, setCreateOfferingId] = useState('')
-  const [createOfferingsError, setCreateOfferingsError] = useState('')
-  // Set (once) from nav state when arriving via a "Create Question Bank"
-  // deep link (e.g. from the Courses Dashboard) so the offering can be
-  // preselected once its options finish loading below.
-  const pendingCreateOfferingIdRef = useRef(null)
   // Also from that same deep link -- kept around (unlike the one-time nav
   // state) so a "Back to Course Details" breadcrumb can stay available for
   // the whole visit to this page, not just the initial render.
   const [backToCourseId, setBackToCourseId] = useState(null)
-
-  const [assignModalState, setAssignModalState] = useState(null)
 
   const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
   const [exportBankModalState, setExportBankModalState] = useState(null)
@@ -1075,25 +1015,10 @@ export default function QuestionBanksOverview () {
       const groups = await Promise.all(
         activeCourses.map(async course => {
           try {
-            const [banksRes, offeringsRes] = await Promise.all([
-              fetchQuestionBanks(course.course_id),
-              fetchCourseOfferings(course.course_id),
-            ])
-            const offerings = offeringsRes.data.filter(o => o.status === 'active')
-            const assignedLists = await Promise.all(
-              offerings.map(offering => fetchOfferingBanks(offering.offering_id).catch(() => []))
-            )
-            const bankOfferingMap = {}
-            offerings.forEach((offering, index) => {
-              assignedLists[index].forEach((assignedBank) => {
-                if (!(assignedBank.bank_id in bankOfferingMap)) {
-                  bankOfferingMap[assignedBank.bank_id] = offering.offering_id
-                }
-              })
-            })
-            return { course, banks: banksRes.data, offerings, bankOfferingMap }
+            const banksRes = await fetchQuestionBanks(course.course_id)
+            return { course, banks: banksRes.data }
           } catch {
-            return { course, banks: [], offerings: [], bankOfferingMap: {} }
+            return { course, banks: [] }
           }
         })
       )
@@ -1109,64 +1034,13 @@ export default function QuestionBanksOverview () {
     loadBankGroups()
   }, [loadBankGroups])
 
-  useEffect(() => {
-    if (!importCourseId) {
-      setImportOfferingOptions([])
-      setImportOfferingId('')
-      return
-    }
-    setImportOfferingId('')
-    setImportOfferingsError('')
-    let stale = false
-    fetchCourseOfferings(importCourseId)
-      .then((res) => {
-        if (stale) return // a later course selection superseded this request
-        setImportOfferingOptions(res.data.filter(o => o.status === 'active'))
-      })
-      .catch((err) => {
-        if (stale) return
-        setImportOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.'))
-      })
-    return () => { stale = true }
-  }, [importCourseId])
-
-  useEffect(() => {
-    if (!createCourseId) {
-      setCreateOfferingOptions([])
-      setCreateOfferingId('')
-      return
-    }
-    setCreateOfferingId('')
-    setCreateOfferingsError('')
-    let stale = false
-    fetchCourseOfferings(createCourseId)
-      .then((res) => {
-        if (stale) return // a later course selection superseded this request
-        const active = res.data.filter(o => o.status === 'active')
-        setCreateOfferingOptions(active)
-        const pendingOfferingId = pendingCreateOfferingIdRef.current
-        if (pendingOfferingId != null) {
-          pendingCreateOfferingIdRef.current = null
-          if (active.some((o) => String(o.offering_id) === String(pendingOfferingId))) {
-            setCreateOfferingId(String(pendingOfferingId))
-          }
-        }
-      })
-      .catch((err) => {
-        if (stale) return
-        setCreateOfferingsError(getBackendErrorMessage(err, 'Failed to load course offerings.'))
-      })
-    return () => { stale = true }
-  }, [createCourseId])
-
   // One-time deep-link intent: arriving from e.g. the Courses Dashboard's
-  // "Create Question Bank" button opens this panel with that course (and
-  // offering, once loaded above) preselected. Mirrors the openCreate nav
-  // -state pattern used by CoursesDashboard's own Create Course modal.
+  // "Create Question Bank" button opens this panel with that course
+  // preselected. Mirrors the openCreate nav-state pattern used by
+  // CoursesDashboard's own Create Course modal.
   useEffect(() => {
     const state = location.state
     if (!state?.openCreateBank || !state?.courseId) return
-    pendingCreateOfferingIdRef.current = state.offeringId ?? null
     setBackToCourseId(String(state.courseId))
     setActiveTab('mine')
     setShowCreateForm(true)
@@ -1178,7 +1052,6 @@ export default function QuestionBanksOverview () {
 
   function handleBankImported () {
     setImportCourseId('')
-    setImportOfferingId('')
     setShowCreateForm(false)
     setCreateMode('manual')
     loadBankGroups()
@@ -1188,7 +1061,6 @@ export default function QuestionBanksOverview () {
     setShowCreateForm(false)
     setCreateMode('manual')
     setCreateCourseId('')
-    setCreateOfferingId('')
     loadBankGroups()
   }
 
@@ -1223,32 +1095,6 @@ export default function QuestionBanksOverview () {
       .finally(() => unmarkBusy(bank.bank_id))
   }
 
-  function handleUnassign (course, bank, currentOfferingId) {
-    markBusy(bank.bank_id)
-    setStatusError('')
-    removeBankFromOffering(currentOfferingId, bank.bank_id)
-      .then(() => {
-        setCourseGroups(prev =>
-          prev.map(group => {
-            if (group.course.course_id !== course.course_id) return group
-            const nextBankOfferingMap = { ...group.bankOfferingMap }
-            delete nextBankOfferingMap[bank.bank_id]
-            return { ...group, bankOfferingMap: nextBankOfferingMap }
-          })
-        )
-      })
-      .catch(err => setStatusError(getBackendErrorMessage(err, 'Failed to unassign bank from offering.')))
-      .finally(() => unmarkBusy(bank.bank_id))
-  }
-
-  function openAssignModal (course, offerings, bank, mode, currentOfferingId) {
-    setAssignModalState({ course, offerings, bank, mode, currentOfferingId, busy: false, error: '' })
-  }
-
-  function closeAssignModal () {
-    setAssignModalState(null)
-  }
-
   function openExportBankModal (course, bank) {
     setExportBankModalState({ course, bank })
   }
@@ -1262,38 +1108,6 @@ export default function QuestionBanksOverview () {
   // modal needs (course_id, for the bulk-export endpoint) from the bank row.
   function openSharedExportModal (bank) {
     setExportBankModalState({ course: { course_id: bank.course_id }, bank })
-  }
-
-  function handleSelectOffering (newOfferingId) {
-    if (!assignModalState) return
-    const { course, bank, mode, currentOfferingId } = assignModalState
-
-    setAssignModalState(prev => (prev ? { ...prev, busy: true, error: '' } : prev))
-
-    const request = mode === 'switch'
-      ? removeBankFromOffering(currentOfferingId, bank.bank_id).then(() =>
-          assignBankToOffering(newOfferingId, bank.bank_id)
-        )
-      : assignBankToOffering(newOfferingId, bank.bank_id)
-
-    request
-      .then(() => {
-        setCourseGroups(prev =>
-          prev.map(group =>
-            group.course.course_id === course.course_id
-              ? { ...group, bankOfferingMap: { ...group.bankOfferingMap, [bank.bank_id]: newOfferingId } }
-              : group
-          )
-        )
-        setAssignModalState(null)
-      })
-      .catch(err => {
-        setAssignModalState(prev =>
-          prev
-            ? { ...prev, busy: false, error: getBackendErrorMessage(err, 'Failed to update offering assignment.') }
-            : prev
-        )
-      })
   }
 
   function handleSelectCourseInIndex (courseId) {
@@ -1323,13 +1137,8 @@ export default function QuestionBanksOverview () {
   // real scale (dozens of courses, hundreds of banks) a flat, filterable
   // list scans faster than nested sections. The Course filter (and the
   // sidebar index) narrow it down instead of pre-splitting the page.
-  const flatEntries = courseGroups.flatMap(({ course, banks, offerings, bankOfferingMap }) =>
-    banks.map((bank) => ({
-      bank,
-      course,
-      offerings,
-      assignedOfferingId: bankOfferingMap[bank.bank_id] ?? null,
-    }))
+  const flatEntries = courseGroups.flatMap(({ course, banks }) =>
+    banks.map((bank) => ({ bank, course }))
   )
 
   const labelOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort()
@@ -1349,7 +1158,7 @@ export default function QuestionBanksOverview () {
     )
   }
 
-  function matchesFilters ({ bank, course, assignedOfferingId, offerings }) {
+  function matchesFilters ({ bank, course }) {
     if (statusFilter !== 'all' && bank.status !== statusFilter) return false
     if (courseFilter !== 'all' && String(course.course_id) !== courseFilter) return false
     if (labelFilter.length > 0) {
@@ -1363,16 +1172,12 @@ export default function QuestionBanksOverview () {
 
     const query = search.trim().toLowerCase()
     if (query) {
-      const assignedOffering = assignedOfferingId == null
-        ? null
-        : offerings.find((o) => o.offering_id === assignedOfferingId)
       const haystack = [
         bank.bank_name,
         bank.description,
         ...(bank.topics || []),
         course.course_name,
         course.course_code,
-        assignedOffering ? formatOfferingLabel(assignedOffering) : null,
       ].filter(Boolean).join(' ').toLowerCase()
       if (!haystack.includes(query)) return false
     }
@@ -1714,29 +1519,10 @@ export default function QuestionBanksOverview () {
                     ))}
                   </select>
 
-                  <select
-                    aria-label="New bank course offering (optional)"
-                    className={styles.filterBtn}
-                    value={createOfferingId}
-                    onChange={e => setCreateOfferingId(e.target.value)}
-                    disabled={!createCourseId || createOfferingOptions.length === 0}
-                  >
-                    <option value="">No offering (course only)</option>
-                    {createOfferingOptions.map(offering => (
-                      <option key={offering.offering_id} value={offering.offering_id}>
-                        {formatOfferingLabel(offering)}
-                      </option>
-                    ))}
-                  </select>
-
-                  {createOfferingsError && (
-                    <p className={styles.error} role="alert">{createOfferingsError}</p>
-                  )}
                 </div>
 
                 <QuestionBankCreateForm
                   courseId={createCourseId}
-                  offeringId={createOfferingId}
                   onCreated={handleBankCreated}
                   onCancel={() => setShowCreateForm(false)}
                 />
@@ -1744,7 +1530,6 @@ export default function QuestionBanksOverview () {
             ) : (
               <QuestionBankImportPanel
                 courseId={importCourseId ? Number(importCourseId) : null}
-                offeringId={importOfferingId ? Number(importOfferingId) : null}
                 bare
                 onImported={handleBankImported}
                 selectorsSlot={
@@ -1773,25 +1558,6 @@ export default function QuestionBanksOverview () {
                           ))}
                         </select>
                       </div>
-
-                      <select
-                        aria-label="Course offering (optional)"
-                        className={styles.filterBtn}
-                        value={importOfferingId}
-                        onChange={e => setImportOfferingId(e.target.value)}
-                        disabled={!importCourseId || importOfferingOptions.length === 0}
-                      >
-                        <option value="">No offering (course only)</option>
-                        {importOfferingOptions.map(offering => (
-                          <option key={offering.offering_id} value={offering.offering_id}>
-                            {formatOfferingLabel(offering)}
-                          </option>
-                        ))}
-                      </select>
-
-                      {importOfferingsError && (
-                        <p className={styles.error} role="alert">{importOfferingsError}</p>
-                      )}
                     </div>
 
                     {!importCourseId && (
@@ -1826,7 +1592,7 @@ export default function QuestionBanksOverview () {
                 type="search"
                 className={ws.searchInput}
                 aria-label="Search question banks"
-                placeholder="Search name, description, labels, course, offering…"
+                placeholder="Search name, description, labels, course…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
@@ -1963,8 +1729,6 @@ export default function QuestionBanksOverview () {
                     navigate={navigate}
                     busyBankIds={busyBankIds}
                     onToggleStatus={handleToggleStatus}
-                    onOpenAssignModal={openAssignModal}
-                    onUnassign={handleUnassign}
                     onExport={openExportBankModal}
                     selection={selection}
                     onStartEdit={handleStartEdit}
@@ -1973,19 +1737,15 @@ export default function QuestionBanksOverview () {
                   />
                 ) : (
                   <div className={ws.cardGrid}>
-                    {filteredEntries.map(({ bank, course, offerings, assignedOfferingId }, index) => (
+                    {filteredEntries.map(({ bank, course }, index) => (
                       <BankCard
                         key={bank.bank_id}
                         bank={bank}
                         course={course}
-                        offerings={offerings}
-                        assignedOfferingId={assignedOfferingId}
                         courseId={course.course_id}
                         navigate={navigate}
                         busyBankIds={busyBankIds}
                         onToggleStatus={handleToggleStatus}
-                        onOpenAssignModal={openAssignModal}
-                        onUnassign={handleUnassign}
                         onExport={openExportBankModal}
                         index={index}
                         selectionMode={selection.selectionMode}
@@ -2017,20 +1777,6 @@ export default function QuestionBanksOverview () {
         </>
       )}
 
-      {assignModalState && (
-        <OfferingAssignModal
-          open
-          mode={assignModalState.mode}
-          bankName={assignModalState.bank.bank_name}
-          offerings={assignModalState.offerings.filter(
-            (offering) => offering.offering_id !== assignModalState.currentOfferingId
-          )}
-          busy={assignModalState.busy}
-          error={assignModalState.error}
-          onSelect={handleSelectOffering}
-          onClose={closeAssignModal}
-        />
-      )}
 
       <ExportAllBanksModal
         open={exportAllModalOpen}
@@ -2125,26 +1871,6 @@ export default function QuestionBanksOverview () {
               {copyCourses.map((course) => (
                 <option key={course.course_id} value={course.course_id}>
                   {course.course_code} — {course.course_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="shared-copy-target-offering">
-              Target offering (optional)
-            </label>
-            <select
-              id="shared-copy-target-offering"
-              className={styles.select}
-              value={copyTargetOfferingId}
-              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
-              disabled={!copyTargetCourseId || copyOfferings.length === 0}
-            >
-              <option value="">No offering</option>
-              {copyOfferings.map((offering) => (
-                <option key={offering.offering_id} value={offering.offering_id}>
-                  {formatOfferingLabel(offering)}
                 </option>
               ))}
             </select>
