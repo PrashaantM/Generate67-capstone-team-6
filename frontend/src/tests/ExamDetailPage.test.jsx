@@ -572,6 +572,16 @@ describe('ExamDetailPage', () => {
     expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('shows the number of questions that can actually be added instead of the bank total', async () => {
+    fetchOfferingBanks.mockResolvedValue([{ ...BANK, question_count: 5 }])
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    expect(await screen.findByText('1 questions available')).toBeInTheDocument()
+    expect(screen.queryByText('5 questions available')).not.toBeInTheDocument()
+  })
+
   it('lets the user clear a pending question-bank selection', async () => {
     renderPage()
 

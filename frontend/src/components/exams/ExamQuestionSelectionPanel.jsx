@@ -811,7 +811,7 @@ export default function ExamQuestionSelectionPanel ({
                     label="Edit this question bank"
                     onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
                   />
-                  <span className={styles.muted}>{selectedBank.question_count ?? 0} questions available</span>
+                  <span className={styles.muted}>{bankAvailableQuestions.length} questions available</span>
                 </>
               )}
               <span className={styles.tableMeta}>
