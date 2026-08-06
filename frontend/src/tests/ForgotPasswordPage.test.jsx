@@ -32,6 +32,22 @@ it('renders the email step first', () => {
 it('prefills email from the convenience link query param', () => {
   renderPage('/forgot-password?email=instructor%40example.com')
   expect(screen.getByLabelText('Email')).toHaveValue('instructor@example.com')
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+})
+
+it('opens the reset step from the emailed link without putting OTP in the URL', () => {
+  renderPage('/forgot-password?email=instructor%40example.com&step=reset')
+  expect(screen.getByLabelText('Verification Code')).toBeInTheDocument()
+  expect(screen.getByLabelText('New Password')).toBeInTheDocument()
+  expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Send Verification Code' })).not.toBeInTheDocument()
+  expect(screen.queryByText(/Development code/i)).not.toBeInTheDocument()
+})
+
+it('ignores step=reset when email is missing so users still request a code first', () => {
+  renderPage('/forgot-password?step=reset')
+  expect(screen.getByRole('button', { name: 'Send Verification Code' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Verification Code')).not.toBeInTheDocument()
 })
 
 it('validates missing email', async () => {
