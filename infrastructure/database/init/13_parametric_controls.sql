@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS exam_parameter_change_log (
     change_id SERIAL PRIMARY KEY,
     exam_id INTEGER NOT NULL REFERENCES exam(exam_id) ON DELETE CASCADE,
     changed_by_user_id INTEGER NOT NULL REFERENCES "user"(user_id) ON DELETE CASCADE,
-    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     parameter_name VARCHAR(50) NOT NULL,
     old_value TEXT,
     new_value TEXT,

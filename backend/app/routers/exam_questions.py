@@ -109,13 +109,17 @@ def _normalize_construction_config(row: dict) -> dict:
 
 
 def _config_snapshot(config: dict) -> dict:
+    # randomization_seed is deliberately excluded: it regenerates on every
+    # parameter save (see ExamParametersPanel's saveAndPreset/applyPreset)
+    # rather than being a user-set value, so tracking it here would add a
+    # noise entry to the audit history on every single save regardless of
+    # what the instructor actually changed.
     return {
         "number_of_versions": config["number_of_versions"],
         "questions_per_exam": config["questions_per_exam"],
         "shuffle_questions": config["shuffle_questions"],
         "shuffle_answers": config["shuffle_answers"],
         "shuffle_strategy": config.get("shuffle_strategy", "both"),
-        "randomization_seed": config.get("randomization_seed"),
         "difficulty_distribution": config.get("difficulty_distribution") or {},
     }
 
