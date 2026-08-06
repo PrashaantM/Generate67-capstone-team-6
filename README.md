@@ -74,4 +74,13 @@ This matrix maps each explicit functional requirement for Feature 1 directly to 
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project’s own source code is licensed under the [MIT License](LICENSE).
+
+**Copyright holder:** Capstone Team 6 (UBCO COSC 499), year 2026. The MIT grant
+is team-scoped for this course project (not separate personal copyrights per
+member).
+
+Third-party libraries keep their own upstream licenses. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for a summary of the main
+backend and frontend dependency license families. Confirm with the instructor
+if a longer NOTICE appendix is required for final submission.
