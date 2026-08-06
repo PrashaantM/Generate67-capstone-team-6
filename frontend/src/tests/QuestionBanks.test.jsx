@@ -11,13 +11,10 @@ import {
   updateBankStatus,
   deleteQuestionBank,
   duplicateQuestionBank,
-  fetchOfferingBanks,
-  assignBankToOffering,
-  removeBankFromOffering,
   fetchBankShares,
   importQuestionBank,
 } from '../api/question_bank'
-import { fetchCourse, fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { fetchCourse, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionBanks from '../pages/QuestionBanks'
 
@@ -28,9 +25,6 @@ vi.mock('../api/question_bank', () => ({
   updateBankStatus: vi.fn(),
   deleteQuestionBank: vi.fn(),
   duplicateQuestionBank: vi.fn(),
-  fetchOfferingBanks: vi.fn(),
-  assignBankToOffering: vi.fn(),
-  removeBankFromOffering: vi.fn(),
   fetchBankShares: vi.fn(),
   importQuestionBank: vi.fn(),
   addBankShare: vi.fn(),
@@ -40,7 +34,6 @@ vi.mock('../api/question_bank', () => ({
 
 vi.mock('../api/courses', () => ({
   fetchCourse: vi.fn(),
-  fetchCourseOfferings: vi.fn(),
   fetchCourses: vi.fn(),
 }))
 
@@ -67,7 +60,7 @@ function openBankMenu () {
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
 }
 
-function renderPage(initialEntry = '/courses/1/banks') {
+function renderPage (initialEntry = '/courses/1/banks') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
@@ -81,8 +74,6 @@ function renderPage(initialEntry = '/courses/1/banks') {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchCourse.mockResolvedValue({ data: { course_id: 1, status: 'active' } })
-  fetchCourseOfferings.mockResolvedValue({ data: [] })
-  fetchOfferingBanks.mockResolvedValue([])
   fetchCourses.mockResolvedValue({ data: [] })
   duplicateQuestionBank.mockResolvedValue({ data: { bank_id: 99 } })
   importQuestionBank.mockResolvedValue({
@@ -107,12 +98,14 @@ describe('QuestionBanks breadcrumb', () => {
     expect(screen.getByText('Question Banks', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('still shows the Back to Course Details link when offeringId is in the URL', async () => {
+  it('shows a Back to Exam link when reached from an exam draft\'s "Manage question banks" link', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    renderPage('/courses/1/banks?offeringId=1')
+    renderPage({ pathname: '/courses/1/banks', state: { examId: 55 } })
     await screen.findByText('Midterm Bank')
 
-    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Back to Exam' })
+    expect(link).toHaveAttribute('href', '/exams/55')
   })
 })
 
@@ -176,46 +169,6 @@ describe('QuestionBanks page', () => {
     await waitFor(() => {
       expect(fetchQuestionBanks).toHaveBeenCalledWith('2')
     })
-  })
-
-  it('ignores a stale offering-assignment response when the offering changes quickly', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    const resolvers = {}
-    fetchOfferingBanks.mockImplementation((offeringId) => new Promise((resolve) => {
-      resolvers[offeringId] = () => resolve(offeringId === '10' ? [BANK] : [])
-    }))
-
-    render(
-      <MemoryRouter initialEntries={['/courses/1/banks?offeringId=10']}>
-        <Routes>
-          <Route
-            path="/courses/:courseId/banks"
-            element={(
-              <>
-                <Link to="/courses/1/banks?offeringId=20">Switch offering</Link>
-                <QuestionBanks />
-              </>
-            )}
-          />
-        </Routes>
-      </MemoryRouter>
-    )
-    await screen.findByText('Midterm Bank')
-
-    // Navigate away from offering 10 before its fetchOfferingBanks(10) call
-    // (which will resolve as "assigned") has resolved.
-    fireEvent.click(screen.getByText('Switch offering'))
-
-    // Offering 20's response ("not assigned") arrives first; offering 10's
-    // stale "assigned" response arrives after.
-    resolvers['20']()
-    await waitFor(() => expect(screen.getByText('Not assigned')).toBeInTheDocument())
-    resolvers['10']()
-
-    // Give the stale response's state update a chance to land before
-    // asserting it never took effect.
-    await waitFor(() => expect(screen.getByText('Not assigned')).toBeInTheDocument())
-    expect(screen.queryByText('Assigned to this offering')).not.toBeInTheDocument()
   })
 
   it('shows a backend error message when loading fails', async () => {
@@ -563,113 +516,8 @@ describe('QuestionBanks page', () => {
   })
 })
 
-describe('QuestionBanks offering assignment', () => {
-  const ARCHIVED_BANK = { bank_id: 2, bank_name: 'Old Bank', course_id: 1, status: 'archived' }
-
-  it('shows an assigned badge for banks assigned to the offering in the URL', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([BANK])
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    expect(fetchOfferingBanks).toHaveBeenCalledWith('10')
-    expect(screen.getByText('Assigned to this offering')).toBeInTheDocument()
-    openBankMenu()
-    expect(screen.getByRole('menuitem', { name: 'Unassign from Course Offering' })).toBeInTheDocument()
-  })
-
-  it('shows a not-assigned badge and assign button for unassigned banks', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([])
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    expect(screen.getByText('Not assigned')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Assign to this offering' })).toBeInTheDocument()
-  })
-
-  it('assigns an unassigned bank to the offering without a full reload', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([])
-    assignBankToOffering.mockResolvedValue({})
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    fireEvent.click(screen.getByRole('button', { name: 'Assign to this offering' }))
-
-    await waitFor(() => {
-      expect(assignBankToOffering).toHaveBeenCalledWith('10', 1)
-    })
-    expect(await screen.findByText('Assigned to this offering')).toBeInTheDocument()
-  })
-
-  it('unassigns an assigned bank from the offering without a full reload', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([BANK])
-    removeBankFromOffering.mockResolvedValue({})
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    openBankMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unassign from Course Offering' }))
-
-    await waitFor(() => {
-      expect(removeBankFromOffering).toHaveBeenCalledWith('10', 1)
-    })
-    expect(await screen.findByText('Not assigned')).toBeInTheDocument()
-  })
-
-  it('disables assigning an archived bank', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [ARCHIVED_BANK] })
-    fetchOfferingBanks.mockResolvedValue([])
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Old Bank')
-    expect(screen.getByRole('button', { name: 'Assign to this offering' })).toBeDisabled()
-  })
-
-  it('shows a fallback error message when assignment fails', async () => {
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([])
-    assignBankToOffering.mockRejectedValue({
-      response: { data: { detail: 'Question bank is already assigned to this offering' } },
-    })
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    fireEvent.click(screen.getByRole('button', { name: 'Assign to this offering' }))
-
-    expect(
-      await screen.findByText('Question bank is already assigned to this offering')
-    ).toBeInTheDocument()
-  })
-
-  it('assigns the offering when creating a bank with an offeringId in the URL', async () => {
-    const newBank = { bank_id: 3, bank_name: 'Final Bank', course_id: 1, status: 'active' }
-    fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
-    fetchOfferingBanks.mockResolvedValue([])
-    createQuestionBank.mockResolvedValue({ data: newBank })
-    renderPage('/courses/1/banks?offeringId=10')
-
-    await screen.findByText('Midterm Bank')
-    fireEvent.click(screen.getByRole('button', { name: '+ New Question Bank' }))
-    fireEvent.change(screen.getByPlaceholderText('Bank Name'), { target: { value: 'Final Bank' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-
-    await waitFor(() => {
-      expect(createQuestionBank).toHaveBeenCalledWith({
-        course_id: 1,
-        bank_name: 'Final Bank',
-        description: '',
-        offering_id: 10,
-      })
-    })
-
-    await screen.findByText('Final Bank')
-    expect(screen.getAllByText('Assigned to this offering')).toHaveLength(1)
-  })
-
-  it('does not include offering_id when creating a bank without an offeringId in the URL', async () => {
+describe('QuestionBanks bank creation', () => {
+  it('creates a bank scoped only to the route course, with no offering assignment', async () => {
     const newBank = { bank_id: 3, bank_name: 'Final Bank', course_id: 1, status: 'active' }
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     createQuestionBank.mockResolvedValue({ data: newBank })
@@ -780,13 +628,10 @@ describe('QuestionBanks copy to another course', () => {
     expect(options).not.toContain('CS101 — Current course')
   })
 
-  it('submits a copy with the chosen course/offering and navigates to the new bank', async () => {
+  it('submits a copy with the chosen course and navigates to the new bank', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
     fetchCourses.mockResolvedValue({
       data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
-    })
-    fetchCourseOfferings.mockResolvedValue({
-      data: [{ offering_id: 41, term: 'Fall', year: 2026, section: 'A', status: 'active' }],
     })
 
     renderPage()
@@ -797,14 +642,11 @@ describe('QuestionBanks copy to another course', () => {
     await screen.findByText('Copy Question Bank')
 
     fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
-    await waitFor(() => expect(fetchCourseOfferings).toHaveBeenCalledWith('5'))
-    fireEvent.change(screen.getByLabelText(/Course offering/), { target: { value: '41' } })
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
 
     await waitFor(() =>
       expect(duplicateQuestionBank).toHaveBeenCalledWith(1, {
         targetCourseId: 5,
-        targetOfferingId: 41,
         newName: '',
       })
     )
