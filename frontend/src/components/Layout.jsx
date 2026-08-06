@@ -37,11 +37,11 @@ const TA_MENU_LINKS = [
 ]
 
 const ADMIN_MENU_LINKS = [
+  { label: 'Overview', to: '/dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
   { label: 'Instructor Accounts', to: '/admin/instructors', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
   { label: 'TA Accounts', to: '/admin/tas', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
   { label: 'Admin Accounts', to: '/admin/admins', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', godAdminOnly: true },
   { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h4' },
-  { label: 'Permissions', to: '/admin/permissions', icon: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
 ]
 
 const PAGE_TITLES = {
@@ -55,7 +55,6 @@ const PAGE_TITLES = {
   '/admin/tas': 'TA Accounts',
   '/admin/admins': 'Admin Accounts',
   '/admin/audit-logs': 'Audit Logs',
-  '/admin/permissions': 'Permissions',
 }
 
 function getDefaultTitle(pathname) {
@@ -332,13 +331,15 @@ export default function Layout() {
 
         <div className={styles.topbarRight}>
           <nav aria-label="Primary" className={styles.topNavInline}>
-            <Link
-              to="/"
-              aria-current={coursesActive ? 'page' : undefined}
-              className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
-            >
-              Courses
-            </Link>
+            {role !== 'admin' && (
+              <Link
+                to="/"
+                aria-current={coursesActive ? 'page' : undefined}
+                className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
+              >
+                Courses
+              </Link>
+            )}
             {menuLinks.map(({ label, to }) => {
               const active = isNavItemActive(location.pathname, to)
               return (

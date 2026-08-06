@@ -15,7 +15,6 @@ import AdminDashboard from './pages/AdminDashboard'
 import InstructorAccounts from './pages/InstructorAccounts'
 import TaAccounts from './pages/TaAccounts'
 import AdminAccounts from './pages/AdminAccounts'
-import Permissions from './pages/Permissions'
 import AuditLogs from './pages/AuditLogs'
 import CoursesDashboard from './pages/CoursesDashboard'
 import QuestionBanks from './pages/QuestionBanks'
@@ -97,6 +96,12 @@ function Dashboard() {
   return <Navigate to="/" replace />
 }
 
+function HomeRoute() {
+  const { role } = useAuth()
+  if (role === 'admin') return <Navigate to="/dashboard" replace />
+  return <CoursesDashboard />
+}
+
 /* ------------------------------------------------------------------ */
 /*                             routes                                 */
 /* ------------------------------------------------------------------ */
@@ -111,7 +116,7 @@ export function AppRoutes() {
       {/* protected */}
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route path="/" element={<CoursesDashboard />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route element={<InstructorOnlyRoute />}>
             <Route path="/question-banks" element={<QuestionBanksOverview />} />
@@ -145,7 +150,8 @@ export function AppRoutes() {
             <Route path="/admin/tas" element={<TaAccounts />} />
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
-            <Route path="/admin/permissions" element={<Permissions />} />
+            <Route path="/admin/privacy" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/admin/permissions" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Route>
       </Route>
