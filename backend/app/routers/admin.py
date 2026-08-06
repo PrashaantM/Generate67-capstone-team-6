@@ -613,59 +613,80 @@ async def delete_instructor(
 
 @router.get("/stats", response_model=AdminStatsResponse)
 async def get_admin_stats(
+    context: str | None = None,
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
     # Bucketing must match InstructorAccounts.jsx's deriveStatus(): pending
     # means "not yet activated", not "never logged in" — an instructor can
     # activate their account and not log in again for a while.
-    row = await db.fetchrow(
-        """
-        SELECT
-            (
-                SELECT COUNT(*)
-                FROM "user"
-                WHERE role = 'instructor'
-            ) AS instructor_count,
-            (
-                SELECT COUNT(*)
-                FROM "user"
-                WHERE role = 'instructor'
-                  AND is_active = TRUE
-                  AND activated_at IS NULL
-            ) AS pending_count,
-            (
-                SELECT COUNT(*)
-                FROM "user"
-                WHERE role = 'instructor'
-                  AND is_active = TRUE
-                  AND activated_at IS NOT NULL
-            ) AS active_count,
-            (
-                SELECT COUNT(*)
-                FROM "user"
-                WHERE role = 'instructor'
-                  AND is_active = FALSE
-            ) AS inactive_count,
-            (
-                SELECT COUNT(*)
-                FROM course
-                WHERE status = 'active'
-            ) AS active_course_count,
-            (
-                SELECT COUNT(*)
-                FROM exam
-                WHERE status <> 'archived'
-            ) AS exam_count,
-            (
-                SELECT COUNT(*)
-                FROM student_exam_result
-            ) AS result_row_count,
-            (
-                SELECT COUNT(*)
-                FROM audit_log
-            ) AS audit_event_count
-        """
+    admin_id = int(current_user["sub"])
+    details = "retry" if (context or "").strip().lower() == "retry" else "view"
+    try:
+        row = await db.fetchrow(
+            """
+            SELECT
+                (
+                    SELECT COUNT(*)
+                    FROM "user"
+                    WHERE role = 'instructor'
+                ) AS instructor_count,
+                (
+                    SELECT COUNT(*)
+                    FROM "user"
+                    WHERE role = 'instructor'
+                      AND is_active = TRUE
+                      AND activated_at IS NULL
+                ) AS pending_count,
+                (
+                    SELECT COUNT(*)
+                    FROM "user"
+                    WHERE role = 'instructor'
+                      AND is_active = TRUE
+                      AND activated_at IS NOT NULL
+                ) AS active_count,
+                (
+                    SELECT COUNT(*)
+                    FROM "user"
+                    WHERE role = 'instructor'
+                      AND is_active = FALSE
+                ) AS inactive_count,
+                (
+                    SELECT COUNT(*)
+                    FROM course
+                    WHERE status = 'active'
+                ) AS active_course_count,
+                (
+                    SELECT COUNT(*)
+                    FROM exam
+                    WHERE status <> 'archived'
+                ) AS exam_count,
+                (
+                    SELECT COUNT(*)
+                    FROM student_exam_result
+                ) AS result_row_count,
+                (
+                    SELECT COUNT(*)
+                    FROM audit_log
+                ) AS audit_event_count
+            """
+        )
+    except Exception:
+        await write_audit_log(
+            db,
+            action="admin.stats.view",
+            success=False,
+            actor_user_id=admin_id,
+            details=details,
+        )
+        raise
+
+    await write_audit_log(
+        db,
+        action="admin.stats.view",
+        success=True,
+        actor_user_id=admin_id,
+        details=details,
     )
     return dict(row)
 
