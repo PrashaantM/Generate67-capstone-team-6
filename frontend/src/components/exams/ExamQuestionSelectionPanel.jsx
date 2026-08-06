@@ -716,13 +716,18 @@ export default function ExamQuestionSelectionPanel ({
             onClear={handleClearBank}
             unlinkingBankId={unlinkingBankId}
           />
-          <button
-            type="button"
-            className={styles.previewLink}
-            onClick={() => navigate(`/courses/${courseId}/banks`, { state: { examId } })}
-          >
-            Manage question banks
-          </button>
+          {availableBanks.length === 0 && (
+            <div className={styles.noBanksMessage}>
+              No Question Banks available for this course.
+              <button
+                type="button"
+                className={styles.noBanksLink}
+                onClick={() => navigate('/question-banks')}
+              >
+                Go to Question Banks
+              </button>
+            </div>
+          )}
         </div>
 
         <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">

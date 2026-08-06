@@ -164,10 +164,9 @@ export default function QuestionBankDetailPage () {
   const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
   const highlightQuestionId = searchParams.get('question')
-  // Set when this page is reached from the course-scoped Question Banks list
-  // while it itself was reached from an exam draft's "Manage question banks"
-  // link -- carried forward so the breadcrumb can send the instructor all
-  // the way back to that exam instead of stopping at the banks list.
+  // Set when this page is reached via the exam draft's "Edit this question
+  // bank" button -- lets the breadcrumb send the instructor straight back to
+  // that exam instead of Course Details.
   const backExamId = location.state?.backExamId ?? null
   // The global Question Banks overview links here with ?courseId=, while the
   // course-scoped bank list doesn't -- use that to send the "Question Banks"
@@ -616,12 +615,7 @@ export default function QuestionBankDetailPage () {
                 : backExamId
                   ? [
                       { label: 'Back to Exam', to: `/exams/${backExamId}` },
-                      ...(bank
-                        ? [{
-                            label: 'Question Banks',
-                            onClick: () => navigate(`/courses/${bank.course_id}/banks`, { state: { examId: backExamId } }),
-                          }]
-                        : []),
+                      { label: 'Question Banks', to: '/question-banks' },
                       { label: bankName },
                     ]
                   : [
@@ -629,12 +623,7 @@ export default function QuestionBankDetailPage () {
                         label: 'Back to Course Details',
                         to: bank ? `/?course=${bank.course_id}` : '/',
                       },
-                      ...(bank
-                        ? [{
-                            label: 'Question Banks',
-                            to: `/courses/${bank.course_id}/banks`,
-                          }]
-                        : []),
+                      { label: 'Question Banks', to: '/question-banks' },
                       { label: bankName },
                     ]
             }

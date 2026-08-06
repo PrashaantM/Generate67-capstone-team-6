@@ -17,7 +17,6 @@ import TaAccounts from './pages/TaAccounts'
 import AdminAccounts from './pages/AdminAccounts'
 import AuditLogs from './pages/AuditLogs'
 import CoursesDashboard from './pages/CoursesDashboard'
-import QuestionBanks from './pages/QuestionBanks'
 import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
 import QuestionBanksOverview from './pages/QuestionBanksOverview'
 import LabelManagementPage from './pages/LabelManagementPage'
@@ -120,7 +119,6 @@ export function AppRoutes() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route element={<InstructorOnlyRoute />}>
             <Route path="/question-banks" element={<QuestionBanksOverview />} />
-            <Route path="/courses/:courseId/banks" element={<QuestionBanks />} />
             <Route path="/courses/:courseId/labels" element={<LabelManagementPage />} />
             <Route path="/banks/:bankId" element={<QuestionBankDetailPage />} />
             <Route path="/exams/new" element={<NewExamPage />} />

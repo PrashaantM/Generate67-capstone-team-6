@@ -63,7 +63,6 @@ function renderLayout(path = '/', { token, role, user } = {}) {
                 <Route path="/dashboard" element={<CurrentPath />} />
                 <Route path="/courses" element={<h1>Courses</h1>} />
                 <Route path="/courses/:courseId" element={<PageWithContext />} />
-                <Route path="/courses/:courseId/banks" element={<h1>Course Question Banks</h1>} />
                 <Route path="/courses/:courseId/offerings/:offeringId" element={<PlainNestedPage />} />
                 <Route path="/exams" element={<h1>Exams</h1>} />
                 <Route path="/exports" element={<h1>Exports</h1>} />
@@ -214,20 +213,6 @@ it('Help & Onboarding is inside the profile popup, not the primary nav', () => {
   fireEvent.click(screen.getByRole('button', { name: /jane doe/i }))
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).getByRole('button', { name: /help & onboarding/i })).toBeInTheDocument()
-})
-
-it('highlights Question Banks in the primary nav (not Courses) on a course-scoped banks page', () => {
-  renderLayout('/courses/2/banks', {
-    token: makeJwt({ sub: '1', role: 'instructor' }),
-    role: 'instructor',
-  })
-
-  const primaryNav = screen.getByRole('navigation', { name: /primary/i })
-  expect(within(primaryNav).getByRole('link', { name: 'Question Banks' })).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
-  expect(within(primaryNav).getByRole('link', { name: 'Courses' })).not.toHaveAttribute('aria-current')
 })
 
 // --- admin nav visibility ---

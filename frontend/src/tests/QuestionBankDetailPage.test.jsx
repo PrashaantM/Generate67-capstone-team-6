@@ -249,7 +249,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
@@ -260,9 +260,7 @@ describe('QuestionBankDetailPage', () => {
     expect(fetchCourseOfferings).not.toHaveBeenCalled()
     expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to Exam' })).toHaveAttribute('href', '/exams/55')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Question Banks' }))
-    expect(mockNavigate).toHaveBeenCalledWith('/courses/3/banks', { state: { examId: 55 } })
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
   })
 
   it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
@@ -313,7 +311,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Copied Bank', { selector: 'span' })
 
     expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=5')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/5/banks')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
   })
 
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {

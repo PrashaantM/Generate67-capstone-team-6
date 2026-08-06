@@ -496,17 +496,26 @@
   min-width: 220px;
 }
 
-.previewLink {
-  border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 600;
+.noBanksMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: var(--red);
   font-size: 0.85rem;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
-.previewLink:hover {
+.noBanksLink {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.noBanksLink:hover {
   text-decoration: underline;
 }
 
