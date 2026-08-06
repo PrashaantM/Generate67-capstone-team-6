@@ -76,8 +76,83 @@ describe('AdminDashboard', () => {
     expect(screen.queryByRole('link', { name: /Privacy & Retention/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Admin Accounts/ })).toBeNull()
     expect(screen.queryByText(/Privacy compliance/)).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Admin shortcuts' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toHaveAttribute(
+      'href',
+      '/admin/instructors',
+    )
+    expect(screen.getByRole('link', { name: 'Audit Logs' })).toHaveAttribute(
+      'href',
+      '/admin/audit-logs',
+    )
     expect(screen.getByText('admin.instructor.create')).toBeInTheDocument()
     expect(screen.getByText('admin@example.com')).toBeInTheDocument()
+  })
+
+  it('shows feedback and retry when recent activity fails to load', async () => {
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') {
+        return Promise.resolve({
+          data: {
+            instructor_count: 1,
+            pending_count: 0,
+            active_count: 1,
+            inactive_count: 0,
+            active_course_count: 1,
+            exam_count: 0,
+            result_row_count: 0,
+            audit_event_count: 0,
+          },
+        })
+      }
+      if (url === '/admin/audit-logs') {
+        return Promise.reject({ response: { data: { detail: 'Activity unavailable' } } })
+      }
+      return Promise.reject(new Error(`unexpected ${url}`))
+    })
+
+    renderDashboard()
+
+    expect(await screen.findByText('Activity unavailable')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry activity' })).toBeInTheDocument()
+
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') {
+        return Promise.resolve({
+          data: {
+            instructor_count: 1,
+            pending_count: 0,
+            active_count: 1,
+            inactive_count: 0,
+            active_course_count: 1,
+            exam_count: 0,
+            result_row_count: 0,
+            audit_event_count: 1,
+          },
+        })
+      }
+      if (url === '/admin/audit-logs') {
+        return Promise.resolve({
+          data: {
+            logs: [
+              {
+                audit_id: 21,
+                action: 'auth.login.success',
+                actor_email: 'instructor@example.com',
+                created_at: '2026-07-01T12:00:00Z',
+              },
+            ],
+          },
+        })
+      }
+      return Promise.reject(new Error(`unexpected ${url}`))
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry activity' }))
+    await waitFor(() => {
+      expect(screen.getByText('auth.login.success')).toBeInTheDocument()
+      expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
+    })
   })
 
   it('shows feedback and retry when stats fail to load', async () => {
