@@ -788,6 +788,7 @@ async def add_exam_question_pool(
 async def remove_exam_question_pool(
     exam_id: int,
     pool_id: int,
+    confirm_mandatory_exclusion: bool = Query(False),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -796,6 +797,55 @@ async def remove_exam_question_pool(
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
     _require_draft_exam(exam)
+
+    mandatory_row = await db.fetchrow(
+        """
+        WITH target_pool AS (
+            SELECT p.pool_id, p.bank_id
+            FROM exam_question_pool p
+            JOIN exam e ON e.exam_id = p.exam_id
+            JOIN course_offering co ON co.offering_id = e.offering_id
+            WHERE p.exam_id = $1
+              AND p.pool_id = $2
+              AND user_can_access_course(co.course_id, $3)
+        )
+        SELECT
+            COUNT(*) FILTER (WHERE q.difficulty = 'easy')::int AS easy,
+            COUNT(*) FILTER (WHERE q.difficulty = 'medium')::int AS medium,
+            COUNT(*) FILTER (WHERE q.difficulty = 'hard')::int AS hard
+        FROM exam_question eq
+        JOIN question q ON q.question_id = eq.question_id
+        WHERE eq.exam_id = $1
+          AND eq.is_mandatory = TRUE
+          AND eq.is_excluded = FALSE
+          AND EXISTS (
+              SELECT 1
+              FROM question_bank_question qbq
+              JOIN target_pool tp ON tp.bank_id = qbq.bank_id
+              WHERE qbq.question_id = eq.question_id
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM question_bank_question other_qbq
+              JOIN exam_question_pool other_pool
+                ON other_pool.bank_id = other_qbq.bank_id
+               AND other_pool.exam_id = $1
+              WHERE other_qbq.question_id = eq.question_id
+                AND other_pool.pool_id != $2
+          )
+        """,
+        exam_id,
+        pool_id,
+        int(current_user["sub"]),
+    )
+    mandatory_conflict = {
+        level: int((mandatory_row or {}).get(level) or 0)
+        for level in DIFFICULTY_LEVELS
+    }
+    if any(mandatory_conflict.values()) and not confirm_mandatory_exclusion:
+        await _raise_auto_generation_error(
+            MandatoryProtectionError(mandatory_conflict)
+        )
 
     row = await db.fetchrow(
         """

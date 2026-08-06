@@ -5,11 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/client', () => ({
   createExam: vi.fn(),
-  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
 }))
 
-import { createExam, fetchExams } from '../api/client'
+import { createExam } from '../api/client'
 import NewExamPage from '../pages/NewExamPage'
 
 function renderPage (locationState) {
@@ -62,19 +61,18 @@ describe('NewExamPage', () => {
     expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
   })
 
-  it('blocks a duplicate title in the same course offering', async () => {
-    fetchExams.mockResolvedValueOnce({ data: [{ exam_id: 7, exam_title: ' Midterm 1 ' }] })
+  it('surfaces the backend duplicate-title response', async () => {
+    createExam.mockRejectedValue({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
     fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'midterm 1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('An exam with this title already exists for this course offering.')).toBeInTheDocument()
-    expect(createExam).not.toHaveBeenCalled()
+    expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
+    expect(createExam).toHaveBeenCalledTimes(1)
   })
 
-  it('allows reuse of a title held only by an archived exam', async () => {
-    fetchExams.mockResolvedValueOnce({
-      data: [{ exam_id: 7, exam_title: 'Midterm 1', status: 'archived' }],
-    })
+  it('lets the backend decide whether an archived title can be reused', async () => {
     createExam.mockResolvedValue({ data: { exam_id: 42 } })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
 

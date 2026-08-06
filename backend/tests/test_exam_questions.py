@@ -1650,6 +1650,7 @@ class FakeExamQuestionPoolDB:
         exam_status: str = "draft",
         eligible_bank_ids=None,
         existing_pools=None,
+        mandatory_conflict=None,
     ):
         self.exam_exists = exam_exists
         self.exam_owner_id = exam_owner_id
@@ -1660,6 +1661,11 @@ class FakeExamQuestionPoolDB:
             else {3, 4}
         )
         self.pools = list(existing_pools or [])
+        self.mandatory_conflict = mandatory_conflict or {
+            "easy": 0,
+            "medium": 0,
+            "hard": 0,
+        }
         self.next_pool_id = 100
         self.fetchrow_queries = []
         self.fetchrow_args = []
@@ -1673,6 +1679,9 @@ class FakeExamQuestionPoolDB:
     async def fetchrow(self, query, *args):
         self.fetchrow_queries.append(query)
         self.fetchrow_args.append(args)
+
+        if "COUNT(*) FILTER (WHERE q.difficulty" in query:
+            return self.mandatory_conflict.copy()
 
         if "DELETE FROM exam_question_pool" in query:
             exam_id = args[0]
@@ -1996,6 +2005,61 @@ def test_instructor_can_remove_question_bank_pool_from_draft_exam():
     assert "UPDATE exam_question" in unlink_query
     assert "SET is_excluded = TRUE" in unlink_query
     assert "other_pool.pool_id != $2" in unlink_query
+
+
+def test_remove_question_bank_pool_requires_confirmation_for_mandatory_questions():
+    db = FakeExamQuestionPoolDB(
+        existing_pools=[
+            {
+                "pool_id": 10,
+                "exam_id": 5,
+                "bank_id": 3,
+                "questions_to_draw": 8,
+                "difficulty_distribution": {},
+                "created_at": "2026-07-05T10:00:00",
+            }
+        ],
+        mandatory_conflict={"easy": 1, "medium": 1, "hard": 0},
+    )
+    client = build_test_client(db)
+
+    response = client.delete(
+        "/api/v1/exams/5/question-pools/10",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["conflict"] == {
+        "easy": 1,
+        "medium": 1,
+        "hard": 0,
+    }
+    assert len(db.pools) == 1
+
+
+def test_remove_question_bank_pool_excludes_mandatory_questions_after_confirmation():
+    db = FakeExamQuestionPoolDB(
+        existing_pools=[
+            {
+                "pool_id": 10,
+                "exam_id": 5,
+                "bank_id": 3,
+                "questions_to_draw": 8,
+                "difficulty_distribution": {},
+                "created_at": "2026-07-05T10:00:00",
+            }
+        ],
+        mandatory_conflict={"easy": 1, "medium": 0, "hard": 0},
+    )
+    client = build_test_client(db)
+
+    response = client.delete(
+        "/api/v1/exams/5/question-pools/10?confirm_mandatory_exclusion=true",
+        headers=auth_headers(user_id=1),
+    )
+
+    assert response.status_code == 204
+    assert db.pools == []
 
 
 def test_remove_question_bank_pool_returns_404_when_missing():

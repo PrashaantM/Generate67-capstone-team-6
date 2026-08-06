@@ -253,7 +253,6 @@ def _ensure_exam_course_is_active(exam_row: dict) -> None:
 async def _ensure_exam_title_is_unique(
     db,
     offering_id: int,
-    user_id: int,
     exam_title: str,
     exam_id: int | None = None,
 ) -> None:
@@ -594,7 +593,6 @@ async def create_exam(
     await _ensure_exam_title_is_unique(
         db,
         exam.offering_id,
-        user_id,
         exam.exam_title,
     )
 
@@ -772,7 +770,6 @@ async def update_exam(
                 await _ensure_exam_title_is_unique(
                     db,
                     existing_exam["offering_id"],
-                    user_id,
                     exam_update.exam_title,
                     exam_id,
                 )
@@ -958,7 +955,6 @@ async def unarchive_exam(
             await _ensure_exam_title_is_unique(
                 db,
                 existing_exam["offering_id"],
-                user_id,
                 existing_exam["exam_title"],
                 exam_id,
             )

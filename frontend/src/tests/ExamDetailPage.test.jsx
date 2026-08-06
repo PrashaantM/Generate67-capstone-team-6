@@ -10,7 +10,6 @@ vi.mock('../api/client', () => ({
   fetchAvailableExamQuestions: vi.fn(),
   fetchExamById: vi.fn(),
   fetchExamQuestions: vi.fn(),
-  fetchExams: vi.fn(() => Promise.resolve({ data: [] })),
   fetchQuestions: vi.fn(() => Promise.resolve({ data: [] })),
   getBackendErrorMessage: vi.fn((error, fallback) => {
     const detail = error?.response?.data?.detail
@@ -60,7 +59,6 @@ import {
   fetchExamById,
   fetchExamQuestionPools,
   fetchExamQuestions,
-  fetchExams,
   reorderExamQuestions,
   unlinkExamQuestionPool,
   updateExam,
@@ -260,10 +258,7 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Exam details saved.')).toBeInTheDocument()
   })
 
-  it('allows a draft title to reuse the title of an archived exam', async () => {
-    fetchExams.mockResolvedValueOnce({
-      data: [{ exam_id: 8, exam_title: 'Archived Midterm', status: 'archived' }],
-    })
+  it('lets the backend decide whether a draft title can be reused', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
@@ -278,6 +273,21 @@ describe('ExamDetailPage', () => {
       }))
     })
     expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
+  })
+
+  it('surfaces the backend duplicate-title response when saving metadata', async () => {
+    updateExam.mockRejectedValueOnce({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Duplicate title' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
   })
 
   it('disables metadata editing once the exam is finalized', async () => {
@@ -966,6 +976,9 @@ describe('ExamDetailPage', () => {
       bankLinked = false
       return Promise.resolve({ data: {} })
     })
+    fetchExamQuestions.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [ATTACHED_QUESTION] : [],
+    }))
     renderPage()
 
     await screen.findByText('Attached question')
@@ -977,7 +990,44 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
     })
+    await waitFor(() => expect(fetchExamQuestions).toHaveBeenCalledTimes(2))
     expect(await screen.findByText('Choose a question bank above to configure auto-generation.')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Manual Selection' }))
+    await waitFor(() => expect(screen.queryByText('Attached question')).not.toBeInTheDocument())
+    expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 0 })
+  })
+
+  it('confirms before unlinking a bank that would exclude mandatory questions', async () => {
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
+    let bankLinked = true
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }] : [],
+    }))
+    unlinkExamQuestionPool
+      .mockRejectedValueOnce({
+        response: {
+          data: {
+            detail: { conflict: { easy: 1, medium: 0, hard: 0 } },
+          },
+        },
+      })
+      .mockImplementationOnce(() => {
+        bankLinked = false
+        return Promise.resolve({ data: {} })
+      })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'Unlinking this question bank will exclude 1 mandatory question from the exam. Continue?'
+      )
+      expect(unlinkExamQuestionPool).toHaveBeenNthCalledWith(1, '5', 71)
+      expect(unlinkExamQuestionPool).toHaveBeenNthCalledWith(2, '5', 71, true)
+    })
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

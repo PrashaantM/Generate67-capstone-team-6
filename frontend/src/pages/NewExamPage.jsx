@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { createExam, fetchExams, getBackendErrorMessage } from '../api/client'
+import { createExam, getBackendErrorMessage } from '../api/client'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import { useSetPageMeta } from '../components/Layout'
@@ -63,15 +63,6 @@ export default function NewExamPage () {
     setError('')
 
     try {
-      const existing = await fetchExams({ offering_id: Number(offeringId) })
-      const duplicate = (existing.data || []).some(exam => (
-        exam.status !== 'archived' &&
-        exam.exam_title?.trim().toLocaleLowerCase() === title.toLocaleLowerCase()
-      ))
-      if (duplicate) {
-        setError('An exam with this title already exists for this course offering.')
-        return
-      }
       const response = await createExam({
         offering_id: Number(offeringId),
         exam_title: title,
