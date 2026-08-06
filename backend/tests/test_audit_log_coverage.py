@@ -440,6 +440,25 @@ async def test_write_audit_log_does_not_raise_on_db_failure():
 
 
 @pytest.mark.asyncio
+async def test_write_audit_log_logs_a_warning_on_db_failure(caplog):
+    """A swallowed audit-write failure must still be observable via logs — the
+    caller (and anyone debugging missing audit rows) shouldn't have to guess
+    that a write silently failed."""
+    from app.services.audit_log import write_audit_log as _write
+
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=RuntimeError("connection lost"))
+
+    with caplog.at_level("WARNING"):
+        await _write(db, action="test.action", success=True, actor_user_id=1)
+
+    assert any(
+        "Failed to write audit log entry" in record.message and "test.action" in record.message
+        for record in caplog.records
+    )
+
+
+@pytest.mark.asyncio
 async def test_failed_otp_password_reset_writes_audit(monkeypatch):
     """Invalid OTP on password reset writes an audit entry with success=False."""
     from fastapi import HTTPException
