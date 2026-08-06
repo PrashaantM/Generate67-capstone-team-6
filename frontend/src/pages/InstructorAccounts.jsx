@@ -372,7 +372,8 @@ export default function InstructorAccounts() {
   const notify = useNotify()
   const [instructors, setInstructors] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [listError, setListError] = useState(null)
+  const [actionError, setActionError] = useState(null)
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
   const [showModal, setShowModal] = useState(false)
@@ -383,13 +384,13 @@ export default function InstructorAccounts() {
 
   function loadInstructors() {
     setLoading(true)
-    setError(null)
+    setListError(null)
     client
       .get('/admin/users')
       .then((res) => setInstructors(res.data))
       .catch((err) => {
         const message = getBackendErrorMessage(err, 'Could not load instructor accounts.')
-        setError(message)
+        setListError(message)
         notify.error(message)
       })
       .finally(() => setLoading(false))
@@ -404,10 +405,10 @@ export default function InstructorAccounts() {
     setInstructors((prev) => [newInstructor, ...prev])
     if (!newInstructor.activation_email_sent) {
       const message = `Account created, but the activation email to ${newInstructor.email} failed to send. Use Resend Activation.`
-      setError(message)
+      setActionError(message)
       notify.warning(message)
     } else {
-      setError(null)
+      setActionError(null)
       notify.success(`Instructor invited: ${newInstructor.email}`)
     }
   }
@@ -426,7 +427,7 @@ export default function InstructorAccounts() {
     try {
       const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: active })
       handleUpdated(res.data)
-      setError(null)
+      setActionError(null)
       notify.success(
         active
           ? `${inst.first_name} ${inst.last_name} activated.`
@@ -437,7 +438,7 @@ export default function InstructorAccounts() {
         err.response?.status === 403
           ? 'Session expired or insufficient permissions. Please log out and back in.'
           : getBackendErrorMessage(err, 'Could not update account status.')
-      setError(message)
+      setActionError(message)
       notify.error(message)
     } finally {
       setTogglingId(null)
@@ -450,15 +451,15 @@ export default function InstructorAccounts() {
       const res = await client.post(`/admin/users/${inst.user_id}/resend-activation`)
       if (!res.data.activation_email_sent) {
         const message = `Resend failed for ${inst.email}. Check the email service configuration.`
-        setError(message)
+        setActionError(message)
         notify.error(message)
       } else {
-        setError(null)
+        setActionError(null)
         notify.success(`Activation email resent to ${inst.email}.`)
       }
     } catch (err) {
       const message = getBackendErrorMessage(err, 'Could not resend activation email.')
-      setError(message)
+      setActionError(message)
       notify.error(message)
     } finally {
       setResendingId(null)
@@ -484,11 +485,8 @@ export default function InstructorAccounts() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Instructor Accounts</h1>
-          <p className={styles.subtitle}>
-            Invite instructors, track activation, and activate or deactivate access.
-          </p>
         </div>
-        <button className={styles.addBtn} onClick={() => setShowModal(true)}>
+        <button type="button" className={styles.addBtn} onClick={() => setShowModal(true)}>
           + Add Account
         </button>
       </div>
@@ -513,18 +511,30 @@ export default function InstructorAccounts() {
             onChange={setFilter}
             options={ACCOUNT_STATUS_FILTER_OPTIONS}
             ariaLabel="Filter by status"
+            idPrefix="instructor-status"
           />
         </div>
       </div>
 
-      {error && (
+      {listError && (
         <div className={styles.feedback} role="alert">
-          <p className={styles.error}>{error}</p>
+          <p className={styles.error}>{listError}</p>
           <div className={styles.feedbackActions}>
             <button type="button" className={styles.retryBtn} onClick={loadInstructors}>
               Retry
             </button>
-            <button type="button" className={styles.retryBtn} onClick={() => setError(null)}>
+            <button type="button" className={styles.retryBtn} onClick={() => setListError(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {actionError && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{actionError}</p>
+          <div className={styles.feedbackActions}>
+            <button type="button" className={styles.retryBtn} onClick={() => setActionError(null)}>
               Dismiss
             </button>
           </div>
