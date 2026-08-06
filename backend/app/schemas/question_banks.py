@@ -10,7 +10,6 @@ BankPermission = Literal["view", "edit"]
 
 class QuestionBankCreate(BaseModel):
     course_id: int = Field(..., gt=0)
-    offering_id: int | None = Field(default=None, gt=0)
     bank_name: str = Field(min_length=1, max_length=100)
     description: str | None = None
     status: Literal["active", "archived"] = "active"
@@ -38,7 +37,6 @@ class QuestionBankResponse(BaseModel):
     topics: list[str] | None = None
     learning_outcomes: list[str] | None = None
     question_count: int = 0
-    is_assigned: bool | None = None
     # UR2.27: how many instructors this bank has been shared with. Populated
     # for the bank's own owner and for share recipients (shared-with-me); 0
     # for anyone else who happens to see the bank.
@@ -59,7 +57,6 @@ class QuestionBankDetailResponse(QuestionBankResponse):
 
 class QuestionBankDuplicateRequest(BaseModel):
     target_course_id: int = Field(..., gt=0)
-    target_offering_id: int | None = Field(default=None, gt=0)
     new_name: str | None = Field(default=None, min_length=1, max_length=100)
 
     @field_validator("new_name")
@@ -188,7 +185,6 @@ class QuestionBankHistoryEntry(BaseModel):
 class QuestionBankImportResponse(BaseModel):
     bank_id: int
     course_id: int
-    offering_id: int | None = None
     bank_name: str
     question_count: int
     skipped: list[QuestionBankImportSkipped] = []
