@@ -36,6 +36,17 @@ vi.mock("../api/client", () => ({
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
 }));
 
+vi.mock("../pages/StudentReportPage", () => ({
+  default: ({ studentId, onReturn }) => (
+    <section aria-label="Individual student report">
+      <span>Internal report for student {studentId}</span>
+      <button type="button" onClick={onReturn}>
+        Return to all reports
+      </button>
+    </section>
+  ),
+}));
+
 
 const AVAILABILITY = {
   offering_id: 10,
@@ -220,6 +231,33 @@ function renderPage() {
   );
 }
 
+function renderEmbeddedPage(onContextChange = vi.fn()) {
+  function EmbeddedHarness() {
+    const [selectedStudent, setSelectedStudent] = React.useState(null);
+
+    return (
+      <>
+        <StudentReportsPage
+          embedded
+          offeringId="10"
+          courseId="1"
+          onContextChange={onContextChange}
+          selectedStudent={selectedStudent}
+          onOpenStudent={setSelectedStudent}
+          onCloseStudent={() => setSelectedStudent(null)}
+        />
+        <LocationProbe />
+      </>
+    );
+  }
+
+  return render(
+    <MemoryRouter initialEntries={["/?course=1"]}>
+      <EmbeddedHarness />
+    </MemoryRouter>
+  );
+}
+
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -295,6 +333,50 @@ describe("StudentReportsPage", () => {
     expect(
       screen.getAllByRole("button", { name: "Export PDF" })
     ).toHaveLength(2);
+  });
+
+  it("opens an individual report internally and restores the same roster state", async () => {
+    const user = userEvent.setup();
+    renderEmbeddedPage();
+
+    await screen.findByText("Fatima Ali");
+    const originalLocation = screen.getByTestId("location-probe").textContent;
+
+    await user.click(
+      screen.getByRole("button", { name: "Sort by Student ascending" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Sort by Student descending" })
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getAllByRole("button", { name: "View report" })[0]
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Individual student report" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Internal report for student 6")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Student Reports & Export" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      originalLocation
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Return to all reports" })
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Student Reports & Export" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sort by Student descending" })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      originalLocation
+    );
   });
 
   it("exports one report and selected reports with current options", async () => {
@@ -373,6 +455,46 @@ describe("StudentReportsPage", () => {
         "/offerings/20/reports?courseId=2&examId=88"
       );
     });
+  });
+
+  it("keeps course filter changes inside the embedded Courses workspace", async () => {
+    const user = userEvent.setup();
+    const onContextChange = vi.fn();
+    renderEmbeddedPage(onContextChange);
+
+    await screen.findByText("Fatima Ali");
+    const originalLocation = screen.getByTestId("location-probe").textContent;
+
+    await user.selectOptions(screen.getByLabelText("Course"), "2");
+
+    expect(onContextChange).toHaveBeenCalledWith({
+      courseId: 2,
+      offeringId: 20,
+      examId: 88,
+    });
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      originalLocation
+    );
+  });
+
+  it("keeps year and exam changes inside the embedded Courses workspace", async () => {
+    const user = userEvent.setup();
+    const onContextChange = vi.fn();
+    renderEmbeddedPage(onContextChange);
+
+    await screen.findByText("Fatima Ali");
+    const originalLocation = screen.getByTestId("location-probe").textContent;
+
+    await user.selectOptions(screen.getByLabelText("Year"), "2025");
+
+    expect(onContextChange).toHaveBeenCalledWith({
+      courseId: 1,
+      offeringId: 11,
+      examId: 77,
+    });
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      originalLocation
+    );
   });
 
   it("filters the roster by a selected score band and clears the filter", async () => {

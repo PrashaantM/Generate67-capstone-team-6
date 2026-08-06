@@ -214,6 +214,7 @@ export default function CoursesDashboard() {
   const [courseLoading, setCourseLoading] = useState(false)
 
   const [activeView, setActiveView] = useState('exams')
+  const [selectedReportStudent, setSelectedReportStudent] = useState(null)
 
   const [members, setMembers] = useState([])
   const [membersLoading, setMembersLoading] = useState(false)
@@ -254,6 +255,10 @@ export default function CoursesDashboard() {
   const [offerings, setOfferings] = useState([])
   const [offeringsLoading, setOfferingsLoading] = useState(false)
   const [selectedOfferingId, setSelectedOfferingId] = useState(null)
+  const [pendingReportContext, setPendingReportContext] = useState(null)
+  const [offeringsCourseId, setOfferingsCourseId] = useState(null)
+  const offeringsRequestRef = useRef(0)
+  const preserveReportsOnCourseChangeRef = useRef(false)
   const [showOfferingModal, setShowOfferingModal] = useState(false)
   const [editingOffering, setEditingOffering] = useState(null)
   const [savingOffering, setSavingOffering] = useState(false)
@@ -379,18 +384,32 @@ export default function CoursesDashboard() {
   // selected offering below (defaulted to the same "current" offering used
   // for the sidebar's offering label).
   const loadOfferings = useCallback(async () => {
+    const requestId = ++offeringsRequestRef.current
+
     if (!selectedCourseId) {
       setOfferings([])
+      setOfferingsCourseId(null)
+      setOfferingsLoading(false)
       return
     }
+
+    setOfferingsCourseId(null)
     setOfferingsLoading(true)
     try {
       const response = await fetchCourseOfferings(selectedCourseId)
-      setOfferings(response.data || [])
+      if (requestId === offeringsRequestRef.current) {
+        setOfferings(response.data || [])
+        setOfferingsCourseId(String(selectedCourseId))
+      }
     } catch {
-      setOfferings([])
+      if (requestId === offeringsRequestRef.current) {
+        setOfferings([])
+        setOfferingsCourseId(String(selectedCourseId))
+      }
     } finally {
-      setOfferingsLoading(false)
+      if (requestId === offeringsRequestRef.current) {
+        setOfferingsLoading(false)
+      }
     }
   }, [selectedCourseId])
 
@@ -404,6 +423,8 @@ export default function CoursesDashboard() {
   // no longer rendered as a card, so offering-scoped actions shouldn't keep
   // targeting it), but otherwise leave the user's manual selection alone.
   useEffect(() => {
+    if (pendingReportContext != null) return
+
     setSelectedOfferingId((current) => {
       const stillActive = offerings.some(
         (offering) =>
@@ -413,7 +434,38 @@ export default function CoursesDashboard() {
       const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
-  }, [offerings])
+  }, [offerings, pendingReportContext])
+
+  useEffect(() => {
+    if (pendingReportContext == null || offeringsLoading) return
+    if (
+      String(selectedCourseId) !== String(pendingReportContext.courseId) ||
+      String(offeringsCourseId) !== String(pendingReportContext.courseId)
+    ) {
+      return
+    }
+
+    const requestedOffering = offerings.find(
+      (offering) =>
+        String(offering.offering_id) ===
+          String(pendingReportContext.offeringId) &&
+        offering.status !== 'archived'
+    )
+    const fallback = pickCurrentOffering(
+      offerings.filter((offering) => offering.status !== 'archived')
+    )
+
+    setSelectedOfferingId(
+      requestedOffering?.offering_id ?? fallback?.offering_id ?? null
+    )
+    setPendingReportContext(null)
+  }, [
+    offerings,
+    offeringsCourseId,
+    offeringsLoading,
+    pendingReportContext,
+    selectedCourseId,
+  ])
 
   const currentOffering = useMemo(
     () =>
@@ -509,7 +561,10 @@ export default function CoursesDashboard() {
     setShowMemberHistory(false)
     setMemberHistory([])
     setShowAddForm(false)
-    setActiveView('exams')
+    setActiveView(
+      preserveReportsOnCourseChangeRef.current ? 'reports' : 'exams'
+    )
+    preserveReportsOnCourseChangeRef.current = false
     setCourseActionError('')
     setOfferingActionError('')
   }, [loadMembers])
@@ -635,8 +690,37 @@ export default function CoursesDashboard() {
   )
 
   function selectCourse(courseId) {
+    preserveReportsOnCourseChangeRef.current = false
+    setSelectedReportStudent(null)
+    setPendingReportContext(null)
     const next = new URLSearchParams(searchParams)
     next.set('course', courseId)
+    setSearchParams(next, { replace: true })
+  }
+
+  function handleReportContextChange({ courseId, offeringId }) {
+    if (courseId == null || offeringId == null) return
+
+    setSelectedReportStudent(null)
+    setActiveView('reports')
+
+    if (String(courseId) === String(selectedCourseId)) {
+      setPendingReportContext(null)
+      setSelectedOfferingId(offeringId)
+      return
+    }
+
+    preserveReportsOnCourseChangeRef.current = true
+    setPendingReportContext({ courseId, offeringId })
+    setSelectedOfferingId(null)
+    setOfferings([])
+    setOfferingsCourseId(null)
+    setCourse(null)
+    setCourseExams([])
+    setPerformanceMap({})
+
+    const next = new URLSearchParams(searchParams)
+    next.set('course', String(courseId))
     setSearchParams(next, { replace: true })
   }
 
@@ -989,16 +1073,38 @@ export default function CoursesDashboard() {
   // Roster/Reports/Analytics are embedded panels within this page (local
   // state, not routes), so their back-nav reuses the shared Breadcrumbs
   // component with onClick items instead of `to` links.
-  const backToCourseCrumb = { label: 'Back to Course Details', onClick: () => setActiveView('exams') }
+  function leaveReportWorkspace(nextView) {
+    setSelectedReportStudent(null)
+    setActiveView(nextView)
+  }
+
+  const backToCourseCrumb = {
+    label: 'Back to Course Details',
+    onClick: () => leaveReportWorkspace('exams'),
+  }
+  const backToRosterCrumb = {
+    label: 'Back to Roster',
+    onClick: () => leaveReportWorkspace('roster'),
+  }
   const workspaceBreadcrumbItems =
     activeView === 'roster'
       ? [backToCourseCrumb, { label: 'Student Roster' }]
       : activeView === 'reports'
-        ? [
-            backToCourseCrumb,
-            { label: 'Back to Roster', onClick: () => setActiveView('roster') },
-            { label: 'Student Reports' },
-          ]
+        ? selectedReportStudent
+          ? [
+              backToCourseCrumb,
+              backToRosterCrumb,
+              {
+                label: 'Student Reports',
+                onClick: () => setSelectedReportStudent(null),
+              },
+              { label: selectedReportStudent.name },
+            ]
+          : [
+              backToCourseCrumb,
+              backToRosterCrumb,
+              { label: 'Student Reports' },
+            ]
         : activeView === 'analytics'
           ? [backToCourseCrumb, { label: 'Analytics' }]
           : []
@@ -1533,7 +1639,10 @@ export default function CoursesDashboard() {
                   embedded
                   offeringId={currentOffering.offering_id}
                   courseId={selectedCourseId}
-                  onOpenReports={() => setActiveView('reports')}
+                  onOpenReports={() => {
+                    setSelectedReportStudent(null)
+                    setActiveView('reports')
+                  }}
                 />
               ) : (
                 <EmptyState
@@ -1550,6 +1659,10 @@ export default function CoursesDashboard() {
                 embedded
                 offeringId={currentOffering.offering_id}
                 courseId={selectedCourseId}
+                onContextChange={handleReportContextChange}
+                selectedStudent={selectedReportStudent}
+                onOpenStudent={setSelectedReportStudent}
+                onCloseStudent={() => setSelectedReportStudent(null)}
               />
             ) : (
               <EmptyState

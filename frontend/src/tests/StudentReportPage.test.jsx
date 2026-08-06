@@ -2,7 +2,12 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import StudentReportPage from "../pages/StudentReportPage";
@@ -132,6 +137,16 @@ const REPORT = {
 };
 
 
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <div data-testid="location-probe">
+      {location.pathname}
+      {location.search}
+    </div>
+  );
+}
+
 function renderPage() {
   return render(
     <MemoryRouter
@@ -150,6 +165,23 @@ function renderPage() {
 }
 
 
+function renderEmbeddedPage(props = {}) {
+  return render(
+    <MemoryRouter initialEntries={["/?course=1"]}>
+      <StudentReportPage
+        embedded
+        offeringId="10"
+        studentId="5"
+        courseId="1"
+        examId="99"
+        {...props}
+      />
+      <LocationProbe />
+    </MemoryRouter>
+  );
+}
+
+
 beforeEach(() => {
   vi.clearAllMocks();
   getOfferingReportAvailability.mockResolvedValue(AVAILABILITY);
@@ -159,7 +191,7 @@ beforeEach(() => {
 
 
 describe("StudentReportPage", () => {
-  it("shows identity, topic, selected answer, correct answer, and item metrics", async () => {
+  it("shows identity, labels, selected answer, correct answer, and item metrics", async () => {
     renderPage();
 
     expect(
@@ -180,7 +212,7 @@ describe("StudentReportPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
-        name: "Topic and question-group performance",
+        name: "Label performance",
       })
     ).toBeInTheDocument();
     expect(
@@ -208,6 +240,25 @@ describe("StudentReportPage", () => {
           "Requires at least 8 completed results."
       )
     ).toBe(true);
+  });
+
+  it("renders internally without route breadcrumbs or navigation", async () => {
+    renderEmbeddedPage();
+
+    expect(
+      await screen.findByRole("region", {
+        name: "Individual student report",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Fatima Ali" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Breadcrumb" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      "/?course=1"
+    );
   });
 
   it("exports the individual report with the chosen privacy options", async () => {

@@ -5,6 +5,12 @@
   color: var(--text);
 }
 
+.embeddedPage {
+  width: 100%;
+  margin: 0;
+  padding: 0 0 56px;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;
@@ -780,9 +786,3 @@
     justify-content: start;
   }
 }
-
-
-.embeddedPage { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--border-color, #d0d5dd); border-radius: 0.875rem; background: var(--surface-color, #fff); }
-.headerActions { display: flex; align-items: end; gap: .75rem; flex-wrap: wrap; }
-.closePreviewButton { min-height: 2.5rem; padding: .625rem .875rem; border: 1px solid var(--border-color, #d0d5dd); border-radius: .5rem; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-.closePreviewButton:hover, .closePreviewButton:focus-visible { border-color: currentColor; }

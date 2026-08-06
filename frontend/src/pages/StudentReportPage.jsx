@@ -189,13 +189,19 @@ function ItemMetricVisual({
 
 
 export default function StudentReportPage({
-  offeringIdProp, studentIdProp, examIdProp, embedded = false, onClose,
+  offeringId: offeringIdProp,
+  studentId: studentIdProp,
+  courseId: courseIdProp,
+  examId: examIdProp,
+  embedded = false,
+  onExamChange,
+  onReturn,
 } = {}) {
   const params = useParams();
   const offeringId = offeringIdProp ?? params.offeringId;
   const studentId = studentIdProp ?? params.studentId;
   const [searchParams, setSearchParams] = useSearchParams();
-  const courseIdFromUrl = searchParams.get("courseId");
+  const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
   const requestedExamId = examIdProp ?? searchParams.get("examId");
 
   const [availability, setAvailability] = useState(null);
@@ -208,7 +214,7 @@ export default function StudentReportPage({
   const [exporting, setExporting] = useState("");
   const [error, setError] = useState("");
 
-  useSetPageMeta({ hideSidebar: !embedded });
+  useSetPageMeta({ hideSidebar: true });
 
   const studentExamIds = useMemo(() => {
     const mapping = availability?.student_results?.find(
@@ -272,7 +278,11 @@ export default function StudentReportPage({
       current === nextExamId ? current : nextExamId
     );
 
-    if (!embedded && nextExamId && String(requestedExamId) !== nextExamId) {
+    if (
+      !embedded &&
+      nextExamId &&
+      String(requestedExamId) !== nextExamId
+    ) {
       const next = new URLSearchParams(searchParams);
       next.set("examId", nextExamId);
       if (!next.get("courseId") && availability.course_id) {
@@ -286,6 +296,7 @@ export default function StudentReportPage({
     searchParams,
     setSearchParams,
     studentId,
+    embedded,
   ]);
 
   useEffect(() => {
@@ -358,12 +369,16 @@ export default function StudentReportPage({
   function handleExamChange(event) {
     const examId = event.target.value;
     setSelectedExamId(examId);
-    if (!embedded) {
-      const next = new URLSearchParams(searchParams);
-      next.set("examId", examId);
-      if (courseId) next.set("courseId", String(courseId));
-      setSearchParams(next);
+
+    if (embedded) {
+      onExamChange?.(examId);
+      return;
     }
+
+    const next = new URLSearchParams(searchParams);
+    next.set("examId", examId);
+    if (courseId) next.set("courseId", String(courseId));
+    setSearchParams(next);
   }
 
   async function handleExport(format) {
@@ -393,8 +408,12 @@ export default function StudentReportPage({
   const PageElement = embedded ? "section" : "main";
 
   return (
-    <PageElement className={`${styles.page} ${embedded ? styles.embeddedPage : ""}`} aria-label={embedded ? "Student report preview" : undefined}>
-      {!embedded && <Breadcrumbs
+    <PageElement
+      className={`${styles.page} ${embedded ? styles.embeddedPage : ""}`}
+      aria-label={embedded ? "Individual student report" : undefined}
+    >
+      {!embedded && (
+        <Breadcrumbs
         items={[
           { label: 'Courses', to: '/' },
           {
@@ -409,8 +428,9 @@ export default function StudentReportPage({
               ? `${report.student.first_name} ${report.student.last_name}`
               : 'Student',
           },
-        ]}
-      />}
+          ]}
+        />
+      )}
 
       <header className={styles.header}>
         <div>
@@ -422,7 +442,6 @@ export default function StudentReportPage({
           </h1>
         </div>
 
-        <div className={styles.headerActions}>
         {availableStudentExams.length > 0 && (
           <label className={styles.examField}>
             <span>Exam</span>
@@ -435,8 +454,6 @@ export default function StudentReportPage({
             </select>
           </label>
         )}
-        {embedded && <button type="button" className={styles.closePreviewButton} onClick={onClose}>Close report</button>}
-        </div>
       </header>
 
       {error && (
@@ -452,9 +469,19 @@ export default function StudentReportPage({
             This roster student does not currently have a reportable result
             for any exam in the selected offering.
           </p>
-          <NavLink className={styles.primaryButton} to={reportsUrl}>
-            Return to all reports
-          </NavLink>
+          {embedded ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={onReturn}
+            >
+              Return to all reports
+            </button>
+          ) : (
+            <NavLink className={styles.primaryButton} to={reportsUrl}>
+              Return to all reports
+            </NavLink>
+          )}
         </section>
       ) : loadingReport ? (
         <p className={styles.loading}>Building report preview…</p>
@@ -875,6 +902,6 @@ export default function StudentReportPage({
           </section>
         </>
       ) : null}
-    </main>
+    </PageElement>
   );
 }
