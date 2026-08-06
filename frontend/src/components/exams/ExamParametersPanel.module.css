@@ -1,8 +1,80 @@
-.panel { display: flex; flex-direction: column; gap: 14px; }
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.panelCollapsed {
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .hidden { display: none; }
 .header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-.header h2 { margin: 0; color: var(--text); }
 .headerLeft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sectionToggle {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+}
+.collapsedSummary {
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.panelCollapsed .sectionToggle {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.panelCollapsed .sectionToggle:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 600px) {
+  .collapsedSummary {
+    display: none;
+  }
+}
 .muted { color: var(--text-2); font-size: 13px; }
 .summary { display: flex; flex-wrap: wrap; gap: 12px; color: var(--text-2); font-size: 13px; }
 .summary span { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -93,6 +165,7 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: center;
   margin-top: 20px;
 }
 
@@ -127,9 +200,9 @@
 /* Left column: Questions Per Exam / Shuffle Strategy lines. Right column:
    the easy/medium/hard difficulty fieldset, stacked vertically next to it. */
 .paramGrid {
-  display: flex;
-  gap: 48px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(420px, 1.4fr);
+  gap: 24px;
   align-items: flex-start;
 }
 
@@ -143,17 +216,45 @@
   gap: 10px;
 }
 
+.difficultyFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  gap: 12px;
+}
+
+.difficultyField {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.difficultyField .levelLabel {
+  width: auto;
+  color: var(--text);
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.availableCount {
+  color: var(--text-2);
+  font-size: 0.78rem;
+}
+
 .quadrantFieldset legend {
   padding: 0;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 @media (max-width: 720px) {
-  .paramGrid { flex-direction: column; gap: 20px; }
+  .paramGrid { grid-template-columns: 1fr; gap: 20px; }
+  .difficultyFields { grid-template-columns: 1fr; }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -239,8 +340,9 @@
   border-left: 3px solid var(--primary);
   border-radius: var(--radius-sm);
   padding: 14px 20px 14px 16px;
-  width: fit-content;
-  max-width: calc(100% - 24px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }

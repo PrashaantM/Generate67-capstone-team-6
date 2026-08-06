@@ -57,8 +57,10 @@ import {
   deleteExamQuestion,
   fetchAvailableExamQuestions,
   fetchExamById,
+  fetchExamQuestionPools,
   fetchExamQuestions,
   reorderExamQuestions,
+  unlinkExamQuestionPool,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
@@ -214,12 +216,33 @@ describe('ExamDetailPage', () => {
     expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
+  it('opens exam parameters in a modal without expanding the page layout', async () => {
+    renderPage()
+
+    const trigger = await screen.findByRole('button', { name: /Exam Parameters.*Open configuration/i })
+    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+
+    fireEvent.click(trigger)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Exam Parameters' })
+    expect(within(dialog).getByRole('button', { name: 'Exam Parameters' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(dialog).getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('easy')).toBeInTheDocument()
+    expect(within(dialog).getAllByText('0 available')).toHaveLength(3)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+  })
+
   it('saves edited metadata for a draft exam', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Midterm A Updated' },
+    })
+    fireEvent.change(screen.getByLabelText('Instructions'), {
+      target: { value: 'Answer every question.' },
     })
 
     const saveButton = screen.getByRole('button', { name: 'Save' })
@@ -229,9 +252,42 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
         exam_title: 'Midterm A Updated',
+        instructions: 'Answer every question.',
       }))
     })
     expect(await screen.findByText('Exam details saved.')).toBeInTheDocument()
+  })
+
+  it('lets the backend decide whether a draft title can be reused', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Archived Midterm' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
+        exam_title: 'Archived Midterm',
+      }))
+    })
+    expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
+  })
+
+  it('surfaces the backend duplicate-title response when saving metadata', async () => {
+    updateExam.mockRejectedValueOnce({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Duplicate title' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
   })
 
   it('disables metadata editing once the exam is finalized', async () => {
@@ -240,6 +296,7 @@ describe('ExamDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
+    expect(screen.getByLabelText('Instructions')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
@@ -521,11 +578,21 @@ describe('ExamDetailPage', () => {
 
     expect(await screen.findByText('Attached question')).toBeInTheDocument()
     expect(screen.getByText('Available question')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Select Your Questions/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Select Question\(s\)/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('lets the user unselect the question bank without it being auto-reselected', async () => {
+  it('shows the number of questions that can actually be added instead of the bank total', async () => {
+    fetchOfferingBanks.mockResolvedValue([{ ...BANK, question_count: 5 }])
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    expect(await screen.findByText('1 questions available')).toBeInTheDocument()
+    expect(screen.queryByText('5 questions available')).not.toBeInTheDocument()
+  })
+
+  it('lets the user clear a pending question-bank selection', async () => {
     renderPage()
 
     await screen.findByText('Attached question')
@@ -873,23 +940,94 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('switches to the auto-generation panel when the Generate Variants tab is clicked on a draft exam', async () => {
+  it('switches to the auto-generation panel when the Auto-generation tab is clicked on a draft exam', async () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     const manualTab = screen.getByRole('tab', { name: 'Manual Selection' })
-    const generateTab = screen.getByRole('tab', { name: /Generate Variants/ })
+    const generateTab = screen.getByRole('tab', { name: 'Auto-generation' })
     expect(generateTab).not.toHaveAttribute('aria-disabled')
     expect(manualTab).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.click(generateTab)
 
-    expect(generateTab).toHaveAttribute('aria-selected', 'true')
-    expect(manualTab).toHaveAttribute('aria-selected', 'false')
-    expect(screen.queryByText('Attached question')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Auto-generation' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'false')
+    })
+    expect(screen.getByText('Attached question')).not.toBeVisible()
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
+
+    const saveDraftButton = screen.getByRole('button', { name: 'Save Draft' })
+    const finalizeButton = screen.getByRole('button', { name: 'Finalize Exam' })
+    const headerRow = generateTab.parentElement.parentElement
+    expect(saveDraftButton.parentElement.parentElement).toBe(headerRow)
+    expect(finalizeButton.parentElement.parentElement).toBe(headerRow)
+  })
+
+  it('uses the same clear control to unlink a bank while using auto-generation', async () => {
+    let bankLinked = true
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }] : [],
+    }))
+    unlinkExamQuestionPool.mockImplementation(() => {
+      bankLinked = false
+      return Promise.resolve({ data: {} })
+    })
+    fetchExamQuestions.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [ATTACHED_QUESTION] : [],
+    }))
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
+    await screen.findByRole('heading', { name: 'Generation Configuration' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+
+    await waitFor(() => {
+      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
+    })
+    await waitFor(() => expect(fetchExamQuestions).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Choose a question bank above to configure auto-generation.')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Manual Selection' }))
+    await waitFor(() => expect(screen.queryByText('Attached question')).not.toBeInTheDocument())
+    expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 0 })
+  })
+
+  it('confirms before unlinking a bank that would exclude mandatory questions', async () => {
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
+    let bankLinked = true
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
+      data: bankLinked ? [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }] : [],
+    }))
+    unlinkExamQuestionPool
+      .mockRejectedValueOnce({
+        response: {
+          data: {
+            detail: { conflict: { easy: 1, medium: 0, hard: 0 } },
+          },
+        },
+      })
+      .mockImplementationOnce(() => {
+        bankLinked = false
+        return Promise.resolve({ data: {} })
+      })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'Unlinking this question bank will exclude 1 mandatory question from the exam. Continue?'
+      )
+      expect(unlinkExamQuestionPool).toHaveBeenNthCalledWith(1, '5', 71)
+      expect(unlinkExamQuestionPool).toHaveBeenNthCalledWith(2, '5', 71, true)
+    })
   })
 
   it('requires acknowledgement before finalizing from the preview modal', async () => {

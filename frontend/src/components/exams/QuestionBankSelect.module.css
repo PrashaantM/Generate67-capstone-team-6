@@ -85,21 +85,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  width: 38px;
   border: none;
   border-left: 1px solid var(--border);
   background: transparent;
-  color: var(--text-2);
+  color: var(--primary-h);
   cursor: pointer;
 }
 
 .caretButton:hover {
-  background: var(--surface-2);
+  background: var(--primary-light);
 }
 
 .caret {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   color: inherit;
 }
@@ -130,6 +130,9 @@
 .menuItemLabel {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   text-align: left;
   border: none;
   background: transparent;
@@ -139,10 +142,24 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.bankName {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: background-color 140ms ease;
+}
+
+.linkedBadge {
+  flex: 0 0 auto;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--green-light);
+  color: var(--green);
+  font-size: 0.68rem;
+  font-weight: 700;
 }
 
 .menuItemLabel:hover {
@@ -151,6 +168,28 @@
 
 .menuItem[aria-selected='true'] .menuItemLabel {
   color: var(--primary);
+}
+
+.unlinkButton {
+  flex: 0 0 auto;
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+}
+
+.unlinkButton:hover:not(:disabled) {
+  background: var(--red-light);
+}
+
+.unlinkButton:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .previewButton {

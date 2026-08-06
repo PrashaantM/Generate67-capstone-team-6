@@ -72,6 +72,7 @@ export default function NewExamPage () {
       navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to create this exam.'))
+    } finally {
       setCreating(false)
     }
   }

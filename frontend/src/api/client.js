@@ -352,8 +352,10 @@ export function linkExamQuestionPool(examId, payload) {
   return client.post(`/exams/${examId}/question-pools`, payload)
 }
 
-export function unlinkExamQuestionPool(examId, poolId) {
-  return client.delete(`/exams/${examId}/question-pools/${poolId}`)
+export function unlinkExamQuestionPool(examId, poolId, confirmMandatoryExclusion = false) {
+  return client.delete(`/exams/${examId}/question-pools/${poolId}`, {
+    params: confirmMandatoryExclusion ? { confirm_mandatory_exclusion: true } : undefined,
+  })
 }
 
 export function fetchPoolAvailability(examId) {

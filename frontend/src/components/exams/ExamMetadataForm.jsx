@@ -22,7 +22,7 @@ export default function ExamMetadataForm ({
   onRetryTotalMarksSync,
 }) {
   return (
-    <section className={styles.panel}>
+    <section className={`${styles.panel} ${styles.metadataPanel}`}>
       <div className={styles.metadataRow}>
         <div className={styles.metadataField}>
           <span className={styles.fieldLabelRow}>
@@ -49,7 +49,7 @@ export default function ExamMetadataForm ({
           </Tooltip>
         </label>
 
-        <label className={styles.metadataField}>
+        <label className={`${styles.metadataField} ${styles.metadataDateField}`}>
           Exam Date
           <MiniCalendar
             value={form.exam_date}
@@ -62,7 +62,7 @@ export default function ExamMetadataForm ({
             inside the label corrupts the accessible name computed for the
             Total Marks input (and for the button itself), since a label's
             name absorbs all of its descendants' text. */}
-        <div className={styles.metadataField}>
+        <div className={`${styles.metadataField} ${styles.metadataMarksField}`}>
           <label>
             Total Marks
             <div className={styles.totalMarksDisplay}>
@@ -88,6 +88,17 @@ export default function ExamMetadataForm ({
           )}
         </div>
 
+        <label className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
+          Instructions
+          <textarea
+            className={`${styles.input} ${styles.instructionsInput}`}
+            value={form.instructions}
+            disabled={!isDraft || savingMetadata}
+            rows={2}
+            onChange={event => onFieldChange('instructions', event.target.value)}
+          />
+        </label>
+
         <div className={styles.metadataActions}>
           <button
             type="button"
@@ -108,17 +119,6 @@ export default function ExamMetadataForm ({
         </div>
       </div>
 
-      <label className={`${styles.metadataField} ${styles.instructionsField}`}>
-        Instructions
-        <textarea
-          className={styles.input}
-          rows={3}
-          value={form.instructions}
-          disabled={!isDraft || savingMetadata}
-          onChange={event => onFieldChange('instructions', event.target.value)}
-          placeholder="Shown to students on the exam cover page (optional)."
-        />
-      </label>
     </section>
   )
 }

@@ -303,6 +303,7 @@
   min-width: 0;
   padding: 28px 32px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
 }

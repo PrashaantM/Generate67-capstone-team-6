@@ -12,7 +12,13 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.database import get_db
-from app.routers.exams import delete_exam, router, unarchive_exam, update_exam
+from app.routers.exams import (
+    _exam_title_taken,
+    delete_exam,
+    router,
+    unarchive_exam,
+    update_exam,
+)
 from app.schemas.exams import ExamUpdate
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
@@ -424,6 +430,9 @@ def test_create_exam_rejects_duplicate_title(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+    title_query = mock_db.fetchrow.call_args_list[1].args[0]
+    assert "created_by_user_id" not in title_query
+    assert "status != 'archived'" in title_query
 
 
 def test_update_exam_rejects_duplicate_title(client):
@@ -444,11 +453,14 @@ def test_update_exam_rejects_duplicate_title(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "An exam with this title already exists for this Course Offering"
+    title_query = mock_db.fetchrow.call_args_list[1].args[0]
+    assert "created_by_user_id" not in title_query
+    assert "status != 'archived'" in title_query
 
 
 def _title_unique_violation():
     exc = asyncpg.UniqueViolationError("duplicate key value violates unique constraint")
-    exc.constraint_name = "exam_title_unique_per_offering_owner"
+    exc.constraint_name = "exam_title_unique_per_offering"
     return exc
 
 
@@ -1150,7 +1162,7 @@ class _DuplicateFakeDb:
         if "course_status" in query and "FROM exam e" in query:
             return self.source_row
         if "LOWER(TRIM(exam_title))" in query:
-            candidate = args[2]
+            candidate = args[1]
             return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
         if "INSERT INTO exam (" in query:
             offering_id, user_id, exam_title, *_rest = args
@@ -1186,6 +1198,19 @@ class _DuplicateRetryFakeDb(_DuplicateFakeDb):
             if self.insert_attempts == 1:
                 raise _title_unique_violation()
         return await super().fetchrow(query, *args)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_title_lookup_is_offering_wide_and_ignores_archived_exams():
+    db = AsyncMock()
+    db.fetchrow.return_value = {"exam_id": 88}
+
+    assert await _exam_title_taken(db, 2, "Midterm (Copy)") is True
+
+    query, *args = db.fetchrow.await_args.args
+    assert "created_by_user_id" not in query
+    assert "status != 'archived'" in query
+    assert args == [2, "Midterm (Copy)"]
 
 
 def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):

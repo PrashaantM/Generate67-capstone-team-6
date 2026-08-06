@@ -69,6 +69,7 @@ export default function FinalizeExamModal ({
         ))}
       </ol>
 
+      <div className={styles.finalizeConfirmation}>
       <p>Finalizing is permanent: questions, order, and marks will be locked.</p>
       <label className={styles.acknowledgement}>
         <input
@@ -77,8 +78,9 @@ export default function FinalizeExamModal ({
           onChange={event => onAcknowledgeChange(event.target.checked)}
           disabled={finalizing}
         />
-        I reviewed this exam and understand that structural editing will be locked.
+        <span>I reviewed this exam and understand that structural editing will be locked.</span>
       </label>
+      </div>
     </Modal>
   )
 }

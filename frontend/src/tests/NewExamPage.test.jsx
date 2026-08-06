@@ -61,6 +61,28 @@ describe('NewExamPage', () => {
     expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
   })
 
+  it('surfaces the backend duplicate-title response', async () => {
+    createExam.mockRejectedValue({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'midterm 1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
+    expect(createExam).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the backend decide whether an archived title can be reused', async () => {
+    createExam.mockResolvedValue({ data: { exam_id: 42 } })
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+
+    fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'Midterm 1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(createExam).toHaveBeenCalled())
+    expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
+  })
+
   it('surfaces a backend error and does not navigate away', async () => {
     createExam.mockRejectedValue({ response: { data: { detail: 'Course offering is archived' } } })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })

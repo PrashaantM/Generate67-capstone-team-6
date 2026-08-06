@@ -253,7 +253,6 @@ def _ensure_exam_course_is_active(exam_row: dict) -> None:
 async def _ensure_exam_title_is_unique(
     db,
     offering_id: int,
-    user_id: int,
     exam_title: str,
     exam_id: int | None = None,
 ) -> None:
@@ -263,12 +262,10 @@ async def _ensure_exam_title_is_unique(
             SELECT exam_id
             FROM exam
             WHERE offering_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($2))
               AND status != 'archived'
             """,
             offering_id,
-            user_id,
             exam_title,
         )
     else:
@@ -277,13 +274,11 @@ async def _ensure_exam_title_is_unique(
             SELECT exam_id
             FROM exam
             WHERE offering_id = $1
-              AND created_by_user_id = $2
-              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
-              AND exam_id != $4
+              AND LOWER(TRIM(exam_title)) = LOWER(TRIM($2))
+              AND exam_id != $3
               AND status != 'archived'
             """,
             offering_id,
-            user_id,
             exam_title,
             exam_id,
         )
@@ -300,7 +295,7 @@ async def _ensure_exam_title_is_unique(
 #: TOCTOU race under concurrent requests. The pre-check above stays (it gives
 #: a fast, friendly error before attempting a write); this is the actual
 #: guard for the race window between that check and the write.
-_TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering_owner"
+_TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering"
 
 
 def _is_title_conflict(exc: asyncpg.UniqueViolationError) -> bool:
@@ -598,7 +593,6 @@ async def create_exam(
     await _ensure_exam_title_is_unique(
         db,
         exam.offering_id,
-        user_id,
         exam.exam_title,
     )
 
@@ -776,7 +770,6 @@ async def update_exam(
                 await _ensure_exam_title_is_unique(
                     db,
                     existing_exam["offering_id"],
-                    user_id,
                     exam_update.exam_title,
                     exam_id,
                 )
@@ -962,7 +955,6 @@ async def unarchive_exam(
             await _ensure_exam_title_is_unique(
                 db,
                 existing_exam["offering_id"],
-                user_id,
                 existing_exam["exam_title"],
                 exam_id,
             )
@@ -1026,7 +1018,6 @@ def _strip_copy_suffix(title: str) -> str:
 async def _exam_title_taken(
     db,
     offering_id: int,
-    user_id: int,
     title: str,
 ) -> bool:
     existing = await db.fetchrow(
@@ -1034,12 +1025,10 @@ async def _exam_title_taken(
         SELECT exam_id
         FROM exam
         WHERE offering_id = $1
-          AND created_by_user_id = $2
-          AND LOWER(TRIM(exam_title)) = LOWER(TRIM($3))
+          AND LOWER(TRIM(exam_title)) = LOWER(TRIM($2))
           AND status != 'archived'
         """,
         offering_id,
-        user_id,
         title,
     )
     return existing is not None
@@ -1058,7 +1047,6 @@ def _truncate_with_suffix(base_title: str, suffix_text: str) -> str:
 async def _generate_duplicate_title(
     db,
     offering_id: int,
-    user_id: int,
     source_title: str,
 ) -> str:
     """Generates "Title (Copy)", then "Title (Copy 1)", "Title (Copy 2)", ...
@@ -1069,7 +1057,7 @@ async def _generate_duplicate_title(
     base_title = _strip_copy_suffix(source_title)
     candidate = _truncate_with_suffix(base_title, " (Copy)")
     suffix = 1
-    while await _exam_title_taken(db, offering_id, user_id, candidate):
+    while await _exam_title_taken(db, offering_id, candidate):
         candidate = _truncate_with_suffix(base_title, f" (Copy {suffix})")
         suffix += 1
     return candidate
@@ -1168,7 +1156,7 @@ async def duplicate_exam(
         requested_title
         if requested_title is not None
         else await _generate_duplicate_title(
-            db, source["offering_id"], user_id, source["exam_title"]
+            db, source["offering_id"], source["exam_title"]
         )
     )
     new_instructions = payload.instructions if payload.instructions is not None else source["instructions"]
@@ -1415,7 +1403,6 @@ async def duplicate_exam(
             new_title = await _generate_duplicate_title(
                 db,
                 source["offering_id"],
-                user_id,
                 requested_title or source["exam_title"],
             )
 

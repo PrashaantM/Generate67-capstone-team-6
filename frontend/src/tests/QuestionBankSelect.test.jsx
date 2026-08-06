@@ -54,4 +54,22 @@ describe('QuestionBankSelect', () => {
     expect(onPreview).toHaveBeenCalledWith(1, expect.any(HTMLElement))
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('uses the clear control to unlink a selected linked bank', () => {
+    const onClear = vi.fn()
+    render(
+      <QuestionBankSelect
+        banks={BANKS}
+        value="1"
+        onChange={vi.fn()}
+        onPreview={vi.fn()}
+        linkedBankIds={new Set([1])}
+        onClear={onClear}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+
+    expect(onClear).toHaveBeenCalledWith(1)
+  })
 })

@@ -3,7 +3,16 @@ import { createPortal } from 'react-dom'
 import Tooltip from '../common/Tooltip'
 import styles from './QuestionBankSelect.module.css'
 
-export default function QuestionBankSelect ({ banks, value, onChange, onPreview }) {
+export default function QuestionBankSelect ({
+  banks,
+  value,
+  onChange,
+  onPreview,
+  linkedBankIds = new Set(),
+  onUnlink,
+  onClear,
+  unlinkingBankId = null,
+}) {
   const [open, setOpen] = useState(false)
   const [menuPosition, setMenuPosition] = useState(null)
   const wrapRef = useRef(null)
@@ -74,7 +83,8 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
               type="button"
               className={styles.clearButton}
               aria-label="Clear selected question bank"
-              onClick={() => onChange('')}
+              disabled={unlinkingBankId === selectedBank.bank_id}
+              onClick={() => (onClear ? onClear(selectedBank.bank_id) : onChange(''))}
             >
               ×
             </button>
@@ -89,7 +99,7 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
           aria-label="Open question bank list"
           onClick={() => setOpen(current => !current)}
         >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true" className={styles.caret}>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" className={styles.caret}>
             <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
@@ -107,8 +117,9 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
             width: Math.max(menuPosition.width, 260),
           }}
         >
-          {banks.map(bank => (
-            <li key={bank.bank_id} className={styles.menuItem} role="option" aria-selected={String(bank.bank_id) === String(value)}>
+          {banks.map(bank => {
+            const linked = linkedBankIds.has(bank.bank_id)
+            return <li key={bank.bank_id} className={styles.menuItem} role="option" aria-selected={String(bank.bank_id) === String(value)}>
               <button
                 type="button"
                 className={styles.menuItemLabel}
@@ -117,8 +128,23 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
                   setOpen(false)
                 }}
               >
-                {bank.bank_name}
+                <span className={styles.bankName}>{bank.bank_name}</span>
+                {linked && <span className={styles.linkedBadge}>Linked</span>}
               </button>
+              {linked && onUnlink && (
+                <button
+                  type="button"
+                  className={styles.unlinkButton}
+                  aria-label={`Unlink ${bank.bank_name}`}
+                  disabled={unlinkingBankId === bank.bank_id}
+                  onClick={() => {
+                    setOpen(false)
+                    onUnlink(bank.bank_id)
+                  }}
+                >
+                  {unlinkingBankId === bank.bank_id ? 'Unlinking…' : 'Unlink'}
+                </button>
+              )}
               <Tooltip content="Preview this question bank">
                 <button
                   type="button"
@@ -133,7 +159,7 @@ export default function QuestionBankSelect ({ banks, value, onChange, onPreview 
                 </button>
               </Tooltip>
             </li>
-          ))}
+          })}
         </ul>,
         document.body
       )}
