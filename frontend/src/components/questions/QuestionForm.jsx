@@ -285,7 +285,7 @@ export default function QuestionForm ({
 
   const trimmedPoints = points.trim()
   const pointsValue = trimmedPoints === '' ? null : Number(trimmedPoints)
-  const pointsOK = trimmedPoints === '' || (Number.isFinite(pointsValue) && pointsValue > 0)
+  const pointsOK = trimmedPoints === '' || (Number.isFinite(pointsValue) && pointsValue >= 0)
 
   const canSave = isFillIn
     ? promptOK && acceptedOK && difficultyOK && pointsOK
@@ -986,7 +986,7 @@ export default function QuestionForm ({
               <div className={styles.errorSlot}>
                 {saveAttempted && !pointsOK && (
                   <p className={styles.error} role="alert">
-                    Points must be a positive number, if set.
+                    Points must be zero or greater, if set.
                   </p>
                 )}
               </div>

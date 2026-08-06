@@ -199,6 +199,41 @@ describe('QuestionForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('accepts a points value of exactly 0 (e.g. an ungraded Respondus question)', () => {
+    const { onSave } = renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+    fireEvent.change(screen.getByLabelText(/points/i), {
+      target: { value: '0' },
+    })
+
+    attemptSave()
+
+    expect(
+      screen.queryByText('Points must be zero or greater, if set.')
+    ).not.toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ points: 0 })
+    )
+  })
+
+  it('rejects a negative points value', () => {
+    renderForm()
+    enterQuestion()
+    completeOptions({ correct: ['B'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Easy' }))
+    fireEvent.change(screen.getByLabelText(/points/i), {
+      target: { value: '-1' },
+    })
+
+    attemptSave()
+
+    expect(
+      screen.getByText('Points must be zero or greater, if set.')
+    ).toBeInTheDocument()
+  })
+
   it('labels the correct-answer column so it is not mistaken for decoration', () => {
     renderForm()
     enterQuestion()
