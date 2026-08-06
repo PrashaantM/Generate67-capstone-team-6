@@ -159,7 +159,7 @@ def test_concurrent_logins_write_one_success_audit_per_user(client, db_cursor):
                 by_email[email] += 1
 
         assert set(by_email) == set(emails)
-        assert all(count >= 1 for count in by_email.values())
+        assert all(count == 1 for count in by_email.values()), by_email
     finally:
         _cleanup_users(db_cursor, emails)
 

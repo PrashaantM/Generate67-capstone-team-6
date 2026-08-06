@@ -289,6 +289,68 @@ def test_admin_audit_logs_rejects_inverted_time_window(client):
     assert response.status_code == 422
 
 
+def test_admin_audit_logs_normalizes_timezone_offsets_to_utc(client):
+    """Aware offsets must convert to UTC, not strip tzinfo naively."""
+    # Equivalent instants: 12:00-07:00 == 19:00Z
+    offset_after = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "created_after": "2026-08-05T12:00:00-07:00",
+            "created_before": "2026-08-05T19:00:00Z",
+            "limit": 5,
+        },
+        headers=_admin_headers(),
+    )
+    assert offset_after.status_code == 200
+
+    # Negative offset after that is later than positive-offset before -> inverted
+    inverted = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "created_after": "2026-08-05T12:00:00-07:00",
+            "created_before": "2026-08-05T18:00:00+00:00",
+            "limit": 5,
+        },
+        headers=_admin_headers(),
+    )
+    assert inverted.status_code == 422
+
+    # Positive offset before that is earlier than Z after when stripped wrongly
+    # would pass; with UTC conversion this window is valid (18:00+02 = 16:00Z < 19:00Z).
+    valid = client.get(
+        "/api/v1/admin/audit-logs",
+        params={
+            "created_after": "2026-08-05T18:00:00+02:00",
+            "created_before": "2026-08-05T19:00:00Z",
+            "limit": 5,
+        },
+        headers=_admin_headers(),
+    )
+    assert valid.status_code == 200
+
+
+def test_admin_audit_logs_escapes_like_wildcards_in_actor_email(client):
+    """Literal % / _ in the email filter must not act as SQL LIKE wildcards."""
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        params={"actor_email": "%@%", "limit": 20},
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 200
+    # With escaping, %@% is a literal substring search, not "match everything".
+    # Seeded emails do not contain the characters % or @ together like that.
+    assert response.json()["total"] == 0
+
+
+def test_admin_audit_logs_rejects_unsafe_action_filter(client):
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        params={"action": "auth.login.success; DROP TABLE audit_log", "limit": 5},
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 422
+
+
 def test_admin_audit_logs_shows_recent_logins_for_multiple_accounts(client, db_cursor):
     from datetime import datetime, timedelta, timezone
 
