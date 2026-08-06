@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { parseRespondusCsvText } from '../utils/respondusCsvParser'
 
+// Builds a full-width row (Choice 1..10, Feedback 1..10 padded with blanks)
+// the way the export builder writes them, so Feedback N always lands in
+// its real column regardless of how few choices are given.
+function rowFull (typeCode, points, question, correct, choices, feedbacks = []) {
+  const fields = [typeCode, '', points, question, correct]
+  fields.push(...choices, ...Array(10 - choices.length).fill(''))
+  fields.push(...feedbacks, ...Array(10 - feedbacks.length).fill(''))
+  return fields.map((field) => `"${String(field).replace(/"/g, '""')}"`).join(',') + '\n'
+}
+
 describe('parseRespondusCsvText', () => {
   it('parses a valid MC record with a letter answer', () => {
     const { questions, noQuestionsFound } = parseRespondusCsvText(
@@ -12,8 +22,8 @@ describe('parseRespondusCsvText', () => {
     expect(questions[0].issues).toEqual([])
     expect(questions[0].questionText).toBe('What is 2+2?')
     expect(questions[0].options).toEqual([
-      { label: 'A', text: '3' },
-      { label: 'B', text: '4' },
+      { label: 'A', text: '3', feedback: null },
+      { label: 'B', text: '4', feedback: null },
     ])
     expect(questions[0].correctLabels).toEqual(['B'])
   })
@@ -40,8 +50,8 @@ describe('parseRespondusCsvText', () => {
     const { questions } = parseRespondusCsvText('TF,,,"The sky is blue.",1\n')
 
     expect(questions[0].options).toEqual([
-      { label: 'A', text: 'True' },
-      { label: 'B', text: 'False' },
+      { label: 'A', text: 'True', feedback: null },
+      { label: 'B', text: 'False', feedback: null },
     ])
     expect(questions[0].correctLabels).toEqual(['A'])
   })
@@ -90,6 +100,79 @@ describe('parseRespondusCsvText', () => {
     const { questions } = parseRespondusCsvText('ES,,,"Write an essay.",\n')
 
     expect(questions[0].issues).toEqual(['Unsupported question type (ES)'])
+  })
+
+  it('reads the Points column', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', '2.5', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBe(2.5)
+  })
+
+  it('leaves points unset when the Points column is blank', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', '', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBeNull()
+  })
+
+  it('accepts a Points value of exactly 0', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', '0', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBe(0)
+  })
+
+  it('warns and ignores a non-numeric Points value without failing the row', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', 'not-a-number', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBeNull()
+    expect(questions[0].issues).toEqual([])
+    expect(questions[0].warnings.some((w) => w.includes('not a valid number'))).toBe(true)
+  })
+
+  it('warns and ignores a negative Points value', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', '-1', 'What is 2+2?', 'B', ['3', '4'])
+    )
+
+    expect(questions[0].points).toBeNull()
+    expect(questions[0].warnings.some((w) => w.includes('zero or greater'))).toBe(true)
+  })
+
+  it('pairs Feedback columns positionally with Choice columns', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('MC', '', 'What is 2+2?', 'B', ['3', '4'], ['Too low.', 'Correct!'])
+    )
+
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: '3', feedback: 'Too low.' },
+      { label: 'B', text: '4', feedback: 'Correct!' },
+    ])
+  })
+
+  it('pairs Feedback columns with True/False by position for TF', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('TF', '', 'The sky is blue.', '1', [], ['Correct!', 'Incorrect.'])
+    )
+
+    expect(questions[0].options).toEqual([
+      { label: 'A', text: 'True', feedback: 'Correct!' },
+      { label: 'B', text: 'False', feedback: 'Incorrect.' },
+    ])
+  })
+
+  it('applies Points to FB (short_answer) questions too', () => {
+    const { questions } = parseRespondusCsvText(
+      rowFull('FB', '1.5', 'The chemical symbol for water is.', 'H2O; water', [])
+    )
+
+    expect(questions[0].points).toBe(1.5)
   })
 
   it('ignores blank lines between records', () => {
