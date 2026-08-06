@@ -240,3 +240,122 @@ def test_password_reset_confirm_rejects_malformed_code(client):
     )
 
     assert response.status_code == 422
+
+
+def test_build_password_reset_url_opens_reset_step_without_otp():
+    from app.services.password_reset import build_password_reset_url
+
+    url = build_password_reset_url("instructor@example.com")
+    assert url.endswith(
+        "/forgot-password?email=instructor%40example.com&step=reset"
+    )
+    assert "otp" not in url.lower()
+    assert "code=" not in url.lower()
+
+
+def test_password_reset_stores_hashed_otp_not_plaintext(client, db_cursor, monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    captured = {}
+
+    def _fake_send(to_email, otp_code, expiry_minutes, reset_url=None):
+        captured["otp_code"] = otp_code
+        captured["reset_url"] = reset_url
+        return True
+
+    monkeypatch.setattr("app.routers.auth.send_password_reset_email", _fake_send)
+
+    response = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": "instructor@example.com"},
+    )
+    assert response.status_code == 200
+    assert "step=reset" in captured["reset_url"]
+    assert captured["otp_code"] not in captured["reset_url"]
+
+    db_cursor.execute(
+        """
+        SELECT token_hash
+        FROM password_reset_token t
+        JOIN "user" u ON u.user_id = t.user_id
+        WHERE u.email = %s
+        ORDER BY t.created_at DESC
+        LIMIT 1
+        """,
+        ("instructor@example.com",),
+    )
+    token_hash = db_cursor.fetchone()[0]
+    assert token_hash == hash_otp_code(captured["otp_code"])
+    assert token_hash != captured["otp_code"]
+    assert len(token_hash) == 64
+
+
+def test_concurrent_password_resets_for_multiple_accounts(client, db_cursor, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from urllib.parse import quote
+
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    captured = []
+
+    def _fake_send(to_email, otp_code, expiry_minutes, reset_url=None):
+        captured.append(
+            {
+                "to_email": to_email,
+                "otp_code": otp_code,
+                "reset_url": reset_url,
+            }
+        )
+        return True
+
+    monkeypatch.setattr("app.routers.auth.send_password_reset_email", _fake_send)
+
+    accounts = [
+        "admin@example.com",
+        "instructor@example.com",
+        "instructor2@example.com",
+    ]
+
+    db_cursor.execute(
+        """
+        UPDATE "user"
+        SET is_active = TRUE,
+            activated_at = COALESCE(activated_at, NOW())
+        WHERE email = 'instructor2@example.com'
+        """
+    )
+    db_cursor.connection.commit()
+
+    def _request(email: str):
+        return email, client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": email},
+        )
+
+    with ThreadPoolExecutor(max_workers=len(accounts)) as pool:
+        futures = [pool.submit(_request, email) for email in accounts]
+        for future in as_completed(futures):
+            email, response = future.result()
+            assert response.status_code == 200, email
+
+    emails_sent = {item["to_email"] for item in captured}
+    assert emails_sent == set(accounts)
+    for item in captured:
+        assert "step=reset" in item["reset_url"]
+        assert item["otp_code"] not in item["reset_url"]
+        assert quote(item["to_email"]) in item["reset_url"]
+
+    for email in accounts:
+        db_cursor.execute(
+            """
+            SELECT token_hash
+            FROM password_reset_token t
+            JOIN "user" u ON u.user_id = t.user_id
+            WHERE u.email = %s AND t.used_at IS NULL
+            ORDER BY t.created_at DESC
+            LIMIT 1
+            """,
+            (email,),
+        )
+        row = db_cursor.fetchone()
+        assert row is not None, email
+        assert len(row[0]) == 64
+        assert row[0] not in {item["otp_code"] for item in captured}
