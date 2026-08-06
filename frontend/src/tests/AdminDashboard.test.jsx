@@ -115,7 +115,7 @@ describe('AdminDashboard', () => {
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -131,6 +131,11 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        // Recent logins uses action=auth.login.success; keep that path healthy
+        // so this test isolates the general recent-activity failure.
+        if (config?.params?.action === 'auth.login.success') {
+          return Promise.resolve({ data: { logs: [] } })
+        }
         return Promise.reject({ response: { data: { detail: 'Activity unavailable' } } })
       }
       return Promise.reject(new Error(`unexpected ${url}`))
@@ -141,7 +146,7 @@ describe('AdminDashboard', () => {
     expect(await screen.findByText('Activity unavailable')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry activity' })).toBeInTheDocument()
 
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
         return Promise.resolve({
           data: {
@@ -157,12 +162,15 @@ describe('AdminDashboard', () => {
         })
       }
       if (url === '/admin/audit-logs') {
+        if (config?.params?.action === 'auth.login.success') {
+          return Promise.resolve({ data: { logs: [] } })
+        }
         return Promise.resolve({
           data: {
             logs: [
               {
                 audit_id: 21,
-                action: 'auth.login.success',
+                action: 'course.create',
                 actor_email: 'instructor@example.com',
                 created_at: '2026-07-01T12:00:00Z',
               },
@@ -175,7 +183,7 @@ describe('AdminDashboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry activity' }))
     await waitFor(() => {
-      expect(screen.getByText('auth.login.success')).toBeInTheDocument()
+      expect(screen.getByText('course.create')).toBeInTheDocument()
       expect(screen.getByText('instructor@example.com')).toBeInTheDocument()
     })
   })
