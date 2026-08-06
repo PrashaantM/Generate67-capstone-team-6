@@ -586,6 +586,7 @@ export default function InstructorAccounts() {
                       </td>
                       <td className={styles.actions}>
                         <button
+                          type="button"
                           className={styles.editBtn}
                           onClick={() => setEditingInstructor(inst)}
                         >
@@ -593,6 +594,7 @@ export default function InstructorAccounts() {
                         </button>
                         {status === 'Pending' && (
                           <button
+                            type="button"
                             className={styles.editBtn}
                             disabled={isResending}
                             onClick={() => handleResendActivation(inst)}
@@ -602,6 +604,7 @@ export default function InstructorAccounts() {
                         )}
                         {inst.is_active ? (
                           <button
+                            type="button"
                             className={styles.deactivateBtn}
                             disabled={isToggling}
                             onClick={() => handleSetActive(inst, false)}
@@ -610,6 +613,7 @@ export default function InstructorAccounts() {
                           </button>
                         ) : (
                           <button
+                            type="button"
                             className={styles.activateBtn}
                             disabled={isToggling}
                             onClick={() => handleSetActive(inst, true)}
@@ -618,6 +622,7 @@ export default function InstructorAccounts() {
                           </button>
                         )}
                         <button
+                          type="button"
                           className={styles.deleteBtn}
                           onClick={() => setDeleteConfirmInstructor(inst)}
                         >
