@@ -656,7 +656,7 @@ export default function OfferingRoster({
                   checked={anonymizeIds}
                   onChange={(event) => setAnonymizeIds(event.target.checked)}
                 />
-                Use anonymized IDs (FR2.1 privacy view)
+                Use anonymized IDs
               </label>
             )}
             {loading ? (
