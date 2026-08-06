@@ -97,6 +97,18 @@ def require_instructor(
     return current_user
 
 
+def require_course_staff(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Allow instructors and teaching assistants on course-scoped read/work routes."""
+    if current_user.get("role") not in {"instructor", "ta"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Course staff role required",
+        )
+    return current_user
+
+
 def _get_current_user_id(current_user: dict[str, Any]) -> int:
     # Ownership helpers depend on a valid user id claim.
     user_id = current_user.get("sub")

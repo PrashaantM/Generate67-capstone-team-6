@@ -34,6 +34,10 @@ vi.mock('../api/courses', () => ({
   fetchCourseOfferings: vi.fn(),
 }))
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ role: 'instructor', token: 't', user: null }),
+}))
+
 const EXAM = {
   exam_id: 101,
   offering_id: 32,

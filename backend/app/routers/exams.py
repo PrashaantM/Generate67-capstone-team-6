@@ -7,7 +7,7 @@ from typing import Literal, Optional
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.auth_utils import get_current_user, require_instructor
+from app.auth_utils import get_current_user, require_course_staff, require_instructor
 from app.database import get_db
 from app.name_validation import MAX_DISPLAY_NAME_LENGTH
 from app.schemas.exams import (
@@ -33,6 +33,7 @@ from app.services.variant_generation import (
 )
 from app.services.variant_labels import attach_sequential_version_numbers, fetch_variant_version_map
 from app.services.audit_log import write_audit_log
+from app.services.course_access import record_ta_access
 
 router = APIRouter(prefix="/exams", tags=["exams"])
 
@@ -192,6 +193,20 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Exam not found",
         )
+    return dict(row)
+
+
+_EXAM_READ_SELECT = _EXAM_OWNER_SELECT.replace(
+    "user_can_access_course(c.course_id, $2)",
+    "user_can_access_offering(e.offering_id, $2, 'exams')",
+)
+
+
+async def _require_exam_read_access(db, exam_id: int, current_user: dict) -> dict:
+    """Fetch an exam only when course staff have offering-level exam access."""
+    row = await db.fetchrow(_EXAM_READ_SELECT, exam_id, int(current_user["sub"]))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
     return dict(row)
 
 
@@ -525,7 +540,7 @@ async def list_exams(
               ON qb.bank_id = qbq.bank_id
             WHERE eq.exam_id = e.exam_id
         ) bl ON TRUE
-        WHERE user_can_access_course(c.course_id, $1)
+        WHERE user_can_access_offering(e.offering_id, $1, 'exams')
           AND ($2::text IS NULL OR e.status = $2::text)
           AND ($3::int IS NULL OR co.course_id = $3::int)
           AND ($4::int IS NULL OR e.offering_id = $4::int)
@@ -544,16 +559,26 @@ async def list_exams(
     results = []
     for row in rows:
         item = dict(row)
-        item["banks"] = json.loads(item["banks"]) if item["banks"] else []
+        item["banks"] = (
+            []
+            if current_user.get("role") == "ta"
+            else json.loads(item["banks"]) if item["banks"] else []
+        )
         results.append(item)
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exams.list",
+        target_type="exam",
+    )
     return results
 
 
 @router.post("", response_model=ExamResponse, status_code=201)
 async def create_exam(
     exam: ExamCreate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -658,11 +683,14 @@ async def get_exam(
             course.course_name,
             course_offering.section AS offering_section,
             course_offering.term AS offering_term,
-            course_offering.year AS offering_year
+            course_offering.year AS offering_year,
+            user_can_access_offering(exam.offering_id, $2, 'results') AS can_view_results,
+            user_can_access_offering(exam.offering_id, $2, 'analytics') AS can_view_analytics
         FROM exam
         JOIN course_offering ON course_offering.offering_id = exam.offering_id
         JOIN course ON course.course_id = course_offering.course_id
-        WHERE exam.exam_id = $1 AND user_can_access_course(course.course_id, $2)
+        WHERE exam.exam_id = $1
+          AND user_can_access_offering(exam.offering_id, $2, 'exams')
         """,
         exam_id,
         user_id,
@@ -671,6 +699,13 @@ async def get_exam(
     if not row:
         raise HTTPException(status_code=404, detail="Exam not found")
 
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
     return dict(row)
 
 
@@ -681,7 +716,7 @@ async def get_exam(
 async def update_exam(
     exam_id: int,
     exam_update: ExamUpdate,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """
@@ -1451,10 +1486,17 @@ async def generate_exam_variants(
 async def list_exam_variants(
     exam_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
-    """List generated variants for an owned exam."""
-    await _require_owned_exam(db, exam_id, current_user)
+    """List generated variants for an exam visible to assigned course staff."""
+    await _require_exam_read_access(db, exam_id, current_user)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.variants.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
     rows = await db.fetch(_VARIANT_SELECT, exam_id)
     return attach_sequential_version_numbers(rows)
 
@@ -1467,7 +1509,7 @@ async def get_exam_variant_detail(
     exam_id: int,
     variant_id: int,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
     """
     Return one variant's student-facing paper for preview (FR13.7).
@@ -1476,7 +1518,14 @@ async def get_exam_variant_detail(
     options carry the variant's shuffled labels. Correct answers are not
     included so this preview matches the student copy.
     """
-    exam = await _require_owned_exam(db, exam_id, current_user)
+    exam = await _require_exam_read_access(db, exam_id, current_user)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.variant.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
     if variant_row is None:
@@ -1540,7 +1589,7 @@ async def get_variant_answer_key(
     answer_option.is_correct mapping used by exports and result grading.
     """
     async with db.transaction():
-        exam = await _require_owned_exam(db, exam_id, current_user)
+        exam = await _require_exam_read_access(db, exam_id, current_user)
 
         variant_row = await db.fetchrow(_VARIANT_DETAIL_SELECT, variant_id, exam_id)
         if variant_row is None:
@@ -1557,6 +1606,14 @@ async def get_variant_answer_key(
             )
 
         version_by_id = await fetch_variant_version_map(db, exam_id)
+
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.answer_key.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
 
     questions_by_number: dict[int, dict] = {}
     issues: list[dict] = []

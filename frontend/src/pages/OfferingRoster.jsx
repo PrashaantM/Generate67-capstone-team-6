@@ -12,6 +12,7 @@ import { fetchCourse, fetchCourseOfferings } from '../api/courses'
 import { getBackendErrorMessage } from '../api/client'
 import { useSetPageMeta } from '../components/Layout'
 import Breadcrumbs from '../components/common/Breadcrumbs'
+import { useAuth } from '../context/AuthContext'
 import CsvImportPanel from '../components/common/CsvImportPanel'
 import CsvPreviewTable from '../components/common/CsvPreviewTable'
 import EditableText from '../components/common/EditableText'
@@ -54,6 +55,8 @@ export default function OfferingRoster({
   const [searchParams] = useSearchParams()
   const offeringId = offeringIdProp ?? params.offeringId
   const courseId = courseIdProp ?? searchParams.get('courseId')
+  const { role } = useAuth() || {}
+  const canManageRoster = role !== 'ta'
 
   const [students, setStudents] = useState([])
   const [offeringLabel, setOfferingLabel] = useState(`Offering #${offeringId}`)
@@ -438,6 +441,7 @@ export default function OfferingRoster({
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
 
+      {canManageRoster && (
       <section className={styles.panel}>
         <CsvImportPanel
           fileInputId="roster-csv-input"
@@ -620,6 +624,7 @@ export default function OfferingRoster({
           ))}
         </CsvImportPanel>
       </section>
+      )}
 
       <section className={styles.panel}>
         <div className={styles.rosterHeaderRow}>
@@ -644,7 +649,7 @@ export default function OfferingRoster({
 
         {rosterPanelOpen && (
           <>
-            {!loading && students.length > 0 && (
+            {canManageRoster && !loading && students.length > 0 && (
               <label className={styles.anonymizeToggle}>
                 <input
                   type="checkbox"
@@ -704,7 +709,7 @@ export default function OfferingRoster({
                     <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
                       <thead>
                         <tr>
-                          <th className={styles.checkboxHeaderCell}>
+                          {canManageRoster && <th className={styles.checkboxHeaderCell}>
                             <input
                               type="checkbox"
                               aria-label="Select all students"
@@ -723,7 +728,7 @@ export default function OfferingRoster({
                             >
                               {selectedStudentIds.size > 0 ? `Delete (${selectedStudentIds.size})` : 'Delete'}
                             </span>
-                          </th>
+                          </th>}
                           <th>Student #</th>
                           <th>First Name</th>
                           <th>Last Name</th>
@@ -735,7 +740,7 @@ export default function OfferingRoster({
                       <tbody>
                         {displayStudents.map((student) => (
                           <tr key={student.offering_roster_id}>
-                            <td className={styles.checkboxCell}>
+                            {canManageRoster && <td className={styles.checkboxCell}>
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${student.first_name} ${student.last_name}`}
@@ -743,25 +748,25 @@ export default function OfferingRoster({
                                 onChange={() => toggleSelectStudent(student.student_id)}
                                 disabled={bulkRemoving || anonymizeIds}
                               />
-                            </td>
+                            </td>}
                             <EditableText
                               as="td"
                               value={student.student_number}
-                              disabled={isArchived || anonymizeIds}
+                              disabled={!canManageRoster || isArchived || anonymizeIds}
                               ariaLabel={`Student number for ${student.first_name} ${student.last_name}`}
                               onSave={(value) => handleFieldSave(student, 'student_number', value)}
                             />
                             <EditableText
                               as="td"
                               value={student.first_name}
-                              disabled={isArchived || anonymizeIds}
+                              disabled={!canManageRoster || isArchived || anonymizeIds}
                               ariaLabel={`First name for ${student.first_name} ${student.last_name}`}
                               onSave={(value) => handleFieldSave(student, 'first_name', value)}
                             />
                             <EditableText
                               as="td"
                               value={student.last_name}
-                              disabled={isArchived || anonymizeIds}
+                              disabled={!canManageRoster || isArchived || anonymizeIds}
                               ariaLabel={`Last name for ${student.first_name} ${student.last_name}`}
                               onSave={(value) => handleFieldSave(student, 'last_name', value)}
                             />
@@ -769,7 +774,7 @@ export default function OfferingRoster({
                               as="td"
                               type="email"
                               value={student.email}
-                              disabled={isArchived || anonymizeIds}
+                              disabled={!canManageRoster || isArchived || anonymizeIds}
                               ariaLabel={`Email for ${student.first_name} ${student.last_name}`}
                               onSave={(value) => handleFieldSave(student, 'email', value)}
                             />

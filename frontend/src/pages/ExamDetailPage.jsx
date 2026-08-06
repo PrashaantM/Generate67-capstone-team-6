@@ -22,6 +22,7 @@ import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
+import { useAuth } from '../context/AuthContext'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
 import { validateDisplayName } from '../utils/nameValidation'
@@ -57,6 +58,8 @@ export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const { role } = useAuth() || {}
+  const canManageExam = role !== 'ta'
   const isFreshlyCreatedDraft = Boolean(location.state?.freshlyCreated)
 
   useSetPageMeta({ hideSidebar: true })
@@ -755,12 +758,12 @@ export default function ExamDetailPage () {
         <StatusBadge status={exam.status} />
         {!isDraft && (
           <div className={styles.hubActions}>
-            <IconButton
+            {canManageExam && <IconButton
               icon="export"
               label="Export Exam"
               onClick={() => navigate(`/exports?examId=${examId}`)}
-            />
-            {exam.status === 'completed' && (
+            />}
+            {canManageExam && exam.status === 'completed' && (
               <IconButton
                 icon="upload"
                 label="Upload Results"
@@ -769,7 +772,16 @@ export default function ExamDetailPage () {
                 })}
               />
             )}
-            {exam.status === 'analytics_available' && (
+            {!canManageExam && exam.can_view_results && (
+              <IconButton
+                icon="upload"
+                label="View Results"
+                onClick={() => navigate(`/exams/${examId}/results/upload`, {
+                  state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
+                })}
+              />
+            )}
+            {exam.can_view_analytics && exam.status === 'analytics_available' && (
               <IconButton
                 icon="analytics"
                 label="View Analysis"
@@ -778,7 +790,7 @@ export default function ExamDetailPage () {
             )}
           </div>
         )}
-        {isFreshlyCreatedDraft && isDraft && (
+        {canManageExam && isFreshlyCreatedDraft && isDraft && (
           <div className={styles.freshDraftActions}>
             <button
               type="button"
@@ -805,7 +817,7 @@ export default function ExamDetailPage () {
 
       <ExamMetadataForm
         form={form}
-        isDraft={isDraft}
+        isDraft={canManageExam && isDraft}
         savingMetadata={savingMetadata}
         metadataDirty={metadataDirty}
         totalMarksJustSynced={totalMarksJustSynced}
@@ -820,7 +832,7 @@ export default function ExamDetailPage () {
         onRetryTotalMarksSync={handleRetryTotalMarksSync}
       />
 
-      <section className={styles.panel}>
+      {canManageExam && <section className={styles.panel}>
         <ExamParametersPanel
           examId={examId}
           examStatus={exam.status}
@@ -828,9 +840,9 @@ export default function ExamDetailPage () {
           poolsVersion={poolsVersion}
           onReconciled={handleReconciled}
         />
-      </section>
+      </section>}
 
-      {isDraft && (
+      {canManageExam && isDraft && (
         <ExamQuestionSelectionPanel
           examId={examId}
           courseId={exam.course_id}
@@ -865,7 +877,7 @@ export default function ExamDetailPage () {
 
       {!isDraft && (
         <section className={styles.panel}>
-          <ExamVariantPanel examId={examId} examStatus={exam.status} />
+          <ExamVariantPanel examId={examId} examStatus={exam.status} readOnly={!canManageExam} />
         </section>
       )}
 

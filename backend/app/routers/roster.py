@@ -14,7 +14,7 @@ import re
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.services.audit_log import write_audit_log
 from app.schemas.roster import (
@@ -25,6 +25,7 @@ from app.schemas.roster import (
     RosterImportResponse,
     RosterImportRowError,
 )
+from app.services.course_access import record_ta_access, require_offering_access
 from app.services.roster_enrollment import (
     RosterEnrollmentConflictError,
     StudentEnrollmentInput,
@@ -325,7 +326,7 @@ async def list_roster(
     offering_id: int,
     anonymize: bool = False,
     db=Depends(get_db),
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
 ):
     """
     FR2.1: `anonymize=true` redacts student name/number/email in the response,
@@ -333,8 +334,25 @@ async def list_roster(
     frontend can also toggle this client-side using the always-present
     `anonymous_id` field for a snappier UX, without a refetch.
     """
-    await _require_offering_owner(db, offering_id, current_user)
+    if current_user.get("role") == "ta":
+        await require_offering_access(
+            db,
+            offering_id,
+            int(current_user["sub"]),
+            "roster",
+        )
+    else:
+        # Keep the established instructor/co-instructor access path. TA access
+        # is the only path that needs the additional workflow permission.
+        await _require_offering_owner(db, offering_id, current_user)
     rows = await db.fetch(_ROSTER_SELECT, offering_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.roster.view",
+        target_type="offering",
+        target_id=offering_id,
+    )
     entries = [_row_to_response(row) for row in rows]
     if anonymize:
         entries = [_anonymize_entry(entry) for entry in entries]

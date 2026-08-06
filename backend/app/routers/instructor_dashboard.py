@@ -2,10 +2,11 @@ from datetime import date
 
 from fastapi import APIRouter, Depends
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff
 from app.database import get_db
 from app.schemas.exams import UpcomingExamsResponse
 from app.schemas.instructor_dashboard import InstructorDashboardResponse
+from app.services.course_access import record_ta_access
 
 router = APIRouter(prefix="/instructor", tags=["instructor"])
 
@@ -38,7 +39,7 @@ WITH
     FROM exam e
     JOIN course_offering co ON e.offering_id = co.offering_id
     JOIN course c ON co.course_id = c.course_id
-    WHERE user_can_access_course(c.course_id, $1)
+    WHERE user_can_access_offering(e.offering_id, $1, 'exams')
       AND e.exam_date >= CURRENT_DATE
       AND e.status != 'archived'
   )
@@ -81,7 +82,7 @@ SELECT e.exam_id, e.exam_title, e.exam_date, e.status
 FROM exam e
 JOIN course_offering co ON e.offering_id = co.offering_id
 JOIN course c ON co.course_id = c.course_id
-WHERE user_can_access_course(c.course_id, $1)
+WHERE user_can_access_offering(e.offering_id, $1, 'exams')
   AND e.exam_date >= CURRENT_DATE
   AND e.status != 'archived'
 ORDER BY e.exam_date ASC
@@ -100,7 +101,7 @@ SELECT
 FROM exam e
 JOIN course_offering co ON e.offering_id = co.offering_id
 JOIN course c           ON co.course_id  = c.course_id
-WHERE user_can_access_course(c.course_id, $1)
+WHERE user_can_access_offering(e.offering_id, $1, 'exams')
   AND e.exam_date >= CURRENT_DATE
   AND e.status != 'archived'
 ORDER BY e.exam_date ASC, e.exam_id ASC
@@ -119,7 +120,7 @@ def _derive_display_status(exam_date: date | None, today: date) -> str:
 
 @router.get("/exams/upcoming", response_model=UpcomingExamsResponse)
 async def get_upcoming_exams(
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
@@ -129,25 +130,38 @@ async def get_upcoming_exams(
         {**dict(r), "display_status": _derive_display_status(r["exam_date"], today)}
         for r in rows
     ]
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.dashboard.upcoming_exams.view",
+        target_type="dashboard",
+    )
     return {"exams": exams}
 
 
 @router.get("/dashboard", response_model=InstructorDashboardResponse)
 async def get_instructor_dashboard(
-    current_user: dict = Depends(require_instructor),
+    current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
     user_id = int(current_user["sub"])
 
     row = await db.fetchrow(_DASHBOARD_QUERY, user_id)
     course_rows = await db.fetch(_COURSES_QUERY, user_id)
-    bank_rows = await db.fetch(_BANKS_QUERY, user_id)
+    is_ta = current_user.get("role") == "ta"
+    bank_rows = [] if is_ta else await db.fetch(_BANKS_QUERY, user_id)
     exam_rows = await db.fetch(_UPCOMING_EXAMS_QUERY, user_id)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.dashboard.view",
+        target_type="dashboard",
+    )
 
     return {
         "course_count": row["course_count"],
-        "question_bank_count": row["question_bank_count"],
-        "total_question_count": row["total_question_count"],
+        "question_bank_count": 0 if is_ta else row["question_bank_count"],
+        "total_question_count": 0 if is_ta else row["total_question_count"],
         "upcoming_exam_count": row["upcoming_exam_count"],
         "courses": [dict(r) for r in course_rows],
         "question_banks": [dict(r) for r in bank_rows],

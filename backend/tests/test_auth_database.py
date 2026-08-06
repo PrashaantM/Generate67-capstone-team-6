@@ -89,7 +89,7 @@ def test_schema_has_required_user_columns(schema_sql):
 
 
 def test_schema_enforces_role_check(schema_sql):
-    assert "CHECK (role IN ('admin', 'instructor'))" in schema_sql
+    assert "CHECK (role IN ('admin', 'instructor', 'ta'))" in schema_sql
 
 
 # --- 02_fk_dependencies.sql: ERD fields for Docker init chain ---
@@ -161,6 +161,7 @@ def test_seed_includes_required_users(seed_sql):
     for email in (
         "admin@example.com",
         "instructor@example.com",
+        "ta@example.com",
         "deactivated@example.com",
     ):
         assert email in seed_sql

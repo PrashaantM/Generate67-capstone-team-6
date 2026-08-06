@@ -556,11 +556,39 @@
 
 .addCollaboratorForm {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
+
+.addCollaboratorPopover {
+  width: min(680px, calc(100vw - 24px));
+  min-width: min(420px, calc(100vw - 24px));
+  min-height: 150px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  resize: both;
+  overflow: auto;
+}
+
+.addCollaboratorHeading {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.addCollaboratorForm + .addCollaboratorHeading {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.collaboratorForms {
+  display: grid;
+  gap: 8px;
+}
 .addCollaboratorForm input {
-  flex: 1;
+  flex: 1 1 170px;
+  min-width: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
@@ -568,11 +596,73 @@
   font-size: 0.82rem;
 }
 
+@media (max-width: 520px) {
+  .addCollaboratorPopover {
+    min-width: calc(100vw - 24px);
+    resize: vertical;
+  }
+
+  .addCollaboratorForm input,
+  .addCollaboratorForm .addCollaboratorAction {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
 .chipRow {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.memberAccessGroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.memberRole {
+  color: var(--text-3);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.taAccessTrigger {
+  background: transparent;
+  border: 0;
+  color: var(--primary);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 2px;
+  white-space: nowrap;
+}
+
+.taAccessContent {
+  display: grid;
+  gap: 10px;
+  min-width: 260px;
+  padding: 8px;
+}
+
+.taAccessOffering {
+  border: 0;
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+
+.taAccessOffering legend {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.taAccessOffering label {
+  align-items: center;
+  display: flex;
+  gap: 7px;
 }
 
 .chip {

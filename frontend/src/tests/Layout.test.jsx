@@ -88,9 +88,24 @@ beforeEach(() => {
 
 // --- top nav basics ---
 
-it('primary navigation renders in the top bar', () => {
-  renderLayout('/dashboard')
-  expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument()
+it('teaching assistants see limited nav without question banks or admin links', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '9', role: 'ta' }),
+    role: 'ta',
+    user: {
+      first_name: 'Teaching',
+      last_name: 'Assistant',
+      email: 'ta@example.com',
+      role: 'ta',
+    },
+  })
+
+  expect(screen.getAllByText('Teaching Assistant').length).toBeGreaterThan(0)
+  expect(screen.getByRole('link', { name: 'Courses' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Exams' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Exports' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Question Banks' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
 })
 
 it('route outlet displays active page content', () => {

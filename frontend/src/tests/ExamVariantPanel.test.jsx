@@ -143,6 +143,20 @@ describe('ExamVariantPanel', () => {
     expect(screen.getByText(/Original exam \(not shuffled\)/i)).toBeInTheDocument()
   })
 
+  it('lets teaching assistants inspect variants without mutation controls', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" readOnly />)
+
+    expect(await screen.findByText('V1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Exam name')).toHaveAttribute('readonly')
+    expect(within(dialog).queryByRole('button', { name: 'Create edited draft copy' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Undo edit' })).not.toBeInTheDocument()
+  })
+
   it('displays generation metadata for each generated variant', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A, VARIANT_B])
 

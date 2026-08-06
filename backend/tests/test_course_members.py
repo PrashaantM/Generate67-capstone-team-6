@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth_utils import require_instructor
+from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.routers import courses
 
@@ -43,6 +43,16 @@ class FakeDB:
         self.executed = []
         self.audit_rows = []
 
+    def transaction(self):
+        class Transaction:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        return Transaction()
+
     async def fetchrow(self, query, *args):
         q = " ".join(query.split())
         if "FROM course" in q and "user_can_access_course" in q and "course_id = $1" in q:
@@ -67,6 +77,19 @@ class FakeDB:
             return {"exists": True} if any(
                 m["course_id"] == course_id and m["user_id"] == user_id for m in self.members
             ) else None
+        if 'INSERT INTO "user"' in q:
+            user_id = max(self.users) + 1
+            row = {
+                "user_id": user_id,
+                "first_name": args[0],
+                "last_name": args[1],
+                "email": args[2],
+                "role": "ta",
+                "is_active": True,
+                "activated_at": None,
+            }
+            self.users[user_id] = row
+            return row
         if "DELETE FROM course_member" in q:
             course_id, user_id = args
             before = len(self.members)
@@ -87,6 +110,7 @@ class FakeDB:
                     "email": self.users[m["user_id"]]["email"],
                     "first_name": self.users[m["user_id"]]["first_name"],
                     "last_name": self.users[m["user_id"]]["last_name"],
+                    "role": m["role"],
                 }
                 for m in self.members
                 if m["course_id"] == args[0]
@@ -106,7 +130,11 @@ class FakeDB:
         q = " ".join(query.split())
         if "INSERT INTO course_member" in q:
             self.members.append(
-                {"course_id": args[0], "user_id": args[1], "role": "co_instructor"}
+                {
+                    "course_id": args[0],
+                    "user_id": args[1],
+                    "role": "ta" if "'ta'" in query else "co_instructor",
+                }
             )
         if "INSERT INTO audit_log" in q:
             self.audit_rows.insert(
@@ -142,6 +170,7 @@ def app_and_db():
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[require_instructor] = owner_user
+    app.dependency_overrides[require_course_staff] = owner_user
     return app, db, owner_user, collab_user
 
 
@@ -165,6 +194,7 @@ def test_member_can_view_course_after_add(app_and_db):
     app, db, owner_user, collab_user = app_and_db
     db.members.append({"course_id": 10, "user_id": 2, "role": "co_instructor"})
     app.dependency_overrides[require_instructor] = collab_user
+    app.dependency_overrides[require_course_staff] = collab_user
     client = TestClient(app)
 
     response = client.get("/courses/10")
@@ -179,6 +209,7 @@ def test_non_member_cannot_view_course(app_and_db):
         return {"sub": "99", "role": "instructor"}
 
     app.dependency_overrides[require_instructor] = stranger
+    app.dependency_overrides[require_course_staff] = stranger
     client = TestClient(app)
     assert client.get("/courses/10").status_code == 404
 
@@ -254,3 +285,33 @@ def test_add_member_audit_uses_emails(app_and_db):
     assert db.audit_rows[0]["action"] == "course.member.add"
     assert db.audit_rows[0]["actor_email"] == "owner@example.com"
     assert db.audit_rows[0]["details"] == "added collab@example.com"
+
+
+def test_owner_can_invite_teaching_assistant(app_and_db):
+    app, db, owner_user, _ = app_and_db
+    app.dependency_overrides[require_instructor] = owner_user
+    client = TestClient(app)
+
+    response = client.post(
+        "/courses/10/ta-invites",
+        json={"first_name": "Teaching", "last_name": "Assistant", "email": "ta@example.com"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["role"] == "ta"
+    assert db.users[3]["role"] == "ta"
+    assert db.members[-1]["role"] == "ta"
+    assert any("account_activation_token" in query for query, _ in db.executed)
+
+
+def test_teaching_assistant_can_read_course(app_and_db):
+    app, db, _, _ = app_and_db
+
+    def ta_user():
+        return {"sub": "2", "role": "ta"}
+
+    db.members.append({"course_id": 10, "user_id": 2, "role": "ta"})
+    app.dependency_overrides[require_course_staff] = ta_user
+    client = TestClient(app)
+
+    assert client.get("/courses/10").status_code == 200

@@ -20,7 +20,10 @@ import {
   fetchCourseOfferings,
   fetchCourses,
   fetchTermTemplates,
+  fetchTaAssignments,
+  inviteTeachingAssistant,
   removeCourseMember,
+  replaceTaAssignments,
   unarchiveCourse,
   unarchiveCourseOffering,
   updateCourseOffering,
@@ -42,6 +45,9 @@ vi.mock('../api/courses', () => ({
   unarchiveCourseOffering: vi.fn(),
   fetchCourseMembers: vi.fn(),
   fetchCourseMemberHistory: vi.fn(),
+  fetchTaAssignments: vi.fn(),
+  inviteTeachingAssistant: vi.fn(),
+  replaceTaAssignments: vi.fn(),
   addCourseMember: vi.fn(),
   removeCourseMember: vi.fn(),
 }))
@@ -99,9 +105,9 @@ vi.mock('../pages/StudentReportsPage', () => ({
     }),
 }))
 
-let currentUser = { user_id: 1, email: 'owner@example.com' }
+let currentUser = { user_id: 1, email: 'owner@example.com', role: 'instructor' }
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: currentUser }),
+  useAuth: () => ({ user: currentUser, role: currentUser.role }),
 }))
 
 const courses = [
@@ -183,7 +189,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('confirm', vi.fn(() => true))
   window.localStorage.clear()
-  currentUser = { user_id: 1, email: 'owner@example.com' }
+  currentUser = { user_id: 1, email: 'owner@example.com', role: 'instructor' }
   fetchCourses.mockResolvedValue({ data: courses })
   fetchCourseOfferings.mockResolvedValue({
     data: [{ offering_id: 10, term: 'Fall', year: 2026, status: 'active' }],
@@ -200,6 +206,9 @@ beforeEach(() => {
   fetchCourseMembers.mockResolvedValue({ data: [] })
   fetchCourseMemberHistory.mockResolvedValue({ data: [] })
   fetchTermTemplates.mockResolvedValue({ data: [] })
+  fetchTaAssignments.mockResolvedValue({ data: [] })
+  inviteTeachingAssistant.mockResolvedValue({ data: {} })
+  replaceTaAssignments.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
   updateCourseOffering.mockResolvedValue({ data: {} })
   archiveCourseOffering.mockResolvedValue({ data: {} })
@@ -304,6 +313,36 @@ it('shows a Back to Course Details breadcrumb when a big card switches the works
   expect(screen.queryByTestId('offering-roster-stub')).not.toBeInTheDocument()
 })
 
+it('shows a TA only the workflow tabs granted for the selected offering', async () => {
+  currentUser = { user_id: 44, email: 'ta@example.com', role: 'ta' }
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{
+      offering_id: 10,
+      term: 'Fall',
+      year: 2026,
+      section: '001',
+      status: 'active',
+      can_view_exams: true,
+      can_view_roster: true,
+      can_view_results: false,
+      can_view_analytics: false,
+    }],
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  expect(await screen.findByRole('button', { name: 'Student Roster' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Question Banks' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Student Reports' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '+ Create Course' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Collaborators')).not.toBeInTheDocument()
+  expect(fetchCourseMembers).not.toHaveBeenCalled()
+})
+
 it('shows a prompt to select a course before any course is chosen', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
@@ -326,6 +365,12 @@ it('shows collaborators for the selected course and lets the owner add one', asy
   expect(await screen.findByText('Jane Doe')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
+  const collaboratorDialog = await screen.findByRole('dialog')
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Add instructor collaborator' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite teaching assistant' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA first name')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA last name')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('TA email')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -349,6 +394,35 @@ it('lets the owner remove a co-instructor', async () => {
   await user.click(screen.getByRole('button', { name: 'Remove Jane Doe' }))
 
   await waitFor(() => expect(removeCourseMember).toHaveBeenCalledWith('1', 2))
+})
+
+it('lets the owner assign granular offering access to a teaching assistant', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' }],
+  })
+  fetchCourseMembers.mockResolvedValue({
+    data: [{ user_id: 44, first_name: 'Taylor', last_name: 'Assistant', email: 'ta@example.com', role: 'ta' }],
+  })
+  fetchTaAssignments.mockResolvedValue({ data: [] })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await user.click(await screen.findByText('Offering access'))
+  await user.click(screen.getByRole('checkbox', { name: 'Results' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Roster' }))
+  await user.click(screen.getByRole('button', { name: 'Save access' }))
+
+  await waitFor(() => expect(replaceTaAssignments).toHaveBeenCalledWith('1', 44, [
+    expect.objectContaining({
+      offering_id: 10,
+      can_view_exams: false,
+      can_view_roster: true,
+      can_view_results: true,
+      can_view_analytics: false,
+    }),
+  ]))
 })
 
 it('does not let a non-owner add or remove collaborators', async () => {

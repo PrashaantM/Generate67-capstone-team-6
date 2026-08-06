@@ -182,16 +182,20 @@ class CourseOfferingResponse(BaseModel):
     term: str
     year: int
     status: Literal["active", "archived"]
+    can_view_exams: bool = True
+    can_view_roster: bool = True
+    can_view_results: bool = True
+    can_view_analytics: bool = True
 
 
 class CourseMemberResponse(BaseModel):
-    """A course owner or co-instructor, as shown on the Collaborators panel."""
+    """A course owner, co-instructor, or teaching assistant."""
 
     user_id: int
     email: str
     first_name: str
     last_name: str
-    role: Literal["owner", "co_instructor"]
+    role: Literal["owner", "co_instructor", "ta"]
 
 
 class CourseMemberAdd(BaseModel):
@@ -207,3 +211,50 @@ class CourseMemberHistoryEntry(BaseModel):
     details: Optional[str] = None
     success: bool
     created_at: datetime
+
+
+class TAInviteCreate(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+    department: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def names_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+
+class TAInviteResponse(CourseMemberResponse):
+    activation_email_sent: bool
+
+
+class TAOfferingPermission(BaseModel):
+    offering_id: int = Field(..., ge=1)
+    can_view_exams: bool = False
+    can_view_roster: bool = False
+    can_view_results: bool = False
+    can_view_analytics: bool = False
+
+
+class TAOfferingPermissionResponse(TAOfferingPermission):
+    section: str
+    term: str
+    year: int
+
+
+class TAAssignmentsUpdate(BaseModel):
+    assignments: list[TAOfferingPermission] = Field(default_factory=list)
+
+    @field_validator("assignments")
+    @classmethod
+    def offering_ids_must_be_unique(
+        cls,
+        value: list[TAOfferingPermission],
+    ) -> list[TAOfferingPermission]:
+        offering_ids = [assignment.offering_id for assignment in value]
+        if len(offering_ids) != len(set(offering_ids)):
+            raise ValueError("each offering may appear only once")
+        return value

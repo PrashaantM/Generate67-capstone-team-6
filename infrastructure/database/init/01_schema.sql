@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS "user" (
     email               VARCHAR(255) NOT NULL UNIQUE,
     password_hash       TEXT NOT NULL,
     role                VARCHAR(20) NOT NULL
-                            CHECK (role IN ('admin', 'instructor')),
+                            CHECK (role IN ('admin', 'instructor', 'ta')),
     is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     department          VARCHAR(200),
     last_login          TIMESTAMP,

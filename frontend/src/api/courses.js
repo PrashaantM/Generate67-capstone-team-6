@@ -60,6 +60,18 @@ export function addCourseMember(courseId, email) {
   return client.post(`/courses/${courseId}/members`, { email })
 }
 
+export function inviteTeachingAssistant(courseId, data) {
+  return client.post(`/courses/${courseId}/ta-invites`, data)
+}
+
+export function fetchTaAssignments(courseId, taUserId) {
+  return client.get(`/courses/${courseId}/tas/${taUserId}/assignments`)
+}
+
+export function replaceTaAssignments(courseId, taUserId, assignments) {
+  return client.put(`/courses/${courseId}/tas/${taUserId}/assignments`, { assignments })
+}
+
 export function removeCourseMember(courseId, userId) {
   return client.delete(`/courses/${courseId}/members/${userId}`)
 }

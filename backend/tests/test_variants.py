@@ -63,9 +63,14 @@ def make_admin_token(user_id: int = 1) -> str:
     return jwt.encode({"sub": str(user_id), "role": "admin"}, SECRET_KEY, algorithm="HS256")
 
 
+def make_ta_token(user_id: int = 44) -> str:
+    return jwt.encode({"sub": str(user_id), "role": "ta"}, SECRET_KEY, algorithm="HS256")
+
+
 INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(2)}"}
 OTHER_INSTRUCTOR_HEADERS = {"Authorization": f"Bearer {make_instructor_token(99)}"}
 ADMIN_HEADERS = {"Authorization": f"Bearer {make_admin_token()}"}
+TA_HEADERS = {"Authorization": f"Bearer {make_ta_token()}"}
 
 VALID_PAYLOAD = {"count": 3, "strategy": "both"}
 
@@ -237,6 +242,28 @@ class TestGenerateVariantsAuth:
 
 
 class TestListVariants:
+    def test_ta_with_exam_access_can_list_variants(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = {**FINALIZED_EXAM, "course_id": 1}
+        mock_db.fetch.side_effect = _list_variants_fetch_side_effect([])
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variants", headers=TA_HEADERS)
+
+        assert response.status_code == 200
+        access_query = mock_db.fetchrow.await_args.args[0]
+        assert "user_can_access_offering(e.offering_id, $2, 'exams')" in access_query
+
+    def test_ta_without_exam_access_cannot_discover_variants(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variants", headers=TA_HEADERS)
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Exam not found"
+
     def test_returns_variant_list_from_database(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
@@ -354,6 +381,26 @@ class TestVariantDetail:
         assert len(body["questions"][0]["answer_options"]) == 2
         assert body["questions"][0]["answer_options"][0]["option_label"] == "A"
 
+    def test_ta_with_exam_access_can_open_variant_detail(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [
+            {**FINALIZED_EXAM, "course_id": 1},
+            {
+                "variant_id": 1,
+                "exam_id": 10,
+                "variant_label": "1",
+                "status": "generated",
+                "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+            },
+        ]
+        mock_db.fetch.side_effect = [[], _variant_rows_for_version_map()]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/variants/1", headers=TA_HEADERS)
+
+        assert response.status_code == 200
+        assert response.json()["variant_id"] == 1
+
     def test_missing_variant_returns_404(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = self._detail_side_effect(2, variant_exists=False)
@@ -453,6 +500,45 @@ class TestVariantAnswerKey:
         assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
         assert body["questions"][0]["exam_question_id"] == 55
         assert body["questions"][0]["answer_options"][1]["answer_option_id"] == 702
+
+    def test_ta_with_exam_access_cannot_open_variant_answer_key(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = [
+            {**FINALIZED_EXAM, "course_id": 1},
+            {
+                "variant_id": 1,
+                "exam_id": 10,
+                "variant_label": "1",
+                "status": "generated",
+                "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+            },
+        ]
+        mock_db.fetch.side_effect = [
+            [
+                {
+                    "variant_question_id": 100,
+                    "exam_question_id": 55,
+                    "question_number": 1,
+                    "question_text": "What is 1 + 1?",
+                    "answer_option_id": 702,
+                    "option_label": "B",
+                    "option_text": "2",
+                    "is_correct": True,
+                }
+            ],
+            _variant_rows_for_version_map(),
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1/answer-key",
+                headers=TA_HEADERS,
+            )
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Invalid role"
+        mock_db.fetchrow.assert_not_awaited()
+        mock_db.fetch.assert_not_awaited()
 
     def test_reports_missing_correct_answer_mapping(self, client):
         mock_db = _mock_transaction(AsyncMock())
