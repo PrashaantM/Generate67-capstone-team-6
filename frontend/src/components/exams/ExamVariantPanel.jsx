@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   fetchVariants,
   generateVariants,
@@ -11,6 +12,11 @@ import {
 import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
 import styles from './ExamVariantPanel.module.css'
+// The collapse chevron + tab-toggle row is the exact structure the draft
+// question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
+// modeToggle/modeButton/modeActive) -- reused here via its stylesheet
+// instead of the panel's own CSS module.
+import layoutStyles from '../../pages/ExamDetailPage.module.css'
 
 const MAX_VARIANTS = 100
 const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
@@ -60,11 +66,13 @@ function mergeUniqueVariants(...variantGroups) {
 }
 
 export default function ExamVariantPanel({ examId, examStatus, readOnly = false }) {
+  const navigate = useNavigate()
   const isFinalized = examStatus === 'finalized'
   // Variants generated at finalize time stay viewable through the rest of
   // the lifecycle (completed, analytics available, archived) — only a
   // still-editable draft has none to show yet.
   const canViewVariants = examStatus !== 'draft'
+  const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [variants, setVariants] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
@@ -210,6 +218,10 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
     setGenerateOpen(true)
   }
 
+  function handleExportVariantsClick() {
+    navigate(`/exports?examId=${examId}`)
+  }
+
   function closeGenerateModal() {
     if (!submitting) setGenerateOpen(false)
   }
@@ -330,34 +342,64 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
 
   return (
     <section className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <div>
+      {isFinalized ? (
+        <div className={layoutStyles.selectHeaderRow}>
+          <button
+            type="button"
+            className={layoutStyles.sectionToggle}
+            onClick={() => setPanelCollapsed(current => !current)}
+            aria-expanded={!panelCollapsed}
+          >
+            <span className={layoutStyles.chevron} aria-hidden="true">{panelCollapsed ? '▸' : '▾'}</span>
+            Exam Variants
+          </button>
+
+          <div className={layoutStyles.headerSpacer} aria-hidden="true" />
+
+          {/* "Generate Variants" doubles as this section's action trigger
+              (not just a label) since there's only ever one real content
+              view here -- "Export Variants" is a navigation shortcut
+              styled to match, so it never actually becomes the "selected"
+              tab the way Manual/Auto-generation do on the draft panel. */}
+          <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
+            {!readOnly && (
+              <Tooltip content="Generate new exam variants">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  className={layoutStyles.modeActive}
+                  onClick={openGenerateModal}
+                  disabled={submitting}
+                >
+                  Generate Variants
+                </button>
+              </Tooltip>
+            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              className={layoutStyles.modeButton}
+              onClick={handleExportVariantsClick}
+            >
+              Export Variants
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.panelHeader}>
           <h2 className={styles.panelTitle}>Exam Variants</h2>
-          <p className={styles.scopeHint}>
-            The original exam is V0. Each generated variant is labeled V1, V2, … in order.
-          </p>
         </div>
-        <div className={styles.actions}>
-          {isFinalized && !readOnly && (
-            <Tooltip content="Generate new exam variants">
-              <button
-                type="button"
-                className={`${styles.btn} ${styles.btnPrimary}`}
-                onClick={openGenerateModal}
-                disabled={submitting}
-              >
-                Generate Variants
-              </button>
-            </Tooltip>
-          )}
-        </div>
-      </div>
+      )}
 
       {!isFinalized && (
         <p className={styles.hint}>
           This exam has moved past Finalized, so new variants can no longer be generated.
         </p>
       )}
+
+      {!panelCollapsed && <>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
       {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
@@ -438,6 +480,8 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
           </table>
         )}
       </div>
+
+      </>}
 
       {generateOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closeGenerateModal}>

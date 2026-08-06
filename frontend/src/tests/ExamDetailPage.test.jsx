@@ -1,7 +1,14 @@
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Shows the full path+query so tests can assert exactly what the "Export
+// Exam" header button navigated to, not just that some /exports route matched.
+function ExportsPageStub () {
+  const location = useLocation()
+  return <p>Exports page opened: {location.pathname}{location.search}</p>
+}
 
 vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
@@ -161,6 +168,7 @@ function renderPage (initialPath = '/exams/5', locationState) {
         <Route path="/exams/:examId/results/upload" element={<p>Upload Results page opened</p>} />
         <Route path="/exams/:examId/analysis" element={<p>Analysis page opened</p>} />
         <Route path="/banks/:bankId" element={<p>Question bank opened</p>} />
+        <Route path="/exports" element={<ExportsPageStub />} />
       </Routes>
     </MemoryRouter>
   )
@@ -1136,9 +1144,9 @@ describe('ExamDetailPage', () => {
     fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: 'Exam Variants' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Exam Variants' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Select Your Questions' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeEnabled()
+    expect(await screen.findByRole('tab', { name: 'Generate Variants' })).toBeEnabled()
   })
 
   describe('header action row', () => {
@@ -1150,6 +1158,27 @@ describe('ExamDetailPage', () => {
       expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Finalize' })).toBeInTheDocument()
+    })
+
+    it('Export Exam navigates to the full exports page for a draft exam (no scope)', async () => {
+      renderPage()
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
+
+      expect(await screen.findByText('Exports page opened: /exports?examId=5')).toBeInTheDocument()
+    })
+
+    it('Export Exam is scoped to the original exam only once finalized', async () => {
+      fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
+      renderPage()
+      await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
+
+      expect(
+        await screen.findByText('Exports page opened: /exports?examId=5&scope=original')
+      ).toBeInTheDocument()
     })
 
     it('duplicates a draft exam immediately and navigates to the new draft', async () => {

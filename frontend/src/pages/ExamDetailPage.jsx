@@ -874,6 +874,14 @@ export default function ExamDetailPage () {
     }
   }
 
+  // Once an exam is finalized, its structure is locked, so this header
+  // button downloads just that original (unshuffled) exam as PDF/DOCX --
+  // picking a specific generated variant instead is "Export Variants" in
+  // the Exam Variants section below.
+  const exportUrl = exam.status === 'finalized'
+    ? `/exports?examId=${examId}&scope=original`
+    : `/exports?examId=${examId}`
+
   return (
     <div className={styles.page}>
       <div className={styles.topNavigationRow}>
@@ -900,7 +908,7 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleArchiveExam}
             />
-            <button type="button" className={styles.headerActionButton} onClick={() => navigate(`/exports?examId=${examId}`)}>
+            <button type="button" className={styles.headerActionButton} onClick={() => navigate(exportUrl)}>
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={ICONS.export} strokeLinecap="round" strokeLinejoin="round" /></svg>
               Export Exam
             </button>

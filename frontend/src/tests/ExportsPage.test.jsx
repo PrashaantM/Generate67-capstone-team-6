@@ -11,6 +11,8 @@ vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
+  downloadOriginalExport: vi.fn(),
+  getBackendErrorMessage: vi.fn((_err, fallback) => fallback),
 }))
 
 vi.mock('../api/courses', () => ({
@@ -45,9 +47,9 @@ const PUBLISHED_EXAM = {
 const VARIANT_A = { variant_id: 1, variant_label: '1', status: 'generated' }
 const VARIANT_B = { variant_id: 2, variant_label: '2', status: 'generated' }
 
-function renderPage() {
+function renderPage(initialEntry = '/exports') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ExportsPage />
     </MemoryRouter>
   )
@@ -58,6 +60,7 @@ beforeEach(() => {
   api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
+  api.downloadOriginalExport.mockResolvedValue(undefined)
   coursesApi.fetchCourses.mockResolvedValue({ data: [] })
   coursesApi.fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
@@ -578,5 +581,67 @@ describe('ExportsPage — course, term, and sort filters', () => {
     const capstoneOptions = within(capstoneGroup).getAllByRole('option').map((opt) => opt.textContent)
 
     expect(capstoneOptions.indexOf('Capstone Midterm ')).toBeLessThan(capstoneOptions.indexOf('Capstone Final '))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Back navigation
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — back navigation', () => {
+  it('shows no back link until an exam is selected', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    expect(screen.queryByRole('link', { name: 'Back to Exam Details' })).not.toBeInTheDocument()
+  })
+
+  it('shows Back to Exam Details once the deep-linked exam resolves', async () => {
+    renderPage('/exports?examId=10')
+    const backLink = await screen.findByRole('link', { name: 'Back to Exam Details' })
+    expect(backLink).toHaveAttribute('href', '/exams/10')
+  })
+
+  it('shows Back to Exam Details once an exam is picked manually', async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/exam/i)
+    fireEvent.change(select, { target: { value: '10' } })
+
+    const backLink = await screen.findByRole('link', { name: 'Back to Exam Details' })
+    expect(backLink).toHaveAttribute('href', '/exams/10')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Original (unshuffled) exam export -- entered via ?scope=original
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — original exam export scope', () => {
+  it('shows the variant picker by default (no scope param)', async () => {
+    renderPage('/exports?examId=10')
+    await screen.findByRole('heading', { name: /choose a variant/i })
+    expect(await screen.findByLabelText(/variant/i)).toBeInTheDocument()
+  })
+
+  it('shows a plain format picker instead of the variant picker when scope=original', async () => {
+    renderPage('/exports?examId=10&scope=original')
+    await screen.findByRole('heading', { name: /download the original exam/i })
+
+    expect(screen.queryByLabelText(/variant/i)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/format/i)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /download original exam \(pdf\)/i })
+    ).toBeInTheDocument()
+  })
+
+  it('downloads the original exam in the format chosen from the dropdown', async () => {
+    renderPage('/exports?examId=10&scope=original')
+    await screen.findByRole('heading', { name: /download the original exam/i })
+
+    fireEvent.change(screen.getByLabelText(/format/i), { target: { value: 'docx' } })
+    fireEvent.click(screen.getByRole('button', { name: /download original exam \(docx\)/i }))
+
+    await waitFor(() => {
+      expect(api.downloadOriginalExport).toHaveBeenCalledWith('10', 'docx')
+    })
   })
 })

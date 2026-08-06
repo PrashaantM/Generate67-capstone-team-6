@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchExams } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamExportPanel from '../components/exams/ExamExportPanel'
+import ExamOriginalExportPanel from '../components/exams/ExamOriginalExportPanel'
 import styles from './ExportsPage.module.css'
 
 const STATUS_FILTERS = [
@@ -22,6 +24,12 @@ const STATUS_NOTES = {
 export default function ExportsPage() {
   const [searchParams] = useSearchParams()
   const preselectedExamId = searchParams.get('examId') || ''
+  // Set only by the "Export Exam" header button on a finalized/completed/
+  // analytics-available exam's own page -- constrains step 2 to a plain
+  // original-exam download instead of the full variant picker. "Export
+  // Variants" (from that same exam's Exam Variants section) links here
+  // without this param, so it keeps the full variant-picking flow.
+  const originalOnly = searchParams.get('scope') === 'original'
   const [exams, setExams] = useState([])
   const [selectedExamId, setSelectedExamId] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -168,6 +176,15 @@ export default function ExportsPage() {
 
   return (
     <div className={styles.page}>
+      {selectedExamId && (
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Exam Details', to: `/exams/${selectedExamId}` },
+            { label: 'Export' },
+          ]}
+        />
+      )}
+
       <header className={styles.header}>
         <h1 className={styles.title}>Export Exam</h1>
         <p className={styles.description}>
@@ -287,14 +304,26 @@ export default function ExportsPage() {
           <li className={styles.step}>
             <div className={styles.stepNum}>2</div>
             <div className={styles.stepBody}>
-              <h2 className={styles.stepTitle}>Choose a variant &amp; download</h2>
-              <p className={styles.stepHint}>
-                Each variant is a separately shuffled version of this exam's questions and answer choices,
-                generated so students sitting side-by-side don't have matching papers. Pick the variant
-                whose instructor answer key you need, then download it as PDF or DOCX.
-              </p>
-
-              <ExamExportPanel examId={selectedExamId} />
+              {originalOnly ? (
+                <>
+                  <h2 className={styles.stepTitle}>Download the original exam</h2>
+                  <p className={styles.stepHint}>
+                    Downloads the original exam as it was built, before any variant shuffling, as an
+                    instructor copy with the answer key included.
+                  </p>
+                  <ExamOriginalExportPanel examId={selectedExamId} />
+                </>
+              ) : (
+                <>
+                  <h2 className={styles.stepTitle}>Choose a variant &amp; download</h2>
+                  <p className={styles.stepHint}>
+                    Each variant is a separately shuffled version of this exam's questions and answer choices,
+                    generated so students sitting side-by-side don't have matching papers. Pick the variant
+                    whose instructor answer key you need, then download it as PDF or DOCX.
+                  </p>
+                  <ExamExportPanel examId={selectedExamId} />
+                </>
+              )}
             </div>
           </li>
         </ol>

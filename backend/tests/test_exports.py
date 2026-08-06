@@ -122,6 +122,22 @@ def _happy_db() -> AsyncMock:
     return mock_db
 
 
+ORIGINAL_EXAM_META = {
+    "exam_id": 10,
+    "exam_title": "Midterm Exam",
+    "instructions": "Answer all questions carefully.",
+    "exam_date": date(2026, 10, 15),
+    "total_marks": Decimal("100.00"),
+}
+
+
+def _happy_original_db() -> AsyncMock:
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = ORIGINAL_EXAM_META
+    mock_db.fetch.return_value = QUESTION_ROWS
+    return mock_db
+
+
 # ---------------------------------------------------------------------------
 # Authentication & authorisation
 # ---------------------------------------------------------------------------
@@ -321,6 +337,103 @@ class TestExportDOCX:
                 headers=INSTRUCTOR_HEADERS,
             )
         assert response.content[:2] == b"PK"
+
+
+# ---------------------------------------------------------------------------
+# Original (unshuffled) exam export
+# ---------------------------------------------------------------------------
+
+class TestExportOriginalAuth:
+    def test_unauthenticated_pdf_returns_403(self, client):
+        response = client.get("/api/v1/exports/10/original/pdf")
+        assert response.status_code == 403
+
+    def test_unauthenticated_docx_returns_403(self, client):
+        response = client.get("/api/v1/exports/10/original/docx")
+        assert response.status_code == 403
+
+    def test_other_instructor_pdf_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/original/pdf",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
+
+
+class TestExportOriginalNotFound:
+    def test_pdf_returns_404_when_exam_missing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/999/original/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 404
+
+    def test_docx_returns_422_when_no_questions(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = ORIGINAL_EXAM_META
+        mock_db.fetch.return_value = []
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exports/10/original/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 422
+
+
+class TestExportOriginalPDF:
+    def test_returns_200_with_pdf_content(self, client):
+        with db_override(_happy_original_db()):
+            response = client.get(
+                "/api/v1/exports/10/original/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/pdf")
+        assert response.content[:4] == b"%PDF"
+
+    def test_filename_says_original_not_a_variant_label(self, client):
+        with db_override(_happy_original_db()):
+            response = client.get(
+                "/api/v1/exports/10/original/pdf",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        disposition = response.headers["content-disposition"]
+        assert "exam_10_original_instructor_key.pdf" in disposition
+
+    def test_does_not_query_variant_labels(self, client):
+        """The original exam has no variant_id, so unlike a variant export,
+        this must not need a second fetch() call for sequential labeling."""
+        mock_db = _happy_original_db()
+        with db_override(mock_db):
+            client.get("/api/v1/exports/10/original/pdf", headers=INSTRUCTOR_HEADERS)
+        assert mock_db.fetch.call_count == 1
+
+
+class TestExportOriginalDOCX:
+    def test_returns_200_with_docx_content(self, client):
+        with db_override(_happy_original_db()):
+            response = client.get(
+                "/api/v1/exports/10/original/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        assert response.status_code == 200
+        assert "wordprocessingml" in response.headers["content-type"]
+        assert response.content[:2] == b"PK"
+
+    def test_filename_says_original(self, client):
+        with db_override(_happy_original_db()):
+            response = client.get(
+                "/api/v1/exports/10/original/docx",
+                headers=INSTRUCTOR_HEADERS,
+            )
+        disposition = response.headers["content-disposition"]
+        assert "exam_10_original_instructor_key.docx" in disposition
 
 
 # ---------------------------------------------------------------------------
