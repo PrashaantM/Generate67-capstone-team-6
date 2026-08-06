@@ -2,10 +2,13 @@
 Respondus CSV parser for question bank import.
 
 Columns, in this fixed order (no header row): Type, Title/ID, Points,
-Question Wording, Correct Answer, Choice 1 through Choice 10, the feedback
-columns, Topic, Difficulty Level, and Meta 1 through Meta 4. Only the first
-15 columns (Type through Choice 10) are ever read; everything after that is
-discarded without validation, same as Title/ID and Points.
+Question Wording, Correct Answer, Choice 1 through Choice 10, Feedback 1
+through Feedback 10, Topic, Difficulty Level, and Meta 1 through Meta 4.
+Title/ID and Topic/Difficulty Level/Meta 1-4 are still discarded without
+validation; Points and Feedback N (paired positionally with Choice N) are
+read the same way build_respondus_csv writes them. This format has no
+column for general (~/@) feedback -- only per-choice feedback survives,
+matching the real Respondus CSV layout.
 
 Type codes differ from the text format: MC, TF, MR, FB, ES. MC, TF, MR,
 and FB (fill in the blank → short_answer) are supported here. ES (essay),
@@ -46,6 +49,24 @@ from app.schemas.questions import (
 
 _SUPPORTED_TYPES = ("MC", "TF", "MR", "FB")
 _CHOICE_COUNT = 10
+_FEEDBACK_COUNT = 10
+
+
+def _parse_points_field(raw: str) -> tuple[Optional[float], Optional[str]]:
+    """Returns (points, warning). A blank field is fine (no points set); a
+    non-blank field that isn't a valid non-negative number is ignored with
+    a warning rather than invalidating the whole row, matching how a
+    malformed "Points:" line is handled in the text format."""
+    stripped = raw.strip()
+    if not stripped:
+        return None, None
+    try:
+        value = float(stripped)
+    except ValueError:
+        return None, f"Points {raw!r} is not a valid number and was ignored"
+    if value < 0:
+        return None, f"Points {raw!r} must be zero or greater and was ignored"
+    return value, None
 
 
 def _letter_or_number_to_index(token: str, option_count: int) -> Optional[int]:
@@ -121,11 +142,19 @@ def _finalize_record(
     difficulty: Literal["easy", "medium", "hard"],
 ) -> ParsedQuestionBlock:
     type_code = fields[0].strip().upper() if len(fields) > 0 else ""
+    points_raw = fields[2] if len(fields) > 2 else ""
     question_text = fields[3].strip() if len(fields) > 3 else ""
     correct_raw = fields[4].strip() if len(fields) > 4 else ""
     raw_choices = [
         fields[5 + i].strip() if len(fields) > 5 + i else "" for i in range(_CHOICE_COUNT)
     ]
+    raw_feedbacks = [
+        fields[5 + _CHOICE_COUNT + i].strip() if len(fields) > 5 + _CHOICE_COUNT + i else ""
+        for i in range(_FEEDBACK_COUNT)
+    ]
+
+    points, points_warning = _parse_points_field(points_raw)
+    warnings = [points_warning] if points_warning else []
 
     if type_code not in _SUPPORTED_TYPES:
         return ParsedQuestionBlock(
@@ -171,6 +200,7 @@ def _finalize_record(
                 AcceptedAnswerCreate(answer_text=text).model_dump()
                 for text in accepted_texts
             ],
+            "points": points,
         }
         try:
             payload = QuestionCreate.model_validate(payload_data)
@@ -191,7 +221,11 @@ def _finalize_record(
             ),
         }
         return ParsedQuestionBlock(
-            row=position, payload=payload, source_meta=source_meta, issues=[]
+            row=position,
+            payload=payload,
+            source_meta=source_meta,
+            issues=[],
+            warnings=warnings,
         )
 
     if type_code == "TF":
@@ -227,6 +261,7 @@ def _finalize_record(
             issues=["MR requires at least two correct answers"],
         )
 
+    option_feedbacks = raw_feedbacks[: len(options)]
     payload_data = {
         "question_text": question_text,
         "difficulty": difficulty,
@@ -234,8 +269,12 @@ def _finalize_record(
         "learning_outcome": None,
         "status": "active",
         "question_type": stored_type,
-        "answer_options": [AnswerOptionCreate(option_text=text) for text in options],
+        "answer_options": [
+            AnswerOptionCreate(option_text=text, feedback=feedback or None)
+            for text, feedback in zip(options, option_feedbacks)
+        ],
         "correct_option_indices": correct_indices,
+        "points": points,
     }
 
     try:
@@ -252,7 +291,13 @@ def _finalize_record(
         "notes": f"Imported from Respondus CSV file. This is question {position}.",
     }
 
-    return ParsedQuestionBlock(row=position, payload=payload, source_meta=source_meta, issues=[])
+    return ParsedQuestionBlock(
+        row=position,
+        payload=payload,
+        source_meta=source_meta,
+        issues=[],
+        warnings=warnings,
+    )
 
 
 def parse_question_respondus_csv(
