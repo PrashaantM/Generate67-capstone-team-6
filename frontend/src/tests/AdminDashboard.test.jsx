@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminDashboard from '../pages/AdminDashboard'
@@ -80,53 +80,13 @@ describe('AdminDashboard', () => {
     expect(screen.queryByText(/Privacy compliance/)).toBeNull()
     expect(screen.getByText('Instructor accounts').closest('a')).toBeNull()
     expect(screen.getByText('Audit events').closest('a')).toBeNull()
-    expect(screen.getByRole('navigation', { name: 'Admin shortcuts' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Instructor Accounts' })).toHaveAttribute(
-      'href',
-      '/admin/instructors',
-    )
-    expect(screen.getByRole('link', { name: 'Audit Logs' })).toHaveAttribute(
-      'href',
-      '/admin/audit-logs',
-    )
+    // The Overview heading no longer carries Instructor Accounts / Audit Logs
+    // shortcut buttons — those live in the sidebar nav only.
+    expect(screen.queryByRole('navigation', { name: 'Admin shortcuts' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Instructor Accounts' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Audit Logs' })).toBeNull()
     expect(screen.getByText('admin.instructor.create')).toBeInTheDocument()
     expect(screen.getByText('admin@example.com')).toBeInTheDocument()
-  })
-
-  it('retries stats with context=retry after a failed load', async () => {
-    client.get.mockImplementation((url) => {
-      if (url === '/admin/stats') {
-        return Promise.reject({ response: { data: { detail: 'Stats unavailable' } } })
-      }
-      return Promise.resolve({ data: { logs: [] } })
-    })
-
-    renderDashboard()
-    expect(await screen.findByText('Stats unavailable')).toBeInTheDocument()
-
-    client.get.mockImplementation((url, config) => {
-      if (url === '/admin/stats') {
-        expect(config?.params?.context).toBe('retry')
-        return Promise.resolve({
-          data: {
-            instructor_count: 2,
-            pending_count: 0,
-            active_count: 2,
-            inactive_count: 0,
-            active_course_count: 1,
-            exam_count: 1,
-            result_row_count: 0,
-            audit_event_count: 3,
-          },
-        })
-      }
-      return Promise.resolve({ data: { logs: [] } })
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry stats' }))
-    await waitFor(() => {
-      expect(screen.getByText('2')).toBeInTheDocument()
-    })
   })
 
   it('shows feedback and retry when recent activity fails to load', async () => {
@@ -195,7 +155,103 @@ describe('AdminDashboard', () => {
     })
   })
 
-  it('shows feedback and retry when stats fail to load', async () => {
+  it('renders legitimate zero stats as "0", not an unavailable placeholder', async () => {
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') {
+        return Promise.resolve({
+          data: {
+            instructor_count: 0,
+            pending_count: 0,
+            active_count: 0,
+            inactive_count: 0,
+            active_course_count: 0,
+            exam_count: 0,
+            result_row_count: 0,
+            audit_event_count: 0,
+          },
+        })
+      }
+      return Promise.resolve({ data: { logs: [] } })
+    })
+
+    renderDashboard()
+
+    const usage = await screen.findByRole('region', { name: 'System usage' })
+    await waitFor(() => {
+      expect(within(usage).getAllByText('0')).toHaveLength(5)
+    })
+    expect(within(usage).queryByText('—')).toBeNull()
+    expect(within(usage).getByText(/0 pending/)).toBeInTheDocument()
+  })
+
+  it('falls back to a placeholder for missing, null, or malformed stat fields', async () => {
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') {
+        return Promise.resolve({
+          data: {
+            instructor_count: 4,
+            pending_count: 1,
+            active_count: 2,
+            inactive_count: 1,
+            // active_course_count omitted entirely (partial response)
+            exam_count: null,
+            result_row_count: 'not-a-number',
+            audit_event_count: 42,
+          },
+        })
+      }
+      return Promise.resolve({ data: { logs: [] } })
+    })
+
+    renderDashboard()
+
+    const usage = await screen.findByRole('region', { name: 'System usage' })
+    await waitFor(() => {
+      expect(within(usage).getByText('4')).toBeInTheDocument()
+    })
+    expect(within(usage).getByText('42')).toBeInTheDocument()
+    // Missing, null, and non-numeric fields all degrade to the same placeholder
+    // rather than crashing or rendering "NaN"/"undefined".
+    expect(within(usage).getAllByText('—')).toHaveLength(3)
+    expect(within(usage).queryByText('NaN')).toBeNull()
+  })
+
+  it('shows a loading state before stats resolve, then replaces it with data', async () => {
+    let resolveStats
+    const pendingStats = new Promise((resolve) => {
+      resolveStats = resolve
+    })
+    client.get.mockImplementation((url) => {
+      if (url === '/admin/stats') return pendingStats
+      return Promise.resolve({ data: { logs: [] } })
+    })
+
+    renderDashboard()
+
+    const usage = screen.getByRole('region', { name: 'System usage' })
+    expect(within(usage).getByText(/Loading…/)).toBeInTheDocument()
+    expect(within(usage).getAllByText('—').length).toBeGreaterThan(0)
+
+    resolveStats({
+      data: {
+        instructor_count: 3,
+        pending_count: 0,
+        active_count: 3,
+        inactive_count: 0,
+        active_course_count: 2,
+        exam_count: 5,
+        result_row_count: 9,
+        audit_event_count: 1,
+      },
+    })
+
+    await waitFor(() => {
+      expect(within(usage).queryByText(/Loading…/)).toBeNull()
+      expect(within(usage).getByText('3')).toBeInTheDocument()
+    })
+  })
+
+  it('shows an error state with placeholders (not stale data) when stats fail, then recovers on retry', async () => {
     client.get.mockImplementation((url) => {
       if (url === '/admin/stats') {
         return Promise.reject({ response: { data: { detail: 'Stats unavailable' } } })
@@ -206,10 +262,13 @@ describe('AdminDashboard', () => {
     renderDashboard()
 
     expect(await screen.findByText('Stats unavailable')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry stats' })).toBeInTheDocument()
+    const usage = screen.getByRole('region', { name: 'System usage' })
+    expect(within(usage).getAllByText('—').length).toBe(5)
+    expect(within(usage).getByText('Unavailable')).toBeInTheDocument()
 
-    client.get.mockImplementation((url) => {
+    client.get.mockImplementation((url, config) => {
       if (url === '/admin/stats') {
+        expect(config?.params?.context).toBe('retry')
         return Promise.resolve({
           data: {
             instructor_count: 2,
@@ -228,7 +287,8 @@ describe('AdminDashboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry stats' }))
     await waitFor(() => {
-      expect(screen.getByText('2')).toBeInTheDocument()
+      expect(screen.queryByText('Stats unavailable')).toBeNull()
+      expect(within(usage).getByText('2')).toBeInTheDocument()
     })
   })
 })

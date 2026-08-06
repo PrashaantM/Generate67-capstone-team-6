@@ -8,7 +8,8 @@ import styles from './AdminDashboard.module.css'
 
 function formatCount(value) {
   if (value == null) return '—'
-  return Number(value).toLocaleString()
+  const num = Number(value)
+  return Number.isFinite(num) ? num.toLocaleString() : '—'
 }
 
 function StatTile({ label, value, sub }) {
@@ -76,19 +77,7 @@ export default function AdminDashboard() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.titleBlock}>
-          <h1>Administrator Overview</h1>
-        </div>
-        <nav className={styles.headerNav} aria-label="Admin shortcuts">
-          <Link className={styles.headerNavLink} to="/admin/instructors">
-            Instructor Accounts
-          </Link>
-          <Link className={styles.headerNavLink} to="/admin/audit-logs">
-            Audit Logs
-          </Link>
-        </nav>
-      </header>
+      <h1 className={styles.title}>Administrator Overview</h1>
 
       {error && (
         <div className={styles.feedback} role="alert">
@@ -123,9 +112,9 @@ export default function AdminDashboard() {
             sub="Not archived"
           />
           <StatTile
-            label="Result rows"
+            label="Imported results"
             value={formatCount(stats?.result_row_count)}
-            sub="Imported student results"
+            sub="Student exam result records"
           />
         </div>
       </section>

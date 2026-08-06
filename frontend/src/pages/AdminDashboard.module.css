@@ -4,26 +4,12 @@
   gap: 20px;
 }
 
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.titleBlock h1 {
+.title {
   margin: 0;
   font-size: 1.75rem;
   font-weight: 700;
   color: var(--text);
   letter-spacing: -0.02em;
-}
-
-.description {
-  margin: 0.5rem 0 0;
-  font-size: 0.9rem;
-  color: var(--text-2);
-  max-width: 42rem;
 }
 
 .error {
@@ -72,34 +58,6 @@
   gap: 12px;
 }
 
-.headerNav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.headerNavLink {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: border-color 140ms ease, color 140ms ease;
-}
-
-.headerNavLink:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -126,12 +84,6 @@
   margin-bottom: 0;
 }
 
-.sectionHint {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--text-2);
-}
-
 .statGrid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -146,17 +98,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-2, var(--bg));
-}
-
-.statTileLink {
-  text-decoration: none;
-  color: inherit;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.statTileLink:hover {
-  border-color: var(--primary);
-  background: var(--surface-selected, var(--primary-light));
 }
 
 .statLabel {
