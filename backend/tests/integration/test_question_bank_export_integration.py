@@ -332,6 +332,19 @@ def test_bulk_export_excludes_banks_with_no_exportable_questions(
         assert not any(name.startswith("Empty Export Bank") for name in names)
 
 
+def test_bulk_export_rejects_when_every_selected_bank_is_empty(
+    api_client, instructor_user, empty_bank_in_same_course
+):
+    response = api_client.get(
+        "/api/v1/banks/exports/bulk",
+        headers=auth_headers(instructor_user),
+        params={"bank_ids": str(empty_bank_in_same_course), "format": "aiken"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "No exportable questions found in the selected banks"
+
+
 @pytest.fixture
 def bank_in_other_course(db_connection, instructor_user):
     """A bank in a different course than bank_with_export_questions, owned by

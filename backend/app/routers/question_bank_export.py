@@ -266,6 +266,12 @@ async def export_question_banks_bulk(
             )
             zip_file.writestr(entry_name, content_bytes)
 
+    if total_included_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No exportable questions found in the selected banks",
+        )
+
     zip_name_source = course_name if course_id is not None else "All Courses"
     zip_filename = _export_filename(zip_name_source, total_included_count, export_format, "zip")
     headers = {"Content-Disposition": f'attachment; filename="{zip_filename}"'}
