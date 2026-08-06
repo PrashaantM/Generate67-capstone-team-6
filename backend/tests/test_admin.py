@@ -373,6 +373,10 @@ class TestAdminStats:
         "pending_count": 2,
         "active_count": 2,
         "inactive_count": 1,
+        "active_course_count": 3,
+        "exam_count": 12,
+        "result_row_count": 40,
+        "audit_event_count": 99,
     }
 
     def test_admin_gets_stats(self, client):
@@ -384,6 +388,9 @@ class TestAdminStats:
         body = response.json()
         assert body["instructor_count"] == 5
         assert body["pending_count"] == 2
+        assert body["active_course_count"] == 3
+        assert body["exam_count"] == 12
+        assert body["result_row_count"] == 40
 
     def test_instructor_cannot_access_stats(self, client):
         response = client.get("/api/v1/admin/stats", headers=INSTRUCTOR_HEADERS)

@@ -622,12 +622,49 @@ async def get_admin_stats(
     row = await db.fetchrow(
         """
         SELECT
-            COUNT(*)                                                       AS instructor_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NULL)     AS pending_count,
-            COUNT(*) FILTER (WHERE is_active = TRUE AND activated_at IS NOT NULL) AS active_count,
-            COUNT(*) FILTER (WHERE is_active = FALSE)                      AS inactive_count
-        FROM "user"
-        WHERE role = 'instructor'
+            (
+                SELECT COUNT(*)
+                FROM "user"
+                WHERE role = 'instructor'
+            ) AS instructor_count,
+            (
+                SELECT COUNT(*)
+                FROM "user"
+                WHERE role = 'instructor'
+                  AND is_active = TRUE
+                  AND activated_at IS NULL
+            ) AS pending_count,
+            (
+                SELECT COUNT(*)
+                FROM "user"
+                WHERE role = 'instructor'
+                  AND is_active = TRUE
+                  AND activated_at IS NOT NULL
+            ) AS active_count,
+            (
+                SELECT COUNT(*)
+                FROM "user"
+                WHERE role = 'instructor'
+                  AND is_active = FALSE
+            ) AS inactive_count,
+            (
+                SELECT COUNT(*)
+                FROM course
+                WHERE status = 'active'
+            ) AS active_course_count,
+            (
+                SELECT COUNT(*)
+                FROM exam
+                WHERE status <> 'archived'
+            ) AS exam_count,
+            (
+                SELECT COUNT(*)
+                FROM student_exam_result
+            ) AS result_row_count,
+            (
+                SELECT COUNT(*)
+                FROM audit_log
+            ) AS audit_event_count
         """
     )
     return dict(row)
