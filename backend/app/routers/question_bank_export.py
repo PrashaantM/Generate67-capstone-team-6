@@ -1,6 +1,7 @@
 """
-Question bank export — download a bank's questions as AIKEN, Blackboard, or
-Respondus (txt/rtf/docx/csv), or download every bank in a course as one zip.
+Question bank export — download a bank's questions as AIKEN, Blackboard,
+Respondus (txt/rtf/docx/csv), or Printable (pdf/docx), or download every
+bank in a course as one zip.
 
 Endpoints
 ---------
@@ -28,7 +29,10 @@ _MEDIA_TYPES = {
     "rtf": "application/rtf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "csv": "text/csv",
+    "pdf": "application/pdf",
 }
+
+_PRINTABLE_EXTENSIONS = {"pdf", "docx"}
 
 _UNSAFE_FILENAME_CHARS_RE = re.compile(r"[^A-Za-z0-9 _.-]")
 
@@ -51,23 +55,32 @@ def _validate_format_extension(export_format: str, extension: str) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"{export_format} exports are always .txt",
         )
+    if export_format == "printable" and extension not in _PRINTABLE_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="printable exports are .pdf or .docx",
+        )
 
 
 @router.get("/{bank_id}/export")
 async def export_question_bank(
     bank_id: int,
-    export_format: Literal["aiken", "blackboard", "respondus"] = Query(alias="format"),
+    export_format: Literal["aiken", "blackboard", "respondus", "printable"] = Query(
+        alias="format"
+    ),
     status_filter: Literal["active", "archived", "all"] = Query(
         default="active", alias="status"
     ),
-    extension: Literal["txt", "rtf", "docx", "csv"] = "txt",
+    extension: Literal["txt", "rtf", "docx", "csv", "pdf"] = "txt",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """Download a question bank's questions in the requested format.
 
     AIKEN and Blackboard are always .txt. Respondus accepts txt/rtf/docx/csv.
-    Works on archived banks -- exporting isn't a mutation.
+    Printable accepts pdf/docx and is the only format that includes
+    short_answer/cloze questions. Works on archived banks -- exporting isn't
+    a mutation.
     """
     _validate_format_extension(export_format, extension)
 
@@ -94,7 +107,9 @@ async def export_question_bank(
         db=db,
     )
 
-    content_bytes, included_count = render_export(export_format, extension, questions)
+    content_bytes, included_count = render_export(
+        export_format, extension, questions, title=bank_row["bank_name"]
+    )
 
     filename = _export_filename(bank_row["bank_name"], included_count, export_format, extension)
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
@@ -110,11 +125,13 @@ async def export_question_bank(
 async def export_question_banks_bulk(
     bank_ids: str,
     course_id: int | None = None,
-    export_format: Literal["aiken", "blackboard", "respondus"] = Query(alias="format"),
+    export_format: Literal["aiken", "blackboard", "respondus", "printable"] = Query(
+        alias="format"
+    ),
     status_filter: Literal["active", "archived", "all"] = Query(
         default="active", alias="status"
     ),
-    extension: Literal["txt", "rtf", "docx", "csv"] = "txt",
+    extension: Literal["txt", "rtf", "docx", "csv", "pdf"] = "txt",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -221,7 +238,9 @@ async def export_question_banks_bulk(
                 db=db,
             )
 
-            content_bytes, included_count = render_export(export_format, extension, questions)
+            content_bytes, included_count = render_export(
+                export_format, extension, questions, title=bank_row["bank_name"]
+            )
             total_included_count += included_count
 
             filename = _export_filename(
