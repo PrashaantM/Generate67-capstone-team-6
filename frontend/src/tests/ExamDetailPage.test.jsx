@@ -251,7 +251,7 @@ describe('ExamDetailPage', () => {
       target: { value: 'Answer every question.' },
     })
 
-    const saveButton = screen.getByRole('button', { name: 'Save' })
+    const saveButton = screen.getByRole('button', { name: 'Save & Exit' })
     expect(saveButton).toBeEnabled()
     fireEvent.click(saveButton)
 
@@ -271,7 +271,7 @@ describe('ExamDetailPage', () => {
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Archived Midterm' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
@@ -291,7 +291,7 @@ describe('ExamDetailPage', () => {
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Duplicate title' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
   })
@@ -303,41 +303,41 @@ describe('ExamDetailPage', () => {
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
     expect(screen.getByLabelText('Instructions')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save & Exit' })).toBeDisabled()
   })
 
-  it('always shows exactly Cancel and Save for a draft exam, regardless of how it was reached', async () => {
+  it('always shows exactly Delete Draft & Exit and Save & Exit for a draft exam, regardless of how it was reached', async () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete Draft & Exit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save & Exit' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Discard Changes' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Save & Continue Later/ })).not.toBeInTheDocument()
   })
 
-  it('deletes the exam and returns to Course Details when Cancel is clicked', async () => {
+  it('deletes the exam and returns to Course Details when Delete Draft & Exit is clicked', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true))
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Draft & Exit' }))
 
     await waitFor(() => expect(deleteExam).toHaveBeenCalledWith('5'))
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
-  it('does not delete the exam when Cancel is declined', async () => {
+  it('does not delete the exam when Delete Draft & Exit is declined', async () => {
     vi.stubGlobal('confirm', vi.fn(() => false))
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Draft & Exit' }))
 
     expect(deleteExam).not.toHaveBeenCalled()
   })
 
-  it('leaves a draft persisted when the user navigates away via the breadcrumb instead of Cancel', async () => {
+  it('leaves a draft persisted when the user navigates away via the breadcrumb instead of Delete Draft & Exit', async () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
@@ -347,14 +347,14 @@ describe('ExamDetailPage', () => {
     expect(deleteExam).not.toHaveBeenCalled()
   })
 
-  it('saves dirty metadata then returns to Course Details on Save', async () => {
+  it('saves dirty metadata then returns to Course Details on Save & Exit', async () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Untitled Exam Renamed' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
@@ -368,13 +368,13 @@ describe('ExamDetailPage', () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
     expect(updateExam).not.toHaveBeenCalled()
   })
 
-  it('persists unsaved question mark edits before returning to Course Details on Save', async () => {
+  it('persists unsaved question mark edits before returning to Course Details on Save & Exit', async () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     await screen.findByText('Attached question')
@@ -383,7 +383,7 @@ describe('ExamDetailPage', () => {
     const marksInput = within(row).getByDisplayValue('1')
     fireEvent.change(marksInput, { target: { value: '5' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     await waitFor(() => {
       expect(updateExamQuestion).toHaveBeenCalledWith('5', 900, {

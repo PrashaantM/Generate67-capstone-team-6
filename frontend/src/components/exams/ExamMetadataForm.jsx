@@ -21,6 +21,8 @@ export default function ExamMetadataForm ({
   onSave,
   onCancel,
   onRetryTotalMarksSync,
+  saveLabel = 'Save & Exit',
+  cancelLabel = 'Delete Draft & Exit',
 }) {
   return (
     <section className={`${styles.panel} ${styles.metadataPanel}`}>
@@ -107,7 +109,7 @@ export default function ExamMetadataForm ({
             onClick={onCancel}
             disabled={!isDraft || deletingDraft}
           >
-            {deletingDraft ? 'Discarding...' : 'Cancel'}
+            {deletingDraft ? 'Deleting...' : cancelLabel}
           </button>
           <button
             type="button"
@@ -115,7 +117,7 @@ export default function ExamMetadataForm ({
             onClick={onSave}
             disabled={!isDraft || savingMetadata || saving || deletingDraft}
           >
-            {savingMetadata ? 'Saving...' : 'Save'}
+            {savingMetadata ? 'Saving...' : saveLabel}
           </button>
         </div>
       </div>
