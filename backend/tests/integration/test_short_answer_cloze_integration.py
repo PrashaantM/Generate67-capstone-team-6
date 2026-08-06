@@ -103,10 +103,6 @@ def test_short_answer_not_in_exam_available_questions(
         )
         offering_id = cursor.fetchone()[0]
         cursor.execute(
-            "INSERT INTO offering_question_bank (offering_id, bank_id) VALUES (%s, %s)",
-            (offering_id, bank_id),
-        )
-        cursor.execute(
             "INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status) "
             "VALUES (%s, %s, 'SA Gate Exam', 10, 'draft') RETURNING exam_id",
             (offering_id, instructor_user),
@@ -466,10 +462,6 @@ def test_auto_generate_skips_short_answer_and_cloze_in_pools(
             (course_id,),
         )
         offering_id = cursor.fetchone()[0]
-        cursor.execute(
-            "INSERT INTO offering_question_bank (offering_id, bank_id) VALUES (%s, %s)",
-            (offering_id, bank_id),
-        )
         cursor.execute(
             "INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status) "
             "VALUES (%s, %s, 'AutoGen FillIn Gate', 1, 'draft') RETURNING exam_id",
