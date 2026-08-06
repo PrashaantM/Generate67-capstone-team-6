@@ -760,8 +760,15 @@ async def list_audit_logs(
         clauses.append(f"action = ${len(params)}")
 
     if actor_email and actor_email.strip():
-        # Parameterized LIKE with escaped wildcards: user %/_ cannot widen matches.
-        escaped = _escape_like_pattern(actor_email.strip().lower())
+        # Cap length and escape LIKE wildcards so user input cannot widen matches
+        # or abuse oversized patterns. Values stay parameterized ($N).
+        cleaned_email = actor_email.strip().lower()
+        if len(cleaned_email) > 254:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="actor_email must be at most 254 characters.",
+            )
+        escaped = _escape_like_pattern(cleaned_email)
         params.append(f"%{escaped}%")
         clauses.append(
             f"LOWER(COALESCE(actor_email, '')) LIKE ${len(params)} ESCAPE '\\'"

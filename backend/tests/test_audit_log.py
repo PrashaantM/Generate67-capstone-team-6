@@ -342,6 +342,15 @@ def test_admin_audit_logs_escapes_like_wildcards_in_actor_email(client):
     assert response.json()["total"] == 0
 
 
+def test_admin_audit_logs_rejects_oversized_actor_email(client):
+    response = client.get(
+        "/api/v1/admin/audit-logs",
+        params={"actor_email": "a" * 255, "limit": 5},
+        headers=_admin_headers(),
+    )
+    assert response.status_code == 422
+
+
 def test_admin_audit_logs_rejects_unsafe_action_filter(client):
     response = client.get(
         "/api/v1/admin/audit-logs",
