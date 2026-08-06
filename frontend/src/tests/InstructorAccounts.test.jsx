@@ -4,11 +4,13 @@ import { it, describe, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import InstructorAccounts from '../pages/InstructorAccounts'
 import { AuthProvider } from '../context/AuthContext'
+import { NotificationProvider } from '../context/NotificationContext'
 import client from '../api/client'
 
 vi.mock('../api/client', () => ({
-  default: { get: vi.fn(), post: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
 }))
 
 const INSTRUCTORS = [
@@ -53,9 +55,11 @@ const INSTRUCTORS = [
 function renderPage() {
   render(
     <MemoryRouter>
-      <AuthProvider>
-        <InstructorAccounts />
-      </AuthProvider>
+      <NotificationProvider>
+        <AuthProvider>
+          <InstructorAccounts />
+        </AuthProvider>
+      </NotificationProvider>
     </MemoryRouter>
   )
 }
@@ -107,7 +111,8 @@ it('shows Inactive badge for deactivated instructor', async () => {
 it('shows error when API fails', async () => {
   client.get.mockRejectedValueOnce(new Error('Network error'))
   renderPage()
-  expect(await screen.findByText(/failed to load/i)).toBeInTheDocument()
+  expect(await screen.findByText(/could not load instructor accounts/i)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
 
 // ── filter tabs ──

@@ -1,7 +1,8 @@
 import React from "react"
 import { useEffect, useReducer, useState } from 'react'
-import client from '../api/client'
+import client, { getBackendErrorMessage } from '../api/client'
 import Tabs from '../components/common/Tabs'
+import { useNotify } from '../context/NotificationContext'
 import { deriveAccountStatus, ACCOUNT_STATUS_FILTER_OPTIONS } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
 
@@ -336,8 +337,7 @@ function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
       onDeleted(instructor.user_id)
       onClose()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setServerError(detail || 'Failed to delete account. Please try again.')
+      setServerError(getBackendErrorMessage(err, 'Could not delete account. Please try again.'))
     } finally {
       setDeleting(false)
     }
@@ -369,6 +369,7 @@ function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
 }
 
 export default function InstructorAccounts() {
+  const notify = useNotify()
   const [instructors, setInstructors] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -380,20 +381,34 @@ export default function InstructorAccounts() {
   const [deleteConfirmInstructor, setDeleteConfirmInstructor] = useState(null)
   const [resendingId, setResendingId] = useState(null)
 
-  useEffect(() => {
+  function loadInstructors() {
+    setLoading(true)
+    setError(null)
     client
       .get('/admin/users')
       .then((res) => setInstructors(res.data))
-      .catch(() => setError('Failed to load instructor accounts'))
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load instructor accounts.')
+        setError(message)
+        notify.error(message)
+      })
       .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    loadInstructors()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, [])
 
   function handleCreated(newInstructor) {
     setInstructors((prev) => [newInstructor, ...prev])
     if (!newInstructor.activation_email_sent) {
-      setError(
-        `Account created, but the activation email to ${newInstructor.email} failed to send. Use "Resend Activation" below.`
-      )
+      const message = `Account created, but the activation email to ${newInstructor.email} failed to send. Use Resend Activation.`
+      setError(message)
+      notify.warning(message)
+    } else {
+      setError(null)
+      notify.success(`Instructor invited: ${newInstructor.email}`)
     }
   }
 
@@ -403,6 +418,7 @@ export default function InstructorAccounts() {
 
   function handleDeleted(userId) {
     setInstructors((prev) => prev.filter((i) => i.user_id !== userId))
+    notify.success('Instructor account deleted.')
   }
 
   async function handleSetActive(inst, active) {
@@ -410,13 +426,19 @@ export default function InstructorAccounts() {
     try {
       const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: active })
       handleUpdated(res.data)
+      setError(null)
+      notify.success(
+        active
+          ? `${inst.first_name} ${inst.last_name} activated.`
+          : `${inst.first_name} ${inst.last_name} deactivated.`,
+      )
     } catch (err) {
-      const detail = err.response?.data?.detail
-      if (err.response?.status === 403) {
-        setError('Session expired or insufficient permissions. Please log out and back in.')
-      } else {
-        setError(detail || 'Failed to update account status.')
-      }
+      const message =
+        err.response?.status === 403
+          ? 'Session expired or insufficient permissions. Please log out and back in.'
+          : getBackendErrorMessage(err, 'Could not update account status.')
+      setError(message)
+      notify.error(message)
     } finally {
       setTogglingId(null)
     }
@@ -427,13 +449,17 @@ export default function InstructorAccounts() {
     try {
       const res = await client.post(`/admin/users/${inst.user_id}/resend-activation`)
       if (!res.data.activation_email_sent) {
-        setError(`Resend failed for ${inst.email}. Check the email service configuration.`)
+        const message = `Resend failed for ${inst.email}. Check the email service configuration.`
+        setError(message)
+        notify.error(message)
       } else {
         setError(null)
+        notify.success(`Activation email resent to ${inst.email}.`)
       }
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(detail || 'Failed to resend activation email.')
+      const message = getBackendErrorMessage(err, 'Could not resend activation email.')
+      setError(message)
+      notify.error(message)
     } finally {
       setResendingId(null)
     }
@@ -458,7 +484,9 @@ export default function InstructorAccounts() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Instructor Accounts</h1>
-          <p className={styles.subtitle}>Manage user access and permissions (User table)</p>
+          <p className={styles.subtitle}>
+            Invite instructors, track activation, and activate or deactivate access.
+          </p>
         </div>
         <button className={styles.addBtn} onClick={() => setShowModal(true)}>
           + Add Account
@@ -489,7 +517,19 @@ export default function InstructorAccounts() {
         </div>
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {error && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{error}</p>
+          <div className={styles.feedbackActions}>
+            <button type="button" className={styles.retryBtn} onClick={loadInstructors}>
+              Retry
+            </button>
+            <button type="button" className={styles.retryBtn} onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <p className={styles.loading}>Loading…</p>

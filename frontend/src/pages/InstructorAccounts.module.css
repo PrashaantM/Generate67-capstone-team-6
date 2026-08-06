@@ -13,8 +13,8 @@
   flex-wrap: wrap;
 }
 
-.title    { font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; }
-.subtitle { font-size: 13px; color: var(--primary); font-weight: 500; margin-top: 4px; }
+.title    { font-size: 1.75rem; font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin: 0; }
+.subtitle { font-size: 0.9rem; color: var(--text-2); font-weight: 500; margin-top: 0.5rem; max-width: 42rem; }
 
 .addBtn {
   padding: 10px 18px;
@@ -83,9 +83,8 @@
 .tableWrapper {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: var(--shadow-sm);
 }
 
 .table {
@@ -247,7 +246,41 @@
 /* ── misc ── */
 .empty   { text-align: center; padding: 40px 16px; color: var(--text-3); font-size: 13px; }
 .loading { color: var(--text-3); font-size: 13px; }
-.error   { color: var(--red); font-size: 13px; }
+.error   { color: var(--red); font-size: 13px; margin: 0; }
+
+.feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+}
+
+.feedbackActions {
+  display: flex;
+  gap: 8px;
+}
+
+.retryBtn {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retryBtn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
 
 /* ── modal overlay ── */
 .overlay {
