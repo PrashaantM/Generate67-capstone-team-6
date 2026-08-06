@@ -137,17 +137,56 @@
   background: var(--green-light);
 }
 
+/* Left-indented to line up under the option text input above (2rem label
+   + 0.55rem gap = where that input's own text starts), not under the
+   radio/checkbox. */
 .optionFeedbackRow {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) minmax(2.75rem, auto) 2rem;
-  align-items: center;
-  gap: 0.55rem;
   margin: -0.25rem 0 0.5rem;
-  padding: 0 0.25rem;
+  padding: 0 0.25rem 0 calc(2rem + 0.55rem);
 }
 
+.feedbackToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.4rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.feedbackToggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.feedbackToggleArrow {
+  display: inline-block;
+  font-size: 0.7rem;
+  transition: transform 120ms ease;
+}
+
+.feedbackToggleArrowOpen {
+  transform: rotate(90deg);
+}
+
+/* Grows to the full width available in this column (up to a little
+   padding before the next column starts, via optionFeedbackRow's own
+   padding above) and taller as needed -- see autoResizeTextarea, which
+   sets the pixel height directly, so resize is disabled here to avoid a
+   manual drag handle fighting with it. */
 .optionFeedbackInput {
-  grid-column: 2 / 3;
+  display: block;
+  width: 100%;
+  min-height: 2.4rem;
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.6rem;
+  resize: none;
+  overflow: hidden;
   font-size: 0.82rem;
 }
 
@@ -209,20 +248,18 @@
 }
 
 /* Three-column layout at desktop widths: question content, meta settings,
-   and a fixed-width live preview. Implemented as a 2-column outer grid
-   (main content + preview) with the question/meta split as a nested grid
-   inside "main", so the two narrower breakpoints only need to collapse one
-   grid level each (see media queries below) instead of juggling column
-   spans. Each field card reserves a fixed-height error slot below it (shown
-   or not) so a validation message appearing/disappearing never shifts the
-   cards around it. */
-
-/* Flex, not grid, for this outer pairing: a grid row's track height is the
-   tallest item in it, which forced this row to formMain's full height even
-   though previewCard is short and sticky -- leaving a tall empty strip of
-   page background below the card on any question with enough fields to
-   make the two columns' natural heights diverge. Flex items each size to
-   their own content, so the preview column just ends where its card ends. */
+   and a live preview, evenly split across the full page width. Flex, not
+   grid, for this three-way split: a grid row's track height is the tallest
+   item in it, which would force the row to the question column's full
+   height even though previewCard is short and sticky -- leaving a tall
+   empty strip of page background below the card whenever the columns'
+   natural heights diverge (which they do -- the question column has by
+   far the most content). Flex items each size to their own content
+   instead, so the preview column just ends where its card ends, while
+   `flex: 1 1 0%` on all three still keeps their widths exactly even. Each
+   field card reserves a fixed-height error slot below it (shown or not) so
+   a validation message appearing/disappearing never shifts the cards
+   around it. */
 .formGrid {
   display: flex;
   align-items: flex-start;
@@ -230,20 +267,12 @@
   margin-bottom: 1rem;
 }
 
-.formMain {
-  display: grid;
-  grid-template-columns: minmax(18rem, 1fr) minmax(16rem, 1fr);
-  align-items: start;
-  gap: 24px;
-  min-width: 0;
-  flex: 1 1 0%;
-}
-
 .questionColumn {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   min-width: 0;
+  flex: 1 1 0%;
 }
 
 .metaColumn {
@@ -251,14 +280,12 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  flex: 1 1 0%;
 }
 
 .previewColumn {
   min-width: 0;
-  /* Narrower than before (was 380px) -- the preview only ever holds a
-     recap of the fields entered on the left, so it doesn't need as much
-     room as formMain's two columns of actual inputs. */
-  flex: 0 0 320px;
+  flex: 1 1 0%;
 }
 
 .cardRow {
@@ -364,23 +391,6 @@
   overflow-wrap: anywhere;
 }
 
-.previewGeneralFeedback p {
-  margin: 0.25rem 0;
-}
-
-.previewGeneralFeedback {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0.7rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 0.85rem;
-}
-
-.previewGeneralFeedback strong {
-  color: var(--text-1);
-}
-
 .previewTopics,
 .topicList {
   display: flex;
@@ -464,12 +474,20 @@
 }
 
 @media (max-width: 1279px) {
-  .previewColumn {
-    flex-basis: 300px;
+  /* Down to two columns (question + meta side by side), preview wraps to
+     its own full-width row below rather than squeezing into a third
+     narrow column. */
+  .formGrid {
+    flex-wrap: wrap;
   }
 
-  .formMain {
-    grid-template-columns: 1fr;
+  .questionColumn,
+  .metaColumn {
+    flex-basis: calc(50% - 12px);
+  }
+
+  .previewColumn {
+    flex-basis: 100%;
   }
 }
 
@@ -482,6 +500,8 @@
     flex-direction: column;
   }
 
+  .questionColumn,
+  .metaColumn,
   .previewColumn {
     flex-basis: auto;
     width: 100%;
