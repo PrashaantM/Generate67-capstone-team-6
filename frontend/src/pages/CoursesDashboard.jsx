@@ -74,35 +74,47 @@ const HISTORY_RESIZE_CURSORS = {
 const MAX_SIDEBAR_WIDTH = 560
 const COURSE_CODE_LETTER_COUNT = 4
 const COURSE_CODE_DIGIT_COUNT = 3
-const COURSE_CODE_PATTERN = /^[A-Z]{4}\d{3}$/
+const COURSE_CODE_EXAMPLE = 'ENGL 101'
 
-function normalizeCourseCodeInput(value) {
-  const compact = String(value ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-
-  let letters = ''
-  let digits = ''
-
-  for (const character of compact) {
-    if (letters.length < COURSE_CODE_LETTER_COUNT) {
-      if (/[A-Z]/.test(character)) letters += character
-      continue
-    }
-    if (/\d/.test(character) && digits.length < COURSE_CODE_DIGIT_COUNT) {
-      digits += character
-    }
-    if (digits.length === COURSE_CODE_DIGIT_COUNT) break
+// Splits a raw, as-typed course code into its subject/number halves without
+// dropping or reordering anything the user typed — validation (below) is the
+// only place allowed to reject or rewrite the value, and only on submit.
+function splitCourseCodeParts(trimmed) {
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) {
+    const digitIndex = parts[0].search(/\d/)
+    if (digitIndex === -1) return { subject: parts[0], number: '' }
+    return { subject: parts[0].slice(0, digitIndex), number: parts[0].slice(digitIndex) }
   }
-
-  return `${letters}${digits}`
+  return { subject: parts[0], number: parts.slice(1).join('') }
 }
 
-function formatCourseCodeInput(value) {
-  const normalized = normalizeCourseCodeInput(value)
-  const letters = normalized.slice(0, COURSE_CODE_LETTER_COUNT)
-  const digits = normalized.slice(COURSE_CODE_LETTER_COUNT)
-  return digits ? `${letters} ${digits}` : letters
+function validateCourseCode(value) {
+  const trimmed = String(value ?? '').trim()
+  if (trimmed === '') {
+    return { error: 'Course code is required.' }
+  }
+
+  const { subject, number } = splitCourseCodeParts(trimmed)
+
+  if (subject.length !== COURSE_CODE_LETTER_COUNT || !/^[A-Za-z]+$/.test(subject)) {
+    return {
+      error: `Course code must contain ${COURSE_CODE_LETTER_COUNT} letters followed by a course number (e.g., ${COURSE_CODE_EXAMPLE}).`,
+    }
+  }
+  if (number === '') {
+    return {
+      error: `Enter a course number after the ${COURSE_CODE_LETTER_COUNT}-letter subject code (e.g., ${COURSE_CODE_EXAMPLE}).`,
+    }
+  }
+  if (!/^\d+$/.test(number)) {
+    return { error: `Enter a valid course number (e.g., ${COURSE_CODE_EXAMPLE}).` }
+  }
+  if (number.length !== COURSE_CODE_DIGIT_COUNT) {
+    return { error: `Enter a complete course code (e.g., ${COURSE_CODE_EXAMPLE}).` }
+  }
+
+  return { normalized: `${subject.toUpperCase()}${number}` }
 }
 
 // Once a finalized exam's date matches "today" it's flagged Ongoing and
@@ -644,9 +656,11 @@ export default function CoursesDashboard() {
 
   async function handleCreateCourse(event) {
     event.preventDefault()
-    const normalizedCourseCode = normalizeCourseCodeInput(createForm.course_code)
-    if (!COURSE_CODE_PATTERN.test(normalizedCourseCode)) {
-      setCreateError('Enter a complete course code in the AAAA 000 format.')
+    const { normalized: normalizedCourseCode, error: courseCodeError } = validateCourseCode(
+      createForm.course_code
+    )
+    if (courseCodeError) {
+      setCreateError(courseCodeError)
       return
     }
     const nameError = validateDisplayName(createForm.course_name, 'Course name')
@@ -1653,18 +1667,15 @@ export default function CoursesDashboard() {
                   <input
                     id="dashboard-course-code"
                     className={styles.courseCodeInput}
-                    value={formatCourseCodeInput(createForm.course_code)}
+                    value={createForm.course_code}
                     placeholder="ENGL 101"
-                    maxLength={8}
                     autoCapitalize="characters"
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(event) => {
-                      const courseCode = normalizeCourseCodeInput(event.target.value)
-                      setCreateForm((current) => ({ ...current, course_code: courseCode }))
+                      setCreateForm((current) => ({ ...current, course_code: event.target.value }))
                       if (createError) setCreateError('')
                     }}
-                    required
                   />
                   <span className={styles.courseCodePattern} aria-hidden="true">AAAA 000</span>
                 </div>

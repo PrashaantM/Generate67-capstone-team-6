@@ -540,7 +540,7 @@ it('creates a course from the sidebar and selects it', async () => {
   expect(within(dialog).getByText('AAAA 000')).toBeInTheDocument()
   const courseCode = within(dialog).getByLabelText('Course code')
   await user.type(courseCode, 'cosc400')
-  expect(courseCode).toHaveValue('COSC 400')
+  expect(courseCode).toHaveValue('cosc400')
   await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
   await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
 
@@ -549,7 +549,7 @@ it('creates a course from the sidebar and selects it', async () => {
   )
 })
 
-it('enforces four course-code letters followed by three digits', async () => {
+it('does not rewrite the course code while typing, even mid-edit', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -558,18 +558,57 @@ it('enforces four course-code letters followed by three digits', async () => {
   const dialog = screen.getByRole('dialog')
   const courseCode = within(dialog).getByLabelText('Course code')
 
-  await user.type(courseCode, 'cosc1x23')
-  expect(courseCode).toHaveValue('COSC 123')
+  await user.type(courseCode, 'ENGL 101')
+  expect(courseCode).toHaveValue('ENGL 101')
 
-  await user.clear(courseCode)
-  await user.type(courseCode, 'cosc12')
+  // Deleting the "G" must leave "101" untouched — no reformatting on edit.
+  await user.click(courseCode)
+  courseCode.setSelectionRange(2, 3)
+  await user.keyboard('{Backspace}')
+  expect(courseCode).toHaveValue('ENL 101')
+})
+
+it.each([
+  ['', 'Course code is required.'],
+  ['EN 101', 'Course code must contain 4 letters followed by a course number (e.g., ENGL 101).'],
+  ['ENGL', 'Enter a course number after the 4-letter subject code (e.g., ENGL 101).'],
+  ['ENGL ABC', 'Enter a valid course number (e.g., ENGL 101).'],
+  ['ENGL 1', 'Enter a complete course code (e.g., ENGL 101).'],
+])('rejects course code %j on submit with a specific message', async (input, message) => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  const courseCode = within(dialog).getByLabelText('Course code')
+
+  if (input) await user.type(courseCode, input)
   await user.type(within(dialog).getByLabelText('Course name'), 'Advanced Topics')
   await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
 
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-    'Enter a complete course code in the AAAA 000 format.'
-  )
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(message)
   expect(createCourse).not.toHaveBeenCalled()
+})
+
+it('accepts a course code with or without a space as equivalent, normalized only on submit', async () => {
+  createCourse.mockResolvedValue({ data: { course_id: 4 } })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  const courseCode = within(dialog).getByLabelText('Course code')
+
+  await user.type(courseCode, 'engl101')
+  expect(courseCode).toHaveValue('engl101')
+  await user.type(within(dialog).getByLabelText('Course name'), 'English I')
+  await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
+
+  await waitFor(() =>
+    expect(createCourse).toHaveBeenCalledWith({ course_code: 'ENGL101', course_name: 'English I' })
+  )
 })
 
 it('opens the Create Course modal when arriving with an openCreate nav-state intent', async () => {
