@@ -39,6 +39,7 @@ every other format skips them (see is_export_supported).
 import csv
 import io
 from typing import Literal
+from xml.sax.saxutils import escape as _xml_escape
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -386,6 +387,19 @@ def build_respondus_csv(questions: list[dict]) -> tuple[bytes, int]:
 _DEFAULT_PRINTABLE_TITLE = "Question Bank Export"
 
 
+def _pdf_text(value) -> str:
+    """Escapes a plain-text value for safe use inside a ReportLab Paragraph.
+
+    Paragraph parses its input as mini-XML markup rather than treating it as
+    plain text, so raw <, >, or & in question-bank content (e.g. "x < 5 &&
+    y > 2", or a question that quotes literal HTML) would otherwise be
+    misinterpreted as tags/entities instead of rendered literally. Table
+    cells are unaffected -- reportlab draws plain-string cell values as text
+    without running them through the same parser.
+    """
+    return _xml_escape(str(value))
+
+
 def _question_kind(question: dict) -> str:
     """MC/MA/TF via classify_question, or the FR3.5 fill-in kind.
 
@@ -440,11 +454,26 @@ def _answer_key_text(question: dict, kind: str, options: list[dict]) -> str:
 
 
 def _printable_meta_line(question: dict, kind: str) -> str:
+    """Plain (unescaped) meta line for DOCX. See _printable_meta_line_pdf
+    for the ReportLab-safe equivalent."""
     parts = [kind]
     if question.get("difficulty"):
         parts.append(f"Difficulty: {question['difficulty']}")
     if question.get("topic"):
         parts.append(f"Topic: {question['topic']}")
+    if question.get("points") is not None:
+        parts.append(f"Points: {_format_points(question['points'])}")
+    return "  |  ".join(parts)
+
+
+def _printable_meta_line_pdf(question: dict, kind: str) -> str:
+    """Same content as _printable_meta_line, with the user-controlled
+    difficulty/topic values escaped for ReportLab Paragraph markup."""
+    parts = [_pdf_text(kind)]
+    if question.get("difficulty"):
+        parts.append(f"Difficulty: {_pdf_text(question['difficulty'])}")
+    if question.get("topic"):
+        parts.append(f"Topic: {_pdf_text(question['topic'])}")
     if question.get("points") is not None:
         parts.append(f"Points: {_format_points(question['points'])}")
     return "  |  ".join(parts)
@@ -486,28 +515,38 @@ def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_T
         "AKHeader", parent=base["Heading2"], fontSize=13, spaceBefore=24, spaceAfter=8,
     )
 
-    story = [Paragraph(title, title_style)]
+    story = [Paragraph(_pdf_text(title), title_style)]
     answer_rows: list[list[str]] = []
 
     for number, question in enumerate(questions, start=1):
         options = _displayed_options(question)
         kind = _question_kind(question)
 
-        story.append(Paragraph(f"{number}. {question['question_text']}", question_style))
-        story.append(Paragraph(_printable_meta_line(question, kind), meta_style))
+        story.append(
+            Paragraph(f"{number}. {_pdf_text(question['question_text'])}", question_style)
+        )
+        story.append(Paragraph(_printable_meta_line_pdf(question, kind), meta_style))
 
         for index, option in enumerate(options):
-            story.append(Paragraph(f"{_option_label(index)}.  {option['option_text']}", option_style))
+            story.append(
+                Paragraph(
+                    f"{_option_label(index)}.  {_pdf_text(option['option_text'])}", option_style
+                )
+            )
             option_feedback = option.get("feedback")
             if option_feedback:
-                story.append(Paragraph(f"Feedback: {option_feedback}", feedback_style))
+                story.append(Paragraph(f"Feedback: {_pdf_text(option_feedback)}", feedback_style))
 
         general_correct = question.get("general_feedback_correct")
         if general_correct:
-            story.append(Paragraph(f"Feedback (correct): {general_correct}", feedback_style))
+            story.append(
+                Paragraph(f"Feedback (correct): {_pdf_text(general_correct)}", feedback_style)
+            )
         general_incorrect = question.get("general_feedback_incorrect")
         if general_incorrect:
-            story.append(Paragraph(f"Feedback (incorrect): {general_incorrect}", feedback_style))
+            story.append(
+                Paragraph(f"Feedback (incorrect): {_pdf_text(general_incorrect)}", feedback_style)
+            )
 
         story.append(Spacer(1, 8))
         answer_rows.append([str(number), _answer_key_text(question, kind, options)])

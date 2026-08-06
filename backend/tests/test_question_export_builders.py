@@ -595,6 +595,39 @@ class TestBuildPrintablePdf:
         pages = PdfReader(io.BytesIO(result)).pages
         assert "Midterm Bank" in (pages[0].extract_text() or "")
 
+    def test_renders_reportlab_markup_characters_in_question_text_literally(self):
+        question = _mc_question(text="Which value satisfies x < 5 && y > 2?")
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "Which value satisfies x < 5 && y > 2?" in text
+
+    def test_renders_markup_looking_option_text_literally_instead_of_as_tags(self):
+        question = _mc_question()
+        question["answer_options"][0]["option_text"] = "<b>literal text</b>"
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "<b>literal text</b>" in text
+
+    def test_renders_special_characters_in_feedback_and_metadata_literally(self):
+        question = _mc_question()
+        question["topic"] = "A & B < C"
+        question["general_feedback_correct"] = "Correct: x < 5 & y > 2"
+        question["answer_options"][0]["feedback"] = "<i>see notes</i>"
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "A & B < C" in text
+        assert "Correct: x < 5 & y > 2" in text
+        assert "<i>see notes</i>" in text
+
+    def test_renders_special_characters_in_title_literally(self):
+        result = build_printable_pdf([_mc_question()], title="Algebra <101> & Beyond")
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "Algebra <101> & Beyond" in text
+
 
 class TestBuildPrintableDocx:
     def test_returns_bytes(self):
