@@ -146,16 +146,6 @@ export default function TaAccounts() {
                         </span>
                       </td>
                       <td className={styles.actions}>
-                        {status === 'Pending' && (
-                          <button
-                            type="button"
-                            className={styles.editBtn}
-                            disabled={isResending}
-                            onClick={() => resendActivation(account)}
-                          >
-                            {isResending ? '…' : 'Resend Activation'}
-                          </button>
-                        )}
                         {account.is_active ? (
                           <button
                             type="button"
@@ -173,6 +163,16 @@ export default function TaAccounts() {
                             onClick={() => setActive(account, true)}
                           >
                             {isToggling ? '…' : 'Activate'}
+                          </button>
+                        )}
+                        {status === 'Pending' && (
+                          <button
+                            type="button"
+                            className={styles.editBtn}
+                            disabled={isResending}
+                            onClick={() => resendActivation(account)}
+                          >
+                            {isResending ? '…' : 'Resend Activation'}
                           </button>
                         )}
                       </td>
