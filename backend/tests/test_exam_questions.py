@@ -123,6 +123,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "status": "active",
             "option_count": 4,
             "usage_count": 2,
+            "points": None,
             "labels": [],
         }
     ]

@@ -1188,7 +1188,9 @@ describe('ExamDetailPage', () => {
       await waitFor(() => {
         expect(duplicateExam).toHaveBeenCalledWith('5', { keep_variants: false })
       })
-      expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+      })
       expect(fetchExamById).toHaveBeenCalledWith('42')
     })
 
