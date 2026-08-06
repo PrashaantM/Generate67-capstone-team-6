@@ -1,7 +1,8 @@
 import React from "react"
 import { useEffect, useReducer, useState } from 'react'
-import client from '../api/client'
+import client, { getBackendErrorMessage } from '../api/client'
 import Tabs from '../components/common/Tabs'
+import { useNotify } from '../context/NotificationContext'
 import { deriveAccountStatus, ACCOUNT_STATUS_FILTER_OPTIONS } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
 
@@ -336,8 +337,7 @@ function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
       onDeleted(instructor.user_id)
       onClose()
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setServerError(detail || 'Failed to delete account. Please try again.')
+      setServerError(getBackendErrorMessage(err, 'Could not delete account. Please try again.'))
     } finally {
       setDeleting(false)
     }
@@ -369,9 +369,11 @@ function DeleteConfirmModal({ instructor, onClose, onDeleted }) {
 }
 
 export default function InstructorAccounts() {
+  const notify = useNotify()
   const [instructors, setInstructors] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [listError, setListError] = useState(null)
+  const [actionError, setActionError] = useState(null)
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
   const [showModal, setShowModal] = useState(false)
@@ -380,20 +382,34 @@ export default function InstructorAccounts() {
   const [deleteConfirmInstructor, setDeleteConfirmInstructor] = useState(null)
   const [resendingId, setResendingId] = useState(null)
 
-  useEffect(() => {
+  function loadInstructors() {
+    setLoading(true)
+    setListError(null)
     client
       .get('/admin/users')
       .then((res) => setInstructors(res.data))
-      .catch(() => setError('Failed to load instructor accounts'))
+      .catch((err) => {
+        const message = getBackendErrorMessage(err, 'Could not load instructor accounts.')
+        setListError(message)
+        notify.error(message)
+      })
       .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    loadInstructors()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, [])
 
   function handleCreated(newInstructor) {
     setInstructors((prev) => [newInstructor, ...prev])
     if (!newInstructor.activation_email_sent) {
-      setError(
-        `Account created, but the activation email to ${newInstructor.email} failed to send. Use "Resend Activation" below.`
-      )
+      const message = `Account created, but the activation email to ${newInstructor.email} failed to send. Use Resend Activation.`
+      setActionError(message)
+      notify.warning(message)
+    } else {
+      setActionError(null)
+      notify.success(`Instructor invited: ${newInstructor.email}`)
     }
   }
 
@@ -403,6 +419,7 @@ export default function InstructorAccounts() {
 
   function handleDeleted(userId) {
     setInstructors((prev) => prev.filter((i) => i.user_id !== userId))
+    notify.success('Instructor account deleted.')
   }
 
   async function handleSetActive(inst, active) {
@@ -410,13 +427,19 @@ export default function InstructorAccounts() {
     try {
       const res = await client.patch(`/admin/users/${inst.user_id}`, { is_active: active })
       handleUpdated(res.data)
+      setActionError(null)
+      notify.success(
+        active
+          ? `${inst.first_name} ${inst.last_name} activated.`
+          : `${inst.first_name} ${inst.last_name} deactivated.`,
+      )
     } catch (err) {
-      const detail = err.response?.data?.detail
-      if (err.response?.status === 403) {
-        setError('Session expired or insufficient permissions. Please log out and back in.')
-      } else {
-        setError(detail || 'Failed to update account status.')
-      }
+      const message =
+        err.response?.status === 403
+          ? 'Session expired or insufficient permissions. Please log out and back in.'
+          : getBackendErrorMessage(err, 'Could not update account status.')
+      setActionError(message)
+      notify.error(message)
     } finally {
       setTogglingId(null)
     }
@@ -427,13 +450,17 @@ export default function InstructorAccounts() {
     try {
       const res = await client.post(`/admin/users/${inst.user_id}/resend-activation`)
       if (!res.data.activation_email_sent) {
-        setError(`Resend failed for ${inst.email}. Check the email service configuration.`)
+        const message = `Resend failed for ${inst.email}. Check the email service configuration.`
+        setActionError(message)
+        notify.error(message)
       } else {
-        setError(null)
+        setActionError(null)
+        notify.success(`Activation email resent to ${inst.email}.`)
       }
     } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(detail || 'Failed to resend activation email.')
+      const message = getBackendErrorMessage(err, 'Could not resend activation email.')
+      setActionError(message)
+      notify.error(message)
     } finally {
       setResendingId(null)
     }
@@ -458,9 +485,8 @@ export default function InstructorAccounts() {
       <div className={styles.pageHeader}>
         <div>
           <h1 className={styles.title}>Instructor Accounts</h1>
-          <p className={styles.subtitle}>Manage user access and permissions (User table)</p>
         </div>
-        <button className={styles.addBtn} onClick={() => setShowModal(true)}>
+        <button type="button" className={styles.addBtn} onClick={() => setShowModal(true)}>
           + Add Account
         </button>
       </div>
@@ -485,12 +511,43 @@ export default function InstructorAccounts() {
             onChange={setFilter}
             options={ACCOUNT_STATUS_FILTER_OPTIONS}
             ariaLabel="Filter by status"
+            idPrefix="instructor-status"
+            panelId="instructor-status-panel"
           />
         </div>
       </div>
 
-      {error && <p className={styles.error}>{error}</p>}
+      {listError && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{listError}</p>
+          <div className={styles.feedbackActions}>
+            <button type="button" className={styles.retryBtn} onClick={loadInstructors}>
+              Retry
+            </button>
+            <button type="button" className={styles.retryBtn} onClick={() => setListError(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
+      {actionError && (
+        <div className={styles.feedback} role="alert">
+          <p className={styles.error}>{actionError}</p>
+          <div className={styles.feedbackActions}>
+            <button type="button" className={styles.retryBtn} onClick={() => setActionError(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        id="instructor-status-panel"
+        role="tabpanel"
+        aria-labelledby={`instructor-status-tab-${filter}`}
+        tabIndex={0}
+      >
       {loading ? (
         <p className={styles.loading}>Loading…</p>
       ) : (
@@ -536,6 +593,7 @@ export default function InstructorAccounts() {
                       </td>
                       <td className={styles.actions}>
                         <button
+                          type="button"
                           className={styles.editBtn}
                           onClick={() => setEditingInstructor(inst)}
                         >
@@ -543,6 +601,7 @@ export default function InstructorAccounts() {
                         </button>
                         {status === 'Pending' && (
                           <button
+                            type="button"
                             className={styles.editBtn}
                             disabled={isResending}
                             onClick={() => handleResendActivation(inst)}
@@ -552,6 +611,7 @@ export default function InstructorAccounts() {
                         )}
                         {inst.is_active ? (
                           <button
+                            type="button"
                             className={styles.deactivateBtn}
                             disabled={isToggling}
                             onClick={() => handleSetActive(inst, false)}
@@ -560,6 +620,7 @@ export default function InstructorAccounts() {
                           </button>
                         ) : (
                           <button
+                            type="button"
                             className={styles.activateBtn}
                             disabled={isToggling}
                             onClick={() => handleSetActive(inst, true)}
@@ -568,6 +629,7 @@ export default function InstructorAccounts() {
                           </button>
                         )}
                         <button
+                          type="button"
                           className={styles.deleteBtn}
                           onClick={() => setDeleteConfirmInstructor(inst)}
                         >
@@ -582,6 +644,7 @@ export default function InstructorAccounts() {
           </table>
         </div>
       )}
+      </div>
 
       {showModal && (
         <AddAccountModal

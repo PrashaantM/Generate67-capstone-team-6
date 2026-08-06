@@ -373,6 +373,10 @@ class TestAdminStats:
         "pending_count": 2,
         "active_count": 2,
         "inactive_count": 1,
+        "active_course_count": 3,
+        "exam_count": 12,
+        "result_row_count": 40,
+        "audit_event_count": 99,
     }
 
     def test_admin_gets_stats(self, client):
@@ -384,6 +388,102 @@ class TestAdminStats:
         body = response.json()
         assert body["instructor_count"] == 5
         assert body["pending_count"] == 2
+        assert body["active_course_count"] == 3
+        assert body["exam_count"] == 12
+        assert body["result_row_count"] == 40
+        assert body["audit_event_count"] == 99
+
+    def test_admin_stats_view_writes_success_audit_only_on_retry(self, client):
+        mock_db = _make_mock_db(fetchrow_return=self.STATS_ROW)
+        with db_override(mock_db), patch(
+            "app.routers.admin.write_audit_log",
+            new_callable=AsyncMock,
+        ) as audit:
+            routine = client.get("/api/v1/admin/stats", headers=ADMIN_HEADERS)
+            retry = client.get(
+                "/api/v1/admin/stats",
+                headers=ADMIN_HEADERS,
+                params={"context": "retry"},
+            )
+
+        assert routine.status_code == 200
+        assert retry.status_code == 200
+        # Routine Overview loads must not spam audit_log / Recent activity.
+        assert audit.await_count == 1
+        kwargs = audit.await_args.kwargs
+        assert kwargs["action"] == "admin.stats.view"
+        assert kwargs["success"] is True
+        assert kwargs["details"] == "retry"
+
+    def test_admin_stats_routine_load_writes_zero_audit_events(self, client):
+        """A plain Overview page load (no ?context=retry) must never touch audit_log."""
+        mock_db = _make_mock_db(fetchrow_return=self.STATS_ROW)
+        with db_override(mock_db), patch(
+            "app.routers.admin.write_audit_log",
+            new_callable=AsyncMock,
+        ) as audit:
+            response = client.get("/api/v1/admin/stats", headers=ADMIN_HEADERS)
+
+        assert response.status_code == 200
+        audit.assert_not_awaited()
+
+    def test_admin_stats_failure_writes_failure_audit(self, client):
+        mock_db = _make_mock_db()
+        mock_db.fetchrow.side_effect = RuntimeError("db down")
+        with db_override(mock_db), patch(
+            "app.routers.admin.write_audit_log",
+            new_callable=AsyncMock,
+        ) as audit:
+            response = client.get("/api/v1/admin/stats", headers=ADMIN_HEADERS)
+
+        assert response.status_code == 500
+        audit.assert_awaited_once()
+        kwargs = audit.await_args.kwargs
+        assert kwargs["action"] == "admin.stats.view"
+        assert kwargs["success"] is False
+        assert kwargs["details"] == "view"
+
+    def test_admin_stats_repeated_failed_retries_write_one_audit_each(self, client):
+        """Two separate failed ?context=retry calls must write exactly two failure
+        rows (one per request), never zero or duplicated per-call writes."""
+        mock_db = _make_mock_db()
+        mock_db.fetchrow.side_effect = RuntimeError("db down")
+        with db_override(mock_db), patch(
+            "app.routers.admin.write_audit_log",
+            new_callable=AsyncMock,
+        ) as audit:
+            first = client.get(
+                "/api/v1/admin/stats", headers=ADMIN_HEADERS, params={"context": "retry"}
+            )
+            second = client.get(
+                "/api/v1/admin/stats", headers=ADMIN_HEADERS, params={"context": "retry"}
+            )
+
+        assert first.status_code == 500
+        assert second.status_code == 500
+        assert audit.await_count == 2
+        for call in audit.await_args_list:
+            assert call.kwargs["action"] == "admin.stats.view"
+            assert call.kwargs["success"] is False
+            assert call.kwargs["details"] == "retry"
+
+    def test_admin_stats_failure_survives_audit_writer_failure(self, client, caplog):
+        """If the stats query fails AND the audit writer itself can't reach the DB,
+        the client must still see the original failure (500) — not an unrelated
+        error from inside the audit writer — and the audit failure must still be
+        logged rather than disappearing silently."""
+        mock_db = _make_mock_db()
+        mock_db.fetchrow.side_effect = RuntimeError("db down")
+        mock_db.execute.side_effect = RuntimeError("audit insert also failed")
+
+        with db_override(mock_db), caplog.at_level("WARNING"):
+            response = client.get("/api/v1/admin/stats", headers=ADMIN_HEADERS)
+
+        assert response.status_code == 500
+        assert any(
+            "Failed to write audit log entry" in record.message
+            for record in caplog.records
+        )
 
     def test_instructor_cannot_access_stats(self, client):
         response = client.get("/api/v1/admin/stats", headers=INSTRUCTOR_HEADERS)
