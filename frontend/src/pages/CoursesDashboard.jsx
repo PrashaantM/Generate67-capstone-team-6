@@ -1677,7 +1677,7 @@ export default function CoursesDashboard() {
                   className={styles.modalTextInput}
                   value={createForm.course_name}
                   maxLength={MAX_NAME_LENGTH}
-                  placeholder="Data Structures and Algorithms"
+                  placeholder='e.g. "English I"'
                   onChange={(event) => {
                     setCreateForm((current) => ({ ...current, course_name: event.target.value }))
                     if (createError) setCreateError('')
