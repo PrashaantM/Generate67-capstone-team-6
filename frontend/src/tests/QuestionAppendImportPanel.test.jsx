@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import QuestionAppendImportPanel from '../components/questions/QuestionAppendImportPanel'
 import { NotificationProvider } from '../context/NotificationContext'
 import { importQuestionsCsv } from '../api/client'
-import { MAX_IMPORT_FILE_SIZE_BYTES } from '../utils/aikenParser'
+import { MAX_IMPORT_FILE_SIZE_BYTES, MAX_IMPORT_QUESTION_BLOCKS } from '../utils/aikenParser'
 
 vi.mock('../api/client', async () => {
   const actual = await vi.importActual('../api/client')
@@ -116,6 +116,22 @@ describe('QuestionAppendImportPanel', () => {
 
     await screen.findByText(/maximum import file size/)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('rejects a CSV with more rows than the per-import cap, without rendering a preview', async () => {
+    renderPanel()
+
+    const header = 'prompt,option_a,option_b,correct,difficulty\n'
+    const row = 'What is 2+2?,3,4,B,easy\n'
+    const tooManyRows = header + row.repeat(MAX_IMPORT_QUESTION_BLOCKS + 1)
+
+    await selectFile(tooManyRows, 'huge.csv', 'text/csv')
+
+    await screen.findByText(
+      new RegExp(`exceeds the ${MAX_IMPORT_QUESTION_BLOCKS} limit per import`)
+    )
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
   })
 
   it('detects AIKEN content from a .txt file, shows an editable difficulty column and no Labels column, and sends difficulties', async () => {

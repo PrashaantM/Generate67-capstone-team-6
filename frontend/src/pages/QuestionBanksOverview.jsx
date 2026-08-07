@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { fetchCourses } from '../api/courses'
 import {
   fetchQuestionBanks,
   updateQuestionBank,
   updateBankStatus,
   fetchSharedWithMe,
-  duplicateQuestionBank,
 } from '../api/question_bank'
 import { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
@@ -25,6 +24,8 @@ import ExportAllBanksModal from '../components/questions/ExportAllBanksModal'
 import Modal from '../components/common/Modal'
 import EmptyState from '../components/common/EmptyState'
 import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
+import CopyToCourseModal from '../components/questions/CopyToCourseModal'
+import useCopyBankToCourse from '../components/questions/useCopyBankToCourse'
 import styles from './QuestionBanks.module.css'
 import ws from './QuestionBanksOverview.module.css'
 
@@ -745,12 +746,33 @@ export default function QuestionBanksOverview () {
     }
   }, [sharedViewMode])
 
-  const [copyBank, setCopyBank] = useState(null)
-  const [copyCourses, setCopyCourses] = useState([])
-  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
-  const [copyName, setCopyName] = useState('')
-  const [copying, setCopying] = useState(false)
-  const [copyError, setCopyError] = useState('')
+  const {
+    open: copyModalOpen,
+    bank: copyBank,
+    courses: copyCourses,
+    targetCourseId: copyTargetCourseId,
+    name: copyName,
+    submitting: copying,
+    error: copyError,
+    openModal: openCopyModal,
+    closeModal: closeCopyModal,
+    setTargetCourseId: handleCopyTargetCourseChange,
+    setName: setCopyName,
+    handleSubmit: handleCopySubmit,
+  } = useCopyBankToCourse({
+    fetchCourses: () =>
+      fetchCourses().then((res) =>
+        res.data.filter(
+          (course) =>
+            user?.user_id != null &&
+            Number(course.created_by_user_id) === Number(user.user_id) &&
+            course.status !== 'archived'
+        )
+      ),
+    getErrorMessage: (err) => getBackendErrorMessage(err, 'Failed to copy question bank.'),
+    onSuccess: (response, { targetCourseId }) =>
+      navigate(`/banks/${response.data.bank_id}?courseId=${targetCourseId}`),
+  })
 
   const loadSharedBanks = useCallback(() => {
     setSharedLoading(true)
@@ -768,50 +790,6 @@ export default function QuestionBanksOverview () {
       loadSharedBanks()
     }
   }, [activeTab, loadSharedBanks])
-
-  function openCopyModal(bank) {
-    setCopyBank(bank)
-    setCopyError('')
-    setCopyName('')
-    setCopyTargetCourseId('')
-    fetchCourses()
-      .then((res) => {
-        const ownedCourses = res.data.filter(
-          (course) =>
-            user?.user_id != null &&
-            Number(course.created_by_user_id) === Number(user.user_id) &&
-            course.status !== 'archived'
-        )
-        setCopyCourses(ownedCourses)
-      })
-      .catch(() => setCopyCourses([]))
-  }
-
-  function closeCopyModal() {
-    if (copying) return
-    setCopyBank(null)
-  }
-
-  async function handleCopySubmit(event) {
-    event.preventDefault()
-    if (!copyBank || !copyTargetCourseId || copying) return
-
-    setCopying(true)
-    setCopyError('')
-
-    try {
-      const response = await duplicateQuestionBank(copyBank.bank_id, {
-        targetCourseId: Number(copyTargetCourseId),
-        newName: copyName,
-      })
-      setCopyBank(null)
-      navigate(`/banks/${response.data.bank_id}?courseId=${copyTargetCourseId}`)
-    } catch (requestError) {
-      setCopyError(getBackendErrorMessage(requestError, 'Failed to copy question bank.'))
-    } finally {
-      setCopying(false)
-    }
-  }
 
   const sharedLabelOptions = Array.from(new Set(sharedBanks.flatMap((bank) => bank.topics || []))).sort()
   const sharedOutcomeOptions = Array.from(
@@ -1846,76 +1824,35 @@ export default function QuestionBanksOverview () {
         </form>
       </Modal>
 
-      <Modal open={copyBank != null} onClose={closeCopyModal} title="Copy Question Bank">
-        <form className={styles.modalBody} onSubmit={handleCopySubmit}>
+      <CopyToCourseModal
+        open={copyModalOpen}
+        bank={copyBank}
+        styles={styles}
+        idPrefix="shared-copy"
+        intro={
           <p className={styles.message}>
             Copy <strong>{copyBank?.bank_name}</strong> into a new bank in a course you own.
           </p>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="shared-copy-target-course">
-              Target course
-            </label>
-            <select
-              id="shared-copy-target-course"
-              className={styles.select}
-              value={copyTargetCourseId}
-              onChange={(event) => setCopyTargetCourseId(event.target.value)}
-              required
-            >
-              <option value="">Select a course...</option>
-              {copyCourses.map((course) => (
-                <option key={course.course_id} value={course.course_id}>
-                  {course.course_code} — {course.course_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="shared-copy-bank-name">
-              New bank name (optional — defaults to "Copy of {copyBank?.bank_name}")
-            </label>
-            <input
-              id="shared-copy-bank-name"
-              className={styles.input}
-              type="text"
-              value={copyName}
-              onChange={(event) => setCopyName(event.target.value)}
-              placeholder={`Copy of ${copyBank?.bank_name ?? ''}`}
-            />
-          </div>
-
-          {copyCourses.length === 0 && (
-            <p className={styles.error} role="alert">
-              You don't own any active courses yet. Please{' '}
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => navigate('/', { state: { openCreate: true } })}
-              >
-                create a course
-              </button>{' '}
-              first before copying this bank.
-            </p>
-          )}
-
-          {copyError && (
-            <p className={styles.error} role="alert">
-              {copyError}
-            </p>
-          )}
-
-          <div className={styles.modalActions}>
-            <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
-              Cancel
-            </button>
-            <button type="submit" className={styles.primary} disabled={!copyTargetCourseId || copying}>
-              {copying ? 'Copying...' : 'Copy'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        }
+        courses={copyCourses}
+        targetCourseId={copyTargetCourseId}
+        onTargetCourseChange={handleCopyTargetCourseChange}
+        name={copyName}
+        onNameChange={setCopyName}
+        emptyCoursesMessage={
+          <p className={styles.error} role="alert">
+            You don't own any active courses yet. Please{' '}
+            <Link className={styles.linkButton} to="/" state={{ openCreate: true }}>
+              create a course
+            </Link>{' '}
+            first before copying this bank.
+          </p>
+        }
+        error={copyError}
+        submitting={copying}
+        onSubmit={handleCopySubmit}
+        onClose={closeCopyModal}
+      />
     </div>
   )
 }

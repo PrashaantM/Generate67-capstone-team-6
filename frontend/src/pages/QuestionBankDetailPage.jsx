@@ -9,7 +9,7 @@ import {
   removeQuestionLabel,
   updateQuestion,
 } from '../api/client'
-import { duplicateQuestionBank, fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
+import { fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
 import { fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
@@ -30,6 +30,9 @@ import QuestionAppendImportPanel from '../components/questions/QuestionAppendImp
 import QuestionBankExportModal from '../components/questions/QuestionBankExportModal'
 import QuestionBankShareModal from '../components/questions/QuestionBankShareModal'
 import QuestionBankHistoryModal from '../components/questions/QuestionBankHistoryModal'
+import CopyToCourseModal from '../components/questions/CopyToCourseModal'
+import useCopyBankToCourse from '../components/questions/useCopyBankToCourse'
+import QuestionBulkActionsToolbar from '../components/questions/QuestionBulkActionsToolbar'
 import styles from './QuestionBankDetailPage.module.css'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
 
@@ -191,12 +194,6 @@ export default function QuestionBankDetailPage () {
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
   const [historyModalOpen, setHistoryModalOpen] = useState(false)
-  const [copyOpen, setCopyOpen] = useState(false)
-  const [copyCourses, setCopyCourses] = useState([])
-  const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
-  const [copyName, setCopyName] = useState('')
-  const [copying, setCopying] = useState(false)
-  const [copyError, setCopyError] = useState('')
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameName, setRenameName] = useState('')
   const [renameError, setRenameError] = useState('')
@@ -220,6 +217,19 @@ export default function QuestionBankDetailPage () {
   const canManageShares = Boolean(bank?.can_manage_shares)
 
   const notify = useNotify()
+
+  const copyModal = useCopyBankToCourse({
+    fetchCourses: (targetBank) =>
+      fetchCourses().then((res) =>
+        res.data.filter(
+          (course) =>
+            course.status !== 'archived' && String(course.course_id) !== String(targetBank?.course_id)
+        )
+      ),
+    getErrorMessage,
+    validateName: (value) => validateDisplayName(value, 'Bank name'),
+    onSuccess: (response) => navigate(`/banks/${response.data.bank_id}`),
+  })
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -470,55 +480,6 @@ export default function QuestionBankDetailPage () {
     }
   }
 
-  function openCopyModal () {
-    setCopyError('')
-    setCopyName('')
-    setCopyTargetCourseId('')
-    setCopyOpen(true)
-    fetchCourses()
-      .then((res) => {
-        const eligibleOtherCourses = res.data.filter(
-          (course) =>
-            course.status !== 'archived' && String(course.course_id) !== String(bank?.course_id)
-        )
-        setCopyCourses(eligibleOtherCourses)
-      })
-      .catch(() => setCopyCourses([]))
-  }
-
-  function closeCopyModal () {
-    if (copying) return
-    setCopyOpen(false)
-  }
-
-  async function handleCopySubmit (event) {
-    event.preventDefault()
-    if (!copyTargetCourseId || copying) return
-    const nameError = copyName.trim()
-      ? validateDisplayName(copyName, 'Bank name')
-      : ''
-    if (nameError) {
-      setCopyError(nameError)
-      return
-    }
-
-    setCopying(true)
-    setCopyError('')
-
-    try {
-      const response = await duplicateQuestionBank(bankId, {
-        targetCourseId: Number(copyTargetCourseId),
-        newName: copyName,
-      })
-      setCopyOpen(false)
-      navigate(`/banks/${response.data.bank_id}`)
-    } catch (requestError) {
-      setCopyError(getErrorMessage(requestError))
-    } finally {
-      setCopying(false)
-    }
-  }
-
   function openImportPanel () {
     setFormOpen(false)
     setEditingQuestion(null)
@@ -746,7 +707,7 @@ export default function QuestionBankDetailPage () {
                       role="menuitem"
                       className={styles.moreMenuItem}
                       onClick={() => {
-                        openCopyModal()
+                        copyModal.openModal({ bank_id: bankId, bank_name: bankName, course_id: bank?.course_id })
                         close()
                       }}
                     >
@@ -852,74 +813,33 @@ export default function QuestionBankDetailPage () {
         onClose={() => setHistoryModalOpen(false)}
       />
 
-      <Modal open={copyOpen} onClose={closeCopyModal} title="Copy Question Bank">
-        <form className={styles.modalBody} onSubmit={handleCopySubmit}>
+      <CopyToCourseModal
+        open={copyModal.open}
+        bank={copyModal.bank}
+        styles={styles}
+        idPrefix="copy"
+        intro={
           <p className={styles.importHint}>
             Deep-copies every question, answer option, and tag from{' '}
             <strong>{bankName}</strong> into a new bank in the course you choose.
           </p>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="copy-target-course">
-              Target course
-            </label>
-            <select
-              id="copy-target-course"
-              className={styles.select}
-              value={copyTargetCourseId}
-              onChange={(event) => setCopyTargetCourseId(event.target.value)}
-              required
-            >
-              <option value="">Select a course...</option>
-              {copyCourses.map((course) => (
-                <option key={course.course_id} value={course.course_id}>
-                  {course.course_code} — {course.course_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="copy-bank-name">
-              New bank name (optional — defaults to "Copy of {bankName}")
-            </label>
-            <input
-              id="copy-bank-name"
-              className={styles.input}
-              type="text"
-              value={copyName}
-              maxLength={MAX_NAME_LENGTH}
-              onChange={(event) => setCopyName(event.target.value)}
-              placeholder={`Copy of ${bankName}`}
-            />
-          </div>
-
-          {copyCourses.length === 0 && (
-            <p className={styles.message}>
-              You don't own any other active courses to copy this bank into.
-            </p>
-          )}
-
-          {copyError && (
-            <p className={styles.error} role="alert">
-              {copyError}
-            </p>
-          )}
-
-          <div className={styles.modalActions}>
-            <button type="button" className={styles.secondary} onClick={closeCopyModal} disabled={copying}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className={styles.primary}
-              disabled={copying || !copyTargetCourseId}
-            >
-              {copying ? 'Copying...' : 'Copy'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        }
+        courses={copyModal.courses}
+        targetCourseId={copyModal.targetCourseId}
+        onTargetCourseChange={copyModal.setTargetCourseId}
+        name={copyModal.name}
+        onNameChange={copyModal.setName}
+        nameMaxLength={MAX_NAME_LENGTH}
+        emptyCoursesMessage={
+          <p className={styles.message}>
+            You don't own any other active courses to copy this bank into.
+          </p>
+        }
+        error={copyModal.error}
+        submitting={copyModal.submitting}
+        onSubmit={copyModal.handleSubmit}
+        onClose={copyModal.closeModal}
+      />
 
       {!formOpen && (
         <div className={styles.statusRow}>
@@ -1033,111 +953,16 @@ export default function QuestionBankDetailPage () {
 
       {!formOpen && !loading && questions.length > 0 && (
         <>
-          {selection.selectionMode && (
-            <div className={styles.selectionToolbar}>
-              <div className={styles.selectionToolbarLeft}>
-                <label className={styles.selectAllChip}>
-                  <input
-                    type="checkbox"
-                    aria-label="Select all questions"
-                    checked={selection.allSelected}
-                    onChange={selection.toggleSelectAll}
-                  />
-                  Select All
-                </label>
-                <span className={styles.selectionCount}>
-                  {selection.selectedIds.size > 0
-                    ? `${selection.selectedIds.size} question(s) selected`
-                    : 'Click, shift-click, or drag across questions to select them'}
-                </span>
-              </div>
-
-              <div className={styles.headerActions}>
-                <span
-                  className={styles.tooltipWrap}
-                  data-tooltip={
-                    bankArchived
-                      ? 'Archived question banks are read-only'
-                      : statusFilter === 'archived'
-                        ? 'Archived questions are read only'
-                        : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openBulkLabelModal('add')}
-                    disabled={selection.selectedIds.size === 0 || bankArchived || statusFilter === 'archived'}
-                  >
-                    Add Labels
-                  </button>
-                </span>
-                <span
-                  className={styles.tooltipWrap}
-                  data-tooltip={
-                    bankArchived
-                      ? 'Archived question banks are read-only'
-                      : statusFilter === 'archived'
-                        ? 'Archived questions are read only'
-                        : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => openBulkLabelModal('remove')}
-                    disabled={selection.selectedIds.size === 0 || bankArchived || statusFilter === 'archived'}
-                  >
-                    Remove Labels
-                  </button>
-                </span>
-                {statusFilter === 'archived' ? (
-                  <span
-                    className={styles.tooltipWrap}
-                    data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-                  >
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      onClick={handleBulkActivate}
-                      disabled={selection.selectedIds.size === 0 || bankArchived || bulkStatusUpdating}
-                    >
-                      Activate
-                    </button>
-                  </span>
-                ) : (
-                  <span
-                    className={styles.tooltipWrap}
-                    data-tooltip={bankArchived ? 'Archived question banks are read-only' : undefined}
-                  >
-                    <button
-                      type="button"
-                      className={styles.danger}
-                      onClick={handleBulkArchive}
-                      disabled={selection.selectedIds.size === 0 || bankArchived || bulkStatusUpdating}
-                    >
-                      Archive
-                    </button>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={selection.clearSelection}
-                  disabled={selection.selectedIds.size === 0}
-                >
-                  Clear Selection
-                </button>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={selection.exitSelectionMode}
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          )}
+          <QuestionBulkActionsToolbar
+            selection={selection}
+            bankArchived={bankArchived}
+            statusFilter={statusFilter}
+            bulkStatusUpdating={bulkStatusUpdating}
+            onOpenBulkLabelModal={openBulkLabelModal}
+            onBulkActivate={handleBulkActivate}
+            onBulkArchive={handleBulkArchive}
+            styles={styles}
+          />
 
           <div className={styles.questionTableWrap}>
             <table className={styles.questionTable}>
