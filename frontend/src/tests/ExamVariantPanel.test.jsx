@@ -364,6 +364,73 @@ describe('ExamVariantPanel', () => {
     expect(await screen.findByText('Generated 1 new variant(s) (V1).')).toBeInTheDocument()
   })
 
+  it('gives up with a friendly message when the job never finishes before the poll timeout', async () => {
+    fetchVariants.mockResolvedValueOnce([])
+    generateVariants.mockResolvedValueOnce({ job_id: 42, status: 'queued' })
+    // Never resolves to completed/failed -- forces the poll loop to run
+    // until ExamVariantPanel's JOB_POLL_TIMEOUT_MS deadline is hit.
+    fetchVariantGenerationJob.mockResolvedValue({ job_id: 42, status: 'processing' })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V0')
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+      // Past ExamVariantPanel's JOB_POLL_TIMEOUT_MS (3 minutes).
+      await vi.advanceTimersByTimeAsync(3 * 60 * 1000 + 5_000)
+
+      await vi.waitFor(() => {
+        expect(
+          screen.getByText(/taking longer than expected/)
+        ).toBeInTheDocument()
+      })
+      // The modal must be closable again instead of staying stuck on
+      // "Generating…" forever.
+      expect(screen.getByRole('button', { name: 'Generate' })).not.toBeDisabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('aborts the in-flight poll and ignores its result after the panel unmounts', async () => {
+    const jobPoll = createDeferred()
+    fetchVariants.mockResolvedValueOnce([])
+    generateVariants.mockResolvedValueOnce({ job_id: 7, status: 'queued' })
+    fetchVariantGenerationJob.mockReturnValueOnce(jobPoll.promise)
+
+    const { unmount } = render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V0')
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    await screen.findByRole('button', { name: 'Generating…' })
+
+    expect(fetchVariantGenerationJob).toHaveBeenCalledWith(
+      '5',
+      7,
+      { signal: expect.any(AbortSignal) }
+    )
+    const { signal } = fetchVariantGenerationJob.mock.calls[0][2]
+    expect(signal.aborted).toBe(false)
+
+    unmount()
+
+    expect(signal.aborted).toBe(true)
+
+    // Resolving the poll after unmount must not throw (e.g. from calling
+    // setState on an unmounted component).
+    expect(() =>
+      jobPoll.resolve({
+        job_id: 7,
+        status: 'completed',
+        result: { variants: [VARIANT_A] },
+      })
+    ).not.toThrow()
+  })
+
   it('surfaces the worker error message when the generation job fails', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
     generateVariants.mockResolvedValueOnce({ job_id: 6, status: 'queued' })

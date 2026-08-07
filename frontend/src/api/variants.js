@@ -39,9 +39,9 @@ export function generateVariants(examId, payload) {
 // is populated (with the same shape generateVariants used to return
 // directly) once status is 'completed'; `error_message` is populated once
 // status is 'failed'.
-export function fetchVariantGenerationJob(examId, jobId) {
+export function fetchVariantGenerationJob(examId, jobId, { signal } = {}) {
   return client
-    .get(`/exams/${examId}/generate-variants/jobs/${jobId}`)
+    .get(`/exams/${examId}/generate-variants/jobs/${jobId}`, { signal })
     .then((res) => res.data)
 }
 
