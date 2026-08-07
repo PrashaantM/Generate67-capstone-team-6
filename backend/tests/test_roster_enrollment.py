@@ -38,6 +38,31 @@ class FakeEnrollmentDb:
 
         return None
 
+    async def fetch(self, query, *args):
+        if "lower(email) = ANY" in query:
+            emails, numbers = args
+            emails = set(emails)
+            numbers = set(numbers)
+            return [
+                {
+                    "student_id": student["student_id"],
+                    "student_number": number,
+                    "email": student["email"],
+                }
+                for number, student in self.students_by_number.items()
+                if number in numbers or student["email"].lower() in emails
+            ]
+
+        if "offering_roster" in query:
+            offering_id, student_ids = args
+            return [
+                {"student_id": student_id}
+                for student_id in student_ids
+                if (offering_id, student_id) in self.enrollments
+            ]
+
+        return []
+
 
 @pytest.mark.asyncio
 async def test_validate_enrollment_rows_flags_duplicate_email_conflict():

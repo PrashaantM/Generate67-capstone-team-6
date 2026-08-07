@@ -908,7 +908,19 @@ class TestImportRosterCsv:
                 return {"student_id": next(student_ids)}
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return []
+            if "student_number = ANY" in query:
+                return []
+            if "INSERT INTO student" in query:
+                return [{"student_id": 10}, {"student_id": 11}]
+            if "offering_roster" in query:
+                return []
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
 
         with db_override(mock_db):
             response = client.post(
@@ -1114,7 +1126,21 @@ class TestImportRosterCsv:
                 return {"student_number": "99999999"}
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 42,
+                        "student_number": "99999999",
+                        "email": "ada@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return []
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_one = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             "12345678,Ada,Lovelace,ada@university.edu\n"
@@ -1155,7 +1181,21 @@ class TestImportRosterCsv:
                 return {"student_id": 5, "email": "original@university.edu"}
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 5,
+                        "student_number": "12345678",
+                        "email": "original@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return []
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_one = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             "12345678,Ada,Lovelace,ada@university.edu\n"
@@ -1200,7 +1240,23 @@ class TestImportRosterCsv:
                 return None
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 5,
+                        "student_number": "12345678",
+                        "email": "ada@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return []
+            if "student_number = ANY" in query:
+                return [{"student_id": 5, "student_number": "12345678"}]
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_one = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             "12345678,Ada,Lovelace,ada@university.edu\n"
@@ -1240,7 +1296,21 @@ class TestImportRosterCsv:
                 return {"offering_roster_id": 1}
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 5,
+                        "student_number": "12345678",
+                        "email": "ada@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return [{"student_id": 5}]
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_one = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             "12345678,Ada,Lovelace,ada@university.edu\n"
@@ -1279,7 +1349,21 @@ class TestImportRosterCsv:
                 return {"offering_roster_id": 1}
             return None
 
+        async def fetch_side(query, *args):
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 5,
+                        "student_number": "12345678",
+                        "email": "ada@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return [{"student_id": 5}]
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_with_blank_line = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             ",,,\n"
@@ -1324,7 +1408,24 @@ class TestImportRosterCsv:
                 return None
             return None
 
+        async def fetch_side(query, *args):
+            calls.append(query)
+            if "lower(email) = ANY" in query:
+                return [
+                    {
+                        "student_id": 5,
+                        "student_number": "12345678",
+                        "email": "ada@university.edu",
+                    }
+                ]
+            if "offering_roster" in query:
+                return []
+            if "student_number = ANY" in query:
+                return [{"student_id": 5, "student_number": "12345678"}]
+            return []
+
         mock_db.fetchrow.side_effect = fetchrow_side
+        mock_db.fetch.side_effect = fetch_side
         csv_one = _csv_bytes(
             "student_number,first_name,last_name,email\n"
             "12345678,Ada,Lovelace,ada@university.edu\n"
@@ -1498,7 +1599,19 @@ def test_import_validation_and_writes_share_one_transaction(client):
             return {"student_id": next(student_ids)}
         return None
 
+    async def fetch_side(query, *args):
+        if "lower(email) = ANY" in query:
+            return []
+        if "student_number = ANY" in query:
+            return []
+        if "INSERT INTO student" in query:
+            return [{"student_id": 10}, {"student_id": 11}]
+        if "offering_roster" in query:
+            return []
+        return []
+
     mock_db.fetchrow.side_effect = fetchrow_side
+    mock_db.fetch.side_effect = fetch_side
 
     with db_override(mock_db):
         response = client.post(

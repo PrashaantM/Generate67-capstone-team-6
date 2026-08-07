@@ -43,6 +43,11 @@ router = APIRouter(prefix="/offerings", tags=["roster"])
 _REQUIRED_CSV_COLUMNS = ("student_number", "first_name", "last_name", "email")
 _EMAIL_VALIDATOR = TypeAdapter(EmailStr)
 
+# Unlike question_banks.py's import cap, roster CSVs had no row limit at
+# all. A class roster realistically tops out in the low hundreds, so this
+# is generous headroom while still bounding one request's work.
+MAX_ROSTER_ROWS = 1000
+
 _ROSTER_SELECT = """
     SELECT
         r.offering_roster_id,
@@ -223,6 +228,18 @@ def _parse_csv_rows(
             RosterImportRowError(
                 row=max(reader.line_num, 1),
                 message=f"Invalid CSV structure: {exc}",
+            )
+        ]
+
+    if len(csv_rows) > MAX_ROSTER_ROWS:
+        return [], [
+            RosterImportRowError(
+                row=1,
+                message=(
+                    f"CSV has {len(csv_rows)} rows, which exceeds the "
+                    f"{MAX_ROSTER_ROWS} limit per import. Split it into "
+                    "smaller files."
+                ),
             )
         ]
 
