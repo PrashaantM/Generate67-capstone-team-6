@@ -7,14 +7,9 @@ import styles from './BankActionsMenu.module.css'
 // stays scannable. Takes the exact derived state + handlers produced by
 // useBankRowState so this never drifts from what the two views wire up.
 export default function BankActionsMenu ({
-  archived,
-  mode,
   isBusy,
   bankStatus,
-  assignActionLabel,
   statusActionLabel,
-  onAssignClick,
-  onUnassignClick,
   onToggleStatusClick,
   canEdit,
   canManageShares,
@@ -89,49 +84,20 @@ export default function BankActionsMenu ({
               Copy to Another Course
             </button>
           )}
-          {hasIdentityActions && <div className={styles.menuDivider} />}
-          <button
-            type="button"
-            role="menuitem"
-            className={styles.menuItem}
-            disabled={isBusy || archived}
-            onClick={(e) => {
-              onAssignClick(e)
-              close()
-            }}
-          >
-            {mode === 'assign' ? 'Assign to Offering' : 'Switch Offering'}
-          </button>
-          {mode === 'switch' && (
+          {hasIdentityActions && canToggleStatus && <div className={styles.menuDivider} />}
+          {canToggleStatus && (
             <button
               type="button"
               role="menuitem"
-              className={styles.menuItem}
+              className={`${styles.menuItem} ${bankStatus === 'active' ? styles.menuItemDanger : ''}`}
               disabled={isBusy}
               onClick={(e) => {
-                onUnassignClick(e)
+                onToggleStatusClick(e)
                 close()
               }}
             >
-              Unassign from Offering
+              {statusActionLabel === 'Updating...' ? statusActionLabel : `${statusActionLabel} Bank`}
             </button>
-          )}
-          {canToggleStatus && (
-            <>
-              <div className={styles.menuDivider} />
-              <button
-                type="button"
-                role="menuitem"
-                className={`${styles.menuItem} ${bankStatus === 'active' ? styles.menuItemDanger : ''}`}
-                disabled={isBusy}
-                onClick={(e) => {
-                  onToggleStatusClick(e)
-                  close()
-                }}
-              >
-                {statusActionLabel === 'Updating...' ? statusActionLabel : `${statusActionLabel} Bank`}
-              </button>
-            </>
           )}
         </div>
       )}

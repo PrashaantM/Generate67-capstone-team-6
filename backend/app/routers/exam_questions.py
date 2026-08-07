@@ -351,8 +351,6 @@ async def list_available_questions(
           ON co.offering_id = e.offering_id
         JOIN question_bank qb
           ON qb.course_id = co.course_id
-        JOIN offering_question_bank oqb
-          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         JOIN question_bank_question qbq
           ON qbq.bank_id = qb.bank_id
         JOIN question q
@@ -662,8 +660,6 @@ async def list_exam_question_pools(
           ON co.offering_id = e.offering_id
         JOIN question_bank qb
           ON qb.bank_id = p.bank_id
-        JOIN offering_question_bank oqb
-          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
           AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
@@ -707,8 +703,6 @@ async def add_exam_question_pool(
           ON co.offering_id = e.offering_id
         JOIN question_bank qb
           ON qb.course_id = co.course_id
-        JOIN offering_question_bank oqb
-          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE e.exam_id = $1
           AND user_can_access_course(co.course_id, $2)
           AND user_can_access_course(qb.course_id, $2)
@@ -958,8 +952,6 @@ async def get_pool_availability(
         JOIN exam e ON e.exam_id = p.exam_id
         JOIN course_offering co ON co.offering_id = e.offering_id
         JOIN question_bank qb ON qb.bank_id = p.bank_id
-        JOIN offering_question_bank oqb
-          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         WHERE p.exam_id = $1
           AND user_can_access_course(co.course_id, $2)
           AND qb.status = 'active'
@@ -1262,8 +1254,6 @@ async def bulk_add_exam_questions(
           ON co.offering_id = e.offering_id
         JOIN question_bank qb
           ON qb.course_id = co.course_id
-        JOIN offering_question_bank oqb
-          ON oqb.offering_id = co.offering_id AND oqb.bank_id = qb.bank_id
         JOIN question_bank_question qbq
           ON qbq.bank_id = qb.bank_id
         JOIN question q

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveQuestion,
   assignQuestionLabels,
@@ -10,7 +10,7 @@ import {
   updateQuestion,
 } from '../api/client'
 import { duplicateQuestionBank, fetchQuestionBank, updateBankStatus, updateQuestionBank } from '../api/question_bank'
-import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
 import QuestionForm from '../components/questions/QuestionForm'
 import QuestionLabels from '../components/questions/QuestionLabels'
@@ -160,10 +160,14 @@ function formatDifficulty (value) {
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth() || {}
   const [searchParams] = useSearchParams()
-  const offeringId = searchParams.get('offering')
   const highlightQuestionId = searchParams.get('question')
+  // Set when this page is reached via the exam draft's "Edit this question
+  // bank" button -- lets the breadcrumb send the instructor straight back to
+  // that exam instead of Course Details.
+  const backExamId = location.state?.backExamId ?? null
   // The global Question Banks overview links here with ?courseId=, while the
   // course-scoped bank list doesn't -- use that to send the "Question Banks"
   // breadcrumb back to wherever the user actually came from.
@@ -190,8 +194,6 @@ export default function QuestionBankDetailPage () {
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyCourses, setCopyCourses] = useState([])
   const [copyTargetCourseId, setCopyTargetCourseId] = useState('')
-  const [copyOfferings, setCopyOfferings] = useState([])
-  const [copyTargetOfferingId, setCopyTargetOfferingId] = useState('')
   const [copyName, setCopyName] = useState('')
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState('')
@@ -472,8 +474,6 @@ export default function QuestionBankDetailPage () {
     setCopyError('')
     setCopyName('')
     setCopyTargetCourseId('')
-    setCopyTargetOfferingId('')
-    setCopyOfferings([])
     setCopyOpen(true)
     fetchCourses()
       .then((res) => {
@@ -493,18 +493,6 @@ export default function QuestionBankDetailPage () {
 
   function handleCopyTargetCourseChange (courseId) {
     setCopyTargetCourseId(courseId)
-    setCopyTargetOfferingId('')
-
-    if (!courseId) {
-      setCopyOfferings([])
-      return
-    }
-
-    fetchCourseOfferings(courseId)
-      .then((res) => {
-        setCopyOfferings(res.data.filter((offering) => offering.status !== 'archived'))
-      })
-      .catch(() => setCopyOfferings([]))
   }
 
   async function handleCopySubmit (event) {
@@ -524,7 +512,6 @@ export default function QuestionBankDetailPage () {
     try {
       const response = await duplicateQuestionBank(bankId, {
         targetCourseId: Number(copyTargetCourseId),
-        targetOfferingId: copyTargetOfferingId ? Number(copyTargetOfferingId) : null,
         newName: copyName,
       })
       setCopyOpen(false)
@@ -625,19 +612,20 @@ export default function QuestionBankDetailPage () {
                     { label: 'Question Banks', to: '/question-banks' },
                     { label: bankName },
                   ]
-                : [
-                    {
-                      label: 'Back to Course Details',
-                      to: bank ? `/?course=${bank.course_id}` : '/',
-                    },
-                    ...(bank
-                      ? [{
-                          label: 'Question Banks',
-                          to: `/courses/${bank.course_id}/banks${offeringId ? `?offeringId=${offeringId}` : ''}`,
-                        }]
-                      : []),
-                    { label: bankName },
-                  ]
+                : backExamId
+                  ? [
+                      { label: 'Back to Exam', to: `/exams/${backExamId}` },
+                      { label: 'Question Banks', to: '/question-banks' },
+                      { label: bankName },
+                    ]
+                  : [
+                      {
+                        label: 'Back to Course Details',
+                        to: bank ? `/?course=${bank.course_id}` : '/',
+                      },
+                      { label: 'Question Banks', to: '/question-banks' },
+                      { label: bankName },
+                    ]
             }
           />
           <div className={styles.titleRow}>
@@ -890,26 +878,6 @@ export default function QuestionBankDetailPage () {
               {copyCourses.map((course) => (
                 <option key={course.course_id} value={course.course_id}>
                   {course.course_code} — {course.course_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.section}>
-            <label className={styles.label} htmlFor="copy-target-offering">
-              Course offering (optional)
-            </label>
-            <select
-              id="copy-target-offering"
-              className={styles.select}
-              value={copyTargetOfferingId}
-              onChange={(event) => setCopyTargetOfferingId(event.target.value)}
-              disabled={!copyTargetCourseId || copyOfferings.length === 0}
-            >
-              <option value="">No offering</option>
-              {copyOfferings.map((offering) => (
-                <option key={offering.offering_id} value={offering.offering_id}>
-                  {offering.term} {offering.year} · Section {offering.section}
                 </option>
               ))}
             </select>

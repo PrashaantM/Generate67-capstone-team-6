@@ -131,11 +131,6 @@ it('unauthenticated users are redirected to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to course question banks redirects to login', () => {
-  renderAt('/courses/1/banks')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-})
-
 // --- /courses compatibility redirects ---
 // The standalone Courses list/detail pages were folded into the Courses
 // Dashboard at "/". Old bookmarks/links to /courses and /courses/:courseId

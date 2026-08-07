@@ -7,7 +7,7 @@ import { MAX_NAME_LENGTH, validateDisplayName } from '../../utils/nameValidation
 // Manual "+ New Question Bank" creation form. Shared by the course-scoped
 // QuestionBanks page and the cross-course QuestionBanksOverview page so both
 // stay pixel-for-pixel identical.
-export default function QuestionBankCreateForm ({ courseId, offeringId, onCreated, onCancel }) {
+export default function QuestionBankCreateForm ({ courseId, onCreated, onCancel }) {
   const [form, setForm] = useState({ bank_name: '', description: '' })
   const [formError, setFormError] = useState('')
   const [creating, setCreating] = useState(false)
@@ -24,7 +24,6 @@ export default function QuestionBankCreateForm ({ courseId, offeringId, onCreate
       course_id: Number(courseId),
       ...form,
       bank_name: trimmed,
-      ...(offeringId ? { offering_id: Number(offeringId) } : {}),
     })
       .then(res => {
         setForm({ bank_name: '', description: '' })

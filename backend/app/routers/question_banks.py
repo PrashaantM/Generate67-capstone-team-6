@@ -149,40 +149,6 @@ async def ensure_question_bank_name_is_unique(
         )
 
 
-async def _verify_offering_for_course(
-    db,
-    offering_id: int,
-    course_id: int,
-    *,
-    for_update: bool = False,
-) -> None:
-    """
-    Confirm the offering belongs to this course and can accept new assignments.
-
-    Callers already verified course ownership, so this only needs to check
-    the course_id match and offering activity status.
-    """
-    offering = await db.fetchrow(
-        f"""
-        SELECT offering_id, status
-        FROM course_offering
-        WHERE offering_id = $1 AND course_id = $2
-        {"FOR UPDATE" if for_update else ""}
-        """,
-        offering_id,
-        course_id,
-    )
-
-    if not offering:
-        raise HTTPException(status_code=404, detail="Course offering not found")
-
-    if offering["status"] == "archived":
-        raise HTTPException(
-            status_code=409,
-            detail="Archived course offering rosters are read-only",
-        )
-
-
 # Create question bank with Course_id
 @router.post("", response_model=QuestionBankResponse, status_code=201)
 async def create_question_bank(
@@ -205,16 +171,6 @@ async def create_question_bank(
         question_bank.bank_name,
     )
 
-    if question_bank.offering_id is not None:
-        if question_bank.status == "archived":
-            raise HTTPException(
-                status_code=409,
-                detail="Archived question banks cannot be assigned",
-            )
-        await _verify_offering_for_course(
-            db, question_bank.offering_id, question_bank.course_id
-        )
-
     async with db.transaction():
         row = await db.fetchrow(
             """
@@ -229,16 +185,6 @@ async def create_question_bank(
             question_bank.description,
             question_bank.status,
         )
-
-        if question_bank.offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                question_bank.offering_id,
-                row["bank_id"],
-            )
 
         actor_email = await get_actor_email(db, user_id)
         await record_history(
@@ -384,11 +330,6 @@ async def duplicate_question_bank(
             detail="Choose a different course to copy this bank into",
         )
 
-    if payload.target_offering_id is not None:
-        await _verify_offering_for_course(
-            db, payload.target_offering_id, payload.target_course_id
-        )
-
     question_count = await db.fetchval(
         "SELECT COUNT(*) FROM question_bank_question WHERE bank_id = $1",
         bank_id,
@@ -426,16 +367,6 @@ async def duplicate_question_bank(
             new_name,
             source_bank["description"],
         )
-
-        if payload.target_offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                payload.target_offering_id,
-                new_bank["bank_id"],
-            )
 
         source_questions = await db.fetch(
             """
@@ -575,7 +506,6 @@ async def list_question_banks(
     difficulty: Optional[Literal["easy", "medium", "hard"]] = None,
     topic: Optional[str] = None,
     learning_outcome: Optional[str] = None,
-    offering_id: Optional[int] = None,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -592,13 +522,6 @@ async def list_question_banks(
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
                ) AS question_count,
-               CASE
-                   WHEN $7::int IS NULL THEN NULL
-                   ELSE EXISTS (
-                       SELECT 1 FROM offering_question_bank oqb
-                       WHERE oqb.bank_id = qb.bank_id AND oqb.offering_id = $7::int
-                   )
-               END AS is_assigned,
                (SELECT COUNT(*) FROM question_bank_share qbs WHERE qbs.bank_id = qb.bank_id) AS share_count
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id
@@ -619,7 +542,6 @@ async def list_question_banks(
         difficulty,
         normalized_topic,
         normalized_lo,
-        offering_id,
     )
 
     results = []
@@ -1047,7 +969,6 @@ async def import_question_bank(
     course_id: int = Form(...),
     bank_name: str = Form(...),
     difficulties: str = Form(...),
-    offering_id: Optional[int] = Form(default=None),
     manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
@@ -1063,9 +984,6 @@ async def import_question_bank(
 
     await verify_course_owner(db, course_id, user_id, require_active=True)
     await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
-
-    if offering_id is not None:
-        await _verify_offering_for_course(db, offering_id, course_id)
 
     # Cap the read itself so an oversized upload isn't fully buffered in memory
     # just to be rejected afterward. Applies regardless of format (AIKEN or
@@ -1130,8 +1048,6 @@ async def import_question_bank(
         # was read/parsed, so a concurrent archive could otherwise slip in
         # between that check and this write.
         await verify_course_owner(db, course_id, user_id, require_active=True, for_update=True)
-        if offering_id is not None:
-            await _verify_offering_for_course(db, offering_id, course_id, for_update=True)
 
         # Re-check uniqueness under the lock: two concurrent imports of the
         # same name could both pass the earlier pre-parse check before either
@@ -1158,16 +1074,6 @@ async def import_question_bank(
                 block.payload,
                 source_meta=block.source_meta,
                 instructor_id=user_id,
-            )
-
-        if offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                offering_id,
-                bank_id,
             )
 
         # Recalculated inside the same transaction: a failure here must roll
@@ -1203,7 +1109,6 @@ async def import_question_bank(
     return QuestionBankImportResponse(
         bank_id=bank_id,
         course_id=course_id,
-        offering_id=offering_id,
         bank_name=trimmed_name,
         question_count=len(valid_blocks),
         skipped=[

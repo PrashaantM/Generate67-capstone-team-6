@@ -66,10 +66,6 @@ function getDefaultTitle(pathname) {
     return 'Exam Details'
   }
 
-  if (pathname.startsWith('/courses/') && pathname.endsWith('/banks')) {
-    return 'Question Banks'
-  }
-
   return PAGE_TITLES[pathname] ?? 'Capstone'
 }
 
@@ -82,15 +78,12 @@ const TOP_LEVEL_PATHS = new Set([
   ...ADMIN_MENU_LINKS.map((l) => l.to),
 ])
 
-// Course-scoped bank pages (/courses/:id/banks) and bank detail pages
-// (/banks/:id) belong to Question Banks even though their URL doesn't start
-// with /question-banks, so the top-bar item needs its own active check
-// instead of NavLink's default prefix match.
+// Bank detail pages (/banks/:id) belong to Question Banks even though their
+// URL doesn't start with /question-banks, so the top-bar item needs its own
+// active check instead of NavLink's default prefix match.
 function isNavItemActive(pathname, to) {
-  const isCourseBanksPage = pathname.startsWith('/courses/') && pathname.endsWith('/banks')
-
   if (to === '/question-banks') {
-    return pathname === to || isCourseBanksPage || pathname.startsWith('/banks/')
+    return pathname === to || pathname.startsWith('/banks/')
   }
   return pathname === to || pathname.startsWith(`${to}/`)
 }
@@ -104,9 +97,7 @@ function getDefaultBreadcrumb(pathname) {
   if (segments[0] === 'courses' && segments.length >= 2) {
     const courseId = segments[1]
     const crumbs = [{ label: 'Courses', to: '/' }]
-    if (segments[2] === 'banks') {
-      crumbs.push({ label: 'Question Banks' })
-    } else if (segments[2] === 'offerings') {
+    if (segments[2] === 'offerings') {
       crumbs.push({ label: 'Back to Course Details', to: `/?course=${courseId}` })
       crumbs.push({ label: 'Offering Details' })
     } else {

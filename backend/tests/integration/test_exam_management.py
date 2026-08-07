@@ -158,14 +158,6 @@ def test_reorder_exam_questions_returns_200_against_postgres(
                 (question_id, f"Answer {label}"),
             )
 
-        cursor.execute(
-            """
-            INSERT INTO offering_question_bank (offering_id, bank_id)
-            VALUES (%s, %s)
-            ON CONFLICT DO NOTHING
-            """,
-            (offering_id, bank_id),
-        )
     db_connection.commit()
 
     attach = api_client.post(
@@ -269,14 +261,6 @@ def test_edited_duplicate_clones_question_options_and_bank_membership(
             (source_question_id, source_question_id),
         )
         option_ids = {label: option_id for option_id, label in cursor.fetchall()}
-        cursor.execute(
-            """
-            INSERT INTO offering_question_bank (offering_id, bank_id)
-            VALUES (%s, %s)
-            ON CONFLICT DO NOTHING
-            """,
-            (offering_id, bank_id),
-        )
     db_connection.commit()
 
     attach_response = api_client.post(

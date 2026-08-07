@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
-import { fetchOfferingBanks } from '../../api/question_bank'
+import { fetchQuestionBanks } from '../../api/question_bank'
 import IconButton, { ICONS } from '../common/IconButton'
 import Tooltip from '../common/Tooltip'
 import Dropdown from '../common/Dropdown'
@@ -30,7 +30,6 @@ const DEFAULT_QUESTION_COLUMN_WIDTHS = {
 export default function ExamQuestionSelectionPanel ({
   examId,
   courseId,
-  offeringId,
   attachedQuestions,
   availableQuestions,
   questionsLoading,
@@ -111,8 +110,8 @@ export default function ExamQuestionSelectionPanel ({
   // its parent, so its own local UI state needs the same examId-keyed reset.
   // availableBanks/bankQuestionDetails must be cleared here too (not just
   // selectedBankId) — otherwise the auto-select effect below can pick the
-  // previous exam's offering's first bank before this exam's own
-  // fetchOfferingBanks request (keyed on the new offeringId) resolves.
+  // previous exam's course's first bank before this exam's own
+  // fetchQuestionBanks request (keyed on the new courseId) resolves.
   useEffect(() => {
     setSelectionMode('manual')
     setAutoModeVisited(false)
@@ -138,13 +137,13 @@ export default function ExamQuestionSelectionPanel ({
   }, [examId])
 
   useEffect(() => {
-    if (!offeringId) return
+    if (!courseId) return
     let cancelled = false
-    fetchOfferingBanks(offeringId, { status: 'active' })
-      .then(banks => { if (!cancelled) setAvailableBanks(banks || []) })
+    fetchQuestionBanks(courseId, { status: 'active' })
+      .then(response => { if (!cancelled) setAvailableBanks(response.data || []) })
       .catch(() => { if (!cancelled) setAvailableBanks([]) })
     return () => { cancelled = true }
-  }, [offeringId])
+  }, [courseId])
 
   // The persisted source of truth for which bank(s) are linked to this exam
   // -- fetched independently of attachedQuestions so a bank that's selected
@@ -708,24 +707,26 @@ export default function ExamQuestionSelectionPanel ({
         </button>
 
         <div className={styles.bankPicker}>
-          {availableBanks.length === 0 ? (
-            <button
-              type="button"
-              className={styles.previewLink}
-              onClick={() => navigate(`/courses/${courseId}/banks?offeringId=${offeringId}`)}
-            >
-              No question banks assigned — manage banks
-            </button>
-          ) : (
-            <QuestionBankSelect
-              banks={availableBanks}
-              value={selectedBankId}
-              onChange={handleBankSelectionChange}
-              onPreview={handlePreviewBank}
-              linkedBankIds={linkedBankIds}
-              onClear={handleClearBank}
-              unlinkingBankId={unlinkingBankId}
-            />
+          <QuestionBankSelect
+            banks={availableBanks}
+            value={selectedBankId}
+            onChange={handleBankSelectionChange}
+            onPreview={handlePreviewBank}
+            linkedBankIds={linkedBankIds}
+            onClear={handleClearBank}
+            unlinkingBankId={unlinkingBankId}
+          />
+          {availableBanks.length === 0 && (
+            <div className={styles.noBanksMessage}>
+              No Question Banks available for this course.
+              <button
+                type="button"
+                className={styles.noBanksLink}
+                onClick={() => navigate('/question-banks')}
+              >
+                Go to Question Banks
+              </button>
+            </div>
           )}
         </div>
 
@@ -837,7 +838,7 @@ export default function ExamQuestionSelectionPanel ({
                   <IconButton
                     icon="edit"
                     label="Edit this question bank"
-                    onClick={() => navigate(`/banks/${selectedBank.bank_id}`)}
+                    onClick={() => navigate(`/banks/${selectedBank.bank_id}`, { state: { backExamId: examId } })}
                   />
                   <span className={styles.muted}>{bankAvailableQuestions.length} questions available</span>
                 </>
@@ -1160,7 +1161,7 @@ export default function ExamQuestionSelectionPanel ({
             callbacks prevent collisions with locally compacted draft numbering. */}
         <ExamAutoGenerationPanel
           examId={examId}
-          offeringId={offeringId}
+          courseId={courseId}
           selectedBankId={selectedBankId}
           availableQuestions={availableQuestions}
           attachedQuestions={attachedQuestions}

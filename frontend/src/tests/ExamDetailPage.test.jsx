@@ -42,7 +42,7 @@ vi.mock('../api/client', () => ({
 }))
 
 vi.mock('../api/question_bank', () => ({
-  fetchOfferingBanks: vi.fn(() => Promise.resolve([])),
+  fetchQuestionBanks: vi.fn(() => Promise.resolve({ data: [] })),
   fetchQuestionBank: vi.fn(),
 }))
 
@@ -64,7 +64,7 @@ import {
   updateExam,
   updateExamQuestion,
 } from '../api/client'
-import { fetchOfferingBanks, fetchQuestionBank } from '../api/question_bank'
+import { fetchQuestionBanks, fetchQuestionBank } from '../api/question_bank'
 import ExamDetailPage from '../pages/ExamDetailPage'
 
 const DRAFT_EXAM = {
@@ -165,7 +165,7 @@ beforeEach(() => {
   fetchExamById.mockResolvedValue({ data: DRAFT_EXAM })
   fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION] })
   fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
-  fetchOfferingBanks.mockResolvedValue([BANK])
+  fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
   updateExam.mockResolvedValue({ data: DRAFT_EXAM })
   updateExamQuestion.mockResolvedValue({ data: ATTACHED_QUESTION })
   reorderExamQuestions.mockResolvedValue({ data: [] })
@@ -583,7 +583,7 @@ describe('ExamDetailPage', () => {
   })
 
   it('shows the number of questions that can actually be added instead of the bank total', async () => {
-    fetchOfferingBanks.mockResolvedValue([{ ...BANK, question_count: 5 }])
+    fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, question_count: 5 }] })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
@@ -801,13 +801,13 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByText('Question added to the exam.')).not.toBeInTheDocument()
   })
 
-  it('does not leak the previous offering\'s selected bank when navigating to an exam in a different offering', async () => {
-    const OTHER_BANK = { bank_id: 99, bank_name: 'Other Offering Bank' }
+  it('does not leak the previous course\'s selected bank when navigating to an exam in a different course', async () => {
+    const OTHER_BANK = { bank_id: 99, bank_name: 'Other Course Bank' }
     fetchExamById.mockImplementation(examId => Promise.resolve({
-      data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam', offering_id: 2 } : DRAFT_EXAM,
+      data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam', course_id: 4 } : DRAFT_EXAM,
     }))
-    fetchOfferingBanks.mockImplementation(offeringId =>
-      Promise.resolve(offeringId === 2 ? [OTHER_BANK] : [BANK])
+    fetchQuestionBanks.mockImplementation(courseId =>
+      Promise.resolve({ data: courseId === 4 ? [OTHER_BANK] : [BANK] })
     )
     fetchExamQuestions.mockImplementation(examId =>
       Promise.resolve({ data: examId === '6' ? [] : [ATTACHED_QUESTION] })
@@ -825,9 +825,9 @@ describe('ExamDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Second Exam Details' })
 
-    // The new exam's own offering's bank must end up selected — not a
-    // leaked reference to the previous exam's offering/bank.
-    expect(await screen.findByRole('heading', { level: 3, name: 'Other Offering Bank' })).toBeInTheDocument()
+    // The new exam's own course's bank must end up selected — not a
+    // leaked reference to the previous exam's course/bank.
+    expect(await screen.findByRole('heading', { level: 3, name: 'Other Course Bank' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 3, name: 'Question1' })).not.toBeInTheDocument()
   })
 

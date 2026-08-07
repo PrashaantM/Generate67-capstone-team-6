@@ -204,10 +204,10 @@ function openMoreMenu () {
   fireEvent.click(screen.getByRole('button', { name: /^More/ }))
 }
 
-function renderPage (path = '/banks/7') {
+function renderPage (entry = '/banks/7') {
   return render(
     <NotificationProvider>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route
             path="/banks/:bankId"
@@ -249,17 +249,18 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
-  it('keeps the Back to Course Details label in the breadcrumb when arriving from an offering context', async () => {
-    renderPage('/banks/7?offering=132')
+  it('shows a Back to Exam breadcrumb that returns to the exam draft this page was reached from', async () => {
+    renderPage({ pathname: '/banks/7', state: { backExamId: 55 } })
     await screen.findByText('Existing question')
 
     expect(fetchCourseOfferings).not.toHaveBeenCalled()
-    expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=3')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/3/banks?offeringId=132')
+    expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Exam' })).toHaveAttribute('href', '/exams/55')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
   })
 
   it('roots the breadcrumb at Question Banks (not Courses) when arriving with ?courseId=', async () => {
@@ -310,7 +311,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Copied Bank', { selector: 'span' })
 
     expect(screen.getByRole('link', { name: 'Back to Course Details' })).toHaveAttribute('href', '/?course=5')
-    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/courses/5/banks')
+    expect(screen.getByRole('link', { name: 'Question Banks' })).toHaveAttribute('href', '/question-banks')
   })
 
   it('scrolls to and highlights a question deep-linked via ?question=', async () => {
@@ -1013,53 +1014,10 @@ describe('QuestionBankDetailPage', () => {
     await waitFor(() =>
       expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
         targetCourseId: 5,
-        targetOfferingId: null,
         newName: '',
       })
     )
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/banks/99'))
-  })
-
-  it('loads offerings for the chosen target course and includes the selected one in the request', async () => {
-    fetchCourses.mockResolvedValue({
-      data: [{ course_id: 5, course_code: 'CS202', course_name: 'Own other course', created_by_user_id: 1, status: 'active' }],
-    })
-    fetchCourseOfferings.mockResolvedValue({
-      data: [
-        { offering_id: 41, term: 'Fall', year: 2026, section: 'A', status: 'active' },
-        { offering_id: 42, term: 'Winter', year: 2027, section: 'B', status: 'archived' },
-      ],
-    })
-
-    renderPage()
-    await screen.findByText('Existing question')
-
-    openMoreMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy to another course' }))
-    await screen.findByText('Copy Question Bank')
-
-    const offeringSelect = screen.getByLabelText(/Course offering/)
-    expect(offeringSelect).toBeDisabled()
-
-    fireEvent.change(screen.getByLabelText(/Target course/), { target: { value: '5' } })
-
-    await waitFor(() => expect(fetchCourseOfferings).toHaveBeenCalledWith('5'))
-    expect(offeringSelect).not.toBeDisabled()
-
-    const optionLabels = screen.getAllByRole('option').map((option) => option.textContent)
-    expect(optionLabels).toContain('Fall 2026 · Section A')
-    expect(optionLabels).not.toContain('Winter 2027 · Section B')
-
-    fireEvent.change(offeringSelect, { target: { value: '41' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
-
-    await waitFor(() =>
-      expect(duplicateQuestionBank).toHaveBeenCalledWith('7', {
-        targetCourseId: 5,
-        targetOfferingId: 41,
-        newName: '',
-      })
-    )
   })
 
   it('shows a backend error when copying fails', async () => {

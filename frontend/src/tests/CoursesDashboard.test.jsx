@@ -1274,7 +1274,7 @@ it('creates an exam scoped to the selected course and its current offering', asy
   )
 })
 
-it('sends Create Question Bank to the main Question Banks page with the course and offering preselected', async () => {
+it('sends Create Question Bank to the main Question Banks page with the course preselected', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -1285,7 +1285,7 @@ it('sends Create Question Bank to the main Question Banks page with the course a
   await user.click(within(workspace).getByRole('button', { name: 'Create Question Bank' }))
 
   expect(mockNavigate).toHaveBeenCalledWith('/question-banks', {
-    state: { openCreateBank: true, courseId: '1', offeringId: 10 },
+    state: { openCreateBank: true, courseId: '1' },
   })
 })
 

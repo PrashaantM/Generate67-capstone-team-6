@@ -17,7 +17,7 @@ vi.mock('../api/client', () => ({
 }))
 
 vi.mock('../api/question_bank', () => ({
-  fetchOfferingBanks: vi.fn(),
+  fetchQuestionBanks: vi.fn(),
 }))
 
 import {
@@ -32,7 +32,7 @@ import {
   saveExamConstructionConfig,
   unlinkExamQuestionPool,
 } from '../api/client'
-import { fetchOfferingBanks } from '../api/question_bank'
+import { fetchQuestionBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
 import { validateDistribution } from '../components/exams/autoGenerationUtils'
 
@@ -56,7 +56,7 @@ function renderPanel (props = {}) {
   return render(
     <ExamAutoGenerationPanel
       examId="5"
-      offeringId={7}
+      courseId="2"
       selectedBankId="3"
       availableQuestions={[]}
       attachedQuestions={[]}
@@ -98,10 +98,12 @@ beforeEach(() => {
   fetchExamQuestionPools.mockResolvedValue({
     data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A', created_at: '2026-07-11T00:00:00Z' }],
   })
-  fetchOfferingBanks.mockResolvedValue([
-    { bank_id: 3, bank_name: 'Bank A' },
-    { bank_id: 4, bank_name: 'Bank B' },
-  ])
+  fetchQuestionBanks.mockResolvedValue({
+    data: [
+      { bank_id: 3, bank_name: 'Bank A' },
+      { bank_id: 4, bank_name: 'Bank B' },
+    ],
+  })
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
   linkExamQuestionPool.mockResolvedValue({ data: {} })
   unlinkExamQuestionPool.mockResolvedValue({ data: {} })
@@ -174,7 +176,7 @@ describe('ExamAutoGenerationPanel', () => {
     rerender(
       <ExamAutoGenerationPanel
         examId="5"
-        offeringId={7}
+        courseId="2"
         selectedBankId="4"
         availableQuestions={[]}
         attachedQuestions={[]}

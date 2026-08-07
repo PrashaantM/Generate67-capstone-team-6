@@ -11,7 +11,7 @@ import {
   previewExamSelection,
   saveExamConstructionConfig,
 } from '../../api/client'
-import { fetchOfferingBanks } from '../../api/question_bank'
+import { fetchQuestionBanks } from '../../api/question_bank'
 import Modal from '../common/Modal'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
 import GenerationPreviewModal from './GenerationPreviewModal'
@@ -57,7 +57,7 @@ function normalizeCapacity (rawCapacity = {}) {
 
 export default function ExamAutoGenerationPanel({
   examId,
-  offeringId,
+  courseId,
   selectedBankId,
   availableQuestions,
   attachedQuestions,
@@ -257,7 +257,7 @@ export default function ExamAutoGenerationPanel({
       const [configResponse, poolsResponse, banks, availabilityResponse] = await Promise.all([
         fetchExamConstructionConfig(examId),
         fetchExamQuestionPools(examId),
-        offeringId ? fetchOfferingBanks(offeringId, { status: 'active' }) : Promise.resolve([]),
+        courseId ? fetchQuestionBanks(courseId, { status: 'active' }).then(res => res.data) : Promise.resolve([]),
         fetchPoolAvailability(examId),
       ])
 
@@ -304,7 +304,7 @@ export default function ExamAutoGenerationPanel({
     } finally {
       setLoading(false)
     }
-  }, [offeringId, examId, onError])
+  }, [courseId, examId, onError])
 
   useEffect(() => {
     setMandatoryQuestionIds(attachedMandatoryIds)
