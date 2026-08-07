@@ -23,7 +23,7 @@ const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   labels: 150,
   options: 90,
   marks: 90,
-  actions: 150,
+  actions: 170,
   select: 110,
 }
 
@@ -61,7 +61,10 @@ export default function ExamQuestionSelectionPanel ({
   const [selectionMode, setSelectionMode] = useState('manual')
   const [autoModeVisited, setAutoModeVisited] = useState(false)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
-  const [flaggedOnTop, setFlaggedOnTop] = useState(false)
+  // Cycles: 'original' (insertion order, draggable) -> 'mandatory' (mandatory
+  // questions surfaced first) -> 'excluded' (excluded questions surfaced
+  // first) -> back to 'original'.
+  const [orderMode, setOrderMode] = useState('original')
 
   const [availableBanks, setAvailableBanks] = useState([])
   const [selectedBankId, setSelectedBankId] = useState('')
@@ -115,7 +118,7 @@ export default function ExamQuestionSelectionPanel ({
     setSelectionMode('manual')
     setAutoModeVisited(false)
     setPanelCollapsed(false)
-    setFlaggedOnTop(false)
+    setOrderMode('original')
     setSelectedAvailableIds(new Set())
     setSelectedLabelFilterIds(new Set())
     lastClickedAvailableIndexRef.current = null
@@ -201,6 +204,13 @@ export default function ExamQuestionSelectionPanel ({
     lastClickedAvailableIndexRef.current = null
     setSelectedAttachedIds(new Set())
     lastClickedAttachedIndexRef.current = null
+  }
+
+  const ORDER_MODE_LABELS = { original: 'Original Order', mandatory: 'Mandatory On Top', excluded: 'Excluded On Top' }
+  const ORDER_MODE_SEQUENCE = ['original', 'mandatory', 'excluded']
+
+  function cycleOrderMode () {
+    setOrderMode(current => ORDER_MODE_SEQUENCE[(ORDER_MODE_SEQUENCE.indexOf(current) + 1) % ORDER_MODE_SEQUENCE.length])
   }
 
   function toggleLabelFilter (labelId) {
@@ -347,6 +357,35 @@ export default function ExamQuestionSelectionPanel ({
     return () => clearTimeout(timer)
   }, [bankSelectionDirty, bankReconciling, selectedBankId])
 
+  const isSavingNow = saving || bankReconciling
+  const hasUnsavedChanges = draftDirty || bankSelectionDirty
+
+  // Pulses the "Saved" label green for 3s right after a save completes, then
+  // reverts to the plain muted style -- only on an actual saving -> saved
+  // transition observed in this session, not just because the status happens
+  // to already read "Saved" on mount.
+  const [justSaved, setJustSaved] = useState(false)
+  const wasSavingRef = useRef(false)
+  useEffect(() => {
+    if (wasSavingRef.current && !isSavingNow && !hasUnsavedChanges) {
+      setJustSaved(true)
+    }
+    wasSavingRef.current = isSavingNow
+  }, [isSavingNow, hasUnsavedChanges])
+
+  useEffect(() => {
+    if (!justSaved) return undefined
+    const timer = setTimeout(() => setJustSaved(false), 3000)
+    return () => clearTimeout(timer)
+  }, [justSaved])
+
+  const draftStatusLabel = isSavingNow ? 'Saving...' : (hasUnsavedChanges ? 'Unsaved changes' : 'Saved')
+  const draftStatusClass = isSavingNow
+    ? styles.draftStatusSaving
+    : hasUnsavedChanges
+      ? styles.draftStatusUnsaved
+      : (justSaved ? styles.draftStatusSaved : '')
+
   async function handleFinalizeClick () {
     if (saving || finalizing || bankReconciling || !canFinalize) return
     if (!(await saveBankSelectionIfDirty())) return
@@ -398,20 +437,22 @@ export default function ExamQuestionSelectionPanel ({
     [attachedQuestions, selectedBankId]
   )
 
-  // Display-only ordering — excluded questions surface first (they need the
-  // most attention), then mandatory ones, then everything else, each group
-  // keeping its existing relative order (Array#sort is stable). Dragging is
-  // disabled while this view is sorted (see dragHandleProps below) so a
-  // drag can never persist the sorted grouping as the real question order.
+  // Display-only ordering. 'original' shows bankAttachedQuestions as-is
+  // (insertion order / whatever a drag rearrangement last left it in --
+  // never forced into an included/excluded grouping, see
+  // sortByExamQuestionId in ExamDetailPage). 'mandatory'/'excluded' surface
+  // the matching questions first, keeping each group's existing relative
+  // order (Array#sort is stable). Dragging is disabled while sorted (see
+  // dragHandleProps below) so a drag can never persist the sorted grouping
+  // as the real question order.
   const displayedAttachedQuestions = useMemo(() => {
-    if (!flaggedOnTop) return bankAttachedQuestions
+    if (orderMode === 'original') return bankAttachedQuestions
     function rank (question) {
-      if (question.is_excluded) return 0
-      if (question.is_mandatory) return 1
-      return 2
+      if (orderMode === 'mandatory') return question.is_mandatory ? 0 : 1
+      return question.is_excluded ? 0 : 1
     }
     return [...bankAttachedQuestions].sort((left, right) => rank(left) - rank(right))
-  }, [bankAttachedQuestions, flaggedOnTop])
+  }, [bankAttachedQuestions, orderMode])
 
   const allBankAvailableQuestions = useMemo(
     () => availableQuestions.filter((question) => {
@@ -798,20 +839,6 @@ export default function ExamQuestionSelectionPanel ({
                 )}
               </Dropdown>
             )}
-            {bankAttachedQuestions.length > 0 && (
-              <label className={styles.toggleChip}>
-                <input
-                  type="checkbox"
-                  aria-label="Excluded/mandatory on top"
-                  checked={flaggedOnTop}
-                  onChange={() => setFlaggedOnTop(current => !current)}
-                />
-                <svg className={styles.inlineIcon} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                  <path d={ICONS.exclude} strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Excluded/<span aria-hidden="true">⊛</span>mandatory on top
-              </label>
-            )}
             </div>
           </div>
         )}
@@ -837,9 +864,7 @@ export default function ExamQuestionSelectionPanel ({
               )}
               <span className={styles.tableMeta}>
                 {includedAttachedCount} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
-                {saving || bankReconciling
-                  ? 'Saving...'
-                  : (draftDirty || bankSelectionDirty ? 'Unsaved changes' : 'Saved')}
+                <span className={draftStatusClass}>{draftStatusLabel}</span>
               </span>
             </div>
 
@@ -933,6 +958,19 @@ export default function ExamQuestionSelectionPanel ({
                                 Select All
                               </label>
                             )
+                          ) : key === 'actions' ? (
+                            bankAttachedQuestions.length > 0 && (
+                              <Tooltip content="Cycles the display order of attached questions below">
+                                <button
+                                  type="button"
+                                  className={styles.toggleChip}
+                                  onClick={cycleOrderMode}
+                                  data-preserve-selection
+                                >
+                                  {ORDER_MODE_LABELS[orderMode]}
+                                </button>
+                              </Tooltip>
+                            )
                           ) : label}
                           <span
                             className={styles.resizeHandle}
@@ -959,14 +997,14 @@ export default function ExamQuestionSelectionPanel ({
                         onMouseDown={event => handleAttachedRowMouseDown(event, index)}
                         onMouseEnter={() => handleAttachedRowMouseEnter(index)}
                         onClick={event => handleAttachedRowClick(event, question, index)}
-                        {...(flaggedOnTop ? {} : dragDropProps(question))}
+                        {...(orderMode === 'original' ? dragDropProps(question) : {})}
                       >
                         <td style={columnStyle('order')}>
-                          <Tooltip content={flaggedOnTop ? 'Turn off "Excluded/mandatory on top" to reorder' : 'Drag this handle to reorder'}>
+                          <Tooltip content={orderMode === 'original' ? 'Drag this handle to reorder' : 'Switch to "Original Order" to reorder'}>
                             <span
-                              className={[styles.dragHandle, flaggedOnTop ? styles.dragHandleDisabled : ''].filter(Boolean).join(' ')}
+                              className={[styles.dragHandle, orderMode === 'original' ? '' : styles.dragHandleDisabled].filter(Boolean).join(' ')}
                               data-row-selection-ignore
-                              {...(flaggedOnTop ? {} : dragHandleProps(question))}
+                              {...(orderMode === 'original' ? dragHandleProps(question) : {})}
                             >
                               <svg className={styles.dragGrip} viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
                                 <circle cx="2.5" cy="2.5" r="1.5" />

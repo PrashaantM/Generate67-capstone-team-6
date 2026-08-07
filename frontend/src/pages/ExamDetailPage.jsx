@@ -54,9 +54,15 @@ function renumberQuestions (questions) {
   }))
 }
 
-function sortByQuestionNumber (questions) {
+// A stable proxy for true insertion order: exam_question_id is a DB
+// auto-increment PK, so sorting by it (rather than by question_number, whose
+// value is only meaningful for the included-questions finalization sequence
+// -- see renumberQuestions above) is how the "Original Order" display mode
+// avoids the excluded-questions-always-last grouping that question_number
+// carries.
+function sortByExamQuestionId (questions) {
   return [...questions].sort(
-    (left, right) => Number(left.question_number) - Number(right.question_number)
+    (left, right) => Number(left.exam_question_id) - Number(right.exam_question_id)
   )
 }
 
@@ -80,7 +86,6 @@ export default function ExamDetailPage () {
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
   const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
-  const [showExamParameters, setShowExamParameters] = useState(false)
 
   // question selection
   const [availableQuestions, setAvailableQuestions] = useState([])
@@ -157,7 +162,7 @@ export default function ExamDetailPage () {
           return type !== 'short_answer' && type !== 'cloze'
         })
       )
-      const sortedAttached = sortByQuestionNumber(attachedResponse.data)
+      const sortedAttached = sortByExamQuestionId(attachedResponse.data)
       setAttachedQuestions(sortedAttached)
       setDraftDirty(false)
       nextQuestionNumberRef.current = sortedAttached.reduce(
@@ -194,6 +199,14 @@ export default function ExamDetailPage () {
   }, [examId])
 
   const handlePoolsChanged = useCallback(() => setPoolsVersion(current => current + 1), [])
+
+  // ExamVariantPanel generates variants entirely in its own local state --
+  // without this, exam.variant_count here stays stale at 0 after generating
+  // one, so the Complete Exam button re-blocks with "generate a variant
+  // first" even though a variant now exists.
+  const handleVariantCountChange = useCallback((count) => {
+    setExam(current => (current ? { ...current, variant_count: count } : current))
+  }, [])
 
   useEffect(() => {
     if (!success) return undefined
@@ -403,7 +416,11 @@ export default function ExamDetailPage () {
         questions: [{ question_id: question.question_id, question_number: nextNumber, is_mandatory: false }],
       })
       nextQuestionNumberRef.current = nextNumber
-      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
+      // Appended at the end (not re-sorted by question_number) so a newly
+      // added question lands in true insertion order -- see
+      // sortByExamQuestionId above for why question_number can't be used as
+      // a display-order sort key.
+      const nextAttached = renumberQuestions([...attachedQuestions, ...response.data])
       setAttachedQuestions(nextAttached)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
@@ -436,7 +453,7 @@ export default function ExamDetailPage () {
     try {
       const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
       nextQuestionNumberRef.current = nextNumber
-      const nextAttached = renumberQuestions(sortByQuestionNumber([...attachedQuestions, ...response.data]))
+      const nextAttached = renumberQuestions([...attachedQuestions, ...response.data])
       setAttachedQuestions(nextAttached)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
@@ -637,12 +654,14 @@ export default function ExamDetailPage () {
       )
 
       const failedCount = results.filter(result => result.status === 'rejected').length
-      const nextAttached = sortByQuestionNumber(
-        normalized.map((question, index) => {
-          const result = results[index]
-          return result.status === 'fulfilled' ? result.value.data : question
-        })
-      )
+      // Not re-sorted by question_number -- preserves whatever order was
+      // already displayed (including a manual drag rearrangement) instead of
+      // collapsing it back into the included-first/excluded-last grouping
+      // that question_number encodes for finalization purposes only.
+      const nextAttached = normalized.map((question, index) => {
+        const result = results[index]
+        return result.status === 'fulfilled' ? result.value.data : question
+      })
       setAttachedQuestions(nextAttached)
 
       if (failedCount > 0) {
@@ -842,10 +861,13 @@ export default function ExamDetailPage () {
     exam.offering_term && exam.offering_year ? `${exam.offering_term} ${exam.offering_year}` : null,
   ].filter(Boolean).join(' · ')
 
-  // The rightmost header button cycles through the exam's lifecycle: each
-  // stage reuses the same handler as its existing entry point elsewhere
-  // (Finalize preview, useExamCompletion, Upload Results, View Analysis).
+  // The rightmost header button cycles through the exam's lifecycle stages
+  // that aren't already covered by the Exam Variants tab row below (Finalize
+  // preview, useExamCompletion). Upload Results / View Analytics instead
+  // render as a second tab next to Export Variants, matching the two-tab
+  // layout used by draft/finalized exams -- see variantTabAction below.
   let statusAction = null
+  let variantTabAction = null
   if (isDraft) {
     statusAction = {
       icon: ICONS.finalize,
@@ -861,20 +883,16 @@ export default function ExamDetailPage () {
       disabled: examActionBusy,
     }
   } else if (exam.status === 'completed') {
-    statusAction = {
-      icon: ICONS.upload,
+    variantTabAction = {
       label: 'Upload Results',
       onClick: () => navigate(`/exams/${examId}/results/upload`, {
         state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
       }),
-      disabled: false,
     }
   } else if (exam.status === 'analytics_available') {
-    statusAction = {
-      icon: ICONS.analytics,
+    variantTabAction = {
       label: 'View Analytics',
       onClick: () => navigate(`/exams/${examId}/analysis`),
-      disabled: false,
     }
   }
 
@@ -934,6 +952,26 @@ export default function ExamDetailPage () {
                 {statusAction.label}
               </button>
             )}
+            {isDraft && (
+              <>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={handleCancelDraft}
+                  disabled={deletingDraft}
+                >
+                  {deletingDraft ? 'Deleting...' : 'Delete Draft & Exit'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={handleSaveExam}
+                  disabled={savingMetadata || saving || deletingDraft}
+                >
+                  {savingMetadata ? 'Saving...' : 'Save & Exit'}
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -987,38 +1025,20 @@ export default function ExamDetailPage () {
           onSave={handleSaveExam}
           onCancel={handleCancelDraft}
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
+          showActions={false}
         />
 
         {canManageExam && <div className={styles.examParametersCard}>
-          <button
-            type="button"
-            className={styles.examParametersTrigger}
-            onClick={() => setShowExamParameters(true)}
-          >
-            <span className={styles.examParametersTriggerIcon} aria-hidden="true">›</span>
-            <span>
-              <strong>Exam Parameters</strong>
-              <small>Open configuration</small>
-            </span>
-          </button>
+          <ExamParametersPanel
+            examId={examId}
+            examStatus={exam.status}
+            attachedQuestions={attachedQuestions}
+            poolsVersion={poolsVersion}
+            onReconciled={handleReconciled}
+            defaultExpanded
+          />
         </div>}
       </div>
-
-      {canManageExam && <Modal
-        open={showExamParameters}
-        onClose={() => setShowExamParameters(false)}
-        title="Exam Parameters"
-        xwide
-      >
-        <ExamParametersPanel
-          examId={examId}
-          examStatus={exam.status}
-          attachedQuestions={attachedQuestions}
-          poolsVersion={poolsVersion}
-          onReconciled={handleReconciled}
-          defaultExpanded
-        />
-      </Modal>}
 
       {canManageExam && isDraft && (
         <ExamQuestionSelectionPanel
@@ -1054,7 +1074,13 @@ export default function ExamDetailPage () {
 
       {!isDraft && (
         <section className={styles.panel}>
-          <ExamVariantPanel examId={examId} examStatus={exam.status} readOnly={!canManageExam} />
+          <ExamVariantPanel
+            examId={examId}
+            examStatus={exam.status}
+            readOnly={!canManageExam}
+            tabAction={canManageExam ? variantTabAction : null}
+            onVariantCountChange={handleVariantCountChange}
+          />
         </section>
       )}
 

@@ -65,7 +65,7 @@ function mergeUniqueVariants(...variantGroups) {
   return Array.from(variantsById.values())
 }
 
-export default function ExamVariantPanel({ examId, examStatus, readOnly = false }) {
+export default function ExamVariantPanel({ examId, examStatus, readOnly = false, tabAction, onVariantCountChange }) {
   const navigate = useNavigate()
   const isFinalized = examStatus === 'finalized'
   // Variants generated at finalize time stay viewable through the rest of
@@ -250,6 +250,11 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
       // Show successful generation immediately, then merge the authoritative
       // list without removing displayed rows if that refresh fails.
       setVariants((currentVariants) => mergeUniqueVariants(currentVariants, newVariants))
+      // Keeps the parent's exam.variant_count in sync -- without this, the
+      // parent's copy stays stale at 0 after generating here, and the
+      // lifecycle button (Complete Exam) re-blocks with "generate a variant
+      // first" even though one was just created.
+      onVariantCountChange?.(priorCount + newCount)
       await loadVariants({
         preserveExisting: true,
         mergeWithExisting: true,
@@ -390,6 +395,17 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
           >
             Export Variants
           </button>
+          {tabAction && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              className={layoutStyles.modeButton}
+              onClick={tabAction.onClick}
+            >
+              {tabAction.label}
+            </button>
+          )}
         </div>
 
         <div className={layoutStyles.headerSpacer} aria-hidden="true" />
@@ -398,7 +414,6 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
       {!panelCollapsed && <>
 
       {loadError && <div className={`${styles.alert} ${styles.alertError}`}>{loadError}</div>}
-      {actionError && <div className={`${styles.alert} ${styles.alertError}`}>{actionError}</div>}
       {successMessage && (
         <div className={`${styles.alert} ${styles.alertSuccess}`}>{successMessage}</div>
       )}
@@ -513,6 +528,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false 
                   }}
                 />
                 {countError && <span className={styles.fieldError}>{countError}</span>}
+                {actionError && <span className={styles.fieldError}>{actionError}</span>}
               </div>
               <div className={styles.modalActions}>
                 <button

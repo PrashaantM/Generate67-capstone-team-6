@@ -49,6 +49,9 @@
 .headerActionButton:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
 .headerActionButton:disabled { opacity: 0.5; cursor: not-allowed; }
 
+.headerActionButtonDanger { border-color: var(--red); color: var(--red); }
+.headerActionButtonDanger:hover:not(:disabled) { background: var(--red-light); border-color: var(--red); color: var(--red); }
+
 .title {
   font-size: 22px;
   font-weight: 800;
@@ -215,72 +218,42 @@
 
 /* ---- metadata row ---- */
 
+/* nowrap keeps the two panels side by side (a true 50/50 column split) at
+   normal widths -- flex-wrap here would let the metadata panel's own
+   min-content width (summed from its fields' individual min-widths) push
+   the exam-parameters card onto its own line, stacking them top/bottom
+   instead. Mobile explicitly re-enables wrapping below, where stacking is
+   the right call. align-items: stretch keeps both cards the same height --
+   ExamParametersPanel renders expanded from the start (defaultExpanded)
+   specifically so this height is stable, not something that jumps taller
+   the moment it's toggled open. */
 .examOverviewRow {
   display: flex;
   align-items: stretch;
   gap: 1rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .metadataPanel {
-  flex: 1 1 820px;
+  flex: 1 1 50%;
   min-width: 0;
   padding: 18px 20px;
 }
 
+/* Houses ExamParametersPanel directly (no trigger/Modal indirection) --
+   the panel manages its own expanded look, so this just claims the same
+   column width the metadata panel sits in. display: flex + the child rule
+   below let ExamParametersPanel's own card grow to fill the height
+   examOverviewRow's stretch assigns this wrapper, instead of leaving that
+   height on an invisible, unbordered wrapper around a shorter card. */
 .examParametersCard {
-  flex: 0 0 230px;
-  min-width: 210px;
+  flex: 1 1 50%;
+  min-width: 0;
   display: flex;
 }
 
-.examParametersTrigger {
-  width: 100%;
-  height: 100%;
-  min-height: 82px;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.examParametersTrigger:hover {
-  border-color: var(--primary);
-  background: var(--surface-hover);
-  box-shadow: var(--shadow);
-}
-
-.examParametersTrigger > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.examParametersTrigger small {
-  color: var(--text-2);
-  font-size: 0.78rem;
-}
-
-.examParametersTriggerIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-sm);
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-size: 1.4rem;
-  font-weight: 900;
+.examParametersCard > * {
+  flex: 1 1 auto;
 }
 
 .metadataRow {
@@ -573,6 +546,21 @@
   color: var(--text-2);
   font-size: 0.85rem;
   white-space: nowrap;
+}
+
+.draftStatusSaving {
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.draftStatusUnsaved {
+  font-weight: 700;
+  color: var(--red);
+}
+
+.draftStatusSaved {
+  font-weight: 700;
+  color: var(--green);
 }
 
 /* ---- question table ---- */
@@ -1189,5 +1177,9 @@
   .metadataActions,
   .bankPicker {
     margin-left: 0;
+  }
+
+  .examOverviewRow {
+    flex-wrap: wrap;
   }
 }

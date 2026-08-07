@@ -231,22 +231,18 @@ describe('ExamDetailPage', () => {
     expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
-  it('opens exam parameters in a modal without expanding the page layout', async () => {
+  it('shows exam parameters expanded inline in the page from the start, not as a modal', async () => {
     renderPage()
 
-    const trigger = await screen.findByRole('button', { name: /Exam Parameters.*Open configuration/i })
+    // Rendered expanded (defaultExpanded) as soon as the page loads --
+    // no separate "open configuration" click, and no dialog -- so the
+    // card never jumps in size the way a click-to-open trigger would.
+    const trigger = await screen.findByRole('button', { name: 'Exam Parameters' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
-
-    fireEvent.click(trigger)
-
-    const dialog = await screen.findByRole('dialog', { name: 'Exam Parameters' })
-    expect(within(dialog).getByRole('button', { name: 'Exam Parameters' })).toHaveAttribute('aria-expanded', 'true')
-    expect(within(dialog).getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('easy')).toBeInTheDocument()
-    expect(within(dialog).getAllByText('0 available')).toHaveLength(3)
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
+    expect(screen.getByLabelText('easy')).toBeInTheDocument()
+    expect(screen.getAllByText('0 available')).toHaveLength(3)
   })
 
   it('saves edited metadata for a draft exam, then returns to Course Details', async () => {
@@ -312,15 +308,22 @@ describe('ExamDetailPage', () => {
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
     expect(screen.getByLabelText('Instructions')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Save & Exit' })).toBeDisabled()
+    // Save & Exit / Delete Draft & Exit only apply to drafts -- a finalized
+    // exam's header row doesn't render them, and the metadata panel no
+    // longer duplicates them.
+    expect(screen.queryByRole('button', { name: 'Save & Exit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Draft & Exit' })).not.toBeInTheDocument()
   })
 
-  it('always shows exactly Delete Draft & Exit and Save & Exit for a draft exam, regardless of how it was reached', async () => {
+  it('shows exactly one Delete Draft & Exit and one Save & Exit for a draft exam, in the top-right header row', async () => {
     renderPage('/exams/5')
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    expect(screen.getByRole('button', { name: 'Delete Draft & Exit' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save & Exit' })).toBeInTheDocument()
+    // Previously duplicated in both the metadata panel and the top-right
+    // header row -- the metadata panel's copy was removed since it's a
+    // dead ringer for the header row's.
+    expect(screen.getAllByRole('button', { name: 'Delete Draft & Exit' }).length).toBe(1)
+    expect(screen.getAllByRole('button', { name: 'Save & Exit' }).length).toBe(1)
     expect(screen.queryByRole('button', { name: 'Discard Changes' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Save & Continue Later/ })).not.toBeInTheDocument()
   })
@@ -573,7 +576,7 @@ describe('ExamDetailPage', () => {
     expect(screen.getByText('2 selected')).toBeInTheDocument()
   })
 
-  it('surfaces excluded and mandatory questions to the top without renumbering when toggled', async () => {
+  it('cycles Original/Mandatory/Excluded On Top display order without renumbering', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [
         ATTACHED_QUESTION,
@@ -586,18 +589,28 @@ describe('ExamDetailPage', () => {
     await screen.findByText('Attached question')
     const rowsInOrder = () => screen.getAllByRole('row').slice(1).map(row => row.textContent)
 
-    // Default order is unaffected until the toggle is switched on.
+    // Original Order is unaffected until the toggle is cycled.
     let texts = rowsInOrder()
     expect(texts[0]).toContain('Attached question')
     expect(texts[1]).toContain('Second attached question')
     expect(texts[2]).toContain('Third attached question')
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Excluded/mandatory on top' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Original Order' }))
+
+    texts = rowsInOrder()
+    expect(texts[0]).toContain('Second attached question') // mandatory — surfaces first
+    expect(texts[1]).toContain('Attached question')
+    expect(texts[2]).toContain('Third attached question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mandatory On Top' }))
 
     texts = rowsInOrder()
     expect(texts[0]).toContain('Third attached question') // excluded — surfaces first
-    expect(texts[1]).toContain('Second attached question') // mandatory — surfaces next
-    expect(texts[2]).toContain('Attached question')
+    expect(texts[1]).toContain('Attached question')
+    expect(texts[2]).toContain('Second attached question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Excluded On Top' }))
+    expect(screen.getByRole('button', { name: 'Original Order' })).toBeInTheDocument()
 
     // Toggling is purely a display change — nothing is saved.
     expect(reorderExamQuestions).not.toHaveBeenCalled()
@@ -1267,21 +1280,21 @@ describe('ExamDetailPage', () => {
       expect(updateExam).not.toHaveBeenCalled()
     })
 
-    it('shows Upload Results for a completed exam and navigates to the upload page', async () => {
+    it('shows Upload Results as a second tab next to Export Variants for a completed exam, and navigates to the upload page', async () => {
       fetchExamById.mockResolvedValue({ data: COMPLETED_EXAM })
       renderPage()
 
-      const uploadButton = await screen.findByRole('button', { name: 'Upload Results' })
+      const uploadButton = await screen.findByRole('tab', { name: 'Upload Results' })
       fireEvent.click(uploadButton)
 
       expect(await screen.findByText('Upload Results page opened')).toBeInTheDocument()
     })
 
-    it('shows View Analytics for an exam with analytics available and navigates to the analysis page', async () => {
+    it('shows View Analytics as a second tab next to Export Variants for an exam with analytics available, and navigates to the analysis page', async () => {
       fetchExamById.mockResolvedValue({ data: ANALYTICS_EXAM })
       renderPage()
 
-      const viewAnalyticsButton = await screen.findByRole('button', { name: 'View Analytics' })
+      const viewAnalyticsButton = await screen.findByRole('tab', { name: 'View Analytics' })
       fireEvent.click(viewAnalyticsButton)
 
       expect(await screen.findByText('Analysis page opened')).toBeInTheDocument()
