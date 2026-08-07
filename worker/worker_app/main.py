@@ -48,10 +48,37 @@ def _handle_signal(sig: int, _frame) -> None:
 
 # Database connectivity
 
-async def _create_pool() -> Optional[asyncpg.Pool]:
+def _get_worker_concurrency() -> int:
+    """
+    Number of concurrent generate_exam_variants drain loops to run. Safe to
+    run more than one because _claim_next_variant_generation_job uses
+    SELECT ... FOR UPDATE SKIP LOCKED, so concurrent claimers never grab the
+    same row — this just lets a burst of queued jobs drain in parallel
+    instead of strictly one at a time.
+    """
+    raw = os.getenv("WORKER_CONCURRENCY", "").strip()
+    if not raw:
+        return 1
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("Invalid WORKER_CONCURRENCY=%r — defaulting to 1", raw)
+        return 1
+    if value < 1:
+        logger.warning("WORKER_CONCURRENCY=%d must be >= 1 — defaulting to 1", value)
+        return 1
+    return value
+
+
+async def _create_pool(concurrency: int) -> Optional[asyncpg.Pool]:
     """
     Should allow the worker to establish a reusable connection pool before
     entering the task loop, and warn gracefully when DATABASE_URL is absent.
+
+    Sized for `concurrency` concurrent exam_variants drain loops plus one
+    extra connection for the sequential answer_keys/csv_imports/analytics
+    cycle, since each concurrent drain loop holds its own connection for
+    the duration of its claim-and-process work.
     """
     url = os.getenv("DATABASE_URL")
     if url:
@@ -60,7 +87,7 @@ async def _create_pool() -> Optional[asyncpg.Pool]:
         logger.warning("DATABASE_URL not set — running without database")
         return None
     try:
-        pool = await asyncpg.create_pool(url)
+        pool = await asyncpg.create_pool(url, max_size=max(10, concurrency + 1))
         logger.info("Database connection pool established")
         return pool
     except Exception as exc:
@@ -71,33 +98,64 @@ async def _create_pool() -> Optional[asyncpg.Pool]:
 
 
 
-# Task handlers (replace with Celery tasks later)
-#
-# exam_variants is wired directly to tasks.generate_exam_variants below (it
-# drains the variant_generation_job queue itself) — the placeholder wrapper
-# that used to live here has been removed now that it does real work.
-
-async def _process_answer_keys() -> None:
-    """Produce answer keys aligned to each exam variant's question order."""
-    logger.debug("answer_keys: placeholder — no work queued")
-
-
-async def _process_csv_imports() -> None:
-    """Ingest student result CSV files and persist scores to the database."""
-    logger.debug("csv_import: placeholder — no work queued")
-
-
-async def _process_analytics() -> None:
-    """Compute aggregate exam analytics (pass rate, score distribution, etc.)."""
-    logger.debug("analytics: placeholder — no work queued")
-
-
-
-
 
 # Main loop
 
-async def _worker_loop(shutdown: asyncio.Event, pool: Optional[asyncpg.Pool]) -> None:
+async def _poll_wait(shutdown: asyncio.Event) -> None:
+    # Wait for the next poll interval OR an early shutdown signal.
+    # asyncio.wait_for raises TimeoutError when the interval expires
+    # normally — that's the expected path, not an error.
+    try:
+        await asyncio.wait_for(shutdown.wait(), timeout=5.0)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def _exam_variants_worker_loop(
+    worker_id: int, shutdown: asyncio.Event, pool: asyncpg.Pool
+) -> None:
+    """
+    One of `concurrency` concurrent generate_exam_variants drain loops (see
+    _get_worker_concurrency), each on its own pooled connection.
+    """
+    while not shutdown.is_set():
+        try:
+            async with pool.acquire() as conn:
+                await tasks.generate_exam_variants(conn)
+        except Exception as exc:
+            logger.error(
+                "exam_variants worker %d failed: %s", worker_id, exc, exc_info=True
+            )
+        await _poll_wait(shutdown)
+
+
+async def _other_task_handlers_loop(
+    shutdown: asyncio.Event, pool: asyncpg.Pool
+) -> None:
+    """
+    Sequential polling loop for the remaining, still-unimplemented task
+    types. These are no-ops today, so unlike exam_variants there's nothing
+    to gain from running them concurrently.
+    """
+    _task_handlers = [
+        ("answer_keys", tasks.generate_answer_keys),
+        ("csv_imports", tasks.import_csv_results),
+        ("analytics",   tasks.compute_analytics),
+    ]
+
+    while not shutdown.is_set():
+        async with pool.acquire() as conn:
+            for name, handler in _task_handlers:
+                try:
+                    await handler(conn)
+                except Exception as exc:
+                    logger.error("Task %s failed: %s", name, exc, exc_info=True)
+        await _poll_wait(shutdown)
+
+
+async def _worker_loop(
+    shutdown: asyncio.Event, pool: Optional[asyncpg.Pool], concurrency: int
+) -> None:
     """
     Should allow background tasks to run on a fixed polling interval until a
     shutdown signal is received.
@@ -106,33 +164,21 @@ async def _worker_loop(shutdown: asyncio.Event, pool: Optional[asyncpg.Pool]) ->
     team integrates a real task queue.  The shutdown event wiring stays the
     same because Celery's worker also respects SIGTERM.
     """
-    logger.info("Worker loop started")
+    logger.info("Worker loop started (exam_variants concurrency=%d)", concurrency)
 
-    _task_handlers = [
-        ("exam_variants", tasks.generate_exam_variants),
-        ("answer_keys",   tasks.generate_answer_keys),
-        ("csv_imports",   tasks.import_csv_results),
-        ("analytics",     tasks.compute_analytics),
-    ]
+    if pool is None:
+        logger.debug("No database connection — idling until shutdown")
+        await shutdown.wait()
+        logger.info("Worker loop exited cleanly")
+        return
 
-    while not shutdown.is_set():
-        if pool:
-            async with pool.acquire() as conn:
-                for name, handler in _task_handlers:
-                    try:
-                        await handler(conn)
-                    except Exception as exc:
-                        logger.error("Task %s failed: %s", name, exc, exc_info=True)
-        else:
-            logger.debug("Skipping task cycle — no database connection")
-
-        # Wait for the next poll interval OR an early shutdown signal.
-        # asyncio.wait_for raises TimeoutError when the interval expires
-        # normally — that's the expected path, not an error.
-        try:
-            await asyncio.wait_for(shutdown.wait(), timeout=5.0)
-        except asyncio.TimeoutError:
-            pass
+    await asyncio.gather(
+        *(
+            _exam_variants_worker_loop(worker_id, shutdown, pool)
+            for worker_id in range(concurrency)
+        ),
+        _other_task_handlers_loop(shutdown, pool),
+    )
 
     logger.info("Worker loop exited cleanly")
 
@@ -156,9 +202,10 @@ async def main() -> None:
         os.getenv("ENVIRONMENT", "development"),
     )
 
-    pool = await _create_pool()
+    concurrency = _get_worker_concurrency()
+    pool = await _create_pool(concurrency)
     try:
-        await _worker_loop(_shutdown, pool)
+        await _worker_loop(_shutdown, pool, concurrency)
     finally:
         if pool:
             await pool.close()
