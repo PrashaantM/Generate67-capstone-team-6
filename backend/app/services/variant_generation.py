@@ -112,55 +112,82 @@ async def create_generation_session(
     return row["generation_id"]
 
 
+_INSERT_VARIANTS_SQL = """
+    INSERT INTO exam_variant (exam_id, variant_label, status, generation_id)
+    SELECT $1, label, 'generated', $2
+    FROM UNNEST($3::text[]) AS label
+    RETURNING variant_id, exam_id, variant_label, status, generated_at
+"""
+
+_INSERT_VARIANT_QUESTIONS_SQL = """
+    INSERT INTO variant_question (variant_id, exam_question_id, question_number)
+    SELECT $1, exam_question_id, question_number
+    FROM UNNEST($2::int[], $3::int[]) AS t(exam_question_id, question_number)
+    RETURNING variant_question_id
+"""
+
+_INSERT_VARIANT_ANSWER_OPTIONS_SQL = """
+    INSERT INTO variant_answer_option (variant_question_id, answer_option_id, option_label)
+    SELECT variant_question_id, answer_option_id, option_label
+    FROM UNNEST($1::int[], $2::int[], $3::text[])
+        AS t(variant_question_id, answer_option_id, option_label)
+"""
+
+
 async def _persist_plans(
     db: asyncpg.Connection,
     exam_id: int,
     plans: list[GeneratedVariantPlan],
     generation_id: int,
 ) -> list[VariantResponse]:
+    """
+    Batch-inserts one exam_variant row per plan, then one multi-row insert of
+    variant_question and variant_answer_option rows per variant, instead of a
+    triple-nested loop of single-row round trips. Relies on PostgreSQL's
+    documented single-statement INSERT ... SELECT ... FROM UNNEST behavior:
+    output rows are produced in the same order as the source array, so
+    RETURNING rows line up positionally with the input arrays.
+    """
+    if not plans:
+        return []
+
+    variant_rows = await db.fetch(
+        _INSERT_VARIANTS_SQL,
+        exam_id,
+        generation_id,
+        [plan.variant_label for plan in plans],
+    )
+
     variants: list[VariantResponse] = []
 
-    for plan in plans:
-        variant_row = await db.fetchrow(
-            """
-            INSERT INTO exam_variant (exam_id, variant_label, status, generation_id)
-            VALUES ($1, $2, 'generated', $3)
-            RETURNING variant_id, exam_id, variant_label, status, generated_at
-            """,
-            exam_id,
-            plan.variant_label,
-            generation_id,
-        )
+    for plan, variant_row in zip(plans, variant_rows):
+        variant_id = variant_row["variant_id"]
 
-        for question in plan.questions:
-            variant_question_row = await db.fetchrow(
-                """
-                INSERT INTO variant_question (
-                    variant_id,
-                    exam_question_id,
-                    question_number
-                )
-                VALUES ($1, $2, $3)
-                RETURNING variant_question_id
-                """,
-                variant_row["variant_id"],
-                question.exam_question_id,
-                question.question_number,
+        if plan.questions:
+            question_rows = await db.fetch(
+                _INSERT_VARIANT_QUESTIONS_SQL,
+                variant_id,
+                [question.exam_question_id for question in plan.questions],
+                [question.question_number for question in plan.questions],
             )
 
-            for answer in question.answer_options:
+            answer_variant_question_ids: list[int] = []
+            answer_option_ids: list[int] = []
+            answer_option_labels: list[str] = []
+
+            for question, question_row in zip(plan.questions, question_rows):
+                variant_question_id = question_row["variant_question_id"]
+                for answer in question.answer_options:
+                    answer_variant_question_ids.append(variant_question_id)
+                    answer_option_ids.append(answer.answer_option_id)
+                    answer_option_labels.append(answer.option_label)
+
+            if answer_variant_question_ids:
                 await db.execute(
-                    """
-                    INSERT INTO variant_answer_option (
-                        variant_question_id,
-                        answer_option_id,
-                        option_label
-                    )
-                    VALUES ($1, $2, $3)
-                    """,
-                    variant_question_row["variant_question_id"],
-                    answer.answer_option_id,
-                    answer.option_label,
+                    _INSERT_VARIANT_ANSWER_OPTIONS_SQL,
+                    answer_variant_question_ids,
+                    answer_option_ids,
+                    answer_option_labels,
                 )
 
         variants.append(VariantResponse(**dict(variant_row)))

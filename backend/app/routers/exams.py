@@ -1707,6 +1707,11 @@ async def regenerate_exam_variants(
     _ensure_exam_course_is_active(exam)
     user_id = int(current_user["sub"])
 
+    previous_variant_count = await db.fetchval(
+        "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
+        exam_id,
+    )
+
     try:
         variants = await generate_variants_for_exam(
             db,
@@ -1745,7 +1750,10 @@ async def regenerate_exam_variants(
         target_type="exam",
         target_id=exam_id,
         target_label=exam["exam_title"],
-        details=f"count={len(variants)}; strategy={payload.strategy}",
+        details=(
+            f"previous_variant_count={previous_variant_count}; "
+            f"new_count={len(variants)}; strategy={payload.strategy}"
+        ),
     )
 
     return GenerateVariantsResponse(
