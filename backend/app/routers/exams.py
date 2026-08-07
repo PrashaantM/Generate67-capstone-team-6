@@ -1457,7 +1457,7 @@ async def generate_exam_variants(
     The actual work — fetching questions, building permutations, and
     persisting rows to exam_variant, variant_question, and
     variant_answer_option — happens asynchronously in the worker (see
-    worker/app/tasks.py: generate_exam_variants). This handler only performs
+    worker/worker_app/tasks.py: generate_exam_variants). This handler only performs
     cheap synchronous validation and queues a job; poll
     GET /{exam_id}/generate-variants/jobs/{job_id} for the result.
     """

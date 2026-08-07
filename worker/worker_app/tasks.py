@@ -13,10 +13,25 @@ import asyncpg
 logger = logging.getLogger(__name__)
 
 
+# How long a job may sit in 'processing' before it's considered abandoned
+# (e.g. the worker that claimed it crashed, or its container was killed,
+# between claiming and marking the job completed/failed) and eligible to be
+# reclaimed by the next poll tick. Without this, a crash mid-job leaves that
+# row stuck at 'processing' forever — nothing else in the schema (no lease
+# column, no heartbeat) ever un-sticks it. Generous relative to how long
+# variant generation actually takes (seconds, even at MAX_VARIANTS) so a
+# still-legitimately-running job is never reclaimed out from under itself.
+STUCK_PROCESSING_JOB_TIMEOUT_MINUTES = 10
+
 _CLAIM_VARIANT_GENERATION_JOB_SQL = """
-    SELECT job_id, exam_id, requested_by_user_id, count, strategy, replace_existing
+    SELECT job_id, exam_id, requested_by_user_id, count, strategy,
+           replace_existing, status, started_at
     FROM variant_generation_job
     WHERE status = 'queued'
+       OR (
+            status = 'processing'
+            AND started_at < now() - make_interval(mins => $1::int)
+       )
     ORDER BY created_at
     FOR UPDATE SKIP LOCKED
     LIMIT 1
@@ -30,12 +45,27 @@ async def _claim_next_variant_generation_job(conn: asyncpg.Connection) -> dict |
     own short transaction so that multiple worker replicas polling
     concurrently never claim — and therefore never double-process — the same
     job.
+
+    Also reclaims jobs stuck in 'processing' for longer than
+    STUCK_PROCESSING_JOB_TIMEOUT_MINUTES, so a worker crash between claiming
+    a job and completing it doesn't strand that job forever — the next poll
+    (from this worker after a restart, or another replica) picks it back up.
     """
     async with conn.transaction():
-        row = await conn.fetchrow(_CLAIM_VARIANT_GENERATION_JOB_SQL)
+        row = await conn.fetchrow(
+            _CLAIM_VARIANT_GENERATION_JOB_SQL,
+            STUCK_PROCESSING_JOB_TIMEOUT_MINUTES,
+        )
         if row is None:
             return None
         job = dict(row)
+        if job["status"] == "processing":
+            logger.warning(
+                "Reclaiming variant_generation_job %s stuck in 'processing' "
+                "since %s (worker likely crashed mid-job)",
+                job["job_id"],
+                job["started_at"],
+            )
         await conn.execute(
             """
             UPDATE variant_generation_job
@@ -74,8 +104,20 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
             generate_variants_for_exam,
         )
     except ImportError:
-        # backend package isn't mounted in this container (e.g. a stripped
-        # down worker-only deployment) — nothing to do this tick.
+        # The backend's app package isn't importable in this container — see
+        # docker-compose.yml's worker service volumes, which mount
+        # ./backend/app to /app/app specifically so this import resolves.
+        # This used to fail silently, leaving every queued job stuck at
+        # 'queued' forever with zero signal. Log loudly instead so a future
+        # deployment-wiring regression shows up in worker logs immediately.
+        logger.error(
+            "Cannot import app.services.variant_generation / "
+            "app.services.audit_log — the backend package is not mounted "
+            "into this worker container. Variant generation jobs will stay "
+            "queued until this is fixed (see docker-compose.yml worker "
+            "service volumes and worker/requirements.txt).",
+            exc_info=True,
+        )
         return
 
     while True:
@@ -203,6 +245,11 @@ async def generate_exam_variants_for_exam(
     try:
         from app.services.variant_generation import generate_variants_for_exam
     except ImportError:
+        logger.error(
+            "Cannot import app.services.variant_generation — the backend "
+            "package is not mounted into this worker container.",
+            exc_info=True,
+        )
         return []
 
     variants = await generate_variants_for_exam(

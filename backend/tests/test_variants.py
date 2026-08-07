@@ -720,7 +720,7 @@ class TestVariantDetail:
 class TestWorkerEntryPoint:
     def test_generate_exam_variants_for_exam_defined_in_worker_tasks(self):
         repo_root = Path(__file__).resolve().parents[2]
-        tasks_file = repo_root / "worker" / "app" / "tasks.py"
+        tasks_file = repo_root / "worker" / "worker_app" / "tasks.py"
         if not tasks_file.is_file():
             pytest.skip("worker source is not mounted in the backend test container")
         source = tasks_file.read_text(encoding="utf-8")

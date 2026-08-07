@@ -19,7 +19,7 @@ def auth_headers(user_id: int, role: str = "instructor") -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-_WORKER_TASKS_PATH = Path(__file__).resolve().parents[3] / "worker" / "app" / "tasks.py"
+_WORKER_TASKS_PATH = Path(__file__).resolve().parents[3] / "worker" / "worker_app" / "tasks.py"
 
 
 def _load_worker_tasks_module():
@@ -53,7 +53,7 @@ async def drain_variant_generation_jobs_async():
 
 def drain_variant_generation_jobs():
     """
-    Runs the worker's queue-draining task (worker/app/tasks.py:
+    Runs the worker's queue-draining task (worker/worker_app/tasks.py:
     generate_exam_variants) once, synchronously, against the same test
     database the API client is using.
 

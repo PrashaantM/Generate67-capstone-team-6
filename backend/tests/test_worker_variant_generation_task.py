@@ -1,5 +1,5 @@
 """
-Behavioral coverage for worker/app/tasks.py:generate_exam_variants(conn).
+Behavioral coverage for worker/worker_app/tasks.py:generate_exam_variants(conn).
 
 generate-variants/regenerate no longer do the work inline in the FastAPI
 request handler (see backend/tests/test_variants.py) — they enqueue a row in
@@ -8,24 +8,28 @@ that flow: claiming a queued job with `FOR UPDATE SKIP LOCKED`, running the
 real `app.services.variant_generation.generate_variants_for_exam` against a
 fake asyncpg connection, and marking the job completed/failed.
 
-worker/app/tasks.py imports app.services.variant_generation and
+worker/worker_app/tasks.py imports app.services.variant_generation and
 app.services.audit_log via `from app.services... import ...` inside a
 try/except ImportError, guarding against the worker container not having the
-backend package mounted. These tests run from backend/tests, where `app` is
-already backend/app (imported by other test modules in this suite), so that
-import resolves to the real service code — letting us exercise genuine
-claim -> generate -> persist -> complete/fail logic against a fake
-connection, without a real Postgres instance.
+backend package mounted (in the real Docker deployment, docker-compose.yml
+mounts ./backend/app to /app/app inside the worker container specifically so
+this import resolves — see that file's worker service volumes). These tests
+run from backend/tests, where `app` is already backend/app (imported by
+other test modules in this suite), so that import resolves to the real
+service code — letting us exercise genuine claim -> generate -> persist ->
+complete/fail logic against a fake connection, without a real Postgres
+instance.
 """
 
 import importlib.util
+import logging
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 _WORKER_TASKS_PATH = (
-    Path(__file__).resolve().parents[2] / "worker" / "app" / "tasks.py"
+    Path(__file__).resolve().parents[2] / "worker" / "worker_app" / "tasks.py"
 )
 
 
@@ -70,7 +74,13 @@ class FakeWorkerConnection:
     """
 
     def __init__(self, jobs, exams, questions_by_exam, variant_counts=None):
-        self._queued_jobs = list(jobs)
+        # The real claim query also selects status/started_at (see
+        # STUCK_PROCESSING_JOB_TIMEOUT_MINUTES reclaim logic) -- default
+        # every fixture job to a freshly queued row unless a test overrides
+        # it to simulate a stuck 'processing' job being reclaimed.
+        self._queued_jobs = [
+            {"status": "queued", "started_at": None, **job} for job in jobs
+        ]
         self._exams = exams
         self._questions_by_exam = questions_by_exam
         self._variant_counts = variant_counts or {}
@@ -284,3 +294,78 @@ class TestGenerateExamVariantsWorkerTask:
         await tasks.generate_exam_variants(conn)
 
         assert conn.executed == []
+
+    async def test_reclaims_and_completes_a_job_stuck_in_processing(self, caplog):
+        """
+        Regression test for the "worker crashes after claiming a job" gap:
+        a job left at status='processing' (e.g. by a worker that died before
+        marking it completed/failed) must still get drained by the next
+        claim instead of sitting stuck forever, and the reclaim should be
+        logged so it's visible in worker logs rather than happening silently.
+        """
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 5,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                    "status": "processing",
+                    "started_at": datetime(2026, 6, 25, 11, 0, 0),
+                }
+            ],
+            exams={
+                10: {
+                    "status": "finalized",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await tasks.generate_exam_variants(conn)
+
+        completed_updates = _executed_queries(conn, "status = 'completed'")
+        assert len(completed_updates) == 1
+        assert completed_updates[0][1][0] == 5
+
+        assert any(
+            "Reclaiming" in record.message and "5" in record.message
+            for record in caplog.records
+        ), "reclaiming a stuck 'processing' job must be logged"
+
+    async def test_missing_backend_package_logs_loudly_instead_of_silent_return(
+        self, monkeypatch, caplog
+    ):
+        """
+        Regression test for the deployment bug where the worker container
+        didn't have backend/app mounted: generate_exam_variants used to hit
+        the ImportError branch on every poll tick and return with zero log
+        output, so queued jobs sat at 'queued' forever with no signal
+        anywhere. Simulate that ImportError here (rather than actually
+        unmounting the package) and assert it's now logged as an error.
+        """
+        import sys
+
+        tasks = _load_worker_tasks_module()
+
+        # Inserting None for a module in sys.modules is the standard way to
+        # force `from <module> import X` to raise ImportError without
+        # actually removing the real package other tests in this suite need.
+        monkeypatch.setitem(sys.modules, "app.services.variant_generation", None)
+
+        conn = FakeWorkerConnection(jobs=[], exams={}, questions_by_exam={})
+
+        with caplog.at_level(logging.ERROR):
+            await tasks.generate_exam_variants(conn)
+
+        assert any(
+            "Cannot import" in record.message and record.levelno == logging.ERROR
+            for record in caplog.records
+        ), "ImportError branch must log an error, not fail silently"
