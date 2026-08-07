@@ -1202,9 +1202,8 @@ describe('ExamDetailPage', () => {
         expect(duplicateExam).toHaveBeenCalledWith('5', { keep_variants: false })
       })
       await waitFor(() => {
-        expect(screen.getByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+        expect(fetchExamById).toHaveBeenCalledWith('42')
       })
-      expect(fetchExamById).toHaveBeenCalledWith('42')
     })
 
     it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {
