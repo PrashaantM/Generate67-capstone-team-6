@@ -142,7 +142,12 @@ class FakePool:
         self.calls.append((query, args))
 
         if "INSERT INTO student_response_selected_option" in query:
-            self.selected_option_inserts.append(args)
+            # Batched: args are (response_ids[], option_ids[]) from a single
+            # UNNEST-based INSERT. Unzip into the same list-of-pairs shape
+            # the per-row INSERT used to produce, one pair per call.
+            response_ids, option_ids = args
+            for response_id, option_id in zip(response_ids, option_ids):
+                self.selected_option_inserts.append((response_id, option_id))
 
         return "INSERT 0 1"
 
@@ -282,25 +287,6 @@ class FakePool:
                 return {"student_exam_result_id": 77}
             return None
 
-        if "INSERT INTO student_exam_result" in query:
-            self.result_inserts.append(args)
-            return {
-                "student_exam_result_id": len(self.result_inserts),
-            }
-
-
-        if "INSERT INTO student_question_response" in query:
-            self.response_inserts.append(args)
-            return {
-                "student_question_response_id": len(
-                    self.response_inserts
-                )
-            }
-
-        if "UPDATE student_exam_result" in query:
-            self.result_updates.append(args)
-            return {"student_exam_result_id": args[2]}
-
         if "UPDATE result_upload" in query:
             if "'failed'" in query:
                 return {"upload_id": args[0]}
@@ -319,6 +305,57 @@ class FakePool:
             and "variant_answer_option" in query
         ):
             return self._answer_rows(args[0], args[1])
+
+        if "INSERT INTO student_exam_result" in query:
+            # Batched: one UNNEST-based INSERT covers every student row.
+            # Unzip back into the same per-row args tuple
+            # (upload_id, student_id, variant_id, total_score, percentage)
+            # the old single-row INSERT used to record, so existing
+            # assertions against result_inserts/result_updates still hold.
+            upload_id, student_ids, variant_ids, total_scores, percentages = args
+            rows = []
+            for student_id, variant_id, total_score, percentage in zip(
+                student_ids, variant_ids, total_scores, percentages
+            ):
+                self.result_inserts.append(
+                    (upload_id, student_id, variant_id, total_score, percentage)
+                )
+                student_exam_result_id = len(self.result_inserts)
+                # total_score/percentage are now written as part of this
+                # INSERT instead of a later UPDATE — result_updates keeps
+                # recording the final persisted (total_score, percentage,
+                # student_exam_result_id) so tests can assert on it either way.
+                self.result_updates.append(
+                    (total_score, percentage, student_exam_result_id)
+                )
+                rows.append({"student_exam_result_id": student_exam_result_id})
+            return rows
+
+        if "INSERT INTO student_question_response" in query:
+            # Batched equivalent of the old per-row
+            # (student_exam_result_id, variant_question_id, is_correct,
+            # marks_awarded) INSERT.
+            (
+                exam_result_ids,
+                variant_question_ids,
+                is_corrects,
+                marks_awarded_list,
+            ) = args
+            rows = []
+            for exam_result_id, variant_question_id, is_correct, marks_awarded in zip(
+                exam_result_ids, variant_question_ids, is_corrects, marks_awarded_list
+            ):
+                self.response_inserts.append(
+                    (exam_result_id, variant_question_id, is_correct, marks_awarded)
+                )
+                rows.append(
+                    {
+                        "student_question_response_id": len(
+                            self.response_inserts
+                        )
+                    }
+                )
+            return rows
 
         return []
 
