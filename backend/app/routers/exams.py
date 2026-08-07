@@ -679,10 +679,16 @@ async def get_exam(
             course_offering.term AS offering_term,
             course_offering.year AS offering_year,
             user_can_access_offering(exam.offering_id, $2, 'results') AS can_view_results,
-            user_can_access_offering(exam.offering_id, $2, 'analytics') AS can_view_analytics
+            user_can_access_offering(exam.offering_id, $2, 'analytics') AS can_view_analytics,
+            COALESCE(vc.variant_count, 0) AS variant_count
         FROM exam
         JOIN course_offering ON course_offering.offering_id = exam.offering_id
         JOIN course ON course.course_id = course_offering.course_id
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*)::int AS variant_count
+            FROM exam_variant ev
+            WHERE ev.exam_id = exam.exam_id
+        ) vc ON TRUE
         WHERE exam.exam_id = $1
           AND user_can_access_offering(exam.offering_id, $2, 'exams')
         """,

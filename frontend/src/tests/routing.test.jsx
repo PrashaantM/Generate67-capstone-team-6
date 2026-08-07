@@ -249,7 +249,7 @@ it('unauthenticated access to exam builder redirects to login', () => {
 it('authenticated instructors can access exam detail route', async () => {
   renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to exam detail redirects to login', () => {

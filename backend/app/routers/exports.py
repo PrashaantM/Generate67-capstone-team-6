@@ -1,10 +1,13 @@
 """
-Export endpoints — produce print-ready PDF or DOCX for a single exam variant.
+Export endpoints — produce print-ready PDF or DOCX for a single exam variant,
+or for the original (unshuffled) exam itself.
 
 Endpoints
 ---------
 GET /exports/{exam_id}/variants/{variant_id}/pdf
 GET /exports/{exam_id}/variants/{variant_id}/docx
+GET /exports/{exam_id}/original/pdf
+GET /exports/{exam_id}/original/docx
 """
 
 from __future__ import annotations
@@ -75,6 +78,39 @@ _VARIANT_QUESTIONS_SQL = """
     ORDER BY vq.question_number, vao.option_label
 """
 
+_ORIGINAL_EXAM_META_SQL = """
+    SELECT
+        e.exam_id,
+        e.exam_title,
+        e.instructions,
+        e.exam_date,
+        e.total_marks
+    FROM exam e
+    JOIN course_offering co ON co.offering_id = e.offering_id
+    WHERE e.exam_id = $1
+      AND user_can_access_course(co.course_id, $2)
+"""
+
+# Unlike a generated variant, the original exam was never shuffled, so
+# questions/options are read straight off exam_question/answer_option in
+# their stored order (question_number, then each option's bank-assigned
+# default_label) instead of a variant_question/variant_answer_option join.
+_ORIGINAL_EXAM_QUESTIONS_SQL = """
+    SELECT
+        eq.question_number,
+        q.question_text,
+        ao.default_label AS option_label,
+        ao.option_text,
+        ao.is_correct
+    FROM exam_question eq
+    JOIN question q       ON q.question_id = eq.question_id
+    JOIN answer_option ao ON ao.question_id = q.question_id
+    WHERE eq.exam_id = $1
+      AND eq.is_excluded = FALSE
+      AND COALESCE(ao.is_displayed, TRUE) = TRUE
+    ORDER BY eq.question_number, ao.default_label
+"""
+
 
 # ---------------------------------------------------------------------------
 # Shared data helpers
@@ -107,6 +143,14 @@ async def _load_variant_data(
             detail="Variant has no questions to export",
         )
 
+    return meta, _group_question_rows(rows)
+
+
+def _group_question_rows(rows) -> list[dict[str, Any]]:
+    """Collapses one-row-per-option query results into one entry per
+    question_number, shared by both the variant and original-exam loaders
+    since both queries return the same (question_number, question_text,
+    option_label, option_text, is_correct) row shape."""
     questions: list[dict[str, Any]] = []
     current_q: dict[str, Any] | None = None
     for row in rows:
@@ -124,7 +168,32 @@ async def _load_variant_data(
         if row["is_correct"]:
             current_q["correct_labels"].append(row["option_label"])
 
-    return meta, questions
+    return questions
+
+
+async def _load_original_exam_data(
+    db, exam_id: int, user_id: int
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    meta_row = await db.fetchrow(_ORIGINAL_EXAM_META_SQL, exam_id, user_id)
+    if meta_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Exam not found or access denied",
+        )
+
+    meta = dict(meta_row)
+    meta["variant_id"] = None
+    meta["generation_id"] = None
+    meta["display_label"] = "Original Exam (V0)"
+
+    rows = await db.fetch(_ORIGINAL_EXAM_QUESTIONS_SQL, exam_id)
+    if not rows:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Exam has no questions to export",
+        )
+
+    return meta, _group_question_rows(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -367,6 +436,46 @@ async def export_variant_docx(
 
     docx_bytes = _build_docx(meta, questions)
     filename = f"exam_{exam_id}_variant_{meta['display_label']}_instructor_key.docx"
+
+    return StreamingResponse(
+        io.BytesIO(docx_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{exam_id}/original/pdf")
+async def export_original_exam_pdf(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Download an instructor PDF copy of the original (unshuffled) exam, including answer key."""
+    user_id = int(current_user["sub"])
+    meta, questions = await _load_original_exam_data(db, exam_id, user_id)
+
+    pdf_bytes = _build_pdf(meta, questions)
+    filename = f"exam_{exam_id}_original_instructor_key.pdf"
+
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{exam_id}/original/docx")
+async def export_original_exam_docx(
+    exam_id: int,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """Download an instructor DOCX copy of the original (unshuffled) exam, including answer key."""
+    user_id = int(current_user["sub"])
+    meta, questions = await _load_original_exam_data(db, exam_id, user_id)
+
+    docx_bytes = _build_docx(meta, questions)
+    filename = f"exam_{exam_id}_original_instructor_key.docx"
 
     return StreamingResponse(
         io.BytesIO(docx_bytes),

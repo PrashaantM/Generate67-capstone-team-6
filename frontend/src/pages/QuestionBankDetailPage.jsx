@@ -491,10 +491,6 @@ export default function QuestionBankDetailPage () {
     setCopyOpen(false)
   }
 
-  function handleCopyTargetCourseChange (courseId) {
-    setCopyTargetCourseId(courseId)
-  }
-
   async function handleCopySubmit (event) {
     event.preventDefault()
     if (!copyTargetCourseId || copying) return
@@ -871,7 +867,7 @@ export default function QuestionBankDetailPage () {
               id="copy-target-course"
               className={styles.select}
               value={copyTargetCourseId}
-              onChange={(event) => handleCopyTargetCourseChange(event.target.value)}
+              onChange={(event) => setCopyTargetCourseId(event.target.value)}
               required
             >
               <option value="">Select a course...</option>

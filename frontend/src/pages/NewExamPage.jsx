@@ -114,6 +114,8 @@ export default function NewExamPage () {
         onSave={handleCreate}
         onCancel={() => navigate(backTo)}
         onRetryTotalMarksSync={() => {}}
+        saveLabel="Save"
+        cancelLabel="Cancel"
       />
     </div>
   )
