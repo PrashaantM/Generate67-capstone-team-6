@@ -901,7 +901,10 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'View in question bank' }))
+    const link = screen.getByRole('link', { name: 'View in question bank' })
+    expect(link).toHaveAttribute('href', '/banks/1?question=10')
+
+    fireEvent.click(link)
 
     expect(await screen.findByText('Question bank opened')).toBeInTheDocument()
   })

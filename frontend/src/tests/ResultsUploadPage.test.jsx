@@ -80,9 +80,10 @@ describe("ResultsUploadPage selected exam context", () => {
       hideSidebar: true,
     })
 
-    fireEvent.click(
-      screen.getByRole("link", { name: "Back to Exam Details" })
-    )
+    const backLink = screen.getByRole("link", { name: "Back to Exam Details" })
+    expect(backLink).toHaveAttribute("href", "/exams/1")
+
+    fireEvent.click(backLink)
     expect(
       await screen.findByRole("heading", { name: "Exam Detail" })
     ).toBeInTheDocument()
@@ -98,9 +99,10 @@ describe("ResultsUploadPage selected exam context", () => {
       hideSidebar: true,
     })
 
-    fireEvent.click(
-      screen.getByRole("link", { name: "Back to Exams" })
-    )
+    const backLink = screen.getByRole("link", { name: "Back to Exams" })
+    expect(backLink).toHaveAttribute("href", "/exams")
+
+    fireEvent.click(backLink)
     expect(
       await screen.findByRole("heading", { name: "Exam Selection" })
     ).toBeInTheDocument()
@@ -115,7 +117,7 @@ describe("ResultsUploadPage selected exam context", () => {
     )).toBeInTheDocument()
   })
   it("loads upload history for the selected exam", async () => { getResultUploadHistory.mockResolvedValueOnce([{ upload_id: 2, file_name: "results_b.csv", status: "failed", upload_date: "2026-01-02T10:00:00Z" }]); renderPage(); await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledWith(1)); expect(await screen.findByText("results_b.csv")).toBeInTheDocument() })
-  it("shows a clear recovery action when context is missing", async () => { renderPage("/results/upload"); expect(await screen.findByRole("alert")).toHaveTextContent("Choose an exam before opening results upload."); fireEvent.click(screen.getByRole("button", { name: "Choose an Exam" })); expect(await screen.findByRole("heading", { name: "Exam Selection" })).toBeInTheDocument(); expect(fetchExam).not.toHaveBeenCalled() })
+  it("shows a clear recovery action when context is missing", async () => { renderPage("/results/upload"); expect(await screen.findByRole("alert")).toHaveTextContent("Choose an exam before opening results upload."); const chooseExamLink = screen.getByRole("link", { name: "Choose an Exam" }); expect(chooseExamLink).toHaveAttribute("href", "/exams"); fireEvent.click(chooseExamLink); expect(await screen.findByRole("heading", { name: "Exam Selection" })).toBeInTheDocument(); expect(fetchExam).not.toHaveBeenCalled() })
   it("rejects a non-completed selected exam", async () => { fetchExam.mockResolvedValueOnce({ ...EXAM, status: "draft" }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Results can only be uploaded for a completed exam.") })
   it("shows a clear load error", async () => { fetchExam.mockRejectedValueOnce({ response: { data: { detail: "Exam not found" } } }); renderPage(); expect(await screen.findByRole("alert")).toHaveTextContent("Exam not found") })
   it("requires only a CSV file", async () => { const user=userEvent.setup(); renderPage(); await screen.findByText("Midterm"); await user.click(screen.getByRole("button", { name: /upload and process/i })); expect(screen.getByRole("alert")).toHaveTextContent("Choose a CSV file for the selected exam.") })
