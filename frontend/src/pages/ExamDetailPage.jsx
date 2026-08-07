@@ -420,8 +420,15 @@ export default function ExamDetailPage () {
       // added question lands in true insertion order -- see
       // sortByExamQuestionId above for why question_number can't be used as
       // a display-order sort key.
-      const nextAttached = renumberQuestions([...attachedQuestions, ...response.data])
+      const merged = [...attachedQuestions, ...response.data]
+      const nextAttached = renumberQuestions(merged)
       setAttachedQuestions(nextAttached)
+      // If local compaction reassigned a number different from what the
+      // server just stored, the draft has diverged from the database even
+      // though nothing else changed -- mark it dirty so autosave reconciles
+      // it before finalize can be attempted.
+      const renumbered = nextAttached.some((item, index) => item.question_number !== merged[index].question_number)
+      if (renumbered) setDraftDirty(true)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
       setSuccess('Question added to the exam.')
       if (!hadUnsavedEdits) {
@@ -453,8 +460,13 @@ export default function ExamDetailPage () {
     try {
       const response = await bulkAttachExamQuestions(examId, { questions: payloadQuestions })
       nextQuestionNumberRef.current = nextNumber
-      const nextAttached = renumberQuestions([...attachedQuestions, ...response.data])
+      const merged = [...attachedQuestions, ...response.data]
+      const nextAttached = renumberQuestions(merged)
       setAttachedQuestions(nextAttached)
+      // See handleAddQuestion above for why a mismatch here means the draft
+      // has silently diverged from what the server just stored.
+      const renumbered = nextAttached.some((item, index) => item.question_number !== merged[index].question_number)
+      if (renumbered) setDraftDirty(true)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
       setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
