@@ -247,8 +247,16 @@ export default function ExamDetailPage () {
     const hasValidQuestions = hasQuestions && includedQuestions.every(
       question => question.status === 'active' && Number(question.marks) > 0
     )
-    const hasCompleteOrder = hasQuestions && includedQuestions.every(
-      (question, index) => Number(question.question_number) === index + 1
+    // includedQuestions is in insertion order (see sortByExamQuestionId), not
+    // question_number order, so a completed drag reorder can leave array
+    // position and question_number disagreeing even though the numbers
+    // themselves are a gapless 1..N sequence. Check the sorted numbers
+    // instead of array position.
+    const sortedNumbers = includedQuestions
+      .map(question => Number(question.question_number))
+      .sort((left, right) => left - right)
+    const hasCompleteOrder = hasQuestions && sortedNumbers.every(
+      (number, index) => number === index + 1
     )
     const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
 
