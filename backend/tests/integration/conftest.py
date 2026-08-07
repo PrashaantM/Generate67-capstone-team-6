@@ -1,6 +1,10 @@
+import asyncio
+import importlib.util
 import os
 import uuid
+from pathlib import Path
 
+import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 from jose import jwt
@@ -13,6 +17,53 @@ def auth_headers(user_id: int, role: str = "instructor") -> dict[str, str]:
         algorithm="HS256",
     )
     return {"Authorization": f"Bearer {token}"}
+
+
+_WORKER_TASKS_PATH = Path(__file__).resolve().parents[3] / "worker" / "app" / "tasks.py"
+
+
+def _load_worker_tasks_module():
+    spec = importlib.util.spec_from_file_location(
+        "worker_tasks_integration", _WORKER_TASKS_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+async def drain_variant_generation_jobs_async():
+    """
+    Awaitable core of drain_variant_generation_jobs() -- call this directly
+    (with `await`) from `async def` tests, which already run inside an event
+    loop where asyncio.run() would raise. Sync tests should call the
+    drain_variant_generation_jobs() wrapper instead.
+    """
+    if not _WORKER_TASKS_PATH.is_file():
+        pytest.skip("worker source is not mounted in the backend test container")
+
+    module = _load_worker_tasks_module()
+    db_url = os.environ["DATABASE_URL"].replace("postgresql+asyncpg://", "postgresql://", 1)
+
+    conn = await asyncpg.connect(db_url)
+    try:
+        await module.generate_exam_variants(conn)
+    finally:
+        await conn.close()
+
+
+def drain_variant_generation_jobs():
+    """
+    Runs the worker's queue-draining task (worker/app/tasks.py:
+    generate_exam_variants) once, synchronously, against the same test
+    database the API client is using.
+
+    generate-variants/regenerate now only enqueue a row and return 202 --
+    no worker process runs alongside pytest, so integration tests that need
+    to see the result call this right after enqueueing instead. Only usable
+    from plain `def` tests -- `async def` tests must await
+    drain_variant_generation_jobs_async() directly.
+    """
+    asyncio.run(drain_variant_generation_jobs_async())
 
 
 def create_exam_via_api(client, headers, offering_id, title="Integration Exam"):

@@ -72,11 +72,10 @@ async def _create_pool() -> Optional[asyncpg.Pool]:
 
 
 # Task handlers (replace with Celery tasks later)
-
-async def _process_exam_variants() -> None:
-    """Generate question-order permutations for each exam variant."""
-    logger.debug("exam_variants: placeholder — no work queued")
-
+#
+# exam_variants is wired directly to tasks.generate_exam_variants below (it
+# drains the variant_generation_job queue itself) — the placeholder wrapper
+# that used to live here has been removed now that it does real work.
 
 async def _process_answer_keys() -> None:
     """Produce answer keys aligned to each exam variant's question order."""

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   fetchVariants,
   generateVariants,
+  fetchVariantGenerationJob,
   fetchVariantDetail,
   fetchVariantAnswerKey,
   formatVariantDisplayLabel,
@@ -20,6 +21,28 @@ import layoutStyles from '../../pages/ExamDetailPage.module.css'
 
 const MAX_VARIANTS = 100
 const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
+const JOB_POLL_INTERVAL_MS = 1300
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+// Polls the generate-variants job until the worker marks it completed or
+// failed, returning the finished job. Generation itself now happens
+// asynchronously in the worker (see backend/app/routers/exams.py and
+// worker/app/tasks.py) instead of inline in the request handler, so the
+// modal shows a brief "Generating…" state (the existing submitting-driven
+// button label below) instead of an instant result.
+async function pollVariantGenerationJob(examId, jobId) {
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const job = await fetchVariantGenerationJob(examId, jobId)
+    if (job.status === 'completed' || job.status === 'failed') {
+      return job
+    }
+    await wait(JOB_POLL_INTERVAL_MS)
+  }
+}
 
 function getOptionKey(option) {
   return option.answer_option_id ?? option.option_label
@@ -240,7 +263,15 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
     try {
       const priorCount = variants.length
       const payload = { count: Number(count), strategy: 'both' }
-      const result = await generateVariants(examId, payload)
+      const queuedJob = await generateVariants(examId, payload)
+      const job = await pollVariantGenerationJob(examId, queuedJob.job_id)
+
+      if (job.status === 'failed') {
+        setActionError(job.error_message || 'Failed to generate variants.')
+        return
+      }
+
+      const result = job.result
       const newVariants = mergeUniqueVariants(result.variants).map((variant, index) => ({
         ...variant,
         version_number: variant.version_number ?? priorCount + index + 1,

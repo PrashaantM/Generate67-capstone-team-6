@@ -6,6 +6,7 @@ from tests.integration.test_variant_generation import (
     _attach_questions_to_exam,
     _create_question_with_options,
     _finalize_exam,
+    _generate_variants_and_wait,
 )
 
 
@@ -36,13 +37,11 @@ def _seed_single_question_exam(api_client, db_connection, instructor_user, offer
 
 
 def _generate_variants(api_client, headers, exam_id, *, count=1):
-    response = api_client.post(
-        f"/api/v1/exams/{exam_id}/generate-variants",
-        headers=headers,
-        json={"count": count, "strategy": "answers"},
+    job = _generate_variants_and_wait(
+        api_client, headers, exam_id, {"count": count, "strategy": "answers"}
     )
-    assert response.status_code == 201, response.text
-    return response.json()
+    assert job["status"] == "completed", job
+    return job["result"]
 
 
 def _fetch_generation_ids(db_connection, exam_id):

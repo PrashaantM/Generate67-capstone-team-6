@@ -5,20 +5,190 @@ Each function corresponds to one polling loop task in main.py.
 Replace the placeholder bodies with real logic as features are built.
 """
 
+import json
+import logging
+
 import asyncpg
+
+logger = logging.getLogger(__name__)
+
+
+_CLAIM_VARIANT_GENERATION_JOB_SQL = """
+    SELECT job_id, exam_id, requested_by_user_id, count, strategy, replace_existing
+    FROM variant_generation_job
+    WHERE status = 'queued'
+    ORDER BY created_at
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1
+"""
+
+
+async def _claim_next_variant_generation_job(conn: asyncpg.Connection) -> dict | None:
+    """
+    Claims one queued row from variant_generation_job (if any), marking it
+    'processing' before returning it. Uses FOR UPDATE SKIP LOCKED inside its
+    own short transaction so that multiple worker replicas polling
+    concurrently never claim — and therefore never double-process — the same
+    job.
+    """
+    async with conn.transaction():
+        row = await conn.fetchrow(_CLAIM_VARIANT_GENERATION_JOB_SQL)
+        if row is None:
+            return None
+        job = dict(row)
+        await conn.execute(
+            """
+            UPDATE variant_generation_job
+            SET status = 'processing', started_at = now()
+            WHERE job_id = $1
+            """,
+            job["job_id"],
+        )
+    return job
 
 
 async def generate_exam_variants(conn: asyncpg.Connection) -> None:
     """
-    Should allow newly published exams to receive randomized question-order
-    variants when none exist yet.
+    Drains the variant_generation_job queue.
 
-    - Should select published exams that have no entries in exam_variants
-    - Should fetch question IDs from the exam's linked question bank
-    - Should produce N random permutations of the question list (N = configurable)
-    - Should insert each permutation into exam_variants with a unique variant label
+    FastAPI's generate-variants/regenerate endpoints (backend/app/routers/
+    exams.py) no longer do this work inline in the request handler — they
+    just INSERT a 'queued' row here and return 202. This task claims one
+    queued job at a time (see `_claim_next_variant_generation_job`), does the
+    real work via app.services.variant_generation.generate_variants_for_exam,
+    records the same audit-log entry the router used to write synchronously,
+    and marks the job 'completed' (with its result) or 'failed' (with an
+    error message).
+
+    After finishing a job it immediately tries to claim the next one instead
+    of waiting for the next 5s poll tick, so a burst of requests drains
+    quickly. One job's failure is caught and recorded on that job without
+    stopping the loop from continuing to drain the rest of the queue.
     """
-    pass
+    try:
+        from app.services.audit_log import write_audit_log
+        from app.services.variant_generation import (
+            ExamNotFinalizedError,
+            NoExamQuestionsError,
+            VariantRegenerationBlockedError,
+            generate_variants_for_exam,
+        )
+    except ImportError:
+        # backend package isn't mounted in this container (e.g. a stripped
+        # down worker-only deployment) — nothing to do this tick.
+        return
+
+    while True:
+        job = await _claim_next_variant_generation_job(conn)
+        if job is None:
+            return
+
+        job_id = job["job_id"]
+        exam_id = job["exam_id"]
+        requested_by_user_id = job["requested_by_user_id"]
+        count = job["count"]
+        strategy = job["strategy"]
+        replace_existing = job["replace_existing"]
+
+        try:
+            exam_title = await conn.fetchval(
+                "SELECT exam_title FROM exam WHERE exam_id = $1",
+                exam_id,
+            )
+
+            previous_variant_count = None
+            if replace_existing:
+                previous_variant_count = await conn.fetchval(
+                    "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
+                    exam_id,
+                )
+
+            variants = await generate_variants_for_exam(
+                conn,
+                exam_id,
+                count,
+                strategy,
+                replace_existing=replace_existing,
+                user_id=requested_by_user_id,
+            )
+
+            result = {
+                "exam_id": exam_id,
+                "count": count,
+                "strategy": strategy,
+                "variants": [variant.model_dump(mode="json") for variant in variants],
+            }
+
+            await conn.execute(
+                """
+                UPDATE variant_generation_job
+                SET status = 'completed',
+                    completed_at = now(),
+                    result = $2::jsonb
+                WHERE job_id = $1
+                """,
+                job_id,
+                json.dumps(result),
+            )
+
+            if replace_existing:
+                action = "exam.variants.regenerate"
+                details = (
+                    f"previous_variant_count={previous_variant_count}; "
+                    f"new_count={len(variants)}; strategy={strategy}"
+                )
+            else:
+                action = "exam.variants.generate"
+                details = f"count={len(variants)}; strategy={strategy}"
+
+            await write_audit_log(
+                conn,
+                action=action,
+                success=True,
+                actor_user_id=requested_by_user_id,
+                target_type="exam",
+                target_id=exam_id,
+                target_label=exam_title,
+                details=details,
+            )
+        except (
+            ExamNotFinalizedError,
+            NoExamQuestionsError,
+            VariantRegenerationBlockedError,
+            ValueError,
+        ) as exc:
+            await conn.execute(
+                """
+                UPDATE variant_generation_job
+                SET status = 'failed', completed_at = now(), error_message = $2
+                WHERE job_id = $1
+                """,
+                job_id,
+                str(exc),
+            )
+        except Exception as exc:  # noqa: BLE001 - one bad job must not stop the drain loop
+            logger.error(
+                "variant_generation_job %s failed unexpectedly: %s",
+                job_id,
+                exc,
+                exc_info=True,
+            )
+            try:
+                await conn.execute(
+                    """
+                    UPDATE variant_generation_job
+                    SET status = 'failed', completed_at = now(), error_message = $2
+                    WHERE job_id = $1
+                    """,
+                    job_id,
+                    str(exc),
+                )
+            except Exception:
+                logger.error(
+                    "Failed to mark variant_generation_job %s as failed",
+                    job_id,
+                    exc_info=True,
+                )
 
 
 async def generate_exam_variants_for_exam(

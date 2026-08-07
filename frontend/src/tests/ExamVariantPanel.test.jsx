@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchVariants,
   generateVariants,
+  fetchVariantGenerationJob,
   fetchVariantDetail,
   fetchVariantAnswerKey,
 } from '../api/variants'
@@ -35,6 +36,7 @@ vi.mock('../api/variants', async (importOriginal) => {
     ...actual,
     fetchVariants: vi.fn(),
     generateVariants: vi.fn(),
+    fetchVariantGenerationJob: vi.fn(),
     fetchVariantDetail: vi.fn(),
     fetchVariantAnswerKey: vi.fn(),
   }
@@ -85,7 +87,16 @@ function createDeferred() {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchVariants.mockResolvedValue([])
-  generateVariants.mockResolvedValue({ variants: [VARIANT_A] })
+  // generateVariants now enqueues a worker job (202, { job_id, status }); the
+  // final result comes back from polling fetchVariantGenerationJob instead
+  // of the POST response directly.
+  generateVariants.mockResolvedValue({ job_id: 1, status: 'queued' })
+  fetchVariantGenerationJob.mockResolvedValue({
+    job_id: 1,
+    status: 'completed',
+    result: { variants: [VARIANT_A] },
+    error_message: null,
+  })
   fetchVariantDetail.mockResolvedValue({
     variant_id: 1,
     exam_id: 5,
@@ -300,9 +311,11 @@ describe('ExamVariantPanel', () => {
     fetchVariants
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([VARIANT_A])
-    generateVariants.mockResolvedValueOnce({
-      count: 99,
-      variants: [VARIANT_A],
+    generateVariants.mockResolvedValueOnce({ job_id: 2, status: 'queued' })
+    fetchVariantGenerationJob.mockResolvedValueOnce({
+      job_id: 2,
+      status: 'completed',
+      result: { count: 99, variants: [VARIANT_A] },
     })
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
@@ -320,8 +333,13 @@ describe('ExamVariantPanel', () => {
   })
 
   it('shows a loading state while generation is in progress', async () => {
-    const generation = createDeferred()
-    generateVariants.mockReturnValueOnce(generation.promise)
+    // Generation now happens asynchronously in the worker: the POST just
+    // enqueues a job, and the UI polls fetchVariantGenerationJob until it
+    // reports completed/failed — so the loading state now spans the poll,
+    // not the enqueue call.
+    const jobPoll = createDeferred()
+    generateVariants.mockResolvedValueOnce({ job_id: 9, status: 'queued' })
+    fetchVariantGenerationJob.mockReturnValueOnce(jobPoll.promise)
     fetchVariants.mockResolvedValueOnce([]).mockResolvedValueOnce([VARIANT_A])
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
@@ -332,9 +350,35 @@ describe('ExamVariantPanel', () => {
     expect(await screen.findByRole('button', { name: 'Generating…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
 
-    generation.resolve({ count: 1, variants: [VARIANT_A] })
+    jobPoll.resolve({
+      job_id: 9,
+      status: 'completed',
+      result: { count: 1, variants: [VARIANT_A] },
+    })
 
     expect(await screen.findByText('Generated 1 new variant(s) (V1).')).toBeInTheDocument()
+  })
+
+  it('surfaces the worker error message when the generation job fails', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    generateVariants.mockResolvedValueOnce({ job_id: 6, status: 'queued' })
+    fetchVariantGenerationJob.mockResolvedValueOnce({
+      job_id: 6,
+      status: 'failed',
+      result: null,
+      error_message: 'Exam has no questions to generate variants from',
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByText('V1')
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(
+      await screen.findByText('Exam has no questions to generate variants from')
+    ).toBeInTheDocument()
+    expect(screen.getByText('V1')).toBeInTheDocument()
+    expect(fetchVariants).toHaveBeenCalledTimes(1)
   })
 
   it('preserves existing variants when generation fails', async () => {
@@ -361,7 +405,12 @@ describe('ExamVariantPanel', () => {
         response: undefined,
         message: 'Network Error',
       })
-    generateVariants.mockResolvedValueOnce({ count: 1, variants: [VARIANT_B] })
+    generateVariants.mockResolvedValueOnce({ job_id: 3, status: 'queued' })
+    fetchVariantGenerationJob.mockResolvedValueOnce({
+      job_id: 3,
+      status: 'completed',
+      result: { count: 1, variants: [VARIANT_B] },
+    })
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V1')
@@ -387,7 +436,12 @@ describe('ExamVariantPanel', () => {
     fetchVariants
       .mockResolvedValueOnce([VARIANT_A])
       .mockResolvedValueOnce([VARIANT_A, VARIANT_B, VARIANT_B])
-    generateVariants.mockResolvedValueOnce({ count: 1, variants: [VARIANT_B] })
+    generateVariants.mockResolvedValueOnce({ job_id: 4, status: 'queued' })
+    fetchVariantGenerationJob.mockResolvedValueOnce({
+      job_id: 4,
+      status: 'completed',
+      result: { count: 1, variants: [VARIANT_B] },
+    })
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V1')

@@ -28,8 +28,21 @@ export function fetchVariants(examId, generationId = null) {
   return client.get(`/exams/${examId}/variants`, { params }).then((res) => res.data)
 }
 
+// Enqueues variant generation and returns the queued job immediately
+// ({ job_id, status: 'queued' }) — the worker does the actual generation
+// asynchronously. Poll fetchVariantGenerationJob for the result.
 export function generateVariants(examId, payload) {
   return client.post(`/exams/${examId}/generate-variants`, payload).then((res) => res.data)
+}
+
+// Polls the status/result of a job returned by generateVariants. `result`
+// is populated (with the same shape generateVariants used to return
+// directly) once status is 'completed'; `error_message` is populated once
+// status is 'failed'.
+export function fetchVariantGenerationJob(examId, jobId) {
+  return client
+    .get(`/exams/${examId}/generate-variants/jobs/${jobId}`)
+    .then((res) => res.data)
 }
 
 export function fetchVariantDetail(examId, variantId) {

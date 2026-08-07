@@ -1,0 +1,286 @@
+"""
+Behavioral coverage for worker/app/tasks.py:generate_exam_variants(conn).
+
+generate-variants/regenerate no longer do the work inline in the FastAPI
+request handler (see backend/tests/test_variants.py) — they enqueue a row in
+variant_generation_job and return 202. This module drives the worker side of
+that flow: claiming a queued job with `FOR UPDATE SKIP LOCKED`, running the
+real `app.services.variant_generation.generate_variants_for_exam` against a
+fake asyncpg connection, and marking the job completed/failed.
+
+worker/app/tasks.py imports app.services.variant_generation and
+app.services.audit_log via `from app.services... import ...` inside a
+try/except ImportError, guarding against the worker container not having the
+backend package mounted. These tests run from backend/tests, where `app` is
+already backend/app (imported by other test modules in this suite), so that
+import resolves to the real service code — letting us exercise genuine
+claim -> generate -> persist -> complete/fail logic against a fake
+connection, without a real Postgres instance.
+"""
+
+import importlib.util
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+_WORKER_TASKS_PATH = (
+    Path(__file__).resolve().parents[2] / "worker" / "app" / "tasks.py"
+)
+
+
+def _load_worker_tasks_module():
+    if not _WORKER_TASKS_PATH.is_file():
+        pytest.skip("worker source is not mounted in the backend test container")
+    spec = importlib.util.spec_from_file_location(
+        "worker_tasks_under_test", _WORKER_TASKS_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _FakeTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+def _question_rows(exam_question_id: int, option_labels=("A", "B")):
+    return [
+        {
+            "exam_question_id": exam_question_id,
+            "question_number": 1,
+            "answer_option_id": 9000 + index,
+            "default_label": label,
+            "is_correct": index == 0,
+        }
+        for index, label in enumerate(option_labels)
+    ]
+
+
+class FakeWorkerConnection:
+    """
+    Minimal stand-in for asyncpg.Connection that answers every query
+    generate_exam_variants (and the real generate_variants_for_exam it
+    calls) issues, by pattern-matching on SQL text the same way
+    backend/tests/test_variants.py's *_side_effect() helpers do.
+    """
+
+    def __init__(self, jobs, exams, questions_by_exam, variant_counts=None):
+        self._queued_jobs = list(jobs)
+        self._exams = exams
+        self._questions_by_exam = questions_by_exam
+        self._variant_counts = variant_counts or {}
+        self._variant_seq = 0
+        self.executed: list[tuple[str, tuple]] = []
+
+    def transaction(self):
+        return _FakeTransaction()
+
+    async def fetchrow(self, query, *args):
+        if "FOR UPDATE SKIP LOCKED" in query:
+            return self._queued_jobs.pop(0) if self._queued_jobs else None
+        if "SELECT status, created_by_user_id FROM exam" in query:
+            return self._exams.get(args[0])
+        if "INSERT INTO variant_generation_session" in query:
+            return {"generation_id": 1}
+        if "dependency_type" in query:
+            return None  # regeneration never blocked in these tests
+        if "FOR UPDATE" in query:
+            return {"exam_id": args[0]}  # lock_exam_history
+        return None
+
+    async def fetch(self, query, *args):
+        if "FROM exam_question eq" in query:
+            return self._questions_by_exam.get(args[0], [])
+        if "INSERT INTO exam_variant" in query:
+            exam_id, _generation_id, labels = args
+            rows = []
+            for label in labels:
+                self._variant_seq += 1
+                rows.append(
+                    {
+                        "variant_id": self._variant_seq,
+                        "exam_id": exam_id,
+                        "variant_label": label,
+                        "status": "generated",
+                        "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                    }
+                )
+            return rows
+        if "INSERT INTO variant_question" in query:
+            variant_id, exam_question_ids, _question_numbers = args
+            return [
+                {"variant_question_id": variant_id * 100 + i}
+                for i in range(len(exam_question_ids))
+            ]
+        return []
+
+    async def fetchval(self, query, *args):
+        if "SELECT exam_title FROM exam" in query:
+            return self._exams.get(args[0], {}).get("exam_title", "Untitled")
+        if "SELECT COUNT(*) FROM exam_variant" in query:
+            return self._variant_counts.get(args[0], 0)
+        return None
+
+    async def execute(self, query, *args):
+        self.executed.append((query, args))
+        return "OK"
+
+
+def _executed_queries(conn, needle):
+    return [(q, a) for q, a in conn.executed if needle in q]
+
+
+class TestGenerateExamVariantsWorkerTask:
+    async def test_claims_processes_and_completes_a_queued_job(self):
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 1,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                }
+            ],
+            exams={
+                10: {
+                    "status": "finalized",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+        )
+
+        await tasks.generate_exam_variants(conn)
+
+        processing_updates = _executed_queries(conn, "status = 'processing'")
+        assert len(processing_updates) == 1
+        assert processing_updates[0][1][0] == 1  # job_id
+
+        completed_updates = _executed_queries(conn, "status = 'completed'")
+        assert len(completed_updates) == 1
+        job_id, result_json = completed_updates[0][1]
+        assert job_id == 1
+        assert '"variant_label": "1"' in result_json
+        assert '"exam_id": 10' in result_json
+
+        audit_inserts = _executed_queries(conn, "INSERT INTO audit_log")
+        assert len(audit_inserts) == 1
+        audit_args = audit_inserts[0][1]
+        # write_audit_log positional order: actor_user_id, actor_email, action, ...
+        assert audit_args[2] == "exam.variants.generate"
+        assert "count=1" in audit_args[7]
+
+        # No more queued jobs — claim loop must stop instead of looping forever.
+        assert conn._queued_jobs == []
+
+    async def test_regenerate_job_records_previous_variant_count_in_audit_log(self):
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 2,
+                    "exam_id": 20,
+                    "requested_by_user_id": 3,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": True,
+                }
+            ],
+            exams={
+                20: {
+                    "status": "finalized",
+                    "created_by_user_id": 3,
+                    "exam_title": "Final",
+                }
+            },
+            questions_by_exam={20: _question_rows(701)},
+            variant_counts={20: 4},
+        )
+
+        await tasks.generate_exam_variants(conn)
+
+        completed_updates = _executed_queries(conn, "status = 'completed'")
+        assert len(completed_updates) == 1
+
+        audit_inserts = _executed_queries(conn, "INSERT INTO audit_log")
+        assert len(audit_inserts) == 1
+        audit_args = audit_inserts[0][1]
+        assert audit_args[2] == "exam.variants.regenerate"
+        assert "previous_variant_count=4" in audit_args[7]
+        assert "new_count=1" in audit_args[7]
+
+        delete_calls = _executed_queries(conn, "DELETE FROM exam_variant")
+        assert len(delete_calls) == 1
+
+    async def test_marks_job_failed_without_stopping_the_drain_loop(self):
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 3,
+                    "exam_id": 30,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                },
+                {
+                    "job_id": 4,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                },
+            ],
+            exams={
+                30: {
+                    "status": "finalized",
+                    "created_by_user_id": 2,
+                    "exam_title": "No Questions Exam",
+                },
+                10: {
+                    "status": "finalized",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                },
+            },
+            questions_by_exam={30: [], 10: _question_rows(501)},
+        )
+
+        await tasks.generate_exam_variants(conn)
+
+        failed_updates = _executed_queries(conn, "status = 'failed'")
+        assert len(failed_updates) == 1
+        failed_job_id, error_message = failed_updates[0][1]
+        assert failed_job_id == 3
+        assert "no questions" in error_message.lower()
+
+        completed_updates = _executed_queries(conn, "status = 'completed'")
+        assert len(completed_updates) == 1
+        assert completed_updates[0][1][0] == 4
+
+        # The failed job must not produce an audit log entry.
+        audit_inserts = _executed_queries(conn, "INSERT INTO audit_log")
+        assert len(audit_inserts) == 1
+
+    async def test_no_queued_jobs_is_a_no_op(self):
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(jobs=[], exams={}, questions_by_exam={})
+
+        await tasks.generate_exam_variants(conn)
+
+        assert conn.executed == []
