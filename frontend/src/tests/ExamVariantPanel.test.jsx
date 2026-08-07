@@ -25,6 +25,11 @@ function render (ui) {
       {ui}
       <Routes>
         <Route path="/exports" element={<p>Exports page opened</p>} />
+        {/* Catch-all so the initial /exams/5 location itself matches
+            something -- ExamVariantPanel is rendered as a sibling above,
+            not mounted through this <Route> tree, but <Routes> still warns
+            on every render if nothing matches the current location. */}
+        <Route path="*" element={null} />
       </Routes>
     </MemoryRouter>
   )
