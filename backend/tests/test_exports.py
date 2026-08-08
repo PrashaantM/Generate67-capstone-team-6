@@ -12,6 +12,7 @@ Direct unit tests for the builder helpers:
 
 import io
 import os
+import re
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
@@ -467,6 +468,40 @@ def _make_questions():
     ]
 
 
+def _many_questions(count: int, extra_words: int = 0):
+    """Full-width questions with four options each, so the flowables stack up
+    the way a real exam's do and pages fill at a realistic rate. extra_words
+    pads the question text; past about six words it wraps onto a second line,
+    which changes how many questions land on a page."""
+    padding = " ".join(f"detail{i}" for i in range(extra_words))
+    return [
+        {
+            "question_number": number,
+            "question_text": f"Question {number} about a topic covered in lecture {padding}?",
+            "options": [
+                {"label": label, "text": f"Answer choice {label} for question {number}"}
+                for label in ("A", "B", "C", "D")
+            ],
+            "correct_labels": ["A"],
+        }
+        for number in range(1, count + 1)
+    ]
+
+
+def _text_baselines(pdf_bytes: bytes, page_index: int = 0):
+    """[(y, text)] for one page's drawn text, ordered top of page downwards."""
+    lines = []
+
+    def visitor(text, cm, tm, _font_dict, _font_size):
+        stripped = text.strip()
+        if stripped:
+            lines.append((cm[5] + tm[5], stripped))
+
+    PdfReader(io.BytesIO(pdf_bytes)).pages[page_index].extract_text(visitor_text=visitor)
+    lines.sort(key=lambda line: -line[0])
+    return lines
+
+
 class TestBuildPDF:
     def test_returns_bytes(self):
         result = _build_pdf(_make_meta(), _make_questions())
@@ -527,6 +562,49 @@ class TestBuildPDF:
         assert len(pages) >= 2
         assert "Answer Key" not in (pages[0].extract_text() or "")
         assert "Answer Key" in (pages[1].extract_text() or "")
+
+    def test_no_blank_page_before_the_answer_key(self):
+        """Question spacing must not be able to push an empty page in front of
+        the Answer Key. It used to: a trailing Spacer after the last question
+        on a full page overflowed onto a page of its own, and the PageBreak
+        then left that page blank. The question count is swept rather than
+        pinned because which count fills a page exactly depends on font
+        metrics -- pinning one would stop catching the bug after any style
+        change. Both a single-line and a wrapping question text are swept,
+        since the two fill pages at different rates. Against the old builder
+        this fails at 5, 11, 17, 23, 29 and 35 wrapping questions."""
+        for extra_words in (0, 8):
+            for count in range(1, 41):
+                pdf = _build_pdf(_make_meta(), _many_questions(count, extra_words))
+                blank = [
+                    number
+                    for number, page in enumerate(PdfReader(io.BytesIO(pdf)).pages, start=1)
+                    if not (page.extract_text() or "").strip()
+                ]
+                assert not blank, (
+                    f"{count} questions (extra_words={extra_words}) "
+                    f"produced blank page(s) {blank}"
+                )
+
+    def test_questions_are_spaced_further_apart_than_their_options(self):
+        """The gap before a question has to read as a bigger break than the gap
+        between two options of the same question, otherwise the page is one
+        undifferentiated column and question boundaries disappear. Asserted as
+        a comparison rather than a point value so it survives font changes."""
+        pdf = _build_pdf(_make_meta(), _many_questions(5))
+        lines = _text_baselines(pdf, page_index=0)
+
+        option_gaps = []
+        question_gaps = []
+        for (prev_y, prev_text), (y, text) in zip(lines, lines[1:]):
+            gap = prev_y - y
+            if re.match(r"^[A-C]\.\s", prev_text) and re.match(r"^[B-D]\.\s", text):
+                option_gaps.append(gap)
+            elif re.match(r"^D\.\s", prev_text) and re.match(r"^\d+\.\s", text):
+                question_gaps.append(gap)
+
+        assert option_gaps and question_gaps
+        assert min(question_gaps) > max(option_gaps) + 4
 
 
 # ---------------------------------------------------------------------------

@@ -240,6 +240,12 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         parent=base["Normal"],
         fontSize=11,
         leading=15,
+        # Separates each question from the one above it. This has to live on
+        # the question rather than as a trailing Spacer after the options: a
+        # trailing spacer on a full page overflows onto a page of its own,
+        # which the PageBreak before the Answer Key then turns into a blank
+        # page. spaceBefore is dropped at the top of a frame, so it can't.
+        spaceBefore=8,
         spaceAfter=4,
         fontName="Helvetica-Bold",
     )
