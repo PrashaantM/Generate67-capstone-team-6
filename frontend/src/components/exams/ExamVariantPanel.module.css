@@ -320,6 +320,7 @@
    through. */
 .paperPage {
   width: min(816px, 100%);
+  min-height: 1056px;
   background: #ffffff;
   color: #1a1a1a;
   padding: 48px 76px;

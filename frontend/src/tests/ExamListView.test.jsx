@@ -147,19 +147,31 @@ describe('ExamListView Component', () => {
     expect(screen.getByText('0')).toBeInTheDocument()
   })
 
-  it('collapses and expands the Exams table like the roster panel', async () => {
+  it('collapses and expands the Exams table via the chevron button only', async () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    const toggle = screen.getByRole('button', { name: /Exams \(1\)/ })
+    expect(screen.getByText('Exams (1)')).toBeInTheDocument()
+
+    const toggle = screen.getByRole('button', { name: 'Collapse exams section' })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
 
     fireEvent.click(toggle)
 
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const expandToggle = screen.getByRole('button', { name: 'Expand exams section' })
+    expect(expandToggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('exam-table')).not.toBeInTheDocument()
 
-    fireEvent.click(toggle)
+    fireEvent.click(expandToggle)
+    expect(screen.getByTestId('exam-table')).toBeInTheDocument()
+  })
+
+  it('does not collapse the Exams table when clicking the header label text', async () => {
+    renderWithRouter(<ExamListView />)
+    await screen.findByText('Math Final')
+
+    fireEvent.click(screen.getByText('Exams (1)'))
+
     expect(screen.getByTestId('exam-table')).toBeInTheDocument()
   })
 
@@ -358,7 +370,7 @@ describe('ExamListView Component', () => {
     await waitFor(() => {
       expect(api.duplicateExam).toHaveBeenCalledWith(101, { keep_variants: false })
     })
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/202', { state: { freshlyCreated: true } })
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/202', { state: { freshlyCreated: true, duplicated: true } })
   })
 
   it('shows a Keep/Discard Variants dialog when duplicating a ready exam', async () => {

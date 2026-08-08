@@ -169,6 +169,32 @@ export default function ExamExportPanel ({ examId }) {
               instructions={previewVariant.instructions}
               variantLabel={formatVariantDisplayLabel(previewVariant)}
             />
+            {/* Same paper-page treatment as the Finalize preview and the
+                variant Preview/Answer Key modals -- the exported document's
+                question pages, not just its cover, so this reads as what a
+                downloaded PDF/DOCX actually looks like. */}
+            <div className={styles.paperPage}>
+              <ol className={styles.paperQuestionList}>
+                {previewVariant.questions.map(question => (
+                  <li key={question.question_number} className={styles.paperQuestionCard}>
+                    <div className={styles.paperQuestionHeader}>
+                      <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
+                    </div>
+                    <p className={styles.paperQuestionText}>{question.question_text}</p>
+                    {question.answer_options?.length > 0 && (
+                      <div className={styles.paperOptionStack}>
+                        {question.answer_options.map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
+                            <span>{option.option_text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
         )}
       </Modal>

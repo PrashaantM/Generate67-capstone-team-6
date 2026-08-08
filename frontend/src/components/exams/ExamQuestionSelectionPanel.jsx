@@ -437,10 +437,17 @@ export default function ExamQuestionSelectionPanel ({
     [linkedPools]
   )
 
-  const bankAttachedQuestions = useMemo(
+  const allBankAttachedQuestions = useMemo(
     () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
     [attachedQuestions, selectedBankId]
   )
+
+  const bankAttachedQuestions = useMemo(() => {
+    if (selectedLabelFilterIds.size === 0) return allBankAttachedQuestions
+    return allBankAttachedQuestions.filter(question =>
+      (question.labels || []).some(label => selectedLabelFilterIds.has(label.label_id))
+    )
+  }, [allBankAttachedQuestions, selectedLabelFilterIds])
 
   // Display-only ordering. 'original' shows bankAttachedQuestions as-is
   // (insertion order / whatever a drag rearrangement last left it in --
@@ -471,11 +478,11 @@ export default function ExamQuestionSelectionPanel ({
 
   const availableLabelOptions = useMemo(() => {
     const byId = new Map()
-    allBankAvailableQuestions.forEach(question => {
+    ;[...allBankAttachedQuestions, ...allBankAvailableQuestions].forEach(question => {
       (question.labels || []).forEach(label => byId.set(label.label_id, label))
     })
     return Array.from(byId.values())
-  }, [allBankAvailableQuestions])
+  }, [allBankAttachedQuestions, allBankAvailableQuestions])
 
   const bankAvailableQuestions = useMemo(() => {
     if (selectedLabelFilterIds.size === 0) return allBankAvailableQuestions
@@ -854,37 +861,6 @@ export default function ExamQuestionSelectionPanel ({
                     />
                     Select all available
                   </label>
-                  {availableLabelOptions.length > 0 && (
-                    <Dropdown
-                      trigger={({ toggle, open }) => (
-                        <button
-                          type="button"
-                          className={styles.toggleChip}
-                          aria-expanded={open}
-                          onClick={toggle}
-                          data-preserve-selection
-                        >
-                          Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
-                          <span aria-hidden="true"> ▾</span>
-                        </button>
-                      )}
-                    >
-                      {() => (
-                        <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
-                          {availableLabelOptions.map(label => (
-                            <label key={label.label_id} className={styles.toggleChip}>
-                              <input
-                                type="checkbox"
-                                checked={selectedLabelFilterIds.has(label.label_id)}
-                                onChange={() => toggleLabelFilter(label.label_id)}
-                              />
-                              {label.name}
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                    </Dropdown>
-                  )}
                   <button
                     type="button"
                     className={styles.secondary}
@@ -977,6 +953,38 @@ export default function ExamQuestionSelectionPanel ({
                                 </button>
                               </Tooltip>
                             )
+                          ) : key === 'labels' ? (
+                            availableLabelOptions.length > 0 ? (
+                              <Dropdown
+                                trigger={({ toggle, open }) => (
+                                  <button
+                                    type="button"
+                                    className={styles.toggleChip}
+                                    aria-expanded={open}
+                                    onClick={toggle}
+                                    data-preserve-selection
+                                  >
+                                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                                    <span aria-hidden="true"> ▾</span>
+                                  </button>
+                                )}
+                              >
+                                {() => (
+                                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                                    {availableLabelOptions.map(option => (
+                                      <label key={option.label_id} className={styles.toggleChip}>
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedLabelFilterIds.has(option.label_id)}
+                                          onChange={() => toggleLabelFilter(option.label_id)}
+                                        />
+                                        {option.name}
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </Dropdown>
+                            ) : label
                           ) : label}
                           <span
                             className={styles.resizeHandle}

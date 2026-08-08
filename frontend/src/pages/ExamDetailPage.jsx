@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   deleteExam,
@@ -67,6 +67,7 @@ function sortByExamQuestionId (questions) {
 export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { role } = useAuth() || {}
   const canManageExam = role !== 'ta'
 
@@ -195,6 +196,16 @@ export default function ExamDetailPage () {
     setTotalMarksSyncError('')
     setPoolsVersion(0)
   }, [examId])
+
+  // Runs after the reset effect above (which clears `success` on every
+  // examId change, including this one) so the banner isn't wiped the moment
+  // it's set. The state flag is cleared via replace so refreshing or
+  // navigating back to this URL doesn't re-show it.
+  useEffect(() => {
+    if (!location.state?.duplicated) return
+    setSuccess('Exam duplicated successfully!')
+    navigate(location.pathname, { replace: true, state: {} })
+  }, [location, navigate])
 
   const handlePoolsChanged = useCallback(() => setPoolsVersion(current => current + 1), [])
 
@@ -843,7 +854,7 @@ export default function ExamDetailPage () {
 
     try {
       const response = await duplicateExam(examId, { keep_variants: keepVariants })
-      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true, duplicated: true } })
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to duplicate this exam.'))
       setExamActionBusy(false)

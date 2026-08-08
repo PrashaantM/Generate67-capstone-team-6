@@ -367,15 +367,25 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0;
   margin-bottom: 1rem;
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
-  cursor: pointer;
   text-align: left;
+}
+
+/* Only this button collapses the section -- the label text next to it is
+   not clickable, so scanning the exam list doesn't risk an accidental
+   collapse. */
+.chevronButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
 }
 
 .chevron {

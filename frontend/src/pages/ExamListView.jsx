@@ -459,7 +459,7 @@ export default function ExamListView () {
 
     try {
       const response = await duplicateExam(examId, { keep_variants: keepVariants })
-      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true, duplicated: true } })
     } catch (requestError) {
       setError(
         getErrorMessage(
@@ -653,15 +653,18 @@ export default function ExamListView () {
       )}
 
       <section className={styles.panel}>
-        <button
-          type="button"
-          className={styles.sectionToggle}
-          onClick={() => setExamsOpen(current => !current)}
-          aria-expanded={examsOpen}
-        >
-          <span className={styles.chevron} aria-hidden="true">{examsOpen ? '▾' : '▸'}</span>
+        <div className={styles.sectionToggle}>
+          <button
+            type="button"
+            className={styles.chevronButton}
+            onClick={() => setExamsOpen(current => !current)}
+            aria-expanded={examsOpen}
+            aria-label={examsOpen ? 'Collapse exams section' : 'Expand exams section'}
+          >
+            <span className={styles.chevron} aria-hidden="true">{examsOpen ? '▾' : '▸'}</span>
+          </button>
           Exams ({counts.total})
-        </button>
+        </div>
 
         {examsOpen && (
           <>

@@ -1270,8 +1270,11 @@ describe('ExamDetailPage', () => {
       }
     )
 
-    it('duplicates a draft exam immediately and navigates to the new draft', async () => {
+    it('duplicates a draft exam immediately, navigates to the new draft, and shows a success banner', async () => {
       duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
+      fetchExamById.mockImplementation((id) => Promise.resolve({
+        data: { ...DRAFT_EXAM, exam_id: Number(id) },
+      }))
       renderPage()
 
       await screen.findByRole('heading', { name: 'Midterm A Details' })
@@ -1283,6 +1286,8 @@ describe('ExamDetailPage', () => {
       await waitFor(() => {
         expect(fetchExamById).toHaveBeenCalledWith('42')
       })
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Exam duplicated successfully!')
     })
 
     it('shows a Keep/Discard Variants dialog when duplicating a ready exam', async () => {

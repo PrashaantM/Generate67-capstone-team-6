@@ -41,7 +41,17 @@ const VARIANT_DETAIL = {
   exam_title: 'Midterm 1',
   instructions: 'Answer all questions.',
   version_number: 1,
-  questions: [],
+  questions: [
+    {
+      exam_question_id: 1,
+      question_number: 1,
+      question_text: 'What is 2 + 2?',
+      answer_options: [
+        { answer_option_id: 1, option_label: 'A', option_text: '3' },
+        { answer_option_id: 2, option_label: 'B', option_text: '4' },
+      ],
+    },
+  ],
 }
 
 beforeEach(() => {
@@ -74,5 +84,8 @@ describe('ExamExportPanel preview', () => {
 
     expect(await screen.findByRole('heading', { name: /Midterm 1/ })).toBeInTheDocument()
     expect(screen.getByText('Intro to CS')).toBeInTheDocument()
+    expect(screen.getByText('What is 2 + 2?')).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.getByText('4')).toBeInTheDocument()
   })
 })
