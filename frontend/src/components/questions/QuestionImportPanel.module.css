@@ -1,3 +1,7 @@
+/* Shared chrome for both question-import panels: the new-bank flow
+   (QuestionBankImportPanel) and the append-into-an-existing-bank flow
+   (QuestionAppendImportPanel). Both render inside a modal, so the panel
+   owns its own scroll body and sticky footer. */
 .panel {
   display: flex;
   flex-direction: column;
@@ -324,7 +328,7 @@
 }
 
 /* Pinned to the bottom of the modal's own scrolling body via
-   position: sticky -- same trick QuestionBankImportPanel.module.css's
+   position: sticky -- same trick the panel's
    .importFooter already uses for an always-visible action row under a
    scrolling preview table. Deliberately no negative-margin edge bleed:
    that was tried first (to reach the dialog's own rounded corners) but a
@@ -345,4 +349,55 @@
      it), just no longer visually a separate gray band. */
   background: var(--surface);
   padding: 0.9rem 1rem;
+}
+
+/* New-bank-only fields: the bank name input and the course selector the
+   append flow has no equivalent of (its destination bank is already fixed). */
+.bankNameGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bankNameField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.bankNameField input,
+.bankNameField select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text-1);
+}
+
+.fieldErrorSlot {
+  min-height: 1.1rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.readyMessage {
+  margin: 0;
+  color: var(--success, var(--text-2));
+  font-size: 0.85rem;
+}
+
+.structuralErrorMessage {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.85rem;
 }

@@ -16,7 +16,7 @@ import Tooltip from '../common/Tooltip'
 import ManualFormatPicker from './ManualFormatPicker'
 import QuestionImportPreviewTable from './QuestionImportPreviewTable'
 import QuestionImportResultPanel from './QuestionImportResultPanel'
-import styles from './QuestionAppendImportPanel.module.css'
+import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
 const DEFAULT_TEMPLATE_TAB = 'csv'

@@ -277,7 +277,8 @@ describe('QuestionBankImportPanel', () => {
     selectBulkDifficulty('hard')
     await screen.findByText('Overwrite individual difficulties?')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Scoped to the dialog: the panel footer now has its own Cancel too.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/Difficulty \(bulk/i)).toHaveValue('medium')
