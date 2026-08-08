@@ -44,10 +44,12 @@ from app.services.question_bank_history import get_actor_email, record_field_dif
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
-# Mirrors MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS in
-# frontend/src/utils/aikenParser.js — keep both in sync.
-MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
-MAX_IMPORT_QUESTION_BLOCKS = 500
+# MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS come from the
+# question_import_dispatch import above — question_import_dispatch.py is
+# the single backend source of truth (mirrored in
+# frontend/src/utils/aikenParser.js). Do not redefine them locally here;
+# that used to shadow the import with an identical-but-separate copy,
+# which is exactly the kind of drift a single source of truth prevents.
 
 # Mirrors question_bank.bank_name VARCHAR(200) in
 # infrastructure/database/init/04_question_bank.sql.
