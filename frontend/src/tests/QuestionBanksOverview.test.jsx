@@ -642,7 +642,13 @@ describe('QuestionBanksOverview import flow (global course selector)', () => {
     await waitFor(() => {
       expect(importQuestionBank).toHaveBeenCalledWith(
         expect.any(File),
-        { courseId: 1, bankName: 'algebra', difficulties: { 1: 'medium' } }
+        {
+          courseId: 1,
+          bankName: 'algebra',
+          difficulties: { 1: 'medium' },
+          format: undefined,
+          skipPositions: [],
+        }
       )
     })
   })

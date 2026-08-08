@@ -1129,6 +1129,7 @@ describe('QuestionBankDetailPage', () => {
       expect(importQuestionsCsv).toHaveBeenCalledWith('7', file, {
         difficulties: { 1: 'medium', 2: 'medium' },
         format: undefined,
+        skipPositions: [],
       })
     })
 

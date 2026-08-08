@@ -10,6 +10,10 @@ import {
   readAndParseNonCsvImportFile,
 } from '../../utils/nonCsvQuestionImportParser'
 import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
+import {
+  buildExistingQuestionIndex,
+  findDuplicateQuestions,
+} from '../../utils/duplicateQuestions'
 import { useNotify } from '../../context/NotificationContext'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
@@ -20,6 +24,7 @@ import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
 const DEFAULT_TEMPLATE_TAB = 'csv'
+const EMPTY_SKIPPED = new Set()
 
 const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
   'text/csv,application/rtf,application/msword,' +
@@ -33,6 +38,9 @@ const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separa
 export default function QuestionAppendImportPanel ({
   bankId,
   bankName,
+  // The bank's current questions, so the preview can flag questions it
+  // already holds. The caller has them loaded already.
+  existingQuestions = [],
   onImported,
   onCancel,
 }) {
@@ -54,6 +62,9 @@ export default function QuestionAppendImportPanel ({
   const [dragActive, setDragActive] = useState(false)
 
   const [preview, setPreview] = useState(null)
+  // Question numbers the user has chosen not to import. Seeded from the
+  // duplicate check, then owned by the user's toggles.
+  const [skippedNumbers, setSkippedNumbers] = useState(EMPTY_SKIPPED)
   const [bulkDifficulty, setBulkDifficulty] = useState(DEFAULT_DIFFICULTY)
   const [pendingBulkDifficulty, setPendingBulkDifficulty] = useState(null)
   const [difficultyOverrides, setDifficultyOverrides] = useState({})
@@ -79,6 +90,7 @@ export default function QuestionAppendImportPanel ({
     setManualFormat(null)
     setPendingFileText(null)
     setTemplateTab(DEFAULT_TEMPLATE_TAB)
+    setSkippedNumbers(EMPTY_SKIPPED)
   }
 
   function handleFileInputChange (event) {
@@ -191,6 +203,15 @@ export default function QuestionAppendImportPanel ({
     }
     setSubmitError('')
     setPreview(parsed)
+    // Duplicates start excluded. Seeded here rather than derived on every
+    // render so the user's own toggles are not overwritten afterwards.
+    const verdicts = findDuplicateQuestions(
+      parsed.questions,
+      buildExistingQuestionIndex(existingQuestions)
+    )
+    setSkippedNumbers(
+      new Set(verdicts.flatMap((verdict, index) => (verdict ? [index + 1] : [])))
+    )
   }
 
   function handleManualFormatSelect (format) {
@@ -227,6 +248,15 @@ export default function QuestionAppendImportPanel ({
 
   const previewQuestions = preview?.questions ?? []
 
+  const existingIndex = useMemo(
+    () => buildExistingQuestionIndex(existingQuestions),
+    [existingQuestions]
+  )
+  const duplicates = useMemo(
+    () => findDuplicateQuestions(previewQuestions, existingIndex),
+    [previewQuestions, existingIndex]
+  )
+
   const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const totalCount = previewQuestions.length
   const validQuestions = useMemo(
@@ -234,12 +264,27 @@ export default function QuestionAppendImportPanel ({
     [previewQuestions]
   )
   const invalidCount = totalCount - validQuestions.length
+  const importableCount = previewQuestions.filter(
+    (question, questionIndex) =>
+      question.issues.length === 0 && !skippedNumbers.has(questionIndex + 1)
+  ).length
+
+  const excludedCount = totalCount - importableCount
 
   const canSubmit =
     Boolean(file) &&
     !previewLoading &&
     hasPreview &&
-    validQuestions.length > 0
+    importableCount > 0
+
+  function handleToggleSkip (questionNumber) {
+    setSkippedNumbers((current) => {
+      const next = new Set(current)
+      if (next.has(questionNumber)) next.delete(questionNumber)
+      else next.add(questionNumber)
+      return next
+    })
+  }
 
   async function performImport () {
     setSubmitting(true)
@@ -256,6 +301,7 @@ export default function QuestionAppendImportPanel ({
       const result = await importQuestionsCsv(bankId, file, {
         difficulties,
         format: formatUnknown ? manualFormat : undefined,
+        skipPositions: [...skippedNumbers].sort((a, b) => a - b),
       })
 
       setImportResult({
@@ -294,7 +340,7 @@ export default function QuestionAppendImportPanel ({
     event.preventDefault()
     if (!canSubmit || submitting) return
 
-    if (invalidCount > 0) {
+    if (excludedCount > 0) {
       setConfirmSkipOpen(true)
       return
     }
@@ -484,6 +530,9 @@ export default function QuestionAppendImportPanel ({
                 difficultyForRow={difficultyForRow}
                 onRowDifficultyChange={handleRowDifficultyChange}
                 submitting={submitting}
+                duplicates={duplicates}
+                skippedNumbers={skippedNumbers}
+                onToggleSkip={handleToggleSkip}
               />
             </div>
           )}
@@ -507,21 +556,26 @@ export default function QuestionAppendImportPanel ({
       <Modal
         open={confirmSkipOpen}
         onClose={() => setConfirmSkipOpen(false)}
-        title="Skip invalid questions?"
+        title="Skip some questions?"
         footer={(
           <>
             <button type="button" className={styles.cancelButton} onClick={() => setConfirmSkipOpen(false)}>
               Cancel
             </button>
             <button type="button" className={styles.submitButton} onClick={handleConfirmSkip}>
-              Import {validQuestions.length} Question{validQuestions.length === 1 ? '' : 's'}
+              Import {importableCount} Question{importableCount === 1 ? '' : 's'}
             </button>
           </>
         )}
       >
         <p>
-          {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
-          because of parsing issues. The remaining {validQuestions.length} will be imported.
+          {excludedCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
+          {invalidCount > 0 && excludedCount > invalidCount
+            ? ' — some could not be parsed, the rest you marked to skip'
+            : invalidCount > 0
+              ? ' because of parsing issues'
+              : ' because you marked them to skip'}.
+          The remaining {importableCount} will be imported.
         </p>
       </Modal>
 

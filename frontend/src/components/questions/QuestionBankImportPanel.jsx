@@ -15,6 +15,7 @@ import {
   readAndParseNonCsvImportFile,
 } from '../../utils/nonCsvQuestionImportParser'
 import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
+import { findDuplicateQuestions } from '../../utils/duplicateQuestions'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
 import ManualFormatPicker from './ManualFormatPicker'
@@ -24,6 +25,7 @@ import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
 const DEFAULT_TEMPLATE_TAB = 'csv'
+const EMPTY_SKIPPED = new Set()
 
 const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
   'text/csv,application/rtf,application/msword,' +
@@ -85,6 +87,10 @@ export default function QuestionBankImportPanel ({
   // independent of the uploaded file's detected format.
   const [templateTab, setTemplateTab] = useState(DEFAULT_TEMPLATE_TAB)
   const [dragActive, setDragActive] = useState(false)
+  // Question numbers the user has chosen not to import. An import always
+  // creates a new bank, so there is nothing to compare against except the
+  // file itself -- only in-file duplicates seed this.
+  const [skippedNumbers, setSkippedNumbers] = useState(EMPTY_SKIPPED)
 
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
@@ -106,6 +112,7 @@ export default function QuestionBankImportPanel ({
     setManualFormat(null)
     setPendingFileText(null)
     setTemplateTab(DEFAULT_TEMPLATE_TAB)
+    setSkippedNumbers(EMPTY_SKIPPED)
   }
 
   function handleFileInputChange (event) {
@@ -222,6 +229,12 @@ export default function QuestionBankImportPanel ({
     }
     setSubmitError('')
     setPreview(parsed)
+    // Duplicates start excluded. Seeded here rather than derived on every
+    // render so the user's own toggles are not overwritten afterwards.
+    const verdicts = findDuplicateQuestions(parsed.questions)
+    setSkippedNumbers(
+      new Set(verdicts.flatMap((verdict, index) => (verdict ? [index + 1] : [])))
+    )
   }
 
   // The user picked a format manually because client-side detection came
@@ -276,14 +289,32 @@ export default function QuestionBankImportPanel ({
     [preview]
   )
   const invalidCount = totalCount - validQuestions.length
+  const duplicates = useMemo(
+    () => findDuplicateQuestions(preview?.questions ?? []),
+    [preview]
+  )
+  const importableCount = (preview?.questions ?? []).filter(
+    (question, questionIndex) =>
+      question.issues.length === 0 && !skippedNumbers.has(questionIndex + 1)
+  ).length
+  const excludedCount = totalCount - importableCount
   const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const canSubmit =
     Boolean(file) &&
     !previewLoading &&
     hasPreview &&
-    validQuestions.length > 0 &&
+    importableCount > 0 &&
     Boolean(trimmedBankName) &&
     Boolean(courseId)
+
+  function handleToggleSkip (questionNumber) {
+    setSkippedNumbers((current) => {
+      const next = new Set(current)
+      if (next.has(questionNumber)) next.delete(questionNumber)
+      else next.add(questionNumber)
+      return next
+    })
+  }
 
   async function performImport () {
     setSubmitting(true)
@@ -301,6 +332,7 @@ export default function QuestionBankImportPanel ({
         bankName: trimmedBankName,
         difficulties,
         format: formatUnknown ? manualFormat : undefined,
+        skipPositions: [...skippedNumbers].sort((a, b) => a - b),
       })
       setImportResult({
         bankName: result.bank_name,
@@ -323,7 +355,7 @@ export default function QuestionBankImportPanel ({
     event.preventDefault()
     if (!canSubmit || submitting) return
 
-    if (invalidCount > 0) {
+    if (excludedCount > 0) {
       setConfirmSkipOpen(true)
       return
     }
@@ -336,8 +368,8 @@ export default function QuestionBankImportPanel ({
     performImport()
   }
 
-  const submitLabel = invalidCount > 0
-    ? `Import ${validQuestions.length} of ${totalCount} Questions`
+  const submitLabel = excludedCount > 0
+    ? `Import ${importableCount} of ${totalCount} Questions`
     : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
 
@@ -529,6 +561,9 @@ export default function QuestionBankImportPanel ({
                 difficultyForRow={difficultyForRow}
                 onRowDifficultyChange={handleRowDifficultyChange}
                 submitting={submitting}
+                duplicates={duplicates}
+                skippedNumbers={skippedNumbers}
+                onToggleSkip={handleToggleSkip}
               />
             </div>
           )}
@@ -552,21 +587,26 @@ export default function QuestionBankImportPanel ({
       <Modal
         open={confirmSkipOpen}
         onClose={() => setConfirmSkipOpen(false)}
-        title="Skip invalid questions?"
+        title="Skip some questions?"
         footer={(
           <>
             <button type="button" className={styles.cancelButton} onClick={() => setConfirmSkipOpen(false)}>
               Cancel
             </button>
             <button type="button" className={styles.submitButton} onClick={handleConfirmSkip}>
-              Import {validQuestions.length} Question{validQuestions.length === 1 ? '' : 's'}
+              Import {importableCount} Question{importableCount === 1 ? '' : 's'}
             </button>
           </>
         )}
       >
         <p>
-          {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
-          because of parsing issues. The remaining {validQuestions.length} will be imported.
+          {excludedCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
+          {invalidCount > 0 && excludedCount > invalidCount
+            ? ' — some could not be parsed, the rest you marked to skip'
+            : invalidCount > 0
+              ? ' because of parsing issues'
+              : ' because you marked them to skip'}.
+          The remaining {importableCount} will be imported.
         </p>
       </Modal>
 

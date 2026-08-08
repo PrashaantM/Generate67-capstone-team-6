@@ -64,7 +64,7 @@ export function fetchBankHistory(bankId, courseId, { limit, offset } = {}) {
   })
 }
 
-export function importQuestionBank(file, { courseId, bankName, difficulties, format }) {
+export function importQuestionBank(file, { courseId, bankName, difficulties, format, skipPositions }) {
   const form = new FormData()
   form.append('file', file)
   form.append('course_id', courseId)
@@ -73,5 +73,9 @@ export function importQuestionBank(file, { courseId, bankName, difficulties, for
   // Only sent when the client couldn't auto-detect the format and the user
   // picked one manually -- otherwise the server detects it itself.
   if (format) form.append('format', format)
+  // 1-based positions in the file the user chose not to import. The server
+  // re-parses the file, so this is the only way its preview choices carry
+  // over -- see parse_skip_positions_field.
+  if (skipPositions?.length) form.append('skip_positions', JSON.stringify(skipPositions))
   return client.post('/banks/import', form).then((res) => res.data)
 }

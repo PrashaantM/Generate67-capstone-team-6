@@ -892,6 +892,7 @@ export default function QuestionBankDetailPage () {
         <QuestionAppendImportPanel
           bankId={bankId}
           bankName={bankName}
+          existingQuestions={questions}
           onImported={handleQuestionsImported}
           onCancel={closeImportPanel}
         />

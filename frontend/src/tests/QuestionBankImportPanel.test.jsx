@@ -114,7 +114,7 @@ describe('QuestionBankImportPanel', () => {
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
 
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
     expect(screen.getByText(/1 of 2 questions? will be skipped/)).toBeInTheDocument()
     expect(importQuestionBank).not.toHaveBeenCalled()
   })
@@ -131,7 +131,7 @@ describe('QuestionBankImportPanel', () => {
 
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
 
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
@@ -152,7 +152,7 @@ describe('QuestionBankImportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
 
     await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText('Skip invalid questions?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Skip some questions?')).not.toBeInTheDocument()
   })
 
   it('after a partial import, lists every skipped question by its position in the file (not the bank) and stays visible until dismissed', async () => {
@@ -167,7 +167,7 @@ describe('QuestionBankImportPanel', () => {
 
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
     await screen.findByText('1 question(s) skipped:')

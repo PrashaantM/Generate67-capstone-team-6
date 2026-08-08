@@ -85,6 +85,7 @@ describe('QuestionAppendImportPanel', () => {
     expect(importQuestionsCsv).toHaveBeenCalledWith('7', expect.any(File), {
       difficulties: { 1: 'medium' },
       format: undefined,
+      skipPositions: [],
     })
   })
 
@@ -102,7 +103,7 @@ describe('QuestionAppendImportPanel', () => {
     // still importable, with the invalid one skipped after confirmation.
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
-    expect(await screen.findByText('Skip invalid questions?')).toBeInTheDocument()
+    expect(await screen.findByText('Skip some questions?')).toBeInTheDocument()
   })
 
   it('rejects an oversized CSV file without parsing it', async () => {
@@ -202,7 +203,7 @@ describe('QuestionAppendImportPanel', () => {
     await screen.findByText('What is 2+2?')
 
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
     await waitFor(() => expect(importQuestionsCsv).toHaveBeenCalledTimes(1))
@@ -289,5 +290,82 @@ describe('QuestionAppendImportPanel', () => {
     fireEvent.drop(dropZone, { dataTransfer: { files: [file] } })
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
+  })
+
+  describe('duplicate questions', () => {
+    const EXISTING = [
+      {
+        question_text: 'What is 2+2?',
+        question_type: 'mc',
+        answer_options: [
+          { answer_option_id: 1, option_text: '3', default_label: 'A', is_correct: false, is_displayed: true, blank_key: null },
+          { answer_option_id: 2, option_text: '4', default_label: 'B', is_correct: true, is_displayed: true, blank_key: null },
+        ],
+      },
+    ]
+
+    it('marks a question already in the bank as skipped, and leaves it out of the import', async () => {
+      renderPanel({ existingQuestions: EXISTING })
+
+      await selectFile('MC,,,What is 2+2?,B,3,4\nMC,,,What is 3+3?,B,5,6\n', 'q.csv', 'text/csv')
+      await screen.findByText('What is 3+3?')
+
+      expect(screen.getByText('Already in this bank')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Skip question 1' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Skip question 2' })).toHaveAttribute('aria-pressed', 'false')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+      fireEvent.click(await screen.findByRole('button', { name: /^Import 1 Question$/ }))
+
+      await waitFor(() => expect(importQuestionsCsv).toHaveBeenCalledTimes(1))
+      expect(importQuestionsCsv.mock.calls[0][2].skipPositions).toEqual([1])
+    })
+
+    it('lets the user put a duplicate back, and then imports it', async () => {
+      renderPanel({ existingQuestions: EXISTING })
+
+      await selectFile('MC,,,What is 2+2?,B,3,4\n', 'q.csv', 'text/csv')
+      await screen.findByText('What is 2+2?')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Skip question 1' }))
+      expect(screen.getByRole('button', { name: 'Skip question 1' })).toHaveAttribute('aria-pressed', 'false')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+
+      await waitFor(() => expect(importQuestionsCsv).toHaveBeenCalledTimes(1))
+      expect(importQuestionsCsv.mock.calls[0][2].skipPositions).toEqual([])
+    })
+
+    it('warns without erroring when the text matches but the answers differ', async () => {
+      renderPanel({ existingQuestions: EXISTING })
+
+      await selectFile('MC,,,What is 2+2?,B,3,5\n', 'q.csv', 'text/csv')
+      await screen.findByText('What is 2+2?')
+
+      expect(
+        screen.getByText('A question with this text is already in this bank, with different answers')
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Skip question 1' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('flags a question repeated inside the file, keeping the first copy', async () => {
+      renderPanel()
+
+      await selectFile('MC,,,What is 9+9?,B,1,18\nMC,,,What is 9+9?,B,1,18\n', 'q.csv', 'text/csv')
+      await screen.findByText('Same question as #1 in this file')
+
+      expect(screen.getByRole('button', { name: 'Skip question 1' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'Skip question 2' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('does not flag anything when the bank has no matching question', async () => {
+      renderPanel({ existingQuestions: EXISTING })
+
+      await selectFile('MC,,,What is 3+3?,B,5,6\n', 'q.csv', 'text/csv')
+      await screen.findByText('What is 3+3?')
+
+      expect(screen.getByRole('button', { name: 'Skip question 1' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.queryByText('Already in this bank')).not.toBeInTheDocument()
+    })
   })
 })
