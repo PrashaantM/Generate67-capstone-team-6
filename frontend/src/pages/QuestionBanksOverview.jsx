@@ -1538,17 +1538,12 @@ export default function QuestionBanksOverview () {
           onImported={handleBankImported}
           onCancel={() => setImportModalOpen(false)}
           selectorsSlot={
-            <div className={ws.courseFieldGroup}>
+            <>
               <span className={ws.courseFieldLabel}>
                 Course <span className={ws.requiredAsterisk} aria-hidden="true">*</span>
               </span>
               <select
                 aria-label="Course"
-                className={
-                  importCourseId
-                    ? styles.filterBtn
-                    : `${styles.filterBtn} ${ws.filterBtnRequired}`
-                }
                 value={importCourseId}
                 onChange={e => setImportCourseId(e.target.value)}
                 required
@@ -1563,7 +1558,7 @@ export default function QuestionBanksOverview () {
               {!importCourseId && (
                 <p className={ws.courseRequiredHint} role="alert">Select a course to import</p>
               )}
-            </div>
+            </>
           }
         />
       </Modal>

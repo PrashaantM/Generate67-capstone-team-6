@@ -70,21 +70,7 @@
   color: var(--text-3);
 }
 
-.courseFieldGroup {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.35rem;
-}
-
-.courseFieldGroup select {
-  width: 100%;
-}
-
 .courseFieldLabel {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--text-2);
   white-space: nowrap;
 }
 
@@ -93,18 +79,13 @@
   font-weight: 700;
 }
 
-.filterBtnRequired {
-  border-color: var(--red);
-  box-shadow: 0 0 0 1px var(--red);
-}
-
+/* Matches the bank-name field's inline error: this sits under a small
+   select now, not centered across a full-width row. */
 .courseRequiredHint {
-  flex: 1 1 auto;
   margin: 0;
-  color: var(--red);
-  font-size: 1.1rem;
-  font-weight: 800;
-  text-align: center;
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 /* ── unified filter toolbar ── */

@@ -489,8 +489,8 @@ export default function QuestionBankImportPanel ({
 
           {hasPreview && (
             <div className={styles.previewSection}>
-              <div className={styles.bankNameGroup}>
-                <label className={styles.bankNameField}>
+              <div className={styles.fieldRow}>
+                <label className={`${styles.bankNameField} ${styles.bankNameSlot}`}>
                   Bank name
                   <input
                     type="text"
@@ -507,22 +507,20 @@ export default function QuestionBankImportPanel ({
                   </div>
                 </label>
 
-                <div className={styles.fieldRow}>
-                  <div className={styles.courseSlot}>{selectorsSlot}</div>
+                <div className={styles.courseSlot}>{selectorsSlot}</div>
 
-                  <label className={styles.bankNameField}>
-                    Difficulty (Override per question)
-                    <select
-                      value={bulkDifficulty}
-                      onChange={handleBulkDifficultyChange}
-                      disabled={submitting}
-                    >
-                      <option value="easy">Easy</option>
-                      <option value="medium">Medium</option>
-                      <option value="hard">Hard</option>
-                    </select>
-                  </label>
-                </div>
+                <label className={`${styles.bankNameField} ${styles.difficultySlot}`}>
+                  Difficulty (Override per question)
+                  <select
+                    value={bulkDifficulty}
+                    onChange={handleBulkDifficultyChange}
+                    disabled={submitting}
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
               </div>
 
               <QuestionImportPreviewTable
