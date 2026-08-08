@@ -328,15 +328,14 @@ describe('ExamParametersPanel presets', () => {
     expect(screen.getByLabelText('hard')).toHaveValue(null)
   })
 
-  it('reverts fields to the saved config when Cancel is clicked after loading a preset', async () => {
+  it('reverts fields to the saved config when Cancel Changes is clicked after loading a preset', async () => {
     fetchExamPresets.mockResolvedValue({ data: [BLANK_PRESET] })
     await openEditing()
 
     await loadPreset('My Preset')
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(null)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Parameters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Changes' }))
 
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(BASE_CONFIG.questions_per_exam)
   })

@@ -55,6 +55,35 @@ function normalizeCapacity (rawCapacity = {}) {
   }
 }
 
+// Pool availability from the API is evaluated against the last saved
+// configuration. While the instructor is editing a new configuration, show
+// the freshly linked banks against the values currently on screen instead
+// of hiding the availability card until Preview/Generate saves them.
+function availabilityForDraftConfig (capacity, distribution) {
+  const required = normalizeCapacity(distribution)
+  const missing = {}
+  const shortages = []
+  const warnings = []
+
+  DIFFICULTY_LEVELS.forEach((level) => {
+    missing[level] = Math.max(0, required[level] - capacity[level])
+    if (missing[level] > 0) shortages.push(`need ${missing[level]} more ${level}`)
+    if (required[level] > 0 && required[level] === capacity[level]) {
+      warnings.push(`Using all ${required[level]} available ${level} questions from linked pools.`)
+    }
+  })
+
+  return {
+    available_by_difficulty: capacity,
+    required_by_difficulty: required,
+    is_valid: shortages.length === 0,
+    warnings,
+    errors: shortages.length > 0
+      ? [`Insufficient questions for difficulty distribution: ${shortages.join(', ')}`]
+      : [],
+  }
+}
+
 export default function ExamAutoGenerationPanel({
   examId,
   courseId,
@@ -224,11 +253,12 @@ export default function ExamAutoGenerationPanel({
       // ExamParametersPanel's equivalent refresh.
       try {
         const response = await fetchPoolAvailability(examId)
-        setCapacity(normalizeCapacity(response.data.capacity_by_difficulty))
+        const nextCapacity = normalizeCapacity(response.data.capacity_by_difficulty)
+        setCapacity(nextCapacity)
+        setAvailability(availabilityForDraftConfig(nextCapacity, config.difficulty_distribution))
       } catch {
         // Non-critical.
       }
-      setAvailability(null)
       return
     }
 
@@ -339,8 +369,13 @@ export default function ExamAutoGenerationPanel({
 
         const availabilityResponse = await fetchPoolAvailability(examId)
         if (cancelled) return
-        setCapacity(normalizeCapacity(availabilityResponse.data.capacity_by_difficulty))
-        setAvailability(configNeedsSaving ? null : availabilityResponse.data)
+        const nextCapacity = normalizeCapacity(availabilityResponse.data.capacity_by_difficulty)
+        setCapacity(nextCapacity)
+        setAvailability(
+          configNeedsSaving
+            ? availabilityForDraftConfig(nextCapacity, config.difficulty_distribution)
+            : availabilityResponse.data
+        )
       } catch (error) {
         if (!cancelled) onError(getBackendErrorMessage(error, 'Unable to refresh linked question banks.'))
       }
@@ -349,7 +384,7 @@ export default function ExamAutoGenerationPanel({
     refreshExternalPools()
 
     return () => { cancelled = true }
-  }, [configNeedsSaving, examId, loading, onError, poolsRevision])
+  }, [config.difficulty_distribution, configNeedsSaving, examId, loading, onError, poolsRevision])
 
   // Link whichever bank is picked in the "Choose your Question Bank"
   // dropdown shared with Manual Selection, in addition to any pools already
@@ -609,7 +644,7 @@ export default function ExamAutoGenerationPanel({
         <h3 id="generation-config-heading">Generation Configuration</h3>
         {configNeedsSaving && (
           <p className={styles.configurationNotice}>
-            Question Availability refreshes the next time you Preview or Generate.
+            Question Availability below reflects the currently linked banks. Preview &amp; Generate saves these configuration values.
           </p>
         )}
         <div className={styles.configurationGrid}>

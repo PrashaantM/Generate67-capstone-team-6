@@ -230,6 +230,7 @@ export default function ExamParametersPanel({
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false)
   const [reconcileCandidates, setReconcileCandidates] = useState([])
   const [pendingSkipPresetPrompt, setPendingSkipPresetPrompt] = useState(false)
+  const [pendingCollapsePanel, setPendingCollapsePanel] = useState(false)
   const [pendingConfigPayload, setPendingConfigPayload] = useState(null)
   const [reconciling, setReconciling] = useState(false)
   // Carries the in-flight reconciliation preview across the (up to) two
@@ -707,7 +708,7 @@ export default function ExamParametersPanel({
   }
 
   async function finalizeReconciliation(payload, reincludeQuestionIds, options = {}) {
-    const { skipPresetPrompt = false } = options
+    const { skipPresetPrompt = false, collapsePanel = false } = options
     setReconciling(true)
     setSaving(true)
     setError('')
@@ -721,12 +722,17 @@ export default function ExamParametersPanel({
       setConfig(newConfig)
       applyDraft(newConfig)
       setEditing(false)
+      if (collapsePanel) {
+        setExpanded(false)
+        setShowHistory(false)
+      }
       setReconcileModalOpen(false)
       setFreshQuestionsModalOpen(false)
       setPendingConfigPayload(null)
       setReconcileCandidates([])
       setPendingPreview(null)
       setPendingReincludeIds([])
+      setPendingCollapsePanel(false)
       setMessage('Parameters saved and questions reconciled.')
       await loadHistory()
       onReconciled(response.data)
@@ -762,7 +768,7 @@ export default function ExamParametersPanel({
   }
 
   async function startReconciliation(payload, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, collapsePanel = false } = options
     setSaving(true)
     setError('')
     try {
@@ -790,6 +796,7 @@ export default function ExamParametersPanel({
         setPendingPreview(preview)
         setReconcileCandidates(preview.reincludable_excluded)
         setPendingSkipPresetPrompt(skipPresetPrompt)
+        setPendingCollapsePanel(collapsePanel)
         setReconcileModalOpen(true)
         setSaving(false)
         return
@@ -797,7 +804,7 @@ export default function ExamParametersPanel({
       const reincludeIds = autoConfirmReinclude
         ? (preview.reincludable_excluded || []).map((question) => question.question_id)
         : []
-      await proceedPastReinclude(payload, reincludeIds, preview, { skipPresetPrompt, autoConfirmReinclude })
+      await proceedPastReinclude(payload, reincludeIds, preview, { skipPresetPrompt, autoConfirmReinclude, collapsePanel })
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to preview parameter changes.'))
       setSaving(false)
@@ -812,7 +819,7 @@ export default function ExamParametersPanel({
   // apply), which is meant to apply immediately without any prompts, same
   // as it already skips the reinclude step.
   async function proceedPastReinclude(payload, reincludeIds, preview, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, collapsePanel = false } = options
     const fresh = computeFreshNeeded(preview, reincludeIds)
     const totalFresh = DIFFICULTY_LEVELS.reduce((sum, level) => sum + fresh[level], 0)
     if (totalFresh > 0 && !autoConfirmReinclude) {
@@ -821,11 +828,12 @@ export default function ExamParametersPanel({
       setFreshQuestionsDefaults(fresh)
       setFreshQuestionsAvailable(preview.available_by_difficulty || { easy: 0, medium: 0, hard: 0 })
       setPendingSkipPresetPrompt(skipPresetPrompt)
+      setPendingCollapsePanel(collapsePanel)
       setFreshQuestionsModalOpen(true)
       setSaving(false)
       return
     }
-    await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt })
+    await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt, collapsePanel })
   }
 
   function handleReincludeConfirm(selectedIds) {
@@ -835,7 +843,10 @@ export default function ExamParametersPanel({
     setReconcileModalOpen(false)
     setReconcileCandidates([])
     setPendingPreview(null)
-    proceedPastReinclude(payload, selectedIds, preview, { skipPresetPrompt: pendingSkipPresetPrompt })
+    proceedPastReinclude(payload, selectedIds, preview, {
+      skipPresetPrompt: pendingSkipPresetPrompt,
+      collapsePanel: pendingCollapsePanel,
+    })
   }
 
   function handleReincludeCancel() {
@@ -844,6 +855,7 @@ export default function ExamParametersPanel({
     setReconcileCandidates([])
     setPendingPreview(null)
     setPendingSkipPresetPrompt(false)
+    setPendingCollapsePanel(false)
   }
 
   // The counts entered here replace only the "brand-new" slice of the
@@ -863,7 +875,10 @@ export default function ExamParametersPanel({
     })
     const payload = { ...pendingConfigPayload, difficulty_distribution: nextDistribution }
     setFreshQuestionsModalOpen(false)
-    finalizeReconciliation(payload, pendingReincludeIds, { skipPresetPrompt: pendingSkipPresetPrompt })
+    finalizeReconciliation(payload, pendingReincludeIds, {
+      skipPresetPrompt: pendingSkipPresetPrompt,
+      collapsePanel: pendingCollapsePanel,
+    })
   }
 
   function handleFreshQuestionsCancel() {
@@ -871,6 +886,7 @@ export default function ExamParametersPanel({
     setPendingConfigPayload(null)
     setPendingReincludeIds([])
     setPendingSkipPresetPrompt(false)
+    setPendingCollapsePanel(false)
   }
 
   // Single commit path shared by "Save Preset", "Apply Preset", and a
@@ -883,7 +899,7 @@ export default function ExamParametersPanel({
   // attached-question set never silently drifts out of sync with the saved
   // target.
   async function commitParameters(payload, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true, collapsePanel = false } = options
     if (finalized) return
     // Mirrors the live validationError above -- validates the exact payload
     // being committed against the same hard capacity ceiling and mandatory
@@ -899,7 +915,7 @@ export default function ExamParametersPanel({
     if (requireConfirm && !window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
 
     if ((attachedQuestions || []).length > 0 && reconciliationTargetDiffers(payload)) {
-      await startReconciliation(payload, { skipPresetPrompt, autoConfirmReinclude })
+      await startReconciliation(payload, { skipPresetPrompt, autoConfirmReinclude, collapsePanel })
       return
     }
 
@@ -910,6 +926,10 @@ export default function ExamParametersPanel({
       setConfig(response.data)
       applyDraft(response.data)
       setEditing(false)
+      if (collapsePanel) {
+        setExpanded(false)
+        setShowHistory(false)
+      }
       setMessage('Parameters saved and audit history updated.')
       await loadHistory()
     } catch (err) {
@@ -963,7 +983,12 @@ export default function ExamParametersPanel({
     applyDraft(nextDraft)
     setLoadPresetOpen(false)
     setPreviewPresetId(null)
-    await commitParameters(payload, { skipPresetPrompt: true, autoConfirmReinclude: true, requireConfirm: false })
+    await commitParameters(payload, {
+      skipPresetPrompt: true,
+      autoConfirmReinclude: true,
+      requireConfirm: false,
+      collapsePanel: true,
+    })
   }
 
   // Whether a preset's saved parameters can be applied to this exam as-is
@@ -1093,8 +1118,13 @@ export default function ExamParametersPanel({
       setConfigMenuOpen(false)
       setLoadPresetOpen(false)
       setPreviewPresetId(null)
+      applyDraft(config)
+      setEditing(false)
+      setExpanded(false)
+      return
     }
-    setExpanded((current) => !current)
+    setExpanded(true)
+    if (!finalized) openBlankEditing()
   }
 
   if (busy) return <p className={styles.muted}>Loading parameter controls...</p>
@@ -1113,11 +1143,15 @@ export default function ExamParametersPanel({
             aria-expanded={expanded}
             aria-label="Exam Parameters"
           >
-            <span className={styles.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-            <span id="parameter-controls-heading">Exam Parameters</span>
+            <span className={styles.toggleTitleRow}>
+              <span className={styles.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+              <span id="parameter-controls-heading">Exam Parameters</span>
+            </span>
             {!expanded && (
               <span className={styles.collapsedSummary}>
-                {displayQuestionsPerExam} questions · Easy {displayDistribution.easy || 0} · Medium {displayDistribution.medium || 0} · Hard {displayDistribution.hard || 0} · {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}
+                <span>Questions: {displayQuestionsPerExam}</span>
+                <span>Shuffle strategy: {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}</span>
+                <span>Easy {displayDistribution.easy || 0} · Medium {displayDistribution.medium || 0} · Hard {displayDistribution.hard || 0}</span>
               </span>
             )}
           </button>
@@ -1157,17 +1191,17 @@ export default function ExamParametersPanel({
               <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to a JSON file." />
             </span>
             <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
+            <Tooltip content="Show a log of who changed each parameter and when.">
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintNeutral} ${styles.historyToolbarButton}`}
+                onClick={() => setShowHistory((current) => !current)}
+              >
+                {showHistory ? 'Hide History' : 'View History'}
+              </button>
+            </Tooltip>
           </div>}
         </div>
-        {expanded && <Tooltip content="Show a log of who changed each parameter and when.">
-          <button
-            type="button"
-            className={`${styles.tintButton} ${styles.tintNeutral}`}
-            onClick={() => setShowHistory((current) => !current)}
-          >
-            {showHistory ? 'Hide History' : 'View History'}
-          </button>
-        </Tooltip>}
       </div>
 
       {expanded && <>
@@ -1201,14 +1235,8 @@ export default function ExamParametersPanel({
         </div>
 
       <div className={editing ? `${styles.form} ${styles.formAccent}` : styles.hidden} hidden={!editing}>
-          {noPoolsLinked && (
-            <p className={styles.warning}>
-              No question bank is linked to this exam yet, so there's nothing to base a default on
-              — link a bank first, or fill in these fields yourself.
-            </p>
-          )}
           <div className={styles.paramGrid}>
-            <div className={styles.paramCol}>
+            <div className={styles.topParameterFields}>
               <label className={styles.paramLine}>
                 <span>Questions Per Exam:</span>
                 <input
@@ -1236,15 +1264,17 @@ export default function ExamParametersPanel({
             </div>
 
             <fieldset
-              className={`${styles.paramCol} ${styles.quadrantFieldset}`}
+              className={`${styles.paramCol} ${styles.quadrantFieldset} ${styles.difficultyCard}`}
               onBlur={percentageMode ? handleDifficultyPercentageBlur : handleDifficultyBlur}
             >
-              <legend>
-                Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+              <div className={styles.difficultyCardHeader}>
+                <span className={styles.difficultyCardTitle}>
+                  Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+                </span>
                 <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
                   {percentageMode ? 'Enter Count' : 'Enter Percentage'}
                 </button>
-              </legend>
+              </div>
               <div className={styles.difficultyFields}>
               {DIFFICULTY_LEVELS.map((level) => {
                 const previewCount = percentageMode ? percentagePreviewCount(level) : null
@@ -1263,6 +1293,7 @@ export default function ExamParametersPanel({
                           onChange={(e) => updateDifficultyPercentageText(level, e.target.value.replace(/[^0-9]/g, ''))}
                           onBlur={() => commitDifficultyPercentage(level)}
                         />
+                        <span className={styles.percentSign} aria-hidden="true">%</span>
                         {previewCount !== null && (
                           <span className={styles.percentagePreview} aria-hidden="true">
                             ({previewCount} question{previewCount === 1 ? '' : 's'})
@@ -1286,34 +1317,42 @@ export default function ExamParametersPanel({
               })}
               </div>
             </fieldset>
+
+            <div className={styles.paramButtonsRow}>
+              <div className={styles.paramButtonsLeft}>
+                {noPoolsLinked && (
+                  <p className={`${styles.warning} ${styles.warningInline}`}>
+                    No question bank is linked to this exam.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className={`${styles.tintButton} ${styles.tintPrimary}`}
+                  onClick={saveAndPreset}
+                  disabled={saving || Boolean(validationError)}
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.tintButton} ${styles.tintPrimary}`}
+                  onClick={applyPreset}
+                  disabled={saving || Boolean(validationError)}
+                >
+                  {saving ? 'Applying...' : 'Apply Changes'}
+                </button>
+              </div>
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintDanger} ${styles.cancelButton}`}
+                onClick={() => { applyDraft(config) }}
+              >
+                Cancel Changes
+              </button>
+            </div>
           </div>
 
           {validationError && <p className={styles.error}>{validationError}</p>}
-          <div className={styles.paramButtonsRow}>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintPrimary}`}
-              onClick={saveAndPreset}
-              disabled={saving || Boolean(validationError)}
-            >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintPrimary}`}
-              onClick={applyPreset}
-              disabled={saving || Boolean(validationError)}
-            >
-              {saving ? 'Applying...' : 'Apply Changes'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintDanger}`}
-              onClick={() => { applyDraft(config); setEditing(false) }}
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       </div>
 
@@ -1361,10 +1400,11 @@ export default function ExamParametersPanel({
         open={loadPresetOpen}
         onClose={closeLoadPreset}
         anchorEl={loadPresetButtonRef.current}
+        className={styles.presetsPopoverCard}
       >
         <div className={styles.presetsPopover}>
           <div className={styles.presetsPopoverHeader}>
-            <h3>Load Preset</h3>
+            <h3>Load Preset Parameters</h3>
             <button
               type="button"
               className={styles.presetsPopoverClose}

@@ -26,7 +26,6 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
     Paragraph,
-    PageBreak,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -266,6 +265,9 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         "AKHeader",
         parent=base["Heading2"],
         fontSize=13,
+        # Avoid a second blank page when the questions already flow to the
+        # top of a new page before the answer key.
+        pageBreakBefore=1,
         spaceBefore=24,
         spaceAfter=8,
     )
@@ -298,7 +300,6 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             )
 
     # --- Answer Key ---
-    story.append(PageBreak())
     story.append(Paragraph("Answer Key", answer_key_header_style))
     ak_data = [["Q#", "Answer"]] + [
         [str(q["question_number"]), ", ".join(q["correct_labels"]) or "—"]

@@ -231,18 +231,31 @@ describe('ExamDetailPage', () => {
     expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
-  it('shows exam parameters expanded inline in the page from the start, not as a modal', async () => {
+  it('shows exam parameters as a compact button that expands the existing controls', async () => {
     renderPage()
 
-    // Rendered expanded (defaultExpanded) as soon as the page loads --
-    // no separate "open configuration" click, and no dialog -- so the
-    // card never jumps in size the way a click-to-open trigger would.
     const trigger = await screen.findByRole('button', { name: 'Exam Parameters' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+
+    fireEvent.click(trigger)
+
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
     expect(screen.getByLabelText('easy')).toBeInTheDocument()
     expect(screen.getAllByText('0 available')).toHaveLength(3)
+  })
+
+  it('explains the difference between add, mandatory, exclude, and remove', async () => {
+    renderPage()
+
+    const guide = await screen.findByRole('note', { name: 'Question action guide' })
+    expect(guide).toHaveTextContent('Add: attach a bank question to this exam.')
+    expect(guide).toHaveTextContent('Mandatory: include it in every generated variant.')
+    expect(guide).toHaveTextContent('Exclude: keep it attached but leave it out; this is reversible.')
+    expect(guide).toHaveTextContent('Remove: detach it from the exam; it can be added again later.')
   })
 
   it('saves edited metadata for a draft exam, then returns to Course Details', async () => {
@@ -1051,7 +1064,7 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
     await screen.findByRole('heading', { name: 'Generation Configuration' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Question1' }))
 
     await waitFor(() => {
       expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
@@ -1085,7 +1098,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Question1' }))
 
     await waitFor(() => {
       expect(confirmSpy).toHaveBeenCalledWith(

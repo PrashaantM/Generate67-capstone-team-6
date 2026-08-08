@@ -68,8 +68,27 @@ describe('QuestionBankSelect', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selected question bank' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Midterm Bank' }))
 
     expect(onClear).toHaveBeenCalledWith(1)
+  })
+
+  it('shows a compact unlink control beside every linked bank in the list', () => {
+    const onUnlink = vi.fn()
+    render(
+      <QuestionBankSelect
+        banks={BANKS}
+        value=""
+        onChange={vi.fn()}
+        onPreview={vi.fn()}
+        linkedBankIds={new Set([1, 2])}
+        onUnlink={onUnlink}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Final Bank' }))
+
+    expect(onUnlink).toHaveBeenCalledWith(2)
   })
 })

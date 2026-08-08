@@ -760,6 +760,7 @@ export default function ExamQuestionSelectionPanel ({
             onChange={handleBankSelectionChange}
             onPreview={handlePreviewBank}
             linkedBankIds={linkedBankIds}
+            onUnlink={handleUnlinkBank}
             onClear={handleClearBank}
             unlinkingBankId={unlinkingBankId}
           />
@@ -840,6 +841,12 @@ export default function ExamQuestionSelectionPanel ({
 
       {!panelCollapsed && (
         <>
+        <div className={styles.questionActionGuide} role="note" aria-label="Question action guide">
+          <span><strong>Add:</strong> attach a bank question to this exam.</span>
+          <span><strong>Mandatory:</strong> include it in every generated variant.</span>
+          <span><strong>Exclude:</strong> keep it attached but leave it out; this is reversible.</span>
+          <span><strong>Remove:</strong> detach it from the exam; it can be added again later.</span>
+        </div>
         <div className={selectionMode === 'manual' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'manual'} hidden={selectionMode !== 'manual'}>
           <div className={styles.tableToolbar}>
             <div className={styles.tableHeadingRow}>

@@ -218,7 +218,8 @@
 
 /* ---- metadata row ---- */
 
-/* nowrap keeps the two panels side by side (a true 50/50 column split) at
+/* Keep the overview panels side by side with metadata taking the working
+   space and the compact parameter summary occupying the right quarter.
    normal widths -- flex-wrap here would let the metadata panel's own
    min-content width (summed from its fields' individual min-widths) push
    the exam-parameters card onto its own line, stacking them top/bottom
@@ -235,7 +236,7 @@
 }
 
 .metadataPanel {
-  flex: 1 1 50%;
+  flex: 3 1 75%;
   min-width: 0;
   padding: 18px 20px;
 }
@@ -247,13 +248,21 @@
    examOverviewRow's stretch assigns this wrapper, instead of leaving that
    height on an invisible, unbordered wrapper around a shorter card. */
 .examParametersCard {
-  flex: 1 1 50%;
+  flex: 1 1 25%;
   min-width: 0;
   display: flex;
 }
 
 .examParametersCard > * {
   flex: 1 1 auto;
+}
+
+/* Expanding the parameters workspace changes the overview from its compact
+   75/25 summary split to an even working split. This gives the parameter
+   toolbar and edit form room without introducing a horizontal scrollbar. */
+.examOverviewRow:has(.examParametersCard [aria-expanded='true']) .metadataPanel,
+.examOverviewRow:has(.examParametersCard [aria-expanded='true']) .examParametersCard {
+  flex-basis: 50%;
 }
 
 .metadataRow {
@@ -274,6 +283,11 @@
   min-width: 160px;
 }
 
+.metadataWideField {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
 .metadataDateField {
   flex: 0 1 180px;
   min-width: 170px;
@@ -282,6 +296,13 @@
 .metadataMarksField {
   flex: 0 1 108px;
   min-width: 100px;
+}
+
+.metadataMarksField > label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
 }
 
 .metadataInstructionsField {
@@ -520,6 +541,24 @@
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
   padding-top: 12px;
+}
+
+.questionActionGuide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.65rem 0 0.25rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.questionActionGuide strong {
+  color: var(--text);
 }
 
 .tableHeadingRow {

@@ -1054,7 +1054,6 @@ export default function ExamDetailPage () {
             attachedQuestions={attachedQuestions}
             poolsVersion={poolsVersion}
             onReconciled={handleReconciled}
-            defaultExpanded
           />
         </div>}
       </div>
