@@ -20,12 +20,16 @@ const TEAM_ROWS = [
 ]
 
 /**
- * Tiny credit/licence strip shown under the card on the login, forgot-password
- * and activate-account screens.
+ * Tiny credit/licence strip.
+ *
+ * This module owns the look of the strip itself (type, spacing, links) and
+ * nothing about where it sits. Each host passes a `className` from its own CSS
+ * module for placement, so changing how one screen positions the footer cannot
+ * move it on another.
  */
-export default function SiteFooter() {
+export default function SiteFooter({ className = '' }) {
   return (
-    <footer className={styles.footer}>
+    <footer className={`${styles.footer}${className ? ` ${className}` : ''}`}>
       <div className={styles.group}>
         <span>© 2026 Capstone Team 6</span>
         <a

@@ -145,7 +145,7 @@ export default function LoginPage() {
           Sign in with your university credentials.
         </p>
       </div>
-      <SiteFooter />
+      <SiteFooter className={styles.authFooter} />
     </div>
   )
 }

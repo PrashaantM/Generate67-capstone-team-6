@@ -1,11 +1,6 @@
-/* Centred single block, GitHub-style: tiny muted text sitting under the card on
-   the pages that render outside Layout (login / forgot password / activate). */
+/* Centred single block, GitHub-style: tiny muted text. Placement (width,
+   padding, borders) belongs to the host's own CSS module, not here. */
 .footer {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 640px;
-  padding-top: 28px;
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -157,7 +157,7 @@ export default function ActivateAccountPage() {
           <Link to="/login">Back to sign in</Link>
         </p>
       </div>
-      <SiteFooter />
+      <SiteFooter className={styles.authFooter} />
     </div>
   )
 }
