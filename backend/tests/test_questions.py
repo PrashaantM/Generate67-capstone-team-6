@@ -303,9 +303,14 @@ class FakeQuestionListDB:
             ]
 
         if "FROM answer_option" in query:
+            # Batched: args[0] is the list of question_ids from the page
+            # just fetched, not a single id -- return every matching
+            # option across all of them, with question_id on each row so
+            # the caller can group by it (mirrors the real UNNEST/ANY query).
             return [
-                option.copy()
-                for option in self.options.get(args[0], [])
+                {**option, "question_id": question_id}
+                for question_id in args[0]
+                for option in self.options.get(question_id, [])
             ]
 
         return []

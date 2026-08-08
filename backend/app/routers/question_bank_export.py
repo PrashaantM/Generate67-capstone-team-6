@@ -86,11 +86,17 @@ async def export_question_bank(
             detail="Question bank not found",
         )
 
+    # list_questions is called directly here (not through FastAPI's HTTP
+    # dispatch), so its limit/offset Query(...) defaults never resolve --
+    # pass them explicitly. An export must always include every question
+    # regardless, so unpaginated is also the only correct choice here.
     questions = await list_questions(
         bank_id=bank_id,
         tag=None,
         label_ids=[],
         status_filter=status_filter,
+        limit=None,
+        offset=0,
         current_user=current_user,
         db=db,
     )
@@ -222,6 +228,8 @@ async def export_question_banks_bulk(
                 tag=None,
                 label_ids=[],
                 status_filter=status_filter,
+                limit=None,
+                offset=0,
                 current_user=current_user,
                 db=db,
             )
