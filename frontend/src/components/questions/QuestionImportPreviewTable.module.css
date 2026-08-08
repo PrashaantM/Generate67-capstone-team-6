@@ -134,9 +134,18 @@
 }
 
 /* The Skip header is a plain label -- there is nothing to resize, and a
-   drag handle on a 3.5rem column is only ever a misclick. */
-.skipHeading {
-  padding: 0.6rem 0.85rem;
+   drag handle on a 3.5rem column is only ever a misclick. Centred over its
+   toggle, since the column holds one small control rather than text that
+   should line up with the heading's left edge. */
+/* Qualified with .table: the shared `.table th, .table td` rule below sets
+   text-align: left and would otherwise out-rank a bare class here. */
+.table th.skipHeading {
+  padding: 0.6rem 0.35rem;
+  text-align: center;
+}
+
+.table td.skipCell {
+  text-align: center;
 }
 
 /* A toggle, not a delete: the off state stays visible so it reads as
@@ -145,6 +154,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  margin: 0 auto;
   width: 1.4rem;
   height: 1.4rem;
   border: 1px solid var(--border-strong);

@@ -122,7 +122,7 @@ export default function QuestionImportPreviewTable ({
               ].filter(Boolean).join(' ') || undefined
               return (
                 <tr key={question.row} className={rowClassName}>
-                  <td>
+                  <td className={styles.skipCell}>
                     <button
                       type="button"
                       className={isSkipped ? `${styles.skipToggle} ${styles.skipToggleOn}` : styles.skipToggle}
