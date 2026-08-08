@@ -26,6 +26,7 @@ from app.parsers.question_import_dispatch import (
     dispatch_non_csv_import,
     extension_of,
     parse_difficulties_field,
+    parse_skip_positions_field,
 )
 from app.schemas.questions import (
     ExamUsageEntry,
@@ -701,6 +702,7 @@ async def import_questions(
     file: UploadFile = File(...),
     difficulties: Optional[str] = Form(default=None),
     manual_format: Optional[str] = Form(default=None, alias="format"),
+    skip_positions: Optional[str] = Form(default=None),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -713,6 +715,12 @@ async def import_questions(
     point: .csv is Respondus CSV, and every format is parsed leniently --
     invalid question blocks are skipped and reported, valid ones are still
     imported.
+
+    `skip_positions` lets the caller drop specific questions by their 1-based
+    position in the file -- the client previews the same parse and marks
+    duplicates of questions already in the bank, so this is how that choice
+    reaches the import. Positions are not renumbered: a skipped question just
+    is not there.
     """
     instructor_id = int(current_user["sub"])
 
@@ -754,7 +762,19 @@ async def import_questions(
             ),
         )
 
-    numbered_blocks = list(enumerate(blocks, start=1))
+    requested_skips = parse_skip_positions_field(skip_positions)
+    numbered_blocks = [
+        (question_number, block)
+        for question_number, block in enumerate(blocks, start=1)
+        if question_number not in requested_skips
+    ]
+
+    if blocks and not numbered_blocks:
+        raise HTTPException(
+            status_code=400,
+            detail="Every question in this file was skipped, so there is nothing to import.",
+        )
+
     valid_blocks = [block for _, block in numbered_blocks if block.payload is not None]
     skipped_blocks = [
         (question_number, block)

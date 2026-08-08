@@ -458,11 +458,22 @@ class NonCsvImportFakeDB:
         return "INSERT 1"
 
 
-def _upload_non_csv(client, bank_id=5, *, content=VALID_AIKEN, filename="bank.txt", difficulties=None, **fields):
+def _upload_non_csv(
+    client,
+    bank_id=5,
+    *,
+    content=VALID_AIKEN,
+    filename="bank.txt",
+    difficulties=None,
+    skip_positions=None,
+    **fields,
+):
     files = {"file": (filename, content.encode("utf-8"), "text/plain")}
     data = {**fields}
     if difficulties is not None:
         data["difficulties"] = json.dumps(difficulties)
+    if skip_positions is not None:
+        data["skip_positions"] = json.dumps(skip_positions)
     return client.post(
         f"/api/v1/banks/{bank_id}/questions/import",
         headers=INSTRUCTOR_HEADERS,
@@ -713,3 +724,85 @@ class TestImportQuestionsNonCsv:
             )
 
         assert response.status_code == 404
+
+
+class TestSkipPositions:
+    """`skip_positions` is how the client's preview choices -- notably "this
+    question already exists in the bank" -- reach the import, which otherwise
+    re-parses the uploaded file and knows nothing about what was previewed."""
+
+    def test_named_position_is_not_imported(self, client):
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN, skip_positions=[1])
+
+        assert response.status_code == 201
+        assert response.json()["added"] == 1
+        assert [row["question_text"] for row in mock_db.question_inserts] == [
+            "What is the capital of France?"
+        ]
+
+    def test_skipping_does_not_renumber_the_questions_that_remain(self, client):
+        """Difficulties are keyed by file position, so dropping question 1
+        must not shift question 2 into its place."""
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(
+                client,
+                content=VALID_AIKEN,
+                difficulties={1: "easy", 2: "hard"},
+                skip_positions=[1],
+            )
+
+        assert response.status_code == 201
+        assert [row["difficulty"] for row in mock_db.question_inserts] == ["hard"]
+
+    def test_omitting_the_field_imports_everything(self, client):
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN)
+
+        assert response.status_code == 201
+        assert response.json()["added"] == 2
+
+    def test_position_that_is_not_in_the_file_is_ignored(self, client):
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN, skip_positions=[99])
+
+        assert response.status_code == 201
+        assert response.json()["added"] == 2
+
+    def test_skipping_every_question_is_rejected_without_writing(self, client):
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN, skip_positions=[1, 2])
+
+        assert response.status_code == 400
+        assert "nothing to import" in response.json()["detail"]
+        assert mock_db.question_inserts == []
+
+    def test_non_array_value_is_rejected(self, client):
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN, skip_positions={"1": True})
+
+        assert response.status_code == 400
+        assert mock_db.question_inserts == []
+
+    def test_boolean_entry_is_rejected_rather_than_read_as_position_1(self, client):
+        """True is an int subclass, so an unguarded check would silently drop
+        question 1 for a caller that never named it."""
+        mock_db = NonCsvImportFakeDB()
+
+        with db_override(mock_db):
+            response = _upload_non_csv(client, content=VALID_AIKEN, skip_positions=[True])
+
+        assert response.status_code == 400
+        assert mock_db.question_inserts == []

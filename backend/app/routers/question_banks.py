@@ -21,6 +21,7 @@ from app.parsers.question_import_dispatch import (
     dispatch_non_csv_import,
     extension_of as _extension_of,
     parse_difficulties_field as _parse_difficulties_field,
+    parse_skip_positions_field,
 )
 
 from app.schemas.question_banks import (
@@ -1016,6 +1017,7 @@ async def import_question_bank(
     bank_name: str = Form(...),
     difficulties: str = Form(...),
     manual_format: Optional[str] = Form(default=None, alias="format"),
+    skip_positions: Optional[str] = Form(default=None),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -1066,7 +1068,22 @@ async def import_question_bank(
             ),
         )
 
-    numbered_blocks = list(enumerate(blocks, start=1))
+    # `skip_positions` drops questions by their 1-based position in the file,
+    # so the client's preview choices (e.g. a question duplicated within the
+    # file) reach the import. Positions are not renumbered.
+    requested_skips = parse_skip_positions_field(skip_positions)
+    numbered_blocks = [
+        (question_number, block)
+        for question_number, block in enumerate(blocks, start=1)
+        if question_number not in requested_skips
+    ]
+
+    if blocks and not numbered_blocks:
+        raise HTTPException(
+            status_code=400,
+            detail="Every question in this file was skipped, so there is nothing to import.",
+        )
+
     valid_blocks = [block for _, block in numbered_blocks if block.payload is not None]
     skipped_blocks = [
         (question_number, block)
