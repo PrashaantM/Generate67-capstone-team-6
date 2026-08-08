@@ -9,7 +9,7 @@
 // same file content backs both the on-screen sample excerpt and the actual
 // bytes the Download button hands out.
 
-import csvTemplateRaw from '../assets/question-import-templates/question-import-template.csv?raw'
+import csvTemplateRaw from '../assets/question-import-templates/respondus-csv-import-template.csv?raw'
 import aikenTemplateRaw from '../assets/question-import-templates/aiken-import-template.txt?raw'
 import blackboardTemplateRaw from '../assets/question-import-templates/blackboard-import-template.txt?raw'
 import respondusTemplateRaw from '../assets/question-import-templates/respondus-import-template.txt?raw'
@@ -25,7 +25,7 @@ function splitLines (raw) {
 }
 
 // First `count` non-blank lines, in source order -- used for the flat,
-// one-row-per-question formats (CSV header + data rows, Blackboard lines).
+// one-row-per-question formats (Respondus CSV rows, Blackboard lines).
 function firstLines (raw, count) {
   return splitLines(raw).filter((line) => line.trim() !== '').slice(0, count)
 }
@@ -48,13 +48,13 @@ export const QUESTION_IMPORT_TEMPLATE_ORDER = ['csv', 'aiken', 'blackboard', 're
 
 export const QUESTION_IMPORT_TEMPLATES = {
   csv: {
-    label: 'CSV',
-    blurb: 'Correct headers already filled in — replace the sample rows',
-    requiredLine: 'Required columns: prompt, option_a, option_b, correct, difficulty',
-    optionalLine: 'Optional: option_c–option_z, topic, labels, notes · extra columns are ignored',
+    label: 'Respondus CSV',
+    blurb: 'Correct column order already filled in — replace the sample rows',
+    requiredLine: 'No header row. Each row: type code (MC/TF/MR/FB), title, points, question, correct answer, then the choices',
+    optionalLine: 'FB rows are fill-in-the-blank: the correct-answer column holds the accepted answers · difficulty is set after upload',
     sampleLines: firstLines(csvTemplateRaw, 3),
     downloadLabel: 'Download template',
-    downloadFilename: 'question-import-template.csv',
+    downloadFilename: 'respondus-csv-import-template.csv',
     downloadMimeType: 'text/csv',
     downloadContent: CSV_DOWNLOAD_CONTENT,
   },
@@ -72,8 +72,8 @@ export const QUESTION_IMPORT_TEMPLATES = {
   blackboard: {
     label: 'Blackboard',
     blurb: 'Correct tab-delimited layout already filled in — replace the sample rows',
-    requiredLine: 'Each line: a type code (MC/MA/TF/FIB) followed by the question and tab-separated options',
-    optionalLine: 'One question per line · difficulty is set after upload',
+    requiredLine: 'Each line: a type code (MC/MA/TF/FIB/SR) followed by the question and tab-separated options',
+    optionalLine: 'FIB / SR lines are fill-in-the-blank and short answer · difficulty is set after upload',
     sampleLines: firstLines(blackboardTemplateRaw, 2),
     downloadLabel: 'Download template',
     downloadFilename: 'blackboard-import-template.txt',
@@ -81,10 +81,10 @@ export const QUESTION_IMPORT_TEMPLATES = {
     downloadContent: BLACKBOARD_DOWNLOAD_CONTENT,
   },
   respondus: {
-    label: 'Respondus',
+    label: 'Respondus Text',
     blurb: 'Correct numbered layout already filled in — replace the sample questions',
     requiredLine: 'Each question starts with a number (1.), options are lettered, and "*" marks the correct one',
-    optionalLine: 'Correct answers may also be listed in a trailing Answers: section · difficulty is set after upload',
+    optionalLine: 'Type: F blocks are fill-in-the-blank · correct answers may also be listed in a trailing Answers: section · difficulty is set after upload',
     sampleLines: firstBlock(respondusTemplateRaw),
     downloadLabel: 'Download template',
     downloadFilename: 'respondus-import-template.txt',

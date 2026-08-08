@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import Papa from 'papaparse'
 
-import csvTemplateRaw from '../assets/question-import-templates/question-import-template.csv?raw'
+import csvTemplateRaw from '../assets/question-import-templates/respondus-csv-import-template.csv?raw'
 import aikenTemplateRaw from '../assets/question-import-templates/aiken-import-template.txt?raw'
 import blackboardTemplateRaw from '../assets/question-import-templates/blackboard-import-template.txt?raw'
 import respondusTemplateRaw from '../assets/question-import-templates/respondus-import-template.txt?raw'
 import { parseAikenText } from '../utils/aikenParser'
 import { parseBlackboardText } from '../utils/blackboardParser'
 import { parseRespondusText } from '../utils/respondusParser'
-import {
-  buildCsvRowFromValues,
-  buildQuestionStructuralChecks,
-  validateQuestionRows,
-} from '../utils/csvQuestionValidation'
+import { parseRespondusCsvText } from '../utils/respondusCsvParser'
 
 // Guards the actual bytes in ../assets/question-import-templates/ against
 // drifting into something that fails its own format's parser -- these files
@@ -20,21 +15,27 @@ import {
 // broken template would be a broken "starter file" handed straight to users.
 
 describe('question import template files', () => {
-  it('question-import-template.csv has no invalid rows', () => {
-    const { data } = Papa.parse(csvTemplateRaw.trim(), { skipEmptyLines: true })
-    const [headers, ...dataRows] = data
-    const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
+  it('respondus-csv-import-template.csv has no invalid rows', () => {
+    const { questions, noQuestionsFound } = parseRespondusCsvText(csvTemplateRaw)
 
-    const structuralChecks = buildQuestionStructuralChecks(headers, rows.length)
-    const rowResults = validateQuestionRows(rows, headers)
+    expect(noQuestionsFound).toBe(false)
+    questions.forEach((question, index) => {
+      expect(question.issues, `row ${index + 1}`).toEqual([])
+      expect(question.warnings ?? [], `row ${index + 1}`).toEqual([])
+    })
+    expect(questions.length).toBeGreaterThan(0)
+  })
 
-    structuralChecks.forEach((check) => {
-      expect(check.ok, check.message).toBe(true)
-    })
-    rowResults.forEach((result, index) => {
-      expect(result.errors, `row ${index + 1}`).toEqual([])
-    })
-    expect(rowResults.length).toBeGreaterThan(0)
+  it('respondus-csv-import-template.csv includes a fill-in-the-blank example', () => {
+    const { questions } = parseRespondusCsvText(csvTemplateRaw)
+
+    // The starter file works an FB row, since it is easy to miss that the
+    // format supports fill-in-the-blank at all when every sample is
+    // multiple choice.
+    const fillIn = questions.filter((question) => question.questionType === 'short_answer')
+
+    expect(fillIn.length).toBeGreaterThan(0)
+    expect(fillIn[0].acceptedAnswers.map((entry) => entry.text)).toEqual(['foreign', 'foreign key'])
   })
 
   it('aiken-import-template.txt has no invalid blocks', () => {
