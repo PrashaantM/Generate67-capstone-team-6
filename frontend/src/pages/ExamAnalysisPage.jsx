@@ -421,8 +421,8 @@ export default function ExamAnalysisPage() {
   // Same backend action and confirm copy as Manage Exams' "Remove Results"
   // (handleRemoveResults in ExamListView) so the two entry points can't
   // drift. Once removed, this exam is no longer analytics_available, so
-  // there's nothing left to show here -- send the instructor back to Exam
-  // Details rather than leaving them on a page whose data just vanished.
+  // return to the course Analytics workspace where the remaining analyzed
+  // exams are listed.
   async function handleRemoveAnalytics() {
     if (isRemovingAnalytics) return;
 
@@ -436,7 +436,7 @@ export default function ExamAnalysisPage() {
     setIsRemovingAnalytics(true);
     try {
       await removeExamResults(examId);
-      navigate(`/exams/${examId}`);
+      navigate(`/?course=${exam.course_id}&view=analytics`);
     } catch (err) {
       setErrorMessage(
         getBackendErrorMessage(
@@ -706,8 +706,17 @@ async function handleExport() {
         {exam && (
           <Breadcrumbs
             items={[
-              { label: 'Back to Exam Details', to: `/exams/${examId}` },
-              { label: 'Analysis' },
+              {
+                label: 'Back to Course Details',
+                to: `/?course=${exam.course_id}`,
+              },
+              {
+                label: 'Analytics',
+                to: `/?course=${exam.course_id}&view=analytics`,
+              },
+              {
+                label: `${examTitle} Analysis`,
+              },
             ]}
           />
         )}
