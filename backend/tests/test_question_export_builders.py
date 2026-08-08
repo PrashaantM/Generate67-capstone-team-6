@@ -2,6 +2,7 @@ import csv
 import io
 
 import pytest
+from docx import Document
 from pypdf import PdfReader
 
 from app.parsers.question_aiken import parse_question_aiken
@@ -633,6 +634,13 @@ class TestBuildPrintablePdf:
         pages = PdfReader(io.BytesIO(result)).pages
         assert "Midterm Bank" in (pages[0].extract_text() or "")
 
+    def test_uses_given_title_as_the_pdf_document_title(self):
+        # ReportLab fills in "(anonymous)" when no title is set, and that is
+        # what a PDF viewer shows in its tab/window title.
+        result = build_printable_pdf([_mc_question()], title="Midterm Bank")
+
+        assert PdfReader(io.BytesIO(result)).metadata.get("/Title") == "Midterm Bank"
+
     def test_renders_reportlab_markup_characters_in_question_text_literally(self):
         question = _mc_question(text="Which value satisfies x < 5 && y > 2?")
         result = build_printable_pdf([question])
@@ -706,6 +714,11 @@ class TestBuildPrintableDocx:
     def test_uses_given_title(self):
         result = build_printable_docx([_mc_question()], title="Midterm Bank")
         assert "Midterm Bank" in extract_docx_text(result)
+
+    def test_uses_given_title_as_the_document_title(self):
+        result = build_printable_docx([_mc_question()], title="Midterm Bank")
+
+        assert Document(io.BytesIO(result)).core_properties.title == "Midterm Bank"
 
 
 class TestRenderExportPrintable:

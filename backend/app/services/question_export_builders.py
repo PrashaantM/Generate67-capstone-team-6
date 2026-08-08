@@ -490,6 +490,9 @@ def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_T
         rightMargin=inch,
         topMargin=inch,
         bottomMargin=inch,
+        # Without this ReportLab writes its own "(anonymous)" placeholder, which
+        # is what a PDF viewer shows in the tab/window title.
+        title=title,
     )
 
     base = getSampleStyleSheet()
@@ -592,6 +595,7 @@ def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_T
 def build_printable_docx(questions: list[dict], title: str = _DEFAULT_PRINTABLE_TITLE) -> bytes:
     """DOCX equivalent of build_printable_pdf -- same content and section order."""
     document = Document()
+    document.core_properties.title = title
 
     for section in document.sections:
         section.top_margin = Pt(72)
