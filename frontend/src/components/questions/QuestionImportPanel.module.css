@@ -379,6 +379,20 @@
   color: var(--text-1);
 }
 
+/* Course and Difficulty sit side by side, each taking half the width until
+   the modal gets narrow enough that they need to stack. */
+.fieldRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.fieldRow > * {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
 .fieldErrorSlot {
   min-height: 1.1rem;
 }
