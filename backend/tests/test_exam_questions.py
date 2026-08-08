@@ -1609,6 +1609,83 @@ def test_saving_config_with_only_a_new_randomization_seed_does_not_log_history()
     assert history_writes == []
 
 
+def test_saving_config_with_only_a_new_randomization_seed_still_writes_audit_log():
+    # Keeping the seed out of Parameter History must not take the general
+    # audit trail with it. The save really did write a new configuration, and
+    # audit_log records that a write happened, which is a different question
+    # from what the instructor sees in Parameter History.
+    db = FakeExamConstructionConfigDB(
+        config={
+            "exam_id": 5,
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "shuffle_strategy": "both",
+            "randomization_seed": "aaaa1111aaaa1111",
+            "difficulty_distribution": {},
+            "updated_at": "2026-07-05T10:00:00",
+        }
+    )
+    client = build_test_client(db)
+
+    response = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "randomization_seed": "bbbb2222bbbb2222",
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 200
+    audit_writes = [
+        query for query in db.execute_queries if "INSERT INTO audit_log" in query
+    ]
+    assert len(audit_writes) == 1
+
+
+def test_saving_config_with_nothing_changed_writes_no_audit_log():
+    """The audit gate is a diff, not an unconditional write on every PUT."""
+    db = FakeExamConstructionConfigDB(
+        config={
+            "exam_id": 5,
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "shuffle_strategy": "both",
+            "randomization_seed": "aaaa1111aaaa1111",
+            "difficulty_distribution": {},
+            "updated_at": "2026-07-05T10:00:00",
+        }
+    )
+    client = build_test_client(db)
+
+    response = client.put(
+        "/api/v1/exams/5/construction-config",
+        headers=auth_headers(user_id=1),
+        json={
+            "number_of_versions": 2,
+            "questions_per_exam": 10,
+            "shuffle_questions": True,
+            "shuffle_answers": True,
+            "randomization_seed": "aaaa1111aaaa1111",
+            "difficulty_distribution": {},
+        },
+    )
+
+    assert response.status_code == 200
+    assert [q for q in db.execute_queries if "INSERT INTO audit_log" in q] == []
+    assert [
+        q for q in db.execute_queries if "INSERT INTO exam_parameter_change_log" in q
+    ] == []
+
+
 def test_saving_config_with_a_real_change_still_logs_history_despite_seed_change():
     db = FakeExamConstructionConfigDB(
         config={
