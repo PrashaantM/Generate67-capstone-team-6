@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate, Navigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
+import SiteFooter from '../components/common/SiteFooter'
 import styles from './LoginPage.module.css'
 
 export default function LoginPage() {
@@ -144,6 +145,7 @@ export default function LoginPage() {
           Sign in with your university credentials.
         </p>
       </div>
+      <SiteFooter />
     </div>
   )
 }

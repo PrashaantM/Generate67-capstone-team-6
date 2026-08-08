@@ -1,0 +1,67 @@
+import React from 'react'
+import styles from './SiteFooter.module.css'
+
+const REPO_URL = 'https://github.com/UBCO-COSC499-S2026/capstone-team-6'
+
+// Display order was agreed on by the team; it is deliberately not alphabetical.
+// Rendered as two rows of three under the "Developed by" label, so the split
+// below is the layout, not just data grouping.
+const TEAM_ROWS = [
+  [
+    { name: 'Prashaant Mudgala', github: 'PrashaantM' },
+    { name: 'Gabriel Sofekun', github: 'natsofek' },
+    { name: 'Kohei Sawabe', github: 'kohei-swb' },
+  ],
+  [
+    { name: 'Khushi Lakshmi Kishan', github: 'khushikishan' },
+    { name: 'Thanmay Gopal', github: 'Thanmay30' },
+    { name: 'Ishaan Singh Yadav', github: 'junkiesy' },
+  ],
+]
+
+/**
+ * Tiny credit/licence strip shown under the card on the login, forgot-password
+ * and activate-account screens.
+ */
+export default function SiteFooter() {
+  return (
+    <footer className={styles.footer}>
+      <div className={styles.group}>
+        <span>© 2026 Capstone Team 6</span>
+        <a
+          className={styles.link}
+          href={`${REPO_URL}/blob/main/LICENSE`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          MIT License
+        </a>
+        <a className={styles.link} href={REPO_URL} target="_blank" rel="noreferrer">
+          Source
+        </a>
+      </div>
+
+      <div className={styles.team}>
+        <span className={styles.teamLabel}>Developed by</span>
+        {TEAM_ROWS.map((row, rowIndex) => (
+          <div className={styles.teamRow} key={rowIndex}>
+            {row.map(({ name, github }, i) => (
+              <React.Fragment key={github}>
+                {i > 0 && <span className={styles.sep} aria-hidden="true">·</span>}
+                <a
+                  className={styles.link}
+                  href={`https://github.com/${github}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`@${github} on GitHub`}
+                >
+                  {name}
+                </a>
+              </React.Fragment>
+            ))}
+          </div>
+        ))}
+      </div>
+    </footer>
+  )
+}
