@@ -606,6 +606,26 @@ class TestBuildPDF:
         assert option_gaps and question_gaps
         assert min(question_gaps) > max(option_gaps) + 4
 
+    def test_first_question_is_not_pushed_down_further_than_later_ones(self):
+        """A Spacer does not merge with the next paragraph's spaceBefore, so
+        leaving one between the header and the questions stacks the two and
+        drops question 1 noticeably lower than every question after it. The
+        header break should read as a section break, not as its own gap."""
+        pdf = _build_pdf(_make_meta(), _many_questions(5))
+        lines = _text_baselines(pdf, page_index=0)
+
+        first_y = next(y for y, text in lines if text.startswith("1."))
+        header_gap = min(y for y, _ in lines if y > first_y) - first_y
+
+        later_gaps = [
+            prev_y - y
+            for (prev_y, prev_text), (y, text) in zip(lines, lines[1:])
+            if re.match(r"^D\.\s", prev_text) and re.match(r"^\d+\.\s", text)
+        ]
+
+        assert later_gaps
+        assert header_gap < max(later_gaps) * 1.5
+
 
 # ---------------------------------------------------------------------------
 # Unit tests for the DOCX builder helper

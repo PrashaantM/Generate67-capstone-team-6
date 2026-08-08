@@ -232,7 +232,12 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         parent=base["Normal"],
         fontSize=10,
         textColor=colors.HexColor("#333333"),
-        spaceAfter=12,
+        # Carries the whole gap down to the first question. It used to be 12
+        # with a Spacer(1, 6) after it, but a Spacer does not merge with the
+        # following paragraph's spaceBefore the way paragraph spacing does,
+        # so leaving it in place added question_style's spaceBefore on top
+        # and pushed question 1 further down than every later question.
+        spaceAfter=18,
         borderPad=6,
     )
     question_style = ParagraphStyle(
@@ -281,8 +286,6 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     story.append(Spacer(1, 10))
     if meta.get("instructions"):
         story.append(Paragraph(f"<i>Instructions: {meta['instructions']}</i>", instructions_style))
-
-    story.append(Spacer(1, 6))
 
     # --- Questions ---
     for q in questions:
