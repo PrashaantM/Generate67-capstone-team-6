@@ -161,6 +161,53 @@ describe('ExamAutoGenerationPanel', () => {
     expect(await screen.findByText(/Generating from/i)).toHaveTextContent('Bank A')
   })
 
+  it('refreshes and shows question availability immediately after linking a bank', async () => {
+    fetchExamConstructionConfig.mockResolvedValueOnce({
+      data: {
+        number_of_versions: 1,
+        questions_per_exam: 0,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'both',
+        randomization_seed: null,
+        difficulty_distribution: {},
+      },
+    })
+    fetchExamQuestionPools
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({
+        data: [{ pool_id: 1, bank_id: 3, bank_name: 'Bank A' }],
+      })
+    fetchPoolAvailability
+      .mockResolvedValueOnce({
+        data: {
+          ...baseAvailability,
+          available_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+          capacity_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ...baseAvailability,
+          capacity_by_difficulty: { easy: 4, medium: 5, hard: 6 },
+        },
+      })
+
+    renderPanel()
+
+    await waitFor(() => {
+      expect(linkExamQuestionPool).toHaveBeenCalledWith('5', { bank_id: 3 })
+      expect(fetchPoolAvailability).toHaveBeenCalledTimes(2)
+    })
+
+    const availability = await screen.findByRole('region', {
+      name: 'Question Availability',
+    })
+    expect(within(availability).getByText('4')).toBeInTheDocument()
+    expect(within(availability).getByText('5')).toBeInTheDocument()
+    expect(within(availability).getByText('6')).toBeInTheDocument()
+  })
+
   it('links the newly selected bank without unlinking already-pooled banks when the dropdown changes', async () => {
     const { rerender } = renderPanel()
 
@@ -230,7 +277,7 @@ describe('ExamAutoGenerationPanel', () => {
 
     renderPanel()
 
-    expect(await screen.findByText(/Question Availability refreshes the next time/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Question Availability below reflects the currently linked banks/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(12)
     expect(document.getElementById('distribution-easy')).toHaveValue(4)
     expect(document.getElementById('distribution-medium')).toHaveValue(6)

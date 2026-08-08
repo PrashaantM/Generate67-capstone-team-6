@@ -56,6 +56,7 @@ export default function QuestionBankSelect ({
   }, [open])
 
   const selectedBank = banks.find(bank => String(bank.bank_id) === String(value))
+  const selectedBankIsLinked = selectedBank && linkedBankIds.has(selectedBank.bank_id)
 
   return (
     <div className={styles.wrap} ref={wrapRef}>
@@ -78,11 +79,11 @@ export default function QuestionBankSelect ({
         </button>
 
         {selectedBank && (
-          <Tooltip content="Clear selected question bank">
+          <Tooltip content={selectedBankIsLinked ? `Unlink ${selectedBank.bank_name}` : 'Clear selected question bank'}>
             <button
               type="button"
               className={styles.clearButton}
-              aria-label="Clear selected question bank"
+              aria-label={selectedBankIsLinked ? `Unlink ${selectedBank.bank_name}` : 'Clear selected question bank'}
               disabled={unlinkingBankId === selectedBank.bank_id}
               onClick={() => (onClear ? onClear(selectedBank.bank_id) : onChange(''))}
             >
@@ -132,18 +133,20 @@ export default function QuestionBankSelect ({
                 {linked && <span className={styles.linkedBadge}>Linked</span>}
               </button>
               {linked && onUnlink && (
-                <button
-                  type="button"
-                  className={styles.unlinkButton}
-                  aria-label={`Unlink ${bank.bank_name}`}
-                  disabled={unlinkingBankId === bank.bank_id}
-                  onClick={() => {
-                    setOpen(false)
-                    onUnlink(bank.bank_id)
-                  }}
-                >
-                  {unlinkingBankId === bank.bank_id ? 'Unlinking…' : 'Unlink'}
-                </button>
+                <Tooltip content={`Unlink ${bank.bank_name}`}>
+                  <button
+                    type="button"
+                    className={styles.unlinkButton}
+                    aria-label={`Unlink ${bank.bank_name}`}
+                    disabled={unlinkingBankId === bank.bank_id}
+                    onClick={() => {
+                      setOpen(false)
+                      onUnlink(bank.bank_id)
+                    }}
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </Tooltip>
               )}
               <Tooltip content="Preview this question bank">
                 <button

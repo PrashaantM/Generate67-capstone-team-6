@@ -528,6 +528,26 @@ class TestBuildPDF:
         assert "Answer Key" not in (pages[0].extract_text() or "")
         assert "Answer Key" in (pages[1].extract_text() or "")
 
+    def test_answer_key_break_does_not_create_a_blank_page(self):
+        questions = [
+            {
+                "question_number": i,
+                "question_text": f"Question {i} with enough text to exercise page flow?",
+                "options": [
+                    {"label": "A", "text": "First answer option"},
+                    {"label": "B", "text": "Second answer option"},
+                ],
+                "correct_labels": ["B"],
+            }
+            for i in range(1, 26)
+        ]
+
+        pages = PdfReader(io.BytesIO(_build_pdf(_make_meta(), questions))).pages
+        page_text = [(page.extract_text() or "").strip() for page in pages]
+
+        assert all(page_text)
+        assert sum("Answer Key" in text for text in page_text) == 1
+
 
 # ---------------------------------------------------------------------------
 # Unit tests for the DOCX builder helper
