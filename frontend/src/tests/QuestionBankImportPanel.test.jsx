@@ -47,7 +47,7 @@ function capitalize (value) {
 }
 
 function selectBulkDifficulty (value) {
-  fireEvent.change(screen.getByLabelText(/Difficulty \(bulk/i), { target: { value } })
+  fireEvent.change(screen.getByLabelText(/Difficulty \(Override/i), { target: { value } })
 }
 
 function selectRowDifficulty (questionNumber, value) {
@@ -281,7 +281,7 @@ describe('QuestionBankImportPanel', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/Difficulty \(bulk/i)).toHaveValue('medium')
+    expect(screen.getByLabelText(/Difficulty \(Override/i)).toHaveValue('medium')
     expect(activeRowDifficultyLabel(1)).toBe('Medium')
     expect(activeRowDifficultyLabel(2)).toBe('Easy')
   })

@@ -466,7 +466,7 @@ export default function QuestionAppendImportPanel ({
           {hasPreview && (
             <div className={styles.previewSection}>
               <label className={styles.difficultyField}>
-                Difficulty (bulk — overridable per question below)
+                Difficulty (Override per question)
                 <select
                   value={bulkDifficulty}
                   onChange={handleBulkDifficultyChange}

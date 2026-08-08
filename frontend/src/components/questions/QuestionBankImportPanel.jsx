@@ -511,7 +511,7 @@ export default function QuestionBankImportPanel ({
                   <div className={styles.courseSlot}>{selectorsSlot}</div>
 
                   <label className={styles.bankNameField}>
-                    Difficulty (bulk — overridable per question below)
+                    Difficulty (Override per question)
                     <select
                       value={bulkDifficulty}
                       onChange={handleBulkDifficultyChange}
