@@ -508,7 +508,7 @@ export default function QuestionBankImportPanel ({
                 </label>
 
                 <div className={styles.fieldRow}>
-                  {selectorsSlot}
+                  <div className={styles.courseSlot}>{selectorsSlot}</div>
 
                   <label className={styles.bankNameField}>
                     Difficulty (bulk — overridable per question below)
