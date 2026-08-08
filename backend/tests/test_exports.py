@@ -19,6 +19,7 @@ from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import pytest
+from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jose import jwt
@@ -683,3 +684,24 @@ class TestBuildDOCX:
         ]
         result = _build_docx(_make_meta(), questions)
         assert isinstance(result, bytes)
+
+    def test_no_empty_paragraph_precedes_the_answer_key_page_break(self):
+        """The DOCX equivalent of the PDF blank-page bug. An empty paragraph
+        sitting between the last question and the hard page break lands at the
+        top of a page whenever the questions fill one exactly, leaving that
+        page blank. Word decides pagination at render time, so this asserts
+        the structure that causes it rather than the rendered page count, and
+        a manual open in Word is still worth doing before release."""
+        result = _build_docx(_make_meta(), _many_questions(5))
+        paragraphs = Document(io.BytesIO(result)).paragraphs
+
+        break_index = next(
+            index
+            for index, paragraph in enumerate(paragraphs)
+            if 'w:type="page"' in paragraph._element.xml
+        )
+
+        assert break_index > 0
+        assert paragraphs[break_index - 1].text.strip(), (
+            "an empty paragraph sits directly before the answer key page break"
+        )

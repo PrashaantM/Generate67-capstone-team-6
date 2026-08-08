@@ -363,12 +363,22 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         run = instr.add_run(f"Instructions: {meta['instructions']}")
         run.italic = True
         run.font.size = Pt(10)
-
-    doc.add_paragraph()
+        instr.paragraph_format.space_after = Pt(18)
+    else:
+        sub_para.paragraph_format.space_after = Pt(18)
 
     # --- Questions ---
     for q in questions:
         q_para = doc.add_paragraph()
+        # Same reasoning as the PDF builder's question spaceBefore. The gap
+        # between questions used to be a trailing empty paragraph appended
+        # after each one, which put an empty paragraph between the last
+        # question and the hard page break below. An empty paragraph that
+        # lands at the top of a page leaves that page otherwise blank, which
+        # is what produced the extra page before the Answer Key in the PDF.
+        # Paragraph spacing cannot do that because Word drops it at a page
+        # boundary.
+        q_para.paragraph_format.space_before = Pt(8)
         q_run = q_para.add_run(f"{q['question_number']}. {q['question_text']}")
         q_run.bold = True
         q_run.font.size = Pt(11)
@@ -378,8 +388,6 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             opt_para.paragraph_format.left_indent = Pt(24)
             opt_run = opt_para.add_run(f"{opt['label']}.  {opt['text']}")
             opt_run.font.size = Pt(10)
-
-        doc.add_paragraph()
 
     # --- Answer Key ---
     doc.add_page_break()
