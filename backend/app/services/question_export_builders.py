@@ -514,9 +514,15 @@ def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_T
     answer_key_header_style = ParagraphStyle(
         "AKHeader", parent=base["Heading2"], fontSize=13, spaceBefore=24, spaceAfter=8,
     )
+    # Table cells only wrap when they hold a Paragraph -- a plain string is
+    # drawn on one line and runs off the page. Short answer/cloze answers are
+    # free text, so the answer column has to wrap.
+    answer_cell_style = ParagraphStyle(
+        "AKCell", parent=base["Normal"], fontSize=10, leading=12,
+    )
 
     story = [Paragraph(_pdf_text(title), title_style)]
-    answer_rows: list[list[str]] = []
+    answer_rows: list[list] = []
 
     for number, question in enumerate(questions, start=1):
         options = _displayed_options(question)
@@ -549,7 +555,14 @@ def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_T
             )
 
         story.append(Spacer(1, 8))
-        answer_rows.append([str(number), _answer_key_text(question, kind, options)])
+        answer_rows.append(
+            [
+                str(number),
+                Paragraph(
+                    _pdf_text(_answer_key_text(question, kind, options)), answer_cell_style
+                ),
+            ]
+        )
 
     story.append(PageBreak())
     story.append(Paragraph("Answer Key", answer_key_header_style))

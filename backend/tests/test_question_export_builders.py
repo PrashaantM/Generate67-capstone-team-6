@@ -578,6 +578,28 @@ class TestBuildPrintablePdf:
         assert "Paris" not in question_page_text
         assert "Paris" in answer_key_text
 
+    def test_long_answer_key_value_wraps_inside_the_answer_column(self):
+        # A plain string cell is drawn on a single line and runs off the page,
+        # so a long short answer/cloze answer has to reach the table as a
+        # Paragraph: still present in full, but broken across lines. Extracted
+        # text keeps off-page runs, so presence alone would not catch this --
+        # the answer must not come back as one unbroken line.
+        long_answer = (
+            "photosynthesis converts light energy into chemical energy stored in "
+            "glucose using carbon dioxide and water while releasing oxygen"
+        )
+        question = _short_answer_question()
+        question["answer_options"] = [
+            {"option_text": long_answer, "is_correct": True, "is_displayed": False}
+        ]
+
+        result = build_printable_pdf([question])
+        pages = PdfReader(io.BytesIO(result)).pages
+        answer_key_text = "\n".join(page.extract_text() or "" for page in pages[1:])
+
+        assert long_answer not in answer_key_text
+        assert long_answer in " ".join(answer_key_text.split())
+
     def test_mc_answer_key_shows_the_correct_letter(self):
         result = build_printable_pdf([_mc_question()])  # correct option is index 1 -> B
         pages = PdfReader(io.BytesIO(result)).pages
