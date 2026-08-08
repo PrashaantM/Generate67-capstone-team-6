@@ -257,6 +257,13 @@ jobs:
           console.log(`Vitest tooling aligned at ${vitest}`);
           NODE
 
+      - name: Lint frontend
+        working-directory: frontend
+        run: |
+          set -Eeuo pipefail
+
+          npm run lint
+
       - name: Run frontend tests with coverage
         id: frontend_tests
         working-directory: frontend

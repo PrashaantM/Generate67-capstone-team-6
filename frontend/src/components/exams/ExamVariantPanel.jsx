@@ -67,7 +67,6 @@ function wait(ms, signal) {
 // unmounts mid-poll can stop cleanly instead of leaking an endless loop.
 async function pollVariantGenerationJob(examId, jobId, { signal } = {}) {
   const deadline = Date.now() + JOB_POLL_TIMEOUT_MS
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const job = await fetchVariantGenerationJob(examId, jobId, { signal })
     if (job.status === 'completed' || job.status === 'failed') {

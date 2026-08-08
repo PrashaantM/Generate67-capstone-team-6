@@ -200,7 +200,6 @@ export default function ExamListView () {
 
   useEffect(() => {
     loadExams()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

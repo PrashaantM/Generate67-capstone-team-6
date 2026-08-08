@@ -155,11 +155,6 @@ function questionTypeLabel (questionType) {
   }
 }
 
-function formatDifficulty (value) {
-  if (!value) return null
-  return value.charAt(0).toUpperCase() + value.slice(1)
-}
-
 export default function QuestionBankDetailPage () {
   const { bankId } = useParams()
   const navigate = useNavigate()
