@@ -34,6 +34,7 @@
    share the remaining space by percentage; below the table's min-width the
    wrapper scrolls horizontally instead of squeezing any column further.
    Still user-resizable via the drag handle on each header. */
+.colSkip { width: 3.5rem; }
 .colQuestionNumber { width: 3rem; }
 .colType { width: 7rem; }
 .colQuestion { width: 22%; }
@@ -130,6 +131,54 @@
 
 .invalidRow td {
   background: var(--red-light);
+}
+
+/* The Skip header is a plain label -- there is nothing to resize, and a
+   drag handle on a 3.5rem column is only ever a misclick. */
+.skipHeading {
+  padding: 0.6rem 0.85rem;
+}
+
+/* A toggle, not a delete: the off state stays visible so it reads as
+   something you can switch back, which a bare disappearing row would not. */
+.skipToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.skipToggle:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+.skipToggleOn {
+  border-color: var(--danger);
+  background: var(--red-light);
+}
+
+.skipToggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Excluded rows keep their duplicate colour -- why they are excluded still
+   matters -- and fade instead, so the ones actually being imported stand out. */
+.skippedRow td {
+  opacity: 0.6;
+}
+
+.skippedRow .questionCell {
+  text-decoration: line-through;
 }
 
 .issueCell {
