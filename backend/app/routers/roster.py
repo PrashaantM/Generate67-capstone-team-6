@@ -72,9 +72,9 @@ async def _require_offering_owner(
     Validate the instructor -> course -> offering access chain (UR2.20:
     the course owner or any co-instructor added as a course_member).
 
-    Despite the name (kept since offering_banks.py also imports this), this
-    is an access check, not an ownership check — every roster action here is
-    shared collaboration territory, unlike course-level owner-only actions.
+    Despite the name, this is an access check, not an ownership check —
+    every roster action here is shared collaboration territory, unlike
+    course-level owner-only actions.
 
     A single access-filtered query returns 404 for missing and inaccessible
     offerings so another instructor's data is not disclosed.

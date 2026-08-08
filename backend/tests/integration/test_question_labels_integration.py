@@ -818,12 +818,6 @@ def other_course_with_offering(db_connection):
             (other_course_id, "001", "Winter", 2026),
         )
         other_offering_id = cursor.fetchone()[0]
-
-        cursor.execute(
-            "INSERT INTO offering_question_bank (offering_id, bank_id) "
-            "VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            (other_offering_id, other_bank_id),
-        )
     db_connection.commit()
 
     yield other_user_id, other_course_id, other_bank_id, other_offering_id

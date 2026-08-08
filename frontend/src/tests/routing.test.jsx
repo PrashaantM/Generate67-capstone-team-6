@@ -131,11 +131,6 @@ it('unauthenticated users are redirected to login', () => {
   expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
 })
 
-it('unauthenticated access to course question banks redirects to login', () => {
-  renderAt('/courses/1/banks')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
-})
-
 // --- /courses compatibility redirects ---
 // The standalone Courses list/detail pages were folded into the Courses
 // Dashboard at "/". Old bookmarks/links to /courses and /courses/:courseId
@@ -254,7 +249,7 @@ it('unauthenticated access to exam builder redirects to login', () => {
 it('authenticated instructors can access exam detail route', async () => {
   renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to exam detail redirects to login', () => {

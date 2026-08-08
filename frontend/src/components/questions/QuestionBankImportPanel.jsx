@@ -42,14 +42,13 @@ const DEFAULT_DIFFICULTY = 'medium'
 // all is a file with no question found whatsoever.
 //
 // Used from two entry points:
-//   - a course offering page, where `courseId`/`offeringId` are already known and
-//     fixed (no selectors are rendered here)
-//   - the global /question-banks page, where the caller passes `courseId`/`offeringId`
-//     as null until the user picks them, and supplies `selectorsSlot` to render its
-//     own Course/Offering pickers after the preview is shown
+//   - a course-scoped page, where `courseId` is already known and fixed
+//     (no selector is rendered here)
+//   - the global /question-banks page, where the caller passes `courseId`
+//     as null until the user picks one, and supplies `selectorsSlot` to
+//     render its own Course picker after the preview is shown
 export default function QuestionBankImportPanel ({
   courseId,
-  offeringId,
   selectorsSlot,
   defaultCollapsed = false,
   // Renders without its own heading/collapse toggle and outer card chrome,
@@ -294,7 +293,6 @@ export default function QuestionBankImportPanel ({
         courseId,
         bankName: trimmedBankName,
         difficulties,
-        offeringId: offeringId || undefined,
         format: formatUnknown ? manualFormat : undefined,
       })
       setImportResult({

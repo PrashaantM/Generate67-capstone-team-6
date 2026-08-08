@@ -1384,6 +1384,39 @@
   }
 }
 
+.headerActionsColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.removeAnalyticsButton {
+  flex: 0 0 auto;
+  min-width: 7rem;
+  min-height: 2.75rem;
+  padding: 0.7rem 1.15rem;
+  color: var(--legacy-red-700);
+  font: inherit;
+  font-weight: 700;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-red-300);
+  border-radius: 0.55rem;
+  cursor: pointer;
+}
+
+.removeAnalyticsButton:hover:not(:disabled) {
+  background: var(--legacy-red-50);
+  border-color: var(--legacy-red-500);
+}
+
+.removeAnalyticsButton:disabled {
+  color: var(--legacy-slate-300);
+  background: var(--legacy-slate-400);
+  border-color: var(--legacy-slate-400);
+  cursor: not-allowed;
+}
+
 .exportButton {
   flex: 0 0 auto;
   min-width: 7rem;
@@ -1414,6 +1447,11 @@
 .secondaryButton:focus-visible,
 .downloadButton:focus-visible {
   outline: 3px solid var(--legacy-indigo-a30);
+  outline-offset: 2px;
+}
+
+.removeAnalyticsButton:focus-visible {
+  outline: 3px solid var(--legacy-red-200);
   outline-offset: 2px;
 }
 

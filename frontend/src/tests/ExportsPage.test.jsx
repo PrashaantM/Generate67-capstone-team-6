@@ -45,9 +45,9 @@ const PUBLISHED_EXAM = {
 const VARIANT_A = { variant_id: 1, variant_label: '1', status: 'generated' }
 const VARIANT_B = { variant_id: 2, variant_label: '2', status: 'generated' }
 
-function renderPage() {
+function renderPage(initialEntry = '/exports') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ExportsPage />
     </MemoryRouter>
   )
@@ -72,9 +72,10 @@ describe('ExportsPage — rendering', () => {
     expect(await screen.findByRole('heading', { name: /export exam/i })).toBeInTheDocument()
   })
 
-  it('renders the description text', async () => {
+  it('does not render the old variant-only description text', async () => {
     renderPage()
-    expect(await screen.findByText(/answer key included at the end of the file/i)).toBeInTheDocument()
+    await screen.findByRole('heading', { name: /export exam/i })
+    expect(screen.queryByText(/answer key included at the end of the file/i)).not.toBeInTheDocument()
   })
 
   it('renders the how-exporting-works explainer sidebar', async () => {
@@ -578,5 +579,46 @@ describe('ExportsPage — course, term, and sort filters', () => {
     const capstoneOptions = within(capstoneGroup).getAllByRole('option').map((opt) => opt.textContent)
 
     expect(capstoneOptions.indexOf('Capstone Midterm ')).toBeLessThan(capstoneOptions.indexOf('Capstone Final '))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Back navigation
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — back navigation', () => {
+  it('shows no back link until an exam is selected', async () => {
+    renderPage()
+    await screen.findByLabelText(/exam/i)
+    expect(screen.queryByRole('link', { name: 'Back to Exam Details' })).not.toBeInTheDocument()
+  })
+
+  it('shows Back to Exam Details once the deep-linked exam resolves', async () => {
+    renderPage('/exports?examId=10')
+    const backLink = await screen.findByRole('link', { name: 'Back to Exam Details' })
+    expect(backLink).toHaveAttribute('href', '/exams/10')
+  })
+
+  it('shows Back to Exam Details once an exam is picked manually', async () => {
+    renderPage()
+    const select = await screen.findByLabelText(/exam/i)
+    fireEvent.change(select, { target: { value: '10' } })
+
+    const backLink = await screen.findByRole('link', { name: 'Back to Exam Details' })
+    expect(backLink).toHaveAttribute('href', '/exams/10')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Variant picker is always shown (the header "Export Exam" button downloads
+// the original exam inline now, without navigating here -- see
+// ExamDetailPage.test.jsx / ExamOriginalExportPanel.test.jsx)
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — variant picker', () => {
+  it('always shows the variant picker for a preselected exam', async () => {
+    renderPage('/exports?examId=10')
+    await screen.findByRole('heading', { name: /choose a variant/i })
+    expect(await screen.findByLabelText(/variant/i)).toBeInTheDocument()
   })
 })

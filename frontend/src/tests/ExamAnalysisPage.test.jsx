@@ -27,6 +27,7 @@ import {
 } from "../api/analysis";
 import { getBackendErrorMessage } from "../api/client";
 import { fetchExam } from "../api/exams";
+import { removeExamResults } from "../api/results";
 import ExamAnalysisPage from "../pages/ExamAnalysisPage";
 
 vi.mock("../api/analysis", () => ({
@@ -41,6 +42,10 @@ vi.mock("../api/client", () => ({
 
 vi.mock("../api/exams", () => ({
   fetchExam: vi.fn(),
+}));
+
+vi.mock("../api/results", () => ({
+  removeExamResults: vi.fn(),
 }));
 
 vi.mock("html2canvas", () => ({
@@ -424,6 +429,7 @@ describe("ExamAnalysisPage", () => {
     getExamSummary.mockReset();
     getCoursePerformance.mockReset();
     getBackendErrorMessage.mockReset();
+    removeExamResults.mockReset();
 
     getBackendErrorMessage.mockImplementation(
       (_error, fallbackMessage) => fallbackMessage
@@ -478,17 +484,20 @@ describe("ExamAnalysisPage", () => {
       name: "Breadcrumb",
     });
 
-    expect(
-      within(breadcrumb).getByRole("link", {
-        name: "Courses",
-      })
-    ).toBeInTheDocument();
+    const backLink = within(breadcrumb).getByRole("link", {
+      name: "Back to Exam Details",
+    });
+    expect(backLink).toBeInTheDocument();
+    expect(backLink).toHaveAttribute("href", "/exams/42");
 
     expect(
-      within(breadcrumb).getByRole("link", {
+      within(breadcrumb).queryByRole("link", { name: "Courses" })
+    ).not.toBeInTheDocument();
+    expect(
+      within(breadcrumb).queryByRole("link", {
         name: "Fall 2026 · Section 001",
       })
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
 
     expect(
       within(breadcrumb).getByText("Analysis")
@@ -499,6 +508,45 @@ describe("ExamAnalysisPage", () => {
         name: "Midterm Exam",
       })
     ).not.toBeInTheDocument();
+  });
+
+  it("removes analytics after confirmation and returns to Exam Details", async () => {
+    mockSuccessfulAnalysis();
+    removeExamResults.mockResolvedValue({ message: "Removed." });
+    vi.stubGlobal("confirm", vi.fn(() => true));
+
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Analytics" })
+    );
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Remove all uploaded results for "Midterm Exam"?\n\n' +
+        "This will delete student responses, scores, upload history, and the " +
+        "current analysis. You will be able to import a new results CSV afterward."
+    );
+    await waitFor(() => {
+      expect(removeExamResults).toHaveBeenCalledWith("42");
+    });
+    expect(
+      await screen.findByText("Exam Details Page")
+    ).toBeInTheDocument();
+  });
+
+  it("does not remove analytics when confirmation is declined", async () => {
+    mockSuccessfulAnalysis();
+    vi.stubGlobal("confirm", vi.fn(() => false));
+
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove Analytics" })
+    );
+
+    expect(removeExamResults).not.toHaveBeenCalled();
   });
 
   it("renders the overall exam summary statistics", async () => {

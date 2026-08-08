@@ -97,7 +97,7 @@ describe('NewExamPage', () => {
   it('Cancel navigates back to /exams without calling the create API', async () => {
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Changes' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
     expect(await screen.findByText('Exam management opened')).toBeInTheDocument()
     expect(createExam).not.toHaveBeenCalled()

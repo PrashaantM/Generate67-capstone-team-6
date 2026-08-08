@@ -523,6 +523,14 @@
   padding-top: 0.5rem;
 }
 
+/* Wider than PopoverCard's shared 280px default so the full "Course *
+   Offering * Year * Section" option text isn't clipped, and its native
+   dropdown list -- which browsers size to the widest option -- doesn't
+   spill past the card's own edge. */
+.createExamPopoverCard {
+  width: min(420px, calc(100vw - 24px));
+}
+
 .createExamPopover {
   display: flex;
   flex-direction: column;

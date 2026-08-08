@@ -14,9 +14,6 @@ vi.mock('../api/client', () => ({
 }))
 
 import {
-  fetchOfferingBanks,
-  assignBankToOffering,
-  removeBankFromOffering,
   fetchBankHistory,
 } from '../api/question_bank'
 
@@ -28,40 +25,6 @@ beforeEach(() => {
 })
 
 describe('question_bank api client', () => {
-  it('fetchOfferingBanks calls the list endpoint and unwraps data', async () => {
-    const banks = [{ bank_id: 1, bank_name: 'Midterm Bank' }]
-    mockGet.mockResolvedValueOnce({ data: banks })
-
-    const result = await fetchOfferingBanks(9)
-
-    expect(mockGet).toHaveBeenCalledWith('/offerings/9/banks', { params: {} })
-    expect(result).toEqual(banks)
-  })
-
-  it('fetchOfferingBanks forwards filters as query params', async () => {
-    await fetchOfferingBanks(9, { status: 'active' })
-
-    expect(mockGet).toHaveBeenCalledWith('/offerings/9/banks', {
-      params: { status: 'active' },
-    })
-  })
-
-  it('assignBankToOffering posts the bank_id payload and unwraps data', async () => {
-    const assigned = { bank_id: 5, offering_id: 9 }
-    mockPost.mockResolvedValueOnce({ data: assigned })
-
-    const result = await assignBankToOffering(9, 5)
-
-    expect(mockPost).toHaveBeenCalledWith('/offerings/9/banks', { bank_id: 5 })
-    expect(result).toEqual(assigned)
-  })
-
-  it('removeBankFromOffering calls the delete endpoint', async () => {
-    await removeBankFromOffering(9, 5)
-
-    expect(mockDelete).toHaveBeenCalledWith('/offerings/9/banks/5')
-  })
-
   it('fetchBankHistory calls the history endpoint with course_id, limit, and offset', async () => {
     await fetchBankHistory(5, 9, { limit: 20, offset: 40 })
 

@@ -1,5 +1,6 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -10,6 +11,23 @@ import {
 } from '../api/variants'
 import { duplicateExam } from '../api/client'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
+
+// ExamVariantPanel now navigates to the exports page via useNavigate (see
+// "Export Variants"), which requires a Router context -- every existing
+// `render(<ExamVariantPanel ... />)` call site below keeps working
+// unchanged by having this local `render` wrap with MemoryRouter. The
+// sibling <Routes> reacts to that navigation without ExamVariantPanel
+// itself needing to be mounted through a <Route>.
+function render (ui) {
+  return rtlRender(
+    <MemoryRouter initialEntries={['/exams/5']}>
+      {ui}
+      <Routes>
+        <Route path="/exports" element={<p>Exports page opened</p>} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
 
 vi.mock('../api/variants', async (importOriginal) => {
   const actual = await importOriginal()
@@ -120,27 +138,85 @@ describe('ExamVariantPanel', () => {
   it('hides generate button for draft exams', () => {
     render(<ExamVariantPanel examId="5" examStatus="draft" />)
     expect(screen.getByText(/Finalize this exam before generating variants/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
     expect(fetchVariants).not.toHaveBeenCalled()
   })
 
   it.each(['completed', 'analytics_available', 'archived'])(
-    'still shows existing variants once %s, but hides the generate button',
+    'still shows existing variants once %s, but hides the generate tab and shows only Export Variants',
     async (examStatus) => {
       fetchVariants.mockResolvedValueOnce([VARIANT_A])
       render(<ExamVariantPanel examId="5" examStatus={examStatus} />)
 
       expect(await screen.findByText('V1')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
-      expect(screen.getByText(/new variants can no longer be generated/i)).toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
+      expect(screen.queryByText(/new variants can no longer be generated/i)).not.toBeInTheDocument()
     }
   )
 
   it('shows generate button and V0 original row when no variants exist', async () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
-    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
     expect(screen.getByText('V0')).toBeInTheDocument()
     expect(screen.getByText(/Original exam \(not shuffled\)/i)).toBeInTheDocument()
+  })
+
+  it('does not explain the V0/V1 numbering scheme in a hint anymore', async () => {
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByRole('tab', { name: 'Generate Variants' })
+    expect(
+      screen.queryByText(/original exam is V0.*each generated variant/i)
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a collapse toggle for a finalized exam that hides the table when collapsed', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+
+    await screen.findByText('V1')
+    const toggle = screen.getByRole('button', { name: /Exam Variants/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('V1')).not.toBeInTheDocument()
+    // The tabs themselves stay visible while collapsed, same as the draft panel.
+    expect(screen.getByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(await screen.findByText('V1')).toBeInTheDocument()
+  })
+
+  it('navigates to the exports page when Export Variants is clicked', async () => {
+    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    await screen.findByRole('tab', { name: 'Generate Variants' })
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
+
+    expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
+  })
+
+  it('navigates to the exports page from the single Export Variants tab on a completed exam', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
+
+    expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
+  })
+
+  it('collapses a completed exam\'s variants table too, using the same toggle', async () => {
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(screen.getByRole('button', { name: /Exam Variants/ }))
+
+    expect(screen.queryByText('V1')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
   })
 
   it('lets teaching assistants inspect variants without mutation controls', async () => {
@@ -148,7 +224,7 @@ describe('ExamVariantPanel', () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" readOnly />)
 
     expect(await screen.findByText('V1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     const dialog = await screen.findByRole('dialog')
@@ -179,7 +255,7 @@ describe('ExamVariantPanel', () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V0')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
 
     expect(screen.getByRole('dialog', { name: 'Generate Exam Variants' })).toBeInTheDocument()
     expect(screen.getByLabelText('Number of Variants to Generate')).toHaveValue(1)
@@ -189,7 +265,7 @@ describe('ExamVariantPanel', () => {
   it('validates count before generate submit', async () => {
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
 
     fireEvent.change(screen.getByLabelText('Number of Variants to Generate'), {
       target: { value: '150' },
@@ -205,7 +281,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
 
     fireEvent.change(screen.getByLabelText('Number of Variants to Generate'), {
       target: { value: '1' },
@@ -231,7 +307,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(
@@ -250,7 +326,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(await screen.findByRole('button', { name: 'Generating…' })).toBeDisabled()
@@ -269,7 +345,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(await screen.findByText('Generation failed')).toBeInTheDocument()
@@ -289,7 +365,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(
@@ -315,7 +391,7 @@ describe('ExamVariantPanel', () => {
 
     render(<ExamVariantPanel examId="5" examStatus="finalized" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     await screen.findByText('Generated 1 new variant(s) (V2).')

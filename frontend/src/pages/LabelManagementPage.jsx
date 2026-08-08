@@ -182,7 +182,7 @@ export default function LabelManagementPage () {
           <Breadcrumbs
             items={[
               { label: 'Courses', to: '/' },
-              { label: 'Question Banks', to: `/courses/${courseId}/banks` },
+              { label: 'Question Banks', to: '/question-banks' },
               { label: 'Manage Labels' },
             ]}
           />

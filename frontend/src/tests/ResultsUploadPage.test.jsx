@@ -81,7 +81,7 @@ describe("ResultsUploadPage selected exam context", () => {
     })
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Back to Exam Details" })
+      screen.getByRole("link", { name: "Back to Exam Details" })
     )
     expect(
       await screen.findByRole("heading", { name: "Exam Detail" })
@@ -99,7 +99,7 @@ describe("ResultsUploadPage selected exam context", () => {
     })
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Back to Exams" })
+      screen.getByRole("link", { name: "Back to Exams" })
     )
     expect(
       await screen.findByRole("heading", { name: "Exam Selection" })

@@ -4,6 +4,7 @@ import Papa from "papaparse"
 import { fetchExam } from "../api/exams"
 import { getBackendErrorMessage, getBackendValidationSummary } from "../api/client"
 import { getResultUploadHistory, uploadExamResults } from "../api/results"
+import Breadcrumbs from "../components/common/Breadcrumbs"
 import CsvPreviewTable from "../components/common/CsvPreviewTable"
 import CsvValidationSummary from "../components/common/CsvValidationSummary"
 import ResultImportValidationSummary from "../components/common/ResultImportValidationSummary"
@@ -149,14 +150,7 @@ export default function ResultsUploadPage() {
     return (
       <main className={styles.page}>
         <header className={styles.header}>
-          <button
-            type="button"
-            className={styles.backButton}
-            onClick={() => navigate(backTo)}
-          >
-            <span aria-hidden="true">←</span>
-            {backLabel}
-          </button>
+          <Breadcrumbs items={[{ label: backLabel, to: backTo }, { label: "Result Upload" }]} />
           <h1>Result Upload</h1>
         </header>
         <section className={styles.uploadCard}>
@@ -174,14 +168,7 @@ export default function ResultsUploadPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate(backTo)}
-        >
-          <span aria-hidden="true">←</span>
-          {backLabel}
-        </button>
+        <Breadcrumbs items={[{ label: backLabel, to: backTo }, { label: canUpload ? "Result Upload" : "Exam Results" }]} />
         <h1>{canUpload ? "Result Upload" : "Exam Results"}</h1>
         <p>{canUpload ? "Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis." : "View processed result uploads for this assigned exam."}</p>
       </header>

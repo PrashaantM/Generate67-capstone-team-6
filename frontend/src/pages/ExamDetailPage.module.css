@@ -23,21 +23,34 @@
   .topNavigationRow { align-items: flex-start; flex-direction: column; }
 }
 
-.freshDraftActions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .hubActions {
   display: flex;
   gap: 8px;
   margin-left: auto;
 }
 
+.headerActionsCluster {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Matches the Duplicate/Archive icon buttons in Manage Exams' Actions
+   column, but sized to align with the Export/status text buttons in this
+   row (38px square instead of IconButton's default 30px) -- !important
+   overrides IconButton's own .button sizing rule from its CSS module. */
+.headerIconButton {
+  width: 38px !important;
+  height: 38px !important;
+}
+
 .headerActionButton { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 38px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .headerActionButton svg { width: 18px; height: 18px; }
-.headerActionButton:hover { border-color: var(--primary); color: var(--primary); }
+.headerActionButton:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.headerActionButton:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.headerActionButtonDanger { border-color: var(--red); color: var(--red); }
+.headerActionButtonDanger:hover:not(:disabled) { background: var(--red-light); border-color: var(--red); color: var(--red); }
 
 .title {
   font-size: 22px;
@@ -95,6 +108,15 @@
   border: 1px solid var(--red-light);
   background: var(--red-light);
   color: var(--red);
+}
+
+.warning {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+  padding: 0.75rem 1rem;
+  margin: 0;
 }
 
 .muted {
@@ -196,72 +218,42 @@
 
 /* ---- metadata row ---- */
 
+/* nowrap keeps the two panels side by side (a true 50/50 column split) at
+   normal widths -- flex-wrap here would let the metadata panel's own
+   min-content width (summed from its fields' individual min-widths) push
+   the exam-parameters card onto its own line, stacking them top/bottom
+   instead. Mobile explicitly re-enables wrapping below, where stacking is
+   the right call. align-items: stretch keeps both cards the same height --
+   ExamParametersPanel renders expanded from the start (defaultExpanded)
+   specifically so this height is stable, not something that jumps taller
+   the moment it's toggled open. */
 .examOverviewRow {
   display: flex;
   align-items: stretch;
   gap: 1rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .metadataPanel {
-  flex: 1 1 820px;
+  flex: 1 1 50%;
   min-width: 0;
   padding: 18px 20px;
 }
 
+/* Houses ExamParametersPanel directly (no trigger/Modal indirection) --
+   the panel manages its own expanded look, so this just claims the same
+   column width the metadata panel sits in. display: flex + the child rule
+   below let ExamParametersPanel's own card grow to fill the height
+   examOverviewRow's stretch assigns this wrapper, instead of leaving that
+   height on an invisible, unbordered wrapper around a shorter card. */
 .examParametersCard {
-  flex: 0 0 230px;
-  min-width: 210px;
+  flex: 1 1 50%;
+  min-width: 0;
   display: flex;
 }
 
-.examParametersTrigger {
-  width: 100%;
-  height: 100%;
-  min-height: 82px;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.examParametersTrigger:hover {
-  border-color: var(--primary);
-  background: var(--surface-hover);
-  box-shadow: var(--shadow);
-}
-
-.examParametersTrigger > span:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.examParametersTrigger small {
-  color: var(--text-2);
-  font-size: 0.78rem;
-}
-
-.examParametersTriggerIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-sm);
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-size: 1.4rem;
-  font-weight: 900;
+.examParametersCard > * {
+  flex: 1 1 auto;
 }
 
 .metadataRow {
@@ -311,7 +303,7 @@
   display: flex;
   gap: 0.6rem;
   flex: 0 0 auto;
-  margin-left: 0;
+  margin-left: auto;
 }
 
 /* ---- select-questions header ---- */
@@ -469,8 +461,8 @@
 
 /* Pushed to the far right of .selectHeaderRow by .headerSpacer -- holds the
    controls that used to live in .tableToolbarActions (Excluded/mandatory on
-   top, Save Draft, Finalize Exam) once the bank picker and mode toggle moved
-   next to the section heading and vacated this space. */
+   top, Finalize Exam) once the bank picker and mode toggle moved next to the
+   section heading and vacated this space. */
 .headerActions {
   display: flex;
   align-items: center;
@@ -496,17 +488,26 @@
   min-width: 220px;
 }
 
-.previewLink {
-  border: none;
-  background: none;
-  color: var(--primary);
-  font-weight: 600;
+.noBanksMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: var(--red);
   font-size: 0.85rem;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
-.previewLink:hover {
+.noBanksLink {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.noBanksLink:hover {
   text-decoration: underline;
 }
 
@@ -545,6 +546,21 @@
   color: var(--text-2);
   font-size: 0.85rem;
   white-space: nowrap;
+}
+
+.draftStatusSaving {
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.draftStatusUnsaved {
+  font-weight: 700;
+  color: var(--red);
+}
+
+.draftStatusSaved {
+  font-weight: 700;
+  color: var(--green);
 }
 
 /* ---- question table ---- */
@@ -684,8 +700,8 @@
 }
 
 /* Inline (not a separate full-width bar) -- sits in the space
-   .tableToolbarActions freed up once Save Draft/Finalize Exam moved to the
-   header, tinted light red since Remove is a destructive bulk action. */
+   .tableToolbarActions freed up once Finalize Exam moved to the header,
+   tinted light red since Remove is a destructive bulk action. */
 .bulkActionsMenu {
   display: flex;
   align-items: center;
@@ -1161,5 +1177,9 @@
   .metadataActions,
   .bankPicker {
     margin-left: 0;
+  }
+
+  .examOverviewRow {
+    flex-wrap: wrap;
   }
 }
