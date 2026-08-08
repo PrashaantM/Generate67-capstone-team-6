@@ -319,12 +319,32 @@ describe('ExamDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
-    expect(screen.getByLabelText('Instructions')).toBeDisabled()
+    // Instructions is no longer an input once the exam leaves draft -- it's
+    // the read-only front-page preview, editable only through its own modal.
+    expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
     // Save & Exit / Delete Draft & Exit only apply to drafts -- a finalized
     // exam's header row doesn't render them, and the metadata panel no
     // longer duplicates them.
     expect(screen.queryByRole('button', { name: 'Save & Exit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete Draft & Exit' })).not.toBeInTheDocument()
+  })
+
+  it('edits instructions from the front-page modal on a ready exam', async () => {
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
+    updateExam.mockResolvedValueOnce({ data: { ...READY_EXAM, instructions: 'Updated instructions.' } })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
+
+    const textarea = await screen.findByLabelText('Instructions to Students')
+    fireEvent.change(textarea, { target: { value: 'Updated instructions.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Updated instructions.' })
+    })
   })
 
   it('shows exactly one Delete Draft & Exit and one Save & Exit for a draft exam, in the top-right header row', async () => {
@@ -865,21 +885,22 @@ describe('ExamDetailPage', () => {
     expect(updateExam).not.toHaveBeenCalled()
   })
 
-  it('resets transient UI state (success banner) when navigating to a different exam', async () => {
+  it('resets transient UI state (error banner) when navigating to a different exam', async () => {
     fetchExamById.mockImplementation(examId => Promise.resolve({
       data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam' } : DRAFT_EXAM,
     }))
 
     renderWithExamSwitcher()
 
-    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
-    fireEvent.click(addButton)
-    expect(await screen.findByText('Question added to the exam.')).toBeInTheDocument()
+    const titleInput = await screen.findByLabelText('Exam Title')
+    fireEvent.change(titleInput, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
+    expect(await screen.findByText('Exam title is required.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Go to exam 6' }))
 
     expect(await screen.findByRole('heading', { name: 'Second Exam Details' })).toBeInTheDocument()
-    expect(screen.queryByText('Question added to the exam.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Exam title is required.')).not.toBeInTheDocument()
   })
 
   it('does not leak the previous course\'s selected bank when navigating to an exam in a different course', async () => {

@@ -81,6 +81,7 @@ export default function ExamDetailPage () {
   const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
+  const [savingInstructions, setSavingInstructions] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
   const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
@@ -319,6 +320,28 @@ export default function ExamDetailPage () {
     }
   }
 
+  // Instructions stay editable on the exam's front page after it leaves
+  // draft (see the instructions-only carve-out in the backend's
+  // _validate_exam_update_lifecycle) -- a lighter-weight save than
+  // handleSaveMetadata since it never navigates away and only ever touches
+  // this one field.
+  async function handleSaveInstructions (nextInstructions) {
+    if (savingInstructions) return false
+    setSavingInstructions(true)
+    setError('')
+    try {
+      const response = await updateExam(examId, { instructions: nextInstructions || null })
+      setExam(current => ({ ...current, ...response.data }))
+      setForm(current => ({ ...current, instructions: response.data.instructions || '' }))
+      return true
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to save exam instructions.'))
+      return false
+    } finally {
+      setSavingInstructions(false)
+    }
+  }
+
   async function handleSaveExam () {
     if (metadataDirty) {
       const saved = await handleSaveMetadata()
@@ -434,7 +457,10 @@ export default function ExamDetailPage () {
       const renumbered = nextAttached.some((item, index) => item.question_number !== merged[index].question_number)
       if (renumbered) setDraftDirty(true)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
-      setSuccess('Question added to the exam.')
+      // No top-of-page success banner here -- inserting/removing it on every
+      // single add reflowed the whole page around the panel the instructor
+      // was actively working in. The panel's own "Saved" status (rendered
+      // inline, no layout shift) already confirms the add went through.
       if (!hadUnsavedEdits) {
         await syncTotalMarksToQuestions(nextAttached)
       }
@@ -473,7 +499,8 @@ export default function ExamDetailPage () {
       if (renumbered) setDraftDirty(true)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
-      setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
+      // See handleAddQuestion above for why this intentionally skips the
+      // top-of-page success banner.
       if (!hadUnsavedEdits) {
         await syncTotalMarksToQuestions(nextAttached)
       }
@@ -966,8 +993,11 @@ export default function ExamDetailPage () {
       <div className={styles.examOverviewRow}>
         <ExamMetadataForm
           form={form}
+          exam={exam}
           isDraft={canManageExam && isDraft}
+          canEditInstructions={canManageExam && !isDraft && exam.status !== 'archived'}
           savingMetadata={savingMetadata}
+          savingInstructions={savingInstructions}
           saving={saving}
           deletingDraft={deletingDraft}
           totalMarksJustSynced={totalMarksJustSynced}
@@ -980,6 +1010,7 @@ export default function ExamDetailPage () {
           onSave={handleSaveExam}
           onCancel={handleCancelDraft}
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
+          onSaveInstructions={handleSaveInstructions}
           showActions={false}
         />
 
@@ -1030,6 +1061,7 @@ export default function ExamDetailPage () {
         <section className={styles.panel}>
           <ExamVariantPanel
             examId={examId}
+            exam={exam}
             examTitle={exam.exam_title}
             examStatus={exam.status}
             readOnly={!canManageExam}
@@ -1041,6 +1073,7 @@ export default function ExamDetailPage () {
       {showFinalizePreview && (
         <FinalizeExamModal
           open={showFinalizePreview}
+          exam={exam}
           attachedQuestions={attachedQuestions.filter(isIncludedQuestion)}
           totalMarks={totalMarks}
           targetTotalMarks={targetTotalMarks}

@@ -291,6 +291,24 @@
   overflow-y: auto;
 }
 
+/* Wide enough to fit the fixed-width paper preview (ExamFrontPage, 816px)
+   plus some breathing room -- stacks with .modalWide's max-height/overflow. */
+.modalXWide {
+  max-width: 940px;
+}
+
+/* Gray document-viewer backdrop the white front-page sheet sits on, the
+   same treatment as the Finalize preview -- makes it read as the actual
+   printed exam paper rather than another editable app panel. */
+.frontPageCanvas {
+  display: flex;
+  justify-content: center;
+  background: var(--surface-2);
+  padding: 1.5rem 1rem;
+  margin: 0 0 1rem;
+  border-radius: var(--radius);
+}
+
 .modalHeader {
   display: flex;
   align-items: flex-start;

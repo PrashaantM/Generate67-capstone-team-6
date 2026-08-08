@@ -320,6 +320,13 @@ def _validate_exam_update_lifecycle(
         if fields_set == {"status"} and exam_update.status in allowed_next_statuses:
             return
 
+        # Instructions are the exam's front-page text, not structural content
+        # (questions/order/marks) -- editable up through analytics_available
+        # so an instructor can fix a typo or add a note without that being
+        # blocked by the same lock that protects the locked exam content.
+        if fields_set == {"instructions"}:
+            return
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Ready exams cannot be structurally modified",

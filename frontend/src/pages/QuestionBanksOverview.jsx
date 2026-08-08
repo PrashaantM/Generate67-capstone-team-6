@@ -1002,6 +1002,11 @@ export default function QuestionBanksOverview () {
   // state) so a "Back to Course Details" breadcrumb can stay available for
   // the whole visit to this page, not just the initial render.
   const [backToCourseId, setBackToCourseId] = useState(null)
+  // Set when this page is reached from a draft exam's question-selection
+  // panel (the pencil-edit "Question Banks" breadcrumb, or the "Go to
+  // Question Banks" empty-state link) -- keeps a "Back to Exam" breadcrumb
+  // available for the whole visit, mirroring backToCourseId above.
+  const [backToExamId, setBackToExamId] = useState(null)
 
   const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
   const [exportBankModalState, setExportBankModalState] = useState(null)
@@ -1045,6 +1050,20 @@ export default function QuestionBanksOverview () {
     setShowCreateForm(true)
     setCreateMode('manual')
     setCreateCourseId(String(state.courseId))
+    navigate(location.pathname, { replace: true, state: {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // One-time deep-link intent: arriving from a draft exam's question-
+  // selection panel -- prefills the Course filter for that exam's course
+  // (so the instructor isn't stuck re-finding it) and keeps a "Back to
+  // Exam" breadcrumb available for the rest of this visit.
+  useEffect(() => {
+    const state = location.state
+    if (!state?.backExamId) return
+    setBackToExamId(String(state.backExamId))
+    setActiveTab('mine')
+    if (state.courseId) setCourseFilter(String(state.courseId))
     navigate(location.pathname, { replace: true, state: {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1238,7 +1257,14 @@ export default function QuestionBanksOverview () {
 
   return (
     <div className={styles.page}>
-      {backToCourseId && (
+      {backToExamId ? (
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Exam', to: `/exams/${backToExamId}` },
+            { label: 'Question Banks' },
+          ]}
+        />
+      ) : backToCourseId && (
         <Breadcrumbs
           items={[
             { label: 'Back to Course Details', to: `/?course=${backToCourseId}` },

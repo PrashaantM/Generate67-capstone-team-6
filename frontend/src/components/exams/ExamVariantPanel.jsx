@@ -12,6 +12,7 @@ import {
 } from '../../api/variants'
 import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
+import ExamFrontPage from './ExamFrontPage'
 import styles from './ExamVariantPanel.module.css'
 // The collapse chevron + tab-toggle row is the exact structure the draft
 // question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
@@ -123,7 +124,7 @@ function mergeUniqueVariants(...variantGroups) {
   return Array.from(variantsById.values())
 }
 
-export default function ExamVariantPanel({ examId, examTitle, examStatus, readOnly = false, onVariantCountChange }) {
+export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, readOnly = false, onVariantCountChange }) {
   const navigate = useNavigate()
   const pollAbortRef = useRef(null)
   const isMountedRef = useRef(true)
@@ -674,7 +675,7 @@ export default function ExamVariantPanel({ examId, examTitle, examStatus, readOn
       {answerKeyOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closeAnswerKey}>
           <div
-            className={`${styles.modal} ${styles.modalWide}`}
+            className={`${styles.modal} ${styles.modalWide} ${styles.modalXWide}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="answer-key-title"
@@ -708,6 +709,22 @@ export default function ExamVariantPanel({ examId, examTitle, examStatus, readOn
             {answerKeyLoading && <div className={styles.loading}>Loading answer key…</div>}
             {answerKeyError && (
               <div className={`${styles.alert} ${styles.alertError}`}>{answerKeyError}</div>
+            )}
+
+            {answerKey && (
+              <div className={styles.frontPageCanvas}>
+                <ExamFrontPage
+                  courseName={exam?.course_name}
+                  offeringSection={exam?.offering_section}
+                  offeringTerm={exam?.offering_term}
+                  offeringYear={exam?.offering_year}
+                  examTitle={answerKey.exam_title}
+                  examDate={exam?.exam_date}
+                  totalMarks={exam?.total_marks}
+                  instructions={exam?.instructions}
+                  variantLabel={formatVariantDisplayLabel(answerKey)}
+                />
+              </div>
             )}
 
             {answerKey && (
@@ -890,7 +907,7 @@ export default function ExamVariantPanel({ examId, examTitle, examStatus, readOn
       {previewOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closePreview}>
           <div
-            className={`${styles.modal} ${styles.modalWide}`}
+            className={`${styles.modal} ${styles.modalWide} ${styles.modalXWide}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="variant-preview-title"
@@ -919,8 +936,22 @@ export default function ExamVariantPanel({ examId, examTitle, examStatus, readOn
                   </div>
                 </div>
 
+                <div className={styles.frontPageCanvas}>
+                  <ExamFrontPage
+                    courseName={exam?.course_name}
+                    offeringSection={exam?.offering_section}
+                    offeringTerm={exam?.offering_term}
+                    offeringYear={exam?.offering_year}
+                    examTitle={previewVariant.exam_title}
+                    examDate={exam?.exam_date}
+                    totalMarks={exam?.total_marks}
+                    instructions={previewVariant.instructions}
+                    variantLabel={formatVariantDisplayLabel(previewVariant)}
+                  />
+                </div>
+
                 <div className={styles.instructionsBox}>
-                  <span>Instructions</span>
+                  <span>Instructions (edit before copying)</span>
                   <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
                 </div>
 

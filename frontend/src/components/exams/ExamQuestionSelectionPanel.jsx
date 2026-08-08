@@ -16,6 +16,14 @@ import QuestionLabelBadge from '../questions/QuestionLabelBadge'
 import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
+// Question marks are summed as floats (e.g. 0.5 + 3.43), which can land on
+// values like 3.9299999999999997 -- round for display only, never for the
+// underlying finalization-requirement comparisons (those already use an
+// epsilon tolerance).
+function roundMarks (value) {
+  return Math.round(Number(value || 0) * 100) / 100
+}
+
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   order: 44,
   question: 320,
@@ -767,7 +775,11 @@ export default function ExamQuestionSelectionPanel ({
           {availableBanks.length === 0 && (
             <div className={styles.noBanksMessage}>
               No Question Banks available for this course.
-              <Link className={styles.noBanksLink} to="/question-banks">
+              <Link
+                className={styles.noBanksLink}
+                to="/question-banks"
+                state={{ backExamId: examId, courseId }}
+              >
                 Go to Question Banks
               </Link>
             </div>
@@ -799,44 +811,6 @@ export default function ExamQuestionSelectionPanel ({
         </div>
 
         <div className={styles.headerSpacer} aria-hidden="true" />
-
-        {!panelCollapsed && (
-          <div className={styles.headerActions}>
-            <div className={`${styles.manualHeaderControls} ${selectionMode === 'manual' ? '' : styles.manualHeaderControlsHidden}`} aria-hidden={selectionMode !== 'manual'}>
-            {availableLabelOptions.length > 0 && (
-              <Dropdown
-                trigger={({ toggle, open }) => (
-                  <button
-                    type="button"
-                    className={styles.toggleChip}
-                    aria-expanded={open}
-                    onClick={toggle}
-                    data-preserve-selection
-                  >
-                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
-                    <span aria-hidden="true"> ▾</span>
-                  </button>
-                )}
-              >
-                {() => (
-                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
-                    {availableLabelOptions.map(label => (
-                      <label key={label.label_id} className={styles.toggleChip}>
-                        <input
-                          type="checkbox"
-                          checked={selectedLabelFilterIds.has(label.label_id)}
-                          onChange={() => toggleLabelFilter(label.label_id)}
-                        />
-                        {label.name}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </Dropdown>
-            )}
-            </div>
-          </div>
-        )}
       </div>
 
       {!panelCollapsed && (
@@ -865,7 +839,7 @@ export default function ExamQuestionSelectionPanel ({
                 </>
               )}
               <span className={styles.tableMeta}>
-                {includedAttachedCount} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
+                {includedAttachedCount} attached · {roundMarks(totalMarks)} / {roundMarks(targetTotalMarks)} marks ·{' '}
                 <span className={draftStatusClass}>{draftStatusLabel}</span>
               </span>
             </div>
@@ -881,6 +855,37 @@ export default function ExamQuestionSelectionPanel ({
                     />
                     Select all available
                   </label>
+                  {availableLabelOptions.length > 0 && (
+                    <Dropdown
+                      trigger={({ toggle, open }) => (
+                        <button
+                          type="button"
+                          className={styles.toggleChip}
+                          aria-expanded={open}
+                          onClick={toggle}
+                          data-preserve-selection
+                        >
+                          Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                          <span aria-hidden="true"> ▾</span>
+                        </button>
+                      )}
+                    >
+                      {() => (
+                        <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                          {availableLabelOptions.map(label => (
+                            <label key={label.label_id} className={styles.toggleChip}>
+                              <input
+                                type="checkbox"
+                                checked={selectedLabelFilterIds.has(label.label_id)}
+                                onChange={() => toggleLabelFilter(label.label_id)}
+                              />
+                              {label.name}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </Dropdown>
+                  )}
                   <button
                     type="button"
                     className={styles.secondary}

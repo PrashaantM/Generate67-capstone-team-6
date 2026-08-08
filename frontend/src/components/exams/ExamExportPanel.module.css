@@ -157,3 +157,14 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Gray document-viewer backdrop the white front-page sheet sits on inside
+   the Preview modal -- same treatment used on the Finalize preview and the
+   variant Preview/Answer Key modals. */
+.previewCanvas {
+  display: flex;
+  justify-content: center;
+  background: var(--surface-2);
+  padding: 1.5rem 1rem;
+  border-radius: var(--radius);
+}

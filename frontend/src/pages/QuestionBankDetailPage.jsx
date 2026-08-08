@@ -567,7 +567,12 @@ export default function QuestionBankDetailPage () {
                 : backExamId
                   ? [
                       { label: 'Back to Exam', to: `/exams/${backExamId}` },
-                      { label: 'Question Banks', to: '/question-banks' },
+                      // Carries backExamId forward as nav state so the
+                      // Question Banks overview can keep its own "Back to
+                      // Exam" breadcrumb alive -- otherwise following this
+                      // link stranded the instructor with no way back to
+                      // the draft exam they started from.
+                      { label: 'Question Banks', to: '/question-banks', state: { backExamId } },
                       { label: bankName },
                     ]
                   : [

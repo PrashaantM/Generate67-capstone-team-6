@@ -705,6 +705,69 @@ def test_ready_exam_cannot_be_structurally_updated(client):
     )
 
 
+def test_ready_exam_instructions_can_be_updated(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "ready"
+
+    updated = _sample_exam_row(1)
+    updated["status"] = "ready"
+    updated["instructions"] = "Updated front-page instructions."
+
+    mock_db.fetchrow.side_effect = [finalized, updated]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"instructions": "Updated front-page instructions."},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["instructions"] == "Updated front-page instructions."
+
+
+def test_analytics_available_exam_instructions_can_be_updated(client):
+    mock_db = _make_mock_db()
+    exam = _sample_exam_row(1)
+    exam["status"] = "analytics_available"
+
+    updated = _sample_exam_row(1)
+    updated["status"] = "analytics_available"
+    updated["instructions"] = "Updated front-page instructions."
+
+    mock_db.fetchrow.side_effect = [exam, updated]
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"instructions": "Updated front-page instructions."},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["instructions"] == "Updated front-page instructions."
+
+
+def test_ready_exam_cannot_combine_instructions_with_other_fields(client):
+    mock_db = _make_mock_db()
+    finalized = _sample_exam_row(1)
+    finalized["status"] = "ready"
+    mock_db.fetchrow.return_value = finalized
+
+    with db_override(mock_db):
+        response = client.patch(
+            "/api/v1/exams/1",
+            headers=auth_headers(),
+            json={"instructions": "Changed", "exam_title": "Changed"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Ready exams cannot be structurally modified"
+    )
+
+
 def test_ready_exam_can_be_archived(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)

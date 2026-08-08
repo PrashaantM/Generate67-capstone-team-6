@@ -1,6 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import useExamExport from '../../hooks/useExamExport'
-import { formatVariantDisplayLabel } from '../../api/variants'
+import { fetchVariantDetail, formatVariantDisplayLabel } from '../../api/variants'
+import { fetchExamById, getBackendErrorMessage } from '../../api/client'
+import Modal from '../common/Modal'
+import ExamFrontPage from './ExamFrontPage'
 import styles from './ExamExportPanel.module.css'
 
 export default function ExamExportPanel ({ examId }) {
@@ -20,6 +23,38 @@ export default function ExamExportPanel ({ examId }) {
   const selectedVariant = variants.find(
     variant => String(variant.variant_id) === String(selectedVariantId)
   )
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [previewExam, setPreviewExam] = useState(null)
+  const [previewVariant, setPreviewVariant] = useState(null)
+
+  async function openPreview () {
+    if (!selectedVariantId) return
+    setPreviewOpen(true)
+    setPreviewLoading(true)
+    setPreviewError('')
+    try {
+      const [examResponse, variantDetail] = await Promise.all([
+        fetchExamById(examId),
+        fetchVariantDetail(examId, selectedVariantId),
+      ])
+      setPreviewExam(examResponse.data)
+      setPreviewVariant(variantDetail)
+    } catch (err) {
+      setPreviewError(getBackendErrorMessage(err, 'Unable to load the exam preview.'))
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  function closePreview () {
+    setPreviewOpen(false)
+    setPreviewError('')
+    setPreviewExam(null)
+    setPreviewVariant(null)
+  }
 
   return (
     <div className={styles.panel}>
@@ -62,6 +97,14 @@ export default function ExamExportPanel ({ examId }) {
       )}
 
       <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.btnSecondary}
+          disabled={!selectedVariantId}
+          onClick={openPreview}
+        >
+          Preview
+        </button>
         <button
           type="button"
           className={styles.btnPdf}
@@ -109,6 +152,26 @@ export default function ExamExportPanel ({ examId }) {
           </div>
         </div>
       )}
+
+      <Modal open={previewOpen} onClose={closePreview} title="Exam Preview" xwide>
+        {previewLoading && <p className={styles.muted}>Loading preview...</p>}
+        {previewError && <div className={styles.alertError}>{previewError}</div>}
+        {previewExam && previewVariant && (
+          <div className={styles.previewCanvas}>
+            <ExamFrontPage
+              courseName={previewExam.course_name}
+              offeringSection={previewExam.offering_section}
+              offeringTerm={previewExam.offering_term}
+              offeringYear={previewExam.offering_year}
+              examTitle={previewVariant.exam_title}
+              examDate={previewExam.exam_date}
+              totalMarks={previewExam.total_marks}
+              instructions={previewVariant.instructions}
+              variantLabel={formatVariantDisplayLabel(previewVariant)}
+            />
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
