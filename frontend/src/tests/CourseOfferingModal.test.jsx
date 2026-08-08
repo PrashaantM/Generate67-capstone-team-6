@@ -39,8 +39,6 @@ const TEMPLATES_2025 = [
   { term: 'Summer Term 1 and Summer Term 2', start_date: '2025-05-01', end_date: '2025-08-31' },
 ]
 
-// Lets a test control exactly when a mocked fetchTermTemplates call resolves,
-// so responses can be resolved out of the order their requests were sent in.
 function deferred() {
   let resolve
   const promise = new Promise((res) => {
@@ -105,9 +103,6 @@ function getSectionInput() {
   return screen.getByRole('textbox', { name: /section/i })
 }
 
-// MiniCalendar renders both a text input and an "Open calendar" button inside
-// the wrapping <label>, so getByLabelText matches both — scope to the text
-// input specifically.
 function getStartDateInput() {
   return within(
     screen.getByText('Start date').closest('label')
@@ -138,6 +133,7 @@ it('shows Edit Course Offering and pre-fills fields when editing', () => {
   expect(getTermSelect()).toHaveValue('Winter Term 1')
   expect(getYearInput()).toHaveValue(2026)
   expect(getSectionInput()).toHaveValue('001')
+  expect(getSectionInput()).toHaveAttribute('readonly')
   expect(getStartDateInput()).toHaveValue('2026-09-01')
   expect(getEndDateInput()).toHaveValue('2026-12-15')
 })
@@ -149,8 +145,6 @@ it('auto-fills Start/End dates from the term template once a term and year are c
 
   await user.selectOptions(getTermSelect(), 'Winter Term 1')
   await user.type(getYearInput(), '2026')
-
-  // Move focus off Year so its onBlur template lookup runs.
   await user.click(getSectionInput())
 
   expect(fetchTermTemplates).toHaveBeenCalledWith(2026)
@@ -193,8 +187,6 @@ it('applies template dates for a term picked while the year lookup is still in f
 
   expect(fetchTermTemplates).toHaveBeenCalledWith(2026)
 
-  // The term is only chosen after the year request has already gone out —
-  // the response must still be applied against this, not an empty term.
   await user.selectOptions(getTermSelect(), 'Summer Term 1')
 
   request.resolve({ data: TEMPLATES_2026 })
@@ -292,6 +284,15 @@ it('shows the automatically generated section when creating', async () => {
   expect(getSectionInput()).toHaveAttribute('readonly')
 })
 
+it('keeps the section read-only when editing', () => {
+  renderModal({ offering })
+
+  const sectionInput = getSectionInput()
+
+  expect(sectionInput).toHaveValue('001')
+  expect(sectionInput).toHaveAttribute('readonly')
+})
+
 it('submits a create payload with the auto-filled dates', async () => {
   const user = userEvent.setup()
   const { onSubmit } = renderModal()
@@ -330,8 +331,6 @@ it('waits for a pending year lookup before submitting, instead of saving blank o
   await user.selectOptions(getTermSelect(), 'Winter Term 1')
   await user.type(getYearInput(), '2026')
 
-  // Clicking Create blurs Year — kicking off the lookup — and submits in
-  // the same interaction, before fetchTermTemplates has resolved.
   await user.click(
     screen.getByRole('button', {
       name: /create offering/i,
@@ -467,14 +466,9 @@ it('shows a non-canonical stored term (legacy/seed data) instead of silently rep
   ).toBeInTheDocument()
 })
 
-it('submits an update payload when editing', async () => {
+it('submits an update payload without section when editing', async () => {
   const user = userEvent.setup()
   const { onSubmit } = renderModal({ offering })
-
-  const sectionInput = getSectionInput()
-
-  await user.clear(sectionInput)
-  await user.type(sectionInput, '003')
 
   await user.click(
     screen.getByRole('button', {
@@ -486,7 +480,6 @@ it('submits an update payload when editing', async () => {
     course_id: 1,
     term: 'Winter Term 1',
     year: 2026,
-    section: '003',
     start_date: '2026-09-01',
     end_date: '2026-12-15',
   })

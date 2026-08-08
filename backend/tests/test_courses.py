@@ -27,7 +27,6 @@ class FakePool:
         return FakeTransaction()
 
     async def fetchval(self, query, *args):
-        # Automatic course-offering section generation.
         if (
             "MAX(" in query
             and "FROM course_offering" in query
@@ -35,7 +34,6 @@ class FakePool:
         ):
             course_id, term, year = args
 
-            # Simulate an existing section 001 for this combination.
             if (
                 course_id == 1
                 and term.strip().lower() == "winter term 1"
@@ -43,10 +41,8 @@ class FakePool:
             ):
                 return 2
 
-            # Any other course/term/year combination starts at 001.
             return 1
 
-        # Existing TA assignment code also uses fetchval().
         if "array_agg(offering_id)" in query:
             if len(args) >= 2:
                 return args[1]
@@ -57,13 +53,11 @@ class FakePool:
     async def fetchrow(self, query, *args):
         first_arg = args[0] if args else None
 
-        # duplicate course lookup
         if "SELECT course_id" in query and "LOWER(TRIM(course_code))" in query:
             if args[1].lower() == "cosc310":
                 return {"course_id": 99}
             return None
 
-        # duplicate course offering lookup
         if "SELECT offering_id" in query and "LOWER(TRIM(section))" in query:
             if (
                 args[1] == "001"
@@ -73,7 +67,6 @@ class FakePool:
                 return {"offering_id": 99}
             return None
 
-        # create course offering
         if "INSERT INTO course_offering" in query:
             return {
                 "offering_id": 1,
@@ -86,7 +79,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # unarchive course offering
         if "UPDATE course_offering" in query and "status = 'active'" in query:
             return {
                 "offering_id": args[0],
@@ -99,7 +91,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # archive course offering
         if "UPDATE course_offering" in query and "status = 'archived'" in query:
             return {
                 "offering_id": args[0],
@@ -112,24 +103,21 @@ class FakePool:
                 "status": "archived",
             }
 
-        # update course offering
         if "UPDATE course_offering" in query:
             return {
                 "offering_id": args[0],
                 "course_id": 1,
                 "start_date": None,
                 "end_date": None,
-                "section": args[1] if len(args) > 1 else "002",
+                "section": "001",
                 "term": "Winter Term 2",
                 "year": 2027,
                 "status": "active",
             }
 
-        # unauthorized course offering lookup
         if "FROM course_offering" in query and first_arg == 404:
             return None
 
-        # mismatched parent course/offering lookup
         if "FROM course_offering" in query and first_arg == 3:
             return {
                 "offering_id": 3,
@@ -142,7 +130,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # archived course offering lookup
         if "FROM course_offering" in query and first_arg == 2:
             return {
                 "offering_id": 2,
@@ -155,7 +142,6 @@ class FakePool:
                 "status": "archived",
             }
 
-        # get course offering
         if "FROM course_offering" in query:
             return {
                 "offering_id": 1,
@@ -168,7 +154,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # create course
         if "INSERT INTO course" in query:
             return {
                 "course_id": 1,
@@ -179,11 +164,9 @@ class FakePool:
                 "status": "active",
             }
 
-        # unauthorized course lookup
         if first_arg == 404:
             return None
 
-        # archived course lookup
         if "SELECT" in query and "FROM course" in query and first_arg == 2:
             return {
                 "course_id": 2,
@@ -194,7 +177,6 @@ class FakePool:
                 "status": "archived",
             }
 
-        # get course
         if "SELECT" in query and "FROM course" in query:
             return {
                 "course_id": 1,
@@ -205,7 +187,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # unarchive course
         if "UPDATE course" in query and "status = 'active'" in query:
             return {
                 "course_id": args[0],
@@ -216,7 +197,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # update course
         if "UPDATE course" in query and "status = 'archived'" not in query:
             return {
                 "course_id": 1,
@@ -227,7 +207,6 @@ class FakePool:
                 "status": "active",
             }
 
-        # archive course
         if "UPDATE course" in query and "status = 'archived'" in query:
             return {
                 "course_id": args[0],
@@ -366,10 +345,7 @@ def test_create_course_rejects_duplicate_course_code():
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "A course with this course code already exists"
-    )
+    assert response.json()["detail"] == "A course with this course code already exists"
 
 
 def test_update_course_rejects_duplicate_course_code():
@@ -382,17 +358,11 @@ def test_update_course_rejects_duplicate_course_code():
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "A course with this course code already exists"
-    )
+    assert response.json()["detail"] == "A course with this course code already exists"
 
 
 def test_list_courses():
-    response = client.get(
-        "/api/v1/courses",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -401,29 +371,18 @@ def test_list_courses():
 
 
 def test_list_courses_accepts_opt_in_pagination_params():
-    # Pagination is opt-in (same pattern as exams.py::list_exams) -- callers
-    # that don't pass limit/offset are unaffected (see test_list_courses
-    # above); this just confirms limit/offset are accepted and bound
-    # without error when a caller does opt in.
     response = client.get(
         "/api/v1/courses?limit=1&offset=1",
         headers=auth_headers(),
     )
-
     assert response.status_code == 200
 
 
 def test_list_courses_rejects_out_of_range_limit():
-    response = client.get(
-        "/api/v1/courses?limit=0",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses?limit=0", headers=auth_headers())
     assert response.status_code == 422
 
-    response = client.get(
-        "/api/v1/courses?limit=201",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses?limit=201", headers=auth_headers())
     assert response.status_code == 422
 
 
@@ -434,10 +393,8 @@ def test_list_term_templates():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     terms = [entry["term"] for entry in data]
-
     assert terms == [
         "Winter Term 1",
         "Winter Term 2",
@@ -457,18 +414,13 @@ def test_list_term_templates():
 
 
 def test_list_term_templates_requires_auth():
-    response = client.get(
-        "/api/v1/courses/term-templates?year=2026"
-    )
+    response = client.get("/api/v1/courses/term-templates?year=2026")
 
     assert response.status_code == 403
 
 
 def test_get_course():
-    response = client.get(
-        "/api/v1/courses/1",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/1", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -492,10 +444,7 @@ def test_update_course():
 
 
 def test_archive_course():
-    response = client.patch(
-        "/api/v1/courses/1/archive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/1/archive", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -503,10 +452,7 @@ def test_archive_course():
 
 
 def test_archive_course_also_archives_course_offerings():
-    response = client.patch(
-        "/api/v1/courses/1/archive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/1/archive", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -514,10 +460,7 @@ def test_archive_course_also_archives_course_offerings():
 
 
 def test_unarchive_course():
-    response = client.patch(
-        "/api/v1/courses/2/unarchive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/2/unarchive", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -528,31 +471,20 @@ def test_unarchive_course():
 def test_unarchive_course_cascades_to_offerings():
     executed_queries.clear()
 
-    response = client.patch(
-        "/api/v1/courses/2/unarchive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/2/unarchive", headers=auth_headers())
 
     assert response.status_code == 200
-
     assert any(
-        "UPDATE course_offering" in query
-        and "status = 'active'" in query
+        "UPDATE course_offering" in query and "status = 'active'" in query
         for query, _args in executed_queries
     )
 
 
 def test_active_course_cannot_be_unarchived():
-    response = client.patch(
-        "/api/v1/courses/1/unarchive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/1/unarchive", headers=auth_headers())
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Active courses cannot be unarchived"
-    )
+    assert response.json()["detail"] == "Active courses cannot be unarchived"
 
 
 def test_create_course_rejects_blank_name():
@@ -582,10 +514,7 @@ def test_create_course_rejects_blank_code():
 
 
 def test_instructor_cannot_view_course_they_do_not_own():
-    response = client.get(
-        "/api/v1/courses/404",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/404", headers=auth_headers())
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Course not found"
@@ -603,20 +532,14 @@ def test_instructor_cannot_update_course_they_do_not_own():
 
 
 def test_instructor_cannot_archive_course_they_do_not_own():
-    response = client.patch(
-        "/api/v1/courses/404/archive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/404/archive", headers=auth_headers())
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Course not found"
 
 
 def test_archived_course_remains_retrievable():
-    response = client.get(
-        "/api/v1/courses/2",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/2", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -625,10 +548,7 @@ def test_archived_course_remains_retrievable():
 
 
 def test_archived_course_remains_visible_in_course_list():
-    response = client.get(
-        "/api/v1/courses",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses", headers=auth_headers())
 
     assert response.status_code == 200
     data = response.json()
@@ -641,29 +561,18 @@ def test_archived_course_cannot_be_updated():
     response = client.patch(
         "/api/v1/courses/2",
         headers=auth_headers(),
-        json={
-            "course_name": "Should Not Update",
-        },
+        json={"course_name": "Should Not Update"},
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Archived courses cannot be modified"
-    )
+    assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
 def test_archived_course_cannot_be_archived_again():
-    response = client.patch(
-        "/api/v1/courses/2/archive",
-        headers=auth_headers(),
-    )
+    response = client.patch("/api/v1/courses/2/archive", headers=auth_headers())
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Archived courses cannot be modified"
-    )
+    assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
 def test_create_course_offering():
@@ -678,7 +587,6 @@ def test_create_course_offering():
     )
 
     assert response.status_code == 201
-
     data = response.json()
     assert data["offering_id"] == 1
     assert data["course_id"] == 1
@@ -700,7 +608,6 @@ def test_create_course_offering_starts_section_at_001_for_new_term_and_year():
     )
 
     assert response.status_code == 201
-
     data = response.json()
     assert data["section"] == "001"
     assert data["term"] == "Summer Term 1"
@@ -720,9 +627,7 @@ def test_create_course_offering_section_is_generated_by_backend():
     )
 
     assert response.status_code == 201
-
-    data = response.json()
-    assert data["section"] == "002"
+    assert response.json()["section"] == "002"
 
 
 def test_get_next_course_offering_section():
@@ -736,10 +641,7 @@ def test_get_next_course_offering_section():
     )
 
     assert response.status_code == 200
-
-    data = response.json()
-
-    assert data == {
+    assert response.json() == {
         "course_id": 1,
         "term": "Winter Term 1",
         "year": 2026,
@@ -758,7 +660,6 @@ def test_get_next_course_offering_section_starts_at_001():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["course_id"] == 1
     assert data["term"] == "Summer Term 1"
@@ -779,22 +680,20 @@ def test_get_next_course_offering_section_rejects_blank_term():
     assert response.status_code == 422
 
 
-def test_update_course_offering_rejects_duplicate_details():
+def test_update_course_offering_does_not_allow_section_change():
     response = client.patch(
         "/api/v1/courses/1/offerings/1",
         headers=auth_headers(),
         json={
-            "section": "001",
-            "term": "Winter Term 1",
-            "year": 2026,
+            "section": "999",
+            "term": "Winter Term 2",
+            "year": 2027,
         },
     )
 
-    assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "A course offering with these details already exists"
-    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["section"] == "001"
 
 
 def test_create_course_offering_rejects_course_id_mismatch():
@@ -809,10 +708,7 @@ def test_create_course_offering_rejects_course_id_mismatch():
     )
 
     assert response.status_code == 400
-    assert (
-        response.json()["detail"]
-        == "course_id in path and body must match"
-    )
+    assert response.json()["detail"] == "course_id in path and body must match"
 
 
 def test_cannot_create_offering_under_course_not_owned_by_instructor():
@@ -831,13 +727,9 @@ def test_cannot_create_offering_under_course_not_owned_by_instructor():
 
 
 def test_list_course_offerings():
-    response = client.get(
-        "/api/v1/courses/1/offerings",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/1/offerings", headers=auth_headers())
 
     assert response.status_code == 200
-
     data = response.json()
     assert len(data) == 2
     assert data[0]["offering_id"] == 1
@@ -845,29 +737,19 @@ def test_list_course_offerings():
 
 
 def test_get_course_offering():
-    response = client.get(
-        "/api/v1/courses/1/offerings/1",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/1/offerings/1", headers=auth_headers())
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["offering_id"] == 1
     assert data["course_id"] == 1
 
 
 def test_get_course_offering_rejects_wrong_parent_course():
-    response = client.get(
-        "/api/v1/courses/1/offerings/3",
-        headers=auth_headers(),
-    )
+    response = client.get("/api/v1/courses/1/offerings/3", headers=auth_headers())
 
     assert response.status_code == 404
-    assert (
-        response.json()["detail"]
-        == "Course offering not found"
-    )
+    assert response.json()["detail"] == "Course offering not found"
 
 
 def test_update_course_offering():
@@ -875,17 +757,15 @@ def test_update_course_offering():
         "/api/v1/courses/1/offerings/1",
         headers=auth_headers(),
         json={
-            "section": "003",
             "term": "Winter Term 2",
             "year": 2027,
         },
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["offering_id"] == 1
-    assert data["section"] == "003"
+    assert data["section"] == "001"
     assert data["term"] == "Winter Term 2"
     assert data["year"] == 2027
     assert data["status"] == "active"
@@ -953,7 +833,6 @@ def test_archive_course_offering():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["offering_id"] == 1
     assert data["status"] == "archived"
@@ -966,7 +845,6 @@ def test_unarchive_course_offering():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["offering_id"] == 2
     assert data["status"] == "active"
@@ -979,10 +857,7 @@ def test_active_course_offering_cannot_be_unarchived():
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Active course offerings cannot be unarchived"
-    )
+    assert response.json()["detail"] == "Active course offerings cannot be unarchived"
 
 
 def test_archived_course_offering_remains_retrievable():
@@ -992,7 +867,6 @@ def test_archived_course_offering_remains_retrievable():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert data["offering_id"] == 2
     assert data["status"] == "archived"
@@ -1005,7 +879,6 @@ def test_archived_course_offering_remains_visible_in_offering_list():
     )
 
     assert response.status_code == 200
-
     data = response.json()
     assert len(data) == 2
     assert data[1]["offering_id"] == 2
@@ -1016,16 +889,11 @@ def test_archived_course_offering_cannot_be_updated():
     response = client.patch(
         "/api/v1/courses/1/offerings/2",
         headers=auth_headers(),
-        json={
-            "section": "003",
-        },
+        json={"term": "Summer Term 1"},
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Archived course offerings cannot be modified"
-    )
+    assert response.json()["detail"] == "Archived course offerings cannot be modified"
 
 
 def test_archived_course_offering_cannot_be_archived_again():
@@ -1035,10 +903,7 @@ def test_archived_course_offering_cannot_be_archived_again():
     )
 
     assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "Archived course offerings cannot be modified"
-    )
+    assert response.json()["detail"] == "Archived course offerings cannot be modified"
 
 
 def test_admin_cannot_create_course():
