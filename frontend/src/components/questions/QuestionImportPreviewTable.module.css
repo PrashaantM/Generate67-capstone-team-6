@@ -160,20 +160,24 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: var(--danger);
-  font-size: 0.85rem;
-  font-weight: 700;
+  color: var(--red-h);
+  font-size: 0.95rem;
+  font-weight: 800;
   line-height: 1;
   cursor: pointer;
 }
 
 .skipToggle:hover:not(:disabled) {
-  border-color: var(--danger);
+  border-color: var(--red);
 }
 
 .skipToggleOn {
-  border-color: var(--danger);
+  border-color: var(--red);
   background: var(--red-light);
+  /* One step past --red-h. Mixed toward --text rather than hard-coded black
+     so it deepens in light mode and lightens in dark mode -- both directions
+     being "more contrast against the page". */
+  color: color-mix(in srgb, var(--red-h) 78%, var(--text));
 }
 
 .skipToggle:disabled {

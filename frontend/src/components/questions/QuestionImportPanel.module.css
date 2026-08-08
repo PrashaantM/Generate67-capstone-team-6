@@ -373,7 +373,7 @@
   padding: 0.5rem 0.6rem;
   font: inherit;
   font-weight: 400;
-  color: var(--text-1);
+  color: var(--text);
 }
 
 /* Bank name, Course, and Difficulty sit on one line above the preview,
@@ -425,19 +425,19 @@
 
 .error {
   margin: 0;
-  color: var(--danger);
+  color: var(--red);
   font-size: 0.8rem;
   font-weight: 400;
 }
 
 .readyMessage {
   margin: 0;
-  color: var(--success, var(--text-2));
+  color: var(--green);
   font-size: 0.85rem;
 }
 
 .structuralErrorMessage {
   margin: 0;
-  color: var(--danger);
+  color: var(--red);
   font-size: 0.85rem;
 }

@@ -84,7 +84,7 @@
    select now, not centered across a full-width row. */
 .courseRequiredHint {
   margin: 0;
-  color: var(--danger);
+  color: var(--red);
   font-size: 0.8rem;
   font-weight: 400;
 }
