@@ -124,54 +124,6 @@
   color: var(--text-2);
 }
 
-/* Narrow column so it sits beside cardMain on one row instead of forcing
-   the whole card onto an extra line. */
-.cardFooter {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  flex-shrink: 0;
-  width: 118px;
-  padding: 8px 14px 8px 0;
-}
-
-.overrideControls {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.overrideToggle {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  font-family: var(--font);
-  font-size: 0.66rem;
-  font-weight: 600;
-  padding: 3px 8px;
-  cursor: pointer;
-  white-space: nowrap;
-  text-align: center;
-}
-.overrideToggle:hover {
-  background: var(--surface-hover);
-}
-.overrideTogglePurple {
-  border-color: var(--status-completed-text);
-  color: var(--status-completed-text);
-}
-.overrideTogglePurple:hover {
-  background: var(--status-completed-bg);
-}
-
-.overrideTogglePurpleActive {
-  border-color: var(--status-completed-text);
-  background: var(--status-completed-bg);
-  color: var(--status-completed-text);
-}
-
 .muted {
   color: var(--text-3);
   font-size: 0.85rem;

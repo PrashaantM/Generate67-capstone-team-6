@@ -58,7 +58,7 @@ $headers = @{ Authorization = "Bearer $($login.access_token)" }
 
 if ($ExamId -le 0) {
     $candidateResponse = Invoke-WorkflowApi `
-        -Uri "$api/exams?status=completed&limit=200" `
+        -Uri "$api/exams?status=ready&limit=200" `
         -Headers $headers
     $candidates = @(Get-ExamListItems $candidateResponse | Sort-Object -Property @{Expression={ if ($_.created_at) { [datetime]$_.created_at } elseif ($_.exam_id) { [int]$_.exam_id } else { [datetime]::MinValue } }} -Descending)
 
@@ -78,13 +78,13 @@ if ($ExamId -le 0) {
     }
 
     if ($ExamId -le 0) {
-        throw "No completed exam with generated variants and a non-empty roster was found. Supply -ExamId after completing an exam."
+        throw "No ready exam with generated variants and a non-empty roster was found. Supply -ExamId after finalizing an exam."
     }
 }
 
 $exam = Invoke-WorkflowApi -Uri "$api/exams/$ExamId" -Headers $headers
-if ($exam.status -notin @("finalized", "completed", "analytics_available")) {
-    throw "Exam $ExamId has status '$($exam.status)'. Results require a finalized, completed, or analytics_available exam."
+if ($exam.status -notin @("ready", "analytics_available")) {
+    throw "Exam $ExamId has status '$($exam.status)'. Results require a ready or analytics_available exam."
 }
 
 $rosterResponse = Invoke-WorkflowApi `

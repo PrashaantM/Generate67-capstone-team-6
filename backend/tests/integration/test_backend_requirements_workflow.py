@@ -15,10 +15,7 @@ from __future__ import annotations
 import uuid
 
 from tests.integration.conftest import auth_headers
-from tests.integration.test_variant_generation import (
-    _advance_exam_to_completed,
-    _generate_variants_and_wait,
-)
+from tests.integration.test_variant_generation import _generate_variants_and_wait
 
 
 def _assert_response(response, expected_status: int):
@@ -445,16 +442,16 @@ def test_complete_backend_requirements_workflow(
         )
         premature_body = _assert_response(premature_generation, 400)
         assert premature_body["detail"] == (
-            "Variants can only be generated for finalized exams"
+            "Variants can only be generated for ready exams"
         )
 
         finalize_response = api_client.patch(
             f"/api/v1/exams/{exam_id}",
             headers=owner_headers,
-            json={"status": "finalized"},
+            json={"status": "ready"},
         )
         finalized_exam = _assert_response(finalize_response, 200)
-        assert finalized_exam["status"] == "finalized"
+        assert finalized_exam["status"] == "ready"
 
         # Finalization must freeze structural exam-question mutation.
         frozen_structure_response = api_client.patch(
@@ -506,8 +503,6 @@ def test_complete_backend_requirements_workflow(
         )
 
         assert set(correct_labels) == {"1", "2"}
-
-        _advance_exam_to_completed(api_client, owner_headers, exam_id)
 
         # ------------------------------------------------------------------
         # A failed upload preserves one failed history row while rolling back

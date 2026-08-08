@@ -93,21 +93,9 @@ def _finalize_exam(api_client, headers, exam_id: int):
   response = api_client.patch(
     f"/api/v1/exams/{exam_id}",
     headers=headers,
-    json={"status": "finalized"},
+    json={"status": "ready"},
   )
   assert response.status_code == 200, response.text
-
-
-def _advance_exam_to_completed(api_client, headers, exam_id: int):
-  """Results uploads are only accepted for completed/analytics_available
-  exams, so tests that upload results after generating variants need to mark
-  the (already finalized, already variant-generated) exam completed first."""
-  completed_response = api_client.patch(
-    f"/api/v1/exams/{exam_id}",
-    headers=headers,
-    json={"status": "completed"},
-  )
-  assert completed_response.status_code == 200, completed_response.text
 
 
 def _seed_finalized_exam_with_questions(
@@ -188,7 +176,7 @@ def test_generate_variants_rejects_draft_exam(api_client, db_connection, instruc
   )
 
   assert response.status_code == 400
-  assert "finalized" in response.json()["detail"].lower()
+  assert "ready" in response.json()["detail"].lower()
 
 
 def test_generate_variants_appends_new_generation(api_client, db_connection, instructor_user, offering_id):
@@ -366,11 +354,11 @@ def test_generate_variants_rejects_exam_without_questions(
   exam = create_exam_via_api(api_client, headers, offering_id, "Empty Exam")
 
   # The public finalization API correctly blocks empty exams. Seed a legacy or
-  # inconsistent finalized row directly so generation's defensive guard is
+  # inconsistent ready row directly so generation's defensive guard is
   # still exercised without weakening the finalization invariant.
   with db_connection.cursor() as cursor:
     cursor.execute(
-      "UPDATE exam SET status = 'finalized' WHERE exam_id = %s",
+      "UPDATE exam SET status = 'ready' WHERE exam_id = %s",
       (exam["exam_id"],),
     )
   db_connection.commit()

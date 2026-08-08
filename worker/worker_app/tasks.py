@@ -142,7 +142,7 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
     try:
         from app.services.audit_log import write_audit_log
         from app.services.variant_generation import (
-            ExamNotFinalizedError,
+            ExamNotReadyError,
             NoExamQuestionsError,
             VariantRegenerationBlockedError,
             generate_variants_for_exam,
@@ -251,7 +251,7 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
                 job_id,
             )
         except (
-            ExamNotFinalizedError,
+            ExamNotReadyError,
             NoExamQuestionsError,
             VariantRegenerationBlockedError,
             ValueError,

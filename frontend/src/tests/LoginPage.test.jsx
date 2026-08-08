@@ -50,21 +50,21 @@ it('password field renders', () => {
 
 it('submit button renders', () => {
   renderLoginPage()
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 // --- validation ---
 
 it('validation prevents empty email submission', async () => {
   renderLoginPage()
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   expect(await screen.findByText('Email is required')).toBeInTheDocument()
 })
 
 it('validation prevents empty password submission', async () => {
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@test.com' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   expect(await screen.findByText('Password is required')).toBeInTheDocument()
 })
 
@@ -75,7 +75,7 @@ it('login succeeds with valid credentials', async () => {
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/dashboard'))
 })
 
@@ -84,7 +84,7 @@ it('login fails with invalid credentials', async () => {
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bad@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   expect(await screen.findByText('Invalid email or password')).toBeInTheDocument()
 })
 
@@ -93,7 +93,7 @@ it('validation error shows form validation message', async () => {
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'notvalid' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   expect(await screen.findByText('Please enter a valid email address and password.')).toBeInTheDocument()
 })
 
@@ -102,7 +102,7 @@ it('server errors display error message', async () => {
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   expect(await screen.findByText('Server error. Please try again.')).toBeInTheDocument()
 })
 
@@ -126,7 +126,7 @@ it('login passes rememberMe through to persist the session', async () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'Remember me' }))
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
-  fireEvent.submit(screen.getByRole('button', { name: 'Sign In' }).closest('form'))
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   await waitFor(() => expect(localStorage.getItem('token')).toBe('jwt'))
   expect(sessionStorage.getItem('token')).toBeNull()
 })

@@ -202,7 +202,7 @@ class TestGenerateExamVariantsWorkerTask:
             ],
             exams={
                 10: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 2,
                     "exam_title": "Midterm",
                 }
@@ -250,7 +250,7 @@ class TestGenerateExamVariantsWorkerTask:
             ],
             exams={
                 20: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 3,
                     "exam_title": "Final",
                 }
@@ -298,12 +298,12 @@ class TestGenerateExamVariantsWorkerTask:
             ],
             exams={
                 30: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 2,
                     "exam_title": "No Questions Exam",
                 },
                 10: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 2,
                     "exam_title": "Midterm",
                 },
@@ -361,7 +361,7 @@ class TestGenerateExamVariantsWorkerTask:
             ],
             exams={
                 10: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 2,
                     "exam_title": "Midterm",
                 }
@@ -410,7 +410,7 @@ class TestGenerateExamVariantsWorkerTask:
             ],
             exams={
                 10: {
-                    "status": "finalized",
+                    "status": "ready",
                     "created_by_user_id": 2,
                     "exam_title": "Midterm",
                 }

@@ -301,21 +301,6 @@ def test_update_exam_rejects_bundled_edits_smuggled_in_with_archiving(client):
     assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
-def test_draft_exam_cannot_skip_to_completed(client):
-    mock_db = _make_mock_db()
-    mock_db.fetchrow.return_value = _sample_exam_row(1)
-
-    with db_override(mock_db):
-        response = client.patch(
-            "/api/v1/exams/1",
-            headers=auth_headers(),
-            json={"status": "completed"},
-        )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Draft exams can only move to finalized or archived"
-
-
 def test_draft_exam_cannot_skip_to_analytics_available(client):
     mock_db = _make_mock_db()
     mock_db.fetchrow.return_value = _sample_exam_row(1)
@@ -576,7 +561,7 @@ def test_draft_exam_cannot_be_finalized_without_questions(client):
         response = client.patch(
             "/api/v1/exams/1",
             headers=auth_headers(),
-            json={"status": "finalized"},
+            json={"status": "ready"},
         )
 
     assert response.status_code == 409
@@ -604,7 +589,7 @@ def test_draft_exam_cannot_be_finalized_with_invalid_question_order(client):
         response = client.patch(
             "/api/v1/exams/1",
             headers=auth_headers(),
-            json={"status": "finalized"},
+            json={"status": "ready"},
         )
 
     assert response.status_code == 409
@@ -631,7 +616,7 @@ def test_draft_exam_cannot_be_finalized_when_total_marks_do_not_match(client):
         response = client.patch(
             "/api/v1/exams/1",
             headers=auth_headers(),
-            json={"status": "finalized"},
+            json={"status": "ready"},
         )
 
     assert response.status_code == 409
@@ -643,7 +628,7 @@ def test_draft_exam_cannot_be_finalized_when_total_marks_do_not_match(client):
 
 def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
     finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
+    finalized["status"] = "ready"
 
     mock_db = _make_mock_db()
     mock_db.fetchrow.side_effect = [
@@ -663,16 +648,16 @@ def test_draft_exam_can_be_finalized_when_questions_are_valid(client):
         response = client.patch(
             "/api/v1/exams/1",
             headers=auth_headers(),
-            json={"status": "finalized"},
+            json={"status": "ready"},
         )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "finalized"
+    assert response.json()["status"] == "ready"
 
 
 def test_draft_exam_can_correct_total_marks_while_finalizing(client):
     finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
+    finalized["status"] = "ready"
     finalized["total_marks"] = 90.0
 
     mock_db = _make_mock_db()
@@ -693,18 +678,18 @@ def test_draft_exam_can_correct_total_marks_while_finalizing(client):
         response = client.patch(
             "/api/v1/exams/1",
             headers=auth_headers(),
-            json={"status": "finalized", "total_marks": 90},
+            json={"status": "ready", "total_marks": 90},
         )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "finalized"
+    assert response.json()["status"] == "ready"
     assert response.json()["total_marks"] == 90.0
 
 
-def test_finalized_exam_cannot_be_structurally_updated(client):
+def test_ready_exam_cannot_be_structurally_updated(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
+    finalized["status"] = "ready"
     mock_db.fetchrow.return_value = finalized
 
     with db_override(mock_db):
@@ -716,14 +701,14 @@ def test_finalized_exam_cannot_be_structurally_updated(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "Finalized exams cannot be structurally modified"
+        "Ready exams cannot be structurally modified"
     )
 
 
-def test_finalized_exam_can_be_archived(client):
+def test_ready_exam_can_be_archived(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
+    finalized["status"] = "ready"
 
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
@@ -739,48 +724,6 @@ def test_finalized_exam_can_be_archived(client):
 
     assert response.status_code == 200
     assert response.json()["status"] == "archived"
-
-
-def test_finalized_exam_can_be_marked_completed_with_at_least_one_variant(client):
-    mock_db = _make_mock_db()
-    finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
-
-    completed = _sample_exam_row(1)
-    completed["status"] = "completed"
-
-    mock_db.fetchrow.side_effect = [finalized, completed]
-    mock_db.fetchval.return_value = 1
-
-    with db_override(mock_db):
-        response = client.patch(
-            "/api/v1/exams/1",
-            headers=auth_headers(),
-            json={"status": "completed"},
-        )
-
-    assert response.status_code == 200
-    assert response.json()["status"] == "completed"
-
-
-def test_finalized_exam_cannot_be_marked_completed_without_variants(client):
-    mock_db = _make_mock_db()
-    finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
-    mock_db.fetchrow.return_value = finalized
-    mock_db.fetchval.return_value = 0
-
-    with db_override(mock_db):
-        response = client.patch(
-            "/api/v1/exams/1",
-            headers=auth_headers(),
-            json={"status": "completed"},
-        )
-
-    assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Exam cannot be marked complete: generate at least one variant first."
-    )
 
 
 def test_archived_exam_cannot_be_updated(client):
@@ -806,7 +749,7 @@ class _LockedExamDB:
     the transaction blocks a concurrent caller on a real `asyncio.Lock`
     until the holder commits, so a second request's locked read genuinely
     observes whatever the first request just wrote -- reproducing the
-    finalized -> archived / finalized -> completed race the lock closes."""
+    concurrent ready -> archived race the lock closes."""
 
     def __init__(self, exam_row):
         self.exam = dict(exam_row)
@@ -844,32 +787,32 @@ class _LockedExamDB:
         return None
 
 
-async def test_update_exam_concurrent_archive_and_complete_do_not_race():
+async def test_update_exam_concurrent_archive_requests_do_not_race():
     """Regression test for the update_exam race the `FOR UPDATE OF e` lock
-    fixes: one request archives a finalized exam while another concurrently
-    tries to mark it completed. Without the lock, the completion request
-    could read the pre-archive "finalized" snapshot and overwrite the
-    archive; with it, the completion request's locked read must observe the
-    committed archive and reject instead."""
+    fixes: two requests concurrently try to archive the same ready exam.
+    Without the lock, the second request could read the pre-archive "ready"
+    snapshot and redundantly re-apply its own archive/previous_status
+    write; with it, the second request's locked read must observe the
+    already-committed archive and reject instead."""
     exam_row = _sample_exam_row(1)
-    exam_row["status"] = "finalized"
+    exam_row["status"] = "ready"
     db = _LockedExamDB(exam_row)
     current_user = {"sub": "1", "role": "instructor"}
 
-    archive_result, complete_result = await asyncio.gather(
+    first_result, second_result = await asyncio.gather(
         update_exam(1, ExamUpdate(status="archived"), current_user, db),
-        update_exam(1, ExamUpdate(status="completed"), current_user, db),
+        update_exam(1, ExamUpdate(status="archived"), current_user, db),
         return_exceptions=True,
     )
 
-    assert not isinstance(archive_result, Exception)
-    assert archive_result["status"] == "archived"
+    assert not isinstance(first_result, Exception)
+    assert first_result["status"] == "archived"
 
-    assert isinstance(complete_result, HTTPException)
-    assert complete_result.status_code == 409
-    assert complete_result.detail == "Archived exams cannot be modified"
+    assert isinstance(second_result, HTTPException)
+    assert second_result.status_code == 409
+    assert second_result.detail == "Archived exams cannot be modified"
 
-    # The archive wins outright -- no stale completion overwrites it.
+    # The first archive wins outright -- no stale second request overwrites it.
     assert db.exam["status"] == "archived"
 
 
@@ -915,7 +858,7 @@ class _LockedDeleteDB:
 
 async def test_delete_exam_concurrent_with_unarchive_does_not_delete_restored_exam():
     """Regression test for the delete_exam race the transaction + row lock
-    fixes: one request unarchives an exam (restoring it to "finalized")
+    fixes: one request unarchives an exam (restoring it to "ready")
     while another concurrently tries to permanently delete it. Without the
     lock, delete's status check and its DELETE statement are two independent
     unlocked reads/writes, so the delete could still fire after the
@@ -924,7 +867,7 @@ async def test_delete_exam_concurrent_with_unarchive_does_not_delete_restored_ex
     instead."""
     exam_row = _sample_exam_row(1)
     exam_row["status"] = "archived"
-    exam_row["previous_status"] = "finalized"
+    exam_row["previous_status"] = "ready"
     db = _LockedDeleteDB(exam_row)
     current_user = {"sub": "1", "role": "instructor"}
 
@@ -935,7 +878,7 @@ async def test_delete_exam_concurrent_with_unarchive_does_not_delete_restored_ex
     )
 
     assert not isinstance(unarchive_result, Exception)
-    assert unarchive_result["status"] == "finalized"
+    assert unarchive_result["status"] == "ready"
 
     assert isinstance(delete_result, HTTPException)
     assert delete_result.status_code == 409
@@ -943,16 +886,16 @@ async def test_delete_exam_concurrent_with_unarchive_does_not_delete_restored_ex
 
     # The restored exam survives -- no stale delete removes it.
     assert db.exam is not None
-    assert db.exam["status"] == "finalized"
+    assert db.exam["status"] == "ready"
 
 
 def test_unarchive_restores_previous_status(client):
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
-    archived["previous_status"] = "finalized"
+    archived["previous_status"] = "ready"
 
     restored = _sample_exam_row(1)
-    restored["status"] = "finalized"
+    restored["status"] = "ready"
 
     mock_db = _make_mock_db()
     mock_db.fetchrow.side_effect = [archived, None, restored]
@@ -961,7 +904,7 @@ def test_unarchive_restores_previous_status(client):
         response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
 
     assert response.status_code == 200
-    assert response.json()["status"] == "finalized"
+    assert response.json()["status"] == "ready"
 
 
 def test_unarchive_rejects_archived_course(client):
@@ -970,7 +913,7 @@ def test_unarchive_rejects_archived_course(client):
     the same way every other management action on the exam already is."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
-    archived["previous_status"] = "finalized"
+    archived["previous_status"] = "ready"
     archived["course_status"] = "archived"
 
     mock_db = _make_mock_db()
@@ -989,7 +932,7 @@ def test_unarchive_rejects_archived_offering(client):
     must still be blocked, mirroring the archived-course check."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
-    archived["previous_status"] = "finalized"
+    archived["previous_status"] = "ready"
     archived["offering_status"] = "archived"
 
     mock_db = _make_mock_db()
@@ -1005,7 +948,7 @@ def test_unarchive_rejects_archived_offering(client):
 def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
-    archived["previous_status"] = "finalized"
+    archived["previous_status"] = "ready"
 
     title_conflict = {"exam_id": 2}
 
@@ -1065,7 +1008,7 @@ def test_delete_archived_exam_with_student_assignments_is_rejected(client):
 def test_delete_rejects_non_draft_non_archived_exam(client):
     mock_db = _make_mock_db()
     finalized = _sample_exam_row(1)
-    finalized["status"] = "finalized"
+    finalized["status"] = "ready"
     mock_db.fetchrow.return_value = finalized
 
     with db_override(mock_db):
@@ -1123,7 +1066,7 @@ def test_list_exams_supports_bounded_pagination(client):
 
     with db_override(mock_db):
         response = client.get(
-            "/api/v1/exams?status=finalized&limit=25&offset=50",
+            "/api/v1/exams?status=ready&limit=25&offset=50",
             headers=auth_headers(),
         )
 
@@ -1133,7 +1076,7 @@ def test_list_exams_supports_bounded_pagination(client):
     query, *args = mock_db.fetch.await_args.args
     assert "LIMIT COALESCE($5::int" in query
     assert "OFFSET $6::int" in query
-    assert args == [1, "finalized", None, None, 25, 50]
+    assert args == [1, "ready", None, None, 25, 50]
 
 
 def test_list_exams_rejects_limit_above_maximum(client):
@@ -1420,7 +1363,7 @@ class _VariantCopyFakeDb:
     (bridging old->new rows via variant_label / question_number) instead of
     per-row round trips, so this fake replicates those joins in Python."""
 
-    def __init__(self, source_status="completed"):
+    def __init__(self, source_status="ready"):
         self.source_status = source_status
         self.next_exam_question_id = 100
         self.next_variant_id = 200
@@ -1583,8 +1526,8 @@ class _VariantCopyFakeDb:
         return None
 
 
-def test_duplicate_copies_variants_with_remapped_ids_when_keep_variants_and_completed(client):
-    fake_db = _VariantCopyFakeDb(source_status="completed")
+def test_duplicate_copies_variants_with_remapped_ids_when_keep_variants_and_ready(client):
+    fake_db = _VariantCopyFakeDb(source_status="ready")
 
     with db_override(fake_db):
         response = client.post(
@@ -1611,8 +1554,8 @@ def test_duplicate_copies_variants_with_remapped_ids_when_keep_variants_and_comp
         assert option["variant_question_id"] == new_variant_question["variant_question_id"]
 
 
-def test_duplicate_skips_variants_when_keep_variants_true_but_source_not_completed(client):
-    fake_db = _VariantCopyFakeDb(source_status="finalized")
+def test_duplicate_skips_variants_when_keep_variants_true_but_source_still_draft(client):
+    fake_db = _VariantCopyFakeDb(source_status="draft")
 
     with db_override(fake_db):
         response = client.post(
@@ -1627,7 +1570,7 @@ def test_duplicate_skips_variants_when_keep_variants_true_but_source_not_complet
 
 
 def test_duplicate_skips_variants_by_default(client):
-    fake_db = _VariantCopyFakeDb(source_status="completed")
+    fake_db = _VariantCopyFakeDb(source_status="ready")
 
     with db_override(fake_db):
         response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())

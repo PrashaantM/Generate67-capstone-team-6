@@ -1249,7 +1249,6 @@ export default function QuestionBanksOverview () {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          <p>Search, filter, and manage question banks across your active courses.</p>
           {activeTab === 'mine' && (
             <div className={ws.headerActions}>
               <button

@@ -38,7 +38,7 @@ class FakePool:
             ]
         if "FROM exam" in query:
             return [
-                {"exam_id": 1, "exam_title": "Midterm 1", "exam_date": "2026-08-01", "status": "finalized"},
+                {"exam_id": 1, "exam_title": "Midterm 1", "exam_date": "2026-08-01", "status": "ready"},
             ]
         return []
 
@@ -148,7 +148,7 @@ def test_dashboard_returns_upcoming_exams_list():
     exams = response.json()["upcoming_exams"]
     assert len(exams) == 1
     assert exams[0]["exam_title"] == "Midterm 1"
-    assert exams[0]["status"] == "finalized"
+    assert exams[0]["status"] == "ready"
 
 
 # Tests for empty state
@@ -211,7 +211,7 @@ _FAKE_EXAMS = [
         "exam_id": 1,
         "exam_title": "Midterm",
         "exam_date": TODAY,
-        "db_status": "finalized",
+        "db_status": "ready",
         "offering_id": 10,
         "created_at": datetime.datetime(2026, 1, 1, 0, 0, tzinfo=datetime.timezone.utc),
     },

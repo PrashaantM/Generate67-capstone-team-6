@@ -65,7 +65,7 @@ def _finalize_exam(api_client, headers, exam_id: int):
     response = api_client.patch(
         f"/api/v1/exams/{exam_id}",
         headers=headers,
-        json={"status": "finalized"},
+        json={"status": "ready"},
     )
     assert response.status_code == 200, response.text
 

@@ -19,7 +19,7 @@ from app.services.variant_shuffle import (
 )
 
 
-class ExamNotFinalizedError(ValueError):
+class ExamNotReadyError(ValueError):
     pass
 
 
@@ -270,8 +270,8 @@ async def generate_variants_for_exam(
     if exam_row is None:
         raise LookupError("Exam not found")
 
-    if exam_row["status"] != "finalized":
-        raise ExamNotFinalizedError("Variants can only be generated for finalized exams")
+    if exam_row["status"] != "ready":
+        raise ExamNotReadyError("Variants can only be generated for ready exams")
 
     if user_id is None:
         user_id = exam_row["created_by_user_id"]

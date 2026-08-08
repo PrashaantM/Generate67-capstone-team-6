@@ -9,11 +9,10 @@ import styles from '../components/common/StatusBadge.module.css'
 describe('StatusBadge', () => {
   it.each([
     ['draft', 'Draft', styles.draft],
-    ['finalized', 'Finalized', styles.finalized],
-    ['completed', 'Completed', styles.completed],
+    ['ready', 'Ready', styles.ready],
     ['analytics_available', 'Analytics Available', styles.results],
     ['archived', 'Archived', styles.archived],
-    ['active', 'Active', styles.finalized],
+    ['active', 'Active', styles.ready],
     ['failed', 'Failed', styles.failed],
   ])('renders the %s status with its own label and color', (status, label, className) => {
     render(<StatusBadge status={status} />)

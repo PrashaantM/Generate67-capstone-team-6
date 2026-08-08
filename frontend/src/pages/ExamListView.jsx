@@ -18,8 +18,6 @@ import Tooltip from '../components/common/Tooltip'
 import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
 import ContextMenu from '../components/common/ContextMenu'
-import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
-import useExamCompletion from '../hooks/useExamCompletion'
 
 function formatOfferingLabel (offering) {
   const courseLabel = offering.course_code || offering.course_name || `Course #${offering.course_id}`
@@ -77,7 +75,6 @@ export default function ExamListView () {
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const [examsOpen, setExamsOpen] = useState(true)
 
   const [createMenuOpen, setCreateMenuOpen] = useState(false)
@@ -155,8 +152,7 @@ export default function ExamListView () {
       {
         total: 0,
         draft: 0,
-        finalized: 0,
-        completed: 0,
+        ready: 0,
         analytics_available: 0,
         archived: 0,
       }
@@ -375,15 +371,6 @@ export default function ExamListView () {
     anchorIndexRef.current = null
   }
 
-  function handleUploadResults (exam) {
-    navigate(`/exams/${exam.exam_id}/results/upload`, {
-      state: {
-        examTitle: exam.exam_title,
-        uploadOrigin: 'exam-list',
-      },
-    })
-  }
-
   async function handleRemoveResults(exam) {
     if (savingRef.current) return
 
@@ -486,7 +473,7 @@ export default function ExamListView () {
   }
 
   function handleDuplicateClick (exam) {
-    if (exam.status === 'completed' || exam.status === 'analytics_available') {
+    if (exam.status === 'ready' || exam.status === 'analytics_available') {
       setDuplicateDialogExam(exam)
       return
     }
@@ -500,43 +487,25 @@ export default function ExamListView () {
     handleDuplicate(exam.exam_id, keepVariants)
   }
 
-  async function handleFinalize (examId) {
+  async function handleMarkReady (examId) {
     if (saving) return
-    if (!window.confirm('Finalize this exam? Its questions, order, and marks will be locked.')) return
+    if (!window.confirm('Mark this exam as ready? Its questions, order, and marks will be locked.')) return
 
     setSaving(true)
     setError('')
     setSuccess('')
 
     try {
-      await updateExam(examId, { status: 'finalized' })
-      setSuccess('Exam finalized.')
+      await updateExam(examId, { status: 'ready' })
+      setSuccess('Exam marked as ready.')
       await loadExams()
     } catch (requestError) {
       setError(
         getErrorMessage(
           requestError,
-          'Unable to finalize this exam. Open Exam Details to check its questions, marks, and order first.'
+          'Unable to mark this exam as ready. Open Exam Details to check its questions, marks, and order first.'
         )
       )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleExamComplete (exam) {
-    if (saving) return
-    setSaving(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const updated = await completeExam(exam)
-      if (!updated) return
-      setSuccess('Exam marked complete.')
-      await loadExams()
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Unable to mark this exam complete. Please try again.'))
     } finally {
       setSaving(false)
     }
@@ -610,11 +579,7 @@ export default function ExamListView () {
       )}
       <div className={styles.header}>
         <div>
-          <p className={styles.eyebrow}>Exam Management</p>
           <h1>Manage Exams</h1>
-          <p className={styles.description}>
-            Open Exam Details for draft exams and manage existing exams.
-          </p>
         </div>
 
         <div className={styles.headerActions}>
@@ -711,8 +676,7 @@ export default function ExamListView () {
                 </button>
                 {[
                   ['draft', 'draft'],
-                  ['finalized', 'finalized'],
-                  ['completed', 'completed'],
+                  ['ready', 'ready'],
                   ['analytics_available', 'analytics available'],
                 ].map(([statusKey, label]) => (
                   <button
@@ -752,8 +716,7 @@ export default function ExamListView () {
                 >
                   <option value="all">All</option>
                   <option value="draft">Draft</option>
-                  <option value="finalized">Finalized</option>
-                  <option value="completed">Completed</option>
+                  <option value="ready">Ready</option>
                   <option value="analytics_available">Analytics Available</option>
                   <option value="archived">Archived</option>
                 </select>
@@ -925,9 +888,9 @@ export default function ExamListView () {
                               <>
                                 <IconButton
                                   icon="finalize"
-                                  label="Finalize"
+                                  label="Mark as ready"
                                   disabled={saving}
-                                  onClick={() => handleFinalize(exam.exam_id)}
+                                  onClick={() => handleMarkReady(exam.exam_id)}
                                 />
                                 <IconButton
                                   icon="duplicate"
@@ -944,52 +907,13 @@ export default function ExamListView () {
                                 />
                               </>
                             )}
-                            {exam.status === 'finalized' && (
+                            {exam.status === 'ready' && (
                               <>
-                                <IconButton
-                                  icon="export"
-                                  label="Export Exam"
-                                  to={`/exports?examId=${exam.exam_id}`}
-                                />
-                                <IconButton
-                                  icon="finalize"
-                                  label="Exam Complete"
-                                  disabled={saving}
-                                  onClick={() => handleExamComplete(exam)}
-                                />
                                 <IconButton
                                   icon="duplicate"
                                   label="Duplicate"
                                   disabled={saving}
                                   onClick={() => handleDuplicateClick(exam)}
-                                />
-                                <IconButton
-                                  icon="archive"
-                                  label="Archive"
-                                  danger
-                                  disabled={saving}
-                                  onClick={() => handleArchive(exam.exam_id)}
-                                />
-                              </>
-                            )}
-                            {exam.status === 'completed' && (
-                              <>
-                                <IconButton
-                                  icon="export"
-                                  label="Export Exam"
-                                  to={`/exports?examId=${exam.exam_id}`}
-                                />
-                                <IconButton
-                                  icon="duplicate"
-                                  label="Duplicate"
-                                  disabled={saving}
-                                  onClick={() => handleDuplicateClick(exam)}
-                                />
-                                <IconButton
-                                  icon="upload"
-                                  label="Upload Results"
-                                  disabled={saving}
-                                  onClick={() => handleUploadResults(exam)}
                                 />
                                 <IconButton
                                   icon="archive"
@@ -1002,11 +926,6 @@ export default function ExamListView () {
                             )}
                             {exam.status === 'analytics_available' && (
                             <>
-                              <IconButton
-                                icon="export"
-                                label="Export Exam"
-                                to={`/exports?examId=${exam.exam_id}`}
-                              />
                               <IconButton
                                 icon="duplicate"
                                 label="Duplicate"
@@ -1046,11 +965,6 @@ export default function ExamListView () {
         )}
       </section>
 
-      <ExamCompletionBlockedModal
-        exam={completionBlockedExam}
-        onClose={closeCompletionBlocked}
-        onOpenExam={(examId) => navigate(`/exams/${examId}`)}
-      />
       <Modal
         open={Boolean(duplicateDialogExam)}
         onClose={() => setDuplicateDialogExam(null)}
@@ -1069,7 +983,16 @@ export default function ExamListView () {
           </>
         }
       >
-        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
+        <p>
+          This creates a new draft copy of "{duplicateDialogExam?.exam_title}".
+          The original exam and its variants are not changed either way.
+        </p>
+        <p>
+          <strong>Keep Variants</strong> copies this exam's already-generated variants onto
+          the new draft, so it starts out with the same variants already attached.{' '}
+          <strong>Discard Variants</strong> starts the new draft with no variants — you'll
+          generate new ones for it once it's ready again.
+        </p>
         {duplicateDialogExam?.status === 'analytics_available' && (
           <p className={styles.warning}>
             Analytics and imported results will not carry over to the duplicate.

@@ -582,10 +582,7 @@ export default function QuestionForm ({
         // saveAttempted validation error), and must not be the element
         // handleSave's scroll-to-first-error effect latches onto.
         <p className={styles.examLockedBanner} role="status">
-          Used in {examCoverageCount} exam{examCoverageCount === 1 ? '' : 's'} —
-          question text, question type, and answer options can no longer be
-          changed. Difficulty, points, feedback, labels, and status can still
-          be edited.
+          Used in {examCoverageCount} exam{examCoverageCount === 1 ? '' : 's'}. Question content is locked; other settings remain editable.
         </p>
       )}
 
@@ -676,19 +673,8 @@ export default function QuestionForm ({
                 <option value="ma">Multi-select</option>
                 <option value="tf">True / False</option>
                 <option value="short_answer">Short answer</option>
-                <option value="cloze">Cloze / fill-in-the-blank</option>
+                <option value="cloze">Fill In The Blank</option>
               </select>
-              {isFillIn && (
-                <p className={styles.helpText}>
-                  Stored in the question bank now. Paper/OMR exam construction
-                  stays MC-only until typed grading ships.
-                </p>
-              )}
-              {questionType === 'tf' && (
-                <p className={styles.helpText}>
-                  True/False options are fixed. Mark the correct statement below.
-                </p>
-              )}
               {questionType === 'ma' && (
                 <p className={styles.helpText}>
                   Select every option that should be marked correct.
@@ -734,13 +720,8 @@ export default function QuestionForm ({
             {isFillIn ? (
               <div className={`${styles.section} ${styles.fillInAnswers}`}>
                 <label className={styles.label}>
-                  {questionType === 'cloze' ? 'CLOZE BLANKS' : 'ACCEPTED ANSWERS'}
+                  ANSWER OPTIONS
                 </label>
-                <p className={styles.helpText}>
-                  {questionType === 'cloze'
-                    ? 'Type markers like (a) and (b) in the question text. Blank cards are created from those markers automatically. Each blank needs at least two possible answers.'
-                    : 'Add lettered accepted answers (A, B, …). At least two are required. Use + Add option for more synonyms.'}
-                </p>
 
                 {questionType === 'short_answer' && (
                   <>
@@ -921,10 +902,11 @@ export default function QuestionForm ({
                 ANSWER OPTIONS
               </label>
 
-              <p className={styles.helpText}>
-                Leave unused options (e.g. D and E) blank — they are ignored
-                when this question is saved.
-              </p>
+              {questionType !== 'tf' && (
+                <p className={styles.helpText}>
+                  Unused options are ignored and marked incorrect if selected.
+                </p>
+              )}
 
               <div className={styles.optionsHeader}>
                 <span />
@@ -1240,7 +1222,7 @@ export default function QuestionForm ({
                   {questionType === 'short_answer'
                     ? 'SHORT ANSWER'
                     : questionType === 'cloze'
-                      ? 'CLOZE'
+                      ? 'FILL IN THE BLANK'
                       : questionType === 'tf'
                         ? 'TRUE / FALSE'
                         : questionType === 'ma'

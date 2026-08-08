@@ -31,7 +31,7 @@ class ExamDuplicateQuestionEdit(BaseModel):
 
 
 class ExamDuplicateRequest(BaseModel):
-    #: Only honored when the source exam is "completed" or
+    #: Only honored when the source exam is "ready" or
     #: "analytics_available" — every other source status either predates
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
@@ -53,7 +53,7 @@ class ExamResponse(BaseModel):
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
     total_marks: float
-    status: Literal["draft", "finalized", "completed", "analytics_available", "archived"]
+    status: Literal["draft", "ready", "analytics_available", "archived"]
     created_at: datetime
 
 
@@ -88,7 +88,7 @@ class UpcomingExamItem(BaseModel):
     exam_id: int
     exam_title: str
     exam_date: Optional[date] = None
-    db_status: Literal["draft", "finalized", "completed", "analytics_available"]
+    db_status: Literal["draft", "ready", "analytics_available"]
     display_status: Literal["scheduled", "in-progress", "completed"]
     offering_id: int
     created_at: datetime
@@ -105,7 +105,7 @@ class ExamUpdate(BaseModel):
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
-    status: Optional[Literal["draft", "finalized", "completed", "analytics_available", "archived"]] = None
+    status: Optional[Literal["draft", "ready", "analytics_available", "archived"]] = None
 
     @model_validator(mode="before")
     @classmethod

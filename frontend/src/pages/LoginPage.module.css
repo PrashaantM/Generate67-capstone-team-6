@@ -249,6 +249,16 @@
   margin-top: 14px;
 }
 
+.accountNotice {
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin-top: 22px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
 .loginHint a {
   color: var(--primary);
   text-decoration: none;

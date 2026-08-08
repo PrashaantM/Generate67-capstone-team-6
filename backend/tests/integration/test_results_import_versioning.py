@@ -2,7 +2,6 @@
 
 from tests.integration.conftest import auth_headers, create_exam_via_api
 from tests.integration.test_variant_generation import (
-    _advance_exam_to_completed,
     _attach_questions_to_exam,
     _create_question_with_options,
     _finalize_exam,
@@ -169,7 +168,6 @@ def test_result_import_rejects_ambiguous_variant_label_after_second_generation(
 
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
-    _advance_exam_to_completed(api_client, headers, exam_id)
 
     csv_data = (
         "student_number,first_name,last_name,email,variant_label,q1\n"
@@ -219,7 +217,6 @@ def test_result_import_resolves_older_generation_via_generation_id(
 
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
-    _advance_exam_to_completed(api_client, headers, exam_id)
 
     first_generation_id, second_generation_id = _fetch_generation_ids(db_connection, exam_id)
     assert first_generation_id != second_generation_id
@@ -306,7 +303,6 @@ def test_result_import_uses_csv_variant_id_and_ignores_assignment(
 
     _generate_variants(api_client, headers, exam_id)
     _generate_variants(api_client, headers, exam_id)
-    _advance_exam_to_completed(api_client, headers, exam_id)
 
     first_generation_id, _second_generation_id = _fetch_generation_ids(db_connection, exam_id)
 

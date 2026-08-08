@@ -22,7 +22,7 @@ SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 app = FastAPI()
 app.include_router(exams_router, prefix="/api/v1")
 
-FINALIZED_EXAM = {
+READY_EXAM = {
     "exam_id": 10,
     "offering_id": 2,
     "created_by_user_id": 2,
@@ -30,7 +30,7 @@ FINALIZED_EXAM = {
     "exam_date": "2026-10-15",
     "instructions": "Answer all.",
     "total_marks": 100.0,
-    "status": "finalized",
+    "status": "ready",
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
     "course_status": "active",
     "offering_status": "active",
@@ -116,7 +116,7 @@ def test_replacement_guard_blocks_uploaded_results():
 
 def test_regeneration_returns_409_when_history_is_referenced(client):
     # PATCH /{exam_id}/variants now only performs the cheap synchronous
-    # checks (finalized status, ensure_variants_can_be_replaced) before
+    # checks (ready status, ensure_variants_can_be_replaced) before
     # enqueueing a variant_generation_job row for the worker to process; the
     # exam-row FOR UPDATE lock (lock_exam_history) has moved into the worker's
     # generate_variants_for_exam call, which never runs here because the
@@ -126,10 +126,10 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
 
     async def fetchrow_side_effect(query, *args):
         if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
-            return FINALIZED_EXAM
+            return READY_EXAM
 
         if query.strip() == "SELECT status FROM exam WHERE exam_id = $1":
-            return {"status": "finalized"}
+            return {"status": "ready"}
 
         if "SELECT dependency_type" in query:
             return {"dependency_type": "variant assignment"}

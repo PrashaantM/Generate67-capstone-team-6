@@ -195,8 +195,8 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
     Callers must invoke this from inside `async with db.transaction():`.
     Without the lock, a status/metadata update is validated against a
     snapshot that a concurrent request can invalidate before the write
-    lands — e.g. two requests both read "finalized", one archives it, then
-    the other's now-stale "finalized -> completed" write overwrites that
+    lands — e.g. two requests both read "ready", one archives it, then
+    the other's now-stale "ready -> archived" write overwrites that
     archive. See `lock_exam_history` for the same pattern applied to
     variant history mutations.
     """
@@ -288,8 +288,7 @@ def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
 #: anything else for that status (structural edits, or a disallowed status)
 #: is rejected.
 _ALLOWED_STATUS_ONLY_TRANSITIONS = {
-    "finalized": {"completed", "archived"},
-    "completed": {"archived"},
+    "ready": {"archived"},
     "analytics_available": {"archived"},
 }
 
@@ -299,8 +298,7 @@ _ALLOWED_STATUS_ONLY_TRANSITIONS = {
 #: status-specific entry.
 _STATUS_AUDIT_ACTIONS = {
     "archived": "exam.archive",
-    "finalized": "exam.finalize",
-    "completed": "exam.complete",
+    "ready": "exam.finalize",
 }
 
 
@@ -324,7 +322,7 @@ def _validate_exam_update_lifecycle(
 
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Finalized exams cannot be structurally modified",
+            detail="Ready exams cannot be structurally modified",
         )
 
     if (
@@ -346,11 +344,11 @@ def _validate_exam_update_lifecycle(
     if (
         current_status == "draft"
         and "status" in fields_set
-        and exam_update.status not in (None, "draft", "finalized", "archived")
+        and exam_update.status not in (None, "draft", "ready", "archived")
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Draft exams can only move to finalized or archived",
+            detail="Draft exams can only move to ready or archived",
         )
 
 
@@ -407,21 +405,9 @@ async def _validate_exam_ready_for_finalization(
         )
 
 
-async def _validate_exam_ready_for_completion(db, exam_id: int) -> None:
-    variant_count = await db.fetchval(
-        "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
-        exam_id,
-    )
-    if not variant_count:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Exam cannot be marked complete: generate at least one variant first.",
-        )
-
-
 @router.get("", response_model=list[ExamListItemResponse])
 async def list_exams(
-    status: Optional[Literal["draft", "finalized", "completed", "analytics_available", "archived"]] = None,
+    status: Optional[Literal["draft", "ready", "analytics_available", "archived"]] = None,
     course_id: int | None = Query(default=None, ge=1),
     offering_id: int | None = Query(default=None, ge=1),
     limit: int | None = Query(default=None, ge=1, le=200),
@@ -705,7 +691,7 @@ async def update_exam(
 
             if (
                 "status" in fields_set
-                and exam_update.status == "finalized"
+                and exam_update.status == "ready"
                 and existing_exam["status"] == "draft"
             ):
                 effective_total_marks = (
@@ -718,13 +704,6 @@ async def update_exam(
                     exam_id,
                     effective_total_marks,
                 )
-
-            if (
-                "status" in fields_set
-                and exam_update.status == "completed"
-                and existing_exam["status"] == "finalized"
-            ):
-                await _validate_exam_ready_for_completion(db, exam_id)
 
             if "exam_title" in fields_set:
                 await _ensure_exam_title_is_unique(
@@ -852,7 +831,7 @@ async def delete_exam(
 
         # `student_variant_assignment` cascades on exam deletion (see
         # 07_student_variant_assignment.sql). An archived exam that once reached
-        # "completed"/"analytics_available" may have real student-to-variant
+        # "ready"/"analytics_available" may have real student-to-variant
         # assignments (UR2.13/UR2.16) — deleting it would silently and
         # irreversibly erase the scoring-alignment record. Draft exams can never
         # have assignments (they precede variant generation), so this only ever
@@ -1097,7 +1076,7 @@ async def duplicate_exam(
 
     Copies attached questions (with their marks, order, and mandatory flag)
     and the construction config, but not uploaded results. Variants are only
-    copied when `keep_variants` is set and the source exam is "completed" or
+    copied when `keep_variants` is set and the source exam is "ready" or
     "analytics_available" — every other source status either predates
     variant generation or wouldn't have variants worth keeping. The
     duplicate always starts as a draft with no exam date, since a source
@@ -1107,7 +1086,7 @@ async def duplicate_exam(
     source = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(source)
 
-    keep_variants = payload.keep_variants and source["status"] in ("completed", "analytics_available")
+    keep_variants = payload.keep_variants and source["status"] in ("ready", "analytics_available")
 
     requested_title = (
         payload.exam_title.strip() if payload.exam_title is not None else None
@@ -1498,10 +1477,10 @@ async def generate_exam_variants(
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(exam)
-    if exam["status"] != "finalized":
+    if exam["status"] != "ready":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Variants can only be generated for finalized exams",
+            detail="Variants can only be generated for ready exams",
         )
     user_id = int(current_user["sub"])
 
@@ -1791,10 +1770,10 @@ async def regenerate_exam_variants(
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(exam)
-    if exam["status"] != "finalized":
+    if exam["status"] != "ready":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Variants can only be generated for finalized exams",
+            detail="Variants can only be generated for ready exams",
         )
 
     try:
