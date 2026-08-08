@@ -342,7 +342,7 @@ def _report_context(context: dict[str, Any]) -> dict[str, Any]:
         "exam_title": context["exam_title"],
         "exam_date": context["exam_date"],
         "total_marks": _to_float(context["total_marks"]),
-        "topic_source": "current_question_metadata",
+        "topic_source": "current_question_labels",
         "generated_at": datetime.now(timezone.utc),
     }
 
@@ -379,10 +379,9 @@ async def _load_student_question_rows(
             vq.question_number,
             q.question_id,
             q.question_text,
-            q.topic,
             q.general_feedback_correct,
             q.general_feedback_incorrect,
-            qt.tag,
+            ql.name AS label_name,
             eq.marks,
             sqr.is_correct,
             sqr.marks_awarded,
@@ -400,6 +399,8 @@ async def _load_student_question_rows(
           ON eq.exam_question_id = vq.exam_question_id
         JOIN question q
           ON q.question_id = eq.question_id
+        JOIN exam e ON e.exam_id = eq.exam_id
+        JOIN course_offering co ON co.offering_id = e.offering_id
         LEFT JOIN LATERAL (
             SELECT
                 STRING_AGG(
@@ -427,10 +428,13 @@ async def _load_student_question_rows(
           ON answer_vao.variant_question_id = vq.variant_question_id
         JOIN answer_option answer_ao
           ON answer_ao.answer_option_id = answer_vao.answer_option_id
-        LEFT JOIN question_tag qt
-          ON qt.question_id = q.question_id
+        LEFT JOIN question_label_assignment qla
+          ON qla.question_id = q.question_id
+        LEFT JOIN question_label ql
+          ON ql.label_id = qla.label_id
+         AND (ql.scope_type = 'global' OR ql.course_id = co.course_id)
         WHERE sqr.student_exam_result_id = $1
-        ORDER BY vq.question_number, answer_vao.option_label, qt.tag
+        ORDER BY vq.question_number, answer_vao.option_label, ql.name
         """,
         student_exam_result_id,
     )
@@ -470,10 +474,8 @@ def _aggregate_question_rows(
             },
         )
 
-        if row["topic"] and str(row["topic"]).strip():
-            question["topics"].add(str(row["topic"]).strip())
-        if row["tag"] and str(row["tag"]).strip():
-            question["topics"].add(str(row["tag"]).strip())
+        if row["label_name"] and str(row["label_name"]).strip():
+            question["topics"].add(str(row["label_name"]).strip())
 
         if row["answer_is_correct"]:
             question["correct_answers"][row["answer_option_label"]] = {
@@ -496,7 +498,7 @@ def _aggregate_question_rows(
         questions_by_id.values(),
         key=lambda value: value["question_number"],
     ):
-        topics = sorted(question["topics"]) or ["Untagged"]
+        topics = sorted(question["topics"]) or ["Unlabelled"]
         metrics = item_metrics.get(question["exam_question_id"], {})
         output = {
             "exam_question_id": question["exam_question_id"],
@@ -899,7 +901,7 @@ def _student_reports_csv(
         "cohort_population_sd",
         "question_number",
         "question_text",
-        "topics",
+        "labels",
         "selected_answer",
         "correct_answer",
         "is_correct",
@@ -987,7 +989,7 @@ def _student_reports_csv(
                 ),
                 "question_number": question["question_number"],
                 "question_text": question["question_text"],
-                "topics": " | ".join(question["topics"]),
+                "labels": " | ".join(question["topics"]),
                 "selected_answer": _format_answer(
                     question["selected_answer"]
                 ),
@@ -1618,19 +1620,19 @@ def _student_reports_pdf(
         )
 
         story.append(
-            Paragraph("Topic / Question-group performance", section_style)
+            Paragraph("Label performance", section_style)
         )
         story.append(
             Paragraph(
-                "Bars show the percentage of available marks earned in each "
-                "current topic or question-group tag.",
+                "Bars show the percentage of available marks earned for questions "
+                "assigned to each current label.",
                 section_note_style,
             )
         )
         if report["topics"]:
             topic_data: list[list[Any]] = [
                 [
-                    Paragraph("Topic / group", card_title_style),
+                    Paragraph("Label", card_title_style),
                     Paragraph("Performance", card_title_style),
                     Paragraph("Correct", card_title_style),
                     Paragraph("Marks", card_title_style),
@@ -1675,7 +1677,7 @@ def _student_reports_pdf(
             )
             story.append(topic_table)
         else:
-            story.append(Paragraph("No topic data is available.", small_style))
+            story.append(Paragraph("No label data is available.", small_style))
 
         story.append(CondPageBreak(0.85 * inch))
         story.append(Paragraph("Item-level analysis", section_style))
@@ -1690,7 +1692,7 @@ def _student_reports_pdf(
         )
         headers = [
             "Q",
-            "Topic / group",
+            "Labels",
             "Question",
             "Answer review",
             "Result",
@@ -1811,7 +1813,7 @@ def _student_reports_pdf(
         story.append(
             Paragraph(
                 "A hyphen means the cohort metric is unavailable for that item. "
-                "Topic and question-group values use current question tag metadata.",
+                "Label values use current reusable question-label assignments.",
                 subtitle_style,
             )
         )
