@@ -17,8 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.migrations import MIGRATIONS_DIR
-from tests.integration.conftest import auth_headers
+from tests.integration.conftest import auth_headers, migration_sql
 
 _MIGRATION_SUFFIX = "_exam_parameter_change_log_timestamptz.sql"
 
@@ -40,11 +39,7 @@ _INSERT_CHANGE_AT = """
 
 
 def _migration_sql():
-    matches = sorted(MIGRATIONS_DIR.glob(f"*{_MIGRATION_SUFFIX}"))
-    if not matches:
-        pytest.skip(f"no migration matching *{_MIGRATION_SUFFIX} is mounted")
-    assert len(matches) == 1, f"expected exactly one, found {[m.name for m in matches]}"
-    return matches[0].read_text(encoding="utf-8")
+    return migration_sql(_MIGRATION_SUFFIX)
 
 
 def _changed_at(cursor, change_id):

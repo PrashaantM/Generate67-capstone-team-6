@@ -10,6 +10,23 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 
+def migration_sql(suffix: str) -> str:
+    """Read a migration by filename suffix rather than by number.
+
+    Migration numbers move. 0015_exam_parameter_change_log_timestamptz.sql
+    collided with 0015_ta_role.sql and had to be renumbered, and pinning the
+    number in a test means the test silently stops running the next time that
+    happens. Matching on the descriptive tail survives renumbering.
+    """
+    from app.migrations import MIGRATIONS_DIR
+
+    matches = sorted(MIGRATIONS_DIR.glob(f"*{suffix}"))
+    if not matches:
+        pytest.skip(f"no migration matching *{suffix} is mounted")
+    assert len(matches) == 1, f"expected exactly one, found {[m.name for m in matches]}"
+    return matches[0].read_text(encoding="utf-8")
+
+
 def auth_headers(user_id: int, role: str = "instructor") -> dict[str, str]:
     token = jwt.encode(
         {"sub": str(user_id), "role": role},
