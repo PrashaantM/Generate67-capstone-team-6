@@ -1,6 +1,7 @@
 """
-Question bank export — download a bank's questions as AIKEN, Blackboard, or
-Respondus (txt/rtf/docx/csv), or download every bank in a course as one zip.
+Question bank export — download a bank's questions as AIKEN, Blackboard,
+Respondus (txt/rtf/docx/csv), or Printable (pdf/docx), or download every
+bank in a course as one zip.
 
 Endpoints
 ---------
@@ -29,6 +30,18 @@ _MEDIA_TYPES = {
     "rtf": "application/rtf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "csv": "text/csv",
+    "pdf": "application/pdf",
+}
+
+# Every format's allowed extensions. The extension query param is a union of
+# all of them, so each format has to be narrowed here -- otherwise an
+# extension valid for one format silently falls through to another format's
+# builder and gets served under the wrong content type.
+_FORMAT_EXTENSIONS = {
+    "aiken": ("txt",),
+    "blackboard": ("txt",),
+    "respondus": ("txt", "rtf", "docx", "csv"),
+    "printable": ("pdf", "docx"),
 }
 
 _UNSAFE_FILENAME_CHARS_RE = re.compile(r"[^A-Za-z0-9 _.-]")
@@ -47,28 +60,37 @@ def _export_filename(name: str, included_count: int, export_format: str, extensi
 
 
 def _validate_format_extension(export_format: str, extension: str) -> None:
-    if export_format in ("aiken", "blackboard") and extension != "txt":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"{export_format} exports are always .txt",
-        )
+    allowed = _FORMAT_EXTENSIONS[export_format]
+    if extension in allowed:
+        return
+
+    if len(allowed) == 1:
+        detail = f"{export_format} exports are always .{allowed[0]}"
+    else:
+        names = [f".{ext}" for ext in allowed]
+        detail = f"{export_format} exports are {', '.join(names[:-1])} or {names[-1]}"
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
 
 @router.get("/{bank_id}/export")
 async def export_question_bank(
     bank_id: int,
-    export_format: Literal["aiken", "blackboard", "respondus"] = Query(alias="format"),
+    export_format: Literal["aiken", "blackboard", "respondus", "printable"] = Query(
+        alias="format"
+    ),
     status_filter: Literal["active", "archived", "all"] = Query(
         default="active", alias="status"
     ),
-    extension: Literal["txt", "rtf", "docx", "csv"] = "txt",
+    extension: Literal["txt", "rtf", "docx", "csv", "pdf"] = "txt",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
     """Download a question bank's questions in the requested format.
 
     AIKEN and Blackboard are always .txt. Respondus accepts txt/rtf/docx/csv.
-    Works on archived banks -- exporting isn't a mutation.
+    Printable accepts pdf/docx and is the only format that includes
+    short_answer/cloze questions. Works on archived banks -- exporting isn't
+    a mutation.
     """
     _validate_format_extension(export_format, extension)
 
@@ -104,7 +126,7 @@ async def export_question_bank(
     # render_export builds the file synchronously (reportlab/python-docx for
     # some formats) — offload so it doesn't block the event loop.
     content_bytes, included_count = await run_in_threadpool(
-        render_export, export_format, extension, questions
+        render_export, export_format, extension, questions, title=bank_row["bank_name"]
     )
 
     filename = _export_filename(bank_row["bank_name"], included_count, export_format, extension)
@@ -121,11 +143,13 @@ async def export_question_bank(
 async def export_question_banks_bulk(
     bank_ids: str,
     course_id: int | None = None,
-    export_format: Literal["aiken", "blackboard", "respondus"] = Query(alias="format"),
+    export_format: Literal["aiken", "blackboard", "respondus", "printable"] = Query(
+        alias="format"
+    ),
     status_filter: Literal["active", "archived", "all"] = Query(
         default="active", alias="status"
     ),
-    extension: Literal["txt", "rtf", "docx", "csv"] = "txt",
+    extension: Literal["txt", "rtf", "docx", "csv", "pdf"] = "txt",
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -235,8 +259,15 @@ async def export_question_banks_bulk(
             )
 
             content_bytes, included_count = await run_in_threadpool(
-                render_export, export_format, extension, questions
+                render_export, export_format, extension, questions,
+                title=bank_row["bank_name"],
             )
+            if included_count == 0:
+                # Nothing to write for this bank -- either it has no
+                # questions, or none of them are exportable in this format
+                # (e.g. every question skipped by AIKEN/Blackboard). An
+                # empty file in the zip would just be noise.
+                continue
             total_included_count += included_count
 
             filename = _export_filename(
@@ -255,6 +286,12 @@ async def export_question_banks_bulk(
                 f"{course_folder}/{deduped_filename}" if course_folder else deduped_filename
             )
             zip_file.writestr(entry_name, content_bytes)
+
+    if total_included_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No exportable questions found in the selected banks",
+        )
 
     zip_name_source = course_name if course_id is not None else "All Courses"
     zip_filename = _export_filename(zip_name_source, total_included_count, export_format, "zip")

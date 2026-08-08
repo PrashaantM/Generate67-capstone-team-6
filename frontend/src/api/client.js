@@ -305,6 +305,7 @@ const QUESTION_BANK_EXPORT_MIME_TYPES = {
   rtf: 'application/rtf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   csv: 'text/csv',
+  pdf: 'application/pdf',
 }
 
 function filenameFromContentDisposition (contentDisposition, fallback) {

@@ -197,7 +197,7 @@ function NavLinkToBank () {
   return <Link to="/banks/99">Go to bank 99</Link>
 }
 
-// Export CSV / Copy to another course / Share with instructors all live
+// Export / Copy to another course / Share with instructors all live
 // behind the header's "More" dropdown -- open it before looking for one of
 // those items.
 function openMoreMenu () {
@@ -740,7 +740,7 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.queryByText('Export Question Bank')).not.toBeInTheDocument()
 
     openMoreMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Export CSV' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }))
 
     expect(await screen.findByText('Export Question Bank')).toBeInTheDocument()
   })

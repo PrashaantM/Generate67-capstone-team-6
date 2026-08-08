@@ -1,16 +1,19 @@
 """
-Builders that turn a question bank's questions into AIKEN, Blackboard, and
-Respondus (txt/rtf/docx/csv) export files.
+Builders that turn a question bank's questions into AIKEN, Blackboard,
+Respondus (txt/rtf/docx/csv), and Printable (pdf/docx) export files.
 
-This is the reverse direction of app/parsers/question_aiken.py,
-app/parsers/question_blackboard.py, app/parsers/question_respondus.py, and
-app/parsers/question_respondus_csv.py. Generation only ever emits
-well-formed output, so none of those parsers' leniency/error-recovery rules
-need to be reproduced here -- only the shape of a valid block/line/record.
+AIKEN/Blackboard/Respondus are the reverse direction of
+app/parsers/question_aiken.py, app/parsers/question_blackboard.py,
+app/parsers/question_respondus.py, and app/parsers/question_respondus_csv.py.
+Generation only ever emits well-formed output, so none of those parsers'
+leniency/error-recovery rules need to be reproduced here -- only the shape
+of a valid block/line/record. Printable has no corresponding parser -- it's
+a read-only instructor copy, never re-imported.
 
 Each question is expected as a dict shaped like QuestionResponse:
     {
         "question_text": str,
+        "question_type": str | None,  # "mc" | "ma" | "tf" | "short_answer" | "cloze"
         "difficulty": str | None,
         "topic": str | None,
         "learning_outcome": str | None,
@@ -18,18 +21,41 @@ Each question is expected as a dict shaped like QuestionResponse:
         "general_feedback_correct": str | None,
         "general_feedback_incorrect": str | None,
         "answer_options": [
-            {"option_text": str, "is_correct": bool, "feedback": str | None}, ...
+            {
+                "option_text": str,
+                "is_correct": bool,
+                "is_displayed": bool,      # False for short_answer/cloze accepted answers
+                "blank_key": str | None,   # cloze only
+                "feedback": str | None,
+            }, ...
         ],
     }
 answer_options must already be in default_label order (A, B, C, ...). Only
-the Respondus builders (txt/rtf/docx/csv) read points/feedback -- AIKEN and
-Blackboard have no such concept and ignore them.
+the Respondus builders (txt/rtf/docx/csv) and Printable read points/feedback
+-- AIKEN and Blackboard have no such concept and ignore them. Only Printable
+reads short_answer/cloze questions and their hidden accepted-answer rows;
+every other format skips them (see is_export_supported).
 """
 import csv
 import io
 from typing import Literal
+from xml.sax.saxutils import escape as _xml_escape
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import (
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 QuestionType = Literal["TF", "MC", "MA"]
 
@@ -350,18 +376,328 @@ def build_respondus_csv(questions: list[dict]) -> tuple[bytes, int]:
     return buffer.getvalue().encode("utf-8"), skipped_count
 
 
-ExportFormat = Literal["aiken", "blackboard", "respondus"]
-ExportExtension = Literal["txt", "rtf", "docx", "csv"]
+# ---------------------------------------------------------------------------
+# Printable (PDF / DOCX) -- a human-readable instructor copy, not a re-import
+# format. Unlike AIKEN/Blackboard/Respondus, every question type is included
+# (short_answer/cloze too), and the answer key is a separate section at the
+# end rather than being interleaved with the questions -- same shape as the
+# exam-variant export in app/routers/exports.py.
+# ---------------------------------------------------------------------------
+
+_DEFAULT_PRINTABLE_TITLE = "Question Bank Export"
+
+
+def _pdf_text(value) -> str:
+    """Escapes a plain-text value for safe use inside a ReportLab Paragraph.
+
+    Paragraph parses its input as mini-XML markup rather than treating it as
+    plain text, so raw <, >, or & in question-bank content (e.g. "x < 5 &&
+    y > 2", or a question that quotes literal HTML) would otherwise be
+    misinterpreted as tags/entities instead of rendered literally. Table
+    cells are unaffected -- reportlab draws plain-string cell values as text
+    without running them through the same parser.
+    """
+    return _xml_escape(str(value))
+
+
+def _question_kind(question: dict) -> str:
+    """MC/MA/TF via classify_question, or the FR3.5 fill-in kind.
+
+    classify_question assumes lettered options exist, which short_answer/
+    cloze questions never have (their only answer_option rows are hidden
+    accepted answers), so those two types are read directly off
+    question_type instead of being classified.
+    """
+    stored = _stored_question_type(question)
+    if stored == "short_answer":
+        return "Short Answer"
+    if stored == "cloze":
+        return "Cloze"
+    return classify_question(question)
+
+
+def _accepted_answers(question: dict) -> list[dict]:
+    """Hidden is_displayed=False rows -- short_answer/cloze accepted answers."""
+    options = question.get("answer_options") or []
+    return [option for option in options if not option.get("is_displayed", True)]
+
+
+def _grouped_accepted_answers(question: dict) -> dict:
+    """Accepted answers grouped by cloze blank_key (None key for short_answer)."""
+    grouped: dict = {}
+    for option in _accepted_answers(question):
+        key = option.get("blank_key")
+        grouped.setdefault(key, []).append(option["option_text"])
+    return grouped
+
+
+def _answer_key_text(question: dict, kind: str, options: list[dict]) -> str:
+    """The Answer Key column value for one question, per its kind."""
+    if kind in ("Short Answer", "Cloze"):
+        grouped = _grouped_accepted_answers(question)
+        if kind == "Cloze" and any(key is not None for key in grouped):
+            return "; ".join(
+                f"{key}: {', '.join(values)}" for key, values in grouped.items()
+            )
+        return ", ".join(
+            value for values in grouped.values() for value in values
+        ) or "—"
+
+    if kind == "TF":
+        correct = next((option for option in options if option["is_correct"]), None)
+        return correct["option_text"] if correct else "—"
+
+    labels = [
+        _option_label(index) for index, option in enumerate(options) if option["is_correct"]
+    ]
+    return ", ".join(labels) or "—"
+
+
+def _printable_meta_line(question: dict, kind: str) -> str:
+    """Plain (unescaped) meta line for DOCX. See _printable_meta_line_pdf
+    for the ReportLab-safe equivalent."""
+    parts = [kind]
+    if question.get("difficulty"):
+        parts.append(f"Difficulty: {question['difficulty']}")
+    if question.get("topic"):
+        parts.append(f"Topic: {question['topic']}")
+    if question.get("points") is not None:
+        parts.append(f"Points: {_format_points(question['points'])}")
+    return "  |  ".join(parts)
+
+
+def _printable_meta_line_pdf(question: dict, kind: str) -> str:
+    """Same content as _printable_meta_line, with the user-controlled
+    difficulty/topic values escaped for ReportLab Paragraph markup."""
+    parts = [_pdf_text(kind)]
+    if question.get("difficulty"):
+        parts.append(f"Difficulty: {_pdf_text(question['difficulty'])}")
+    if question.get("topic"):
+        parts.append(f"Topic: {_pdf_text(question['topic'])}")
+    if question.get("points") is not None:
+        parts.append(f"Points: {_format_points(question['points'])}")
+    return "  |  ".join(parts)
+
+
+def build_printable_pdf(questions: list[dict], title: str = _DEFAULT_PRINTABLE_TITLE) -> bytes:
+    """A print-ready instructor PDF: every question (any type), then a
+    separate Answer Key page -- same layout as the exam-variant PDF."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=LETTER,
+        leftMargin=inch,
+        rightMargin=inch,
+        topMargin=inch,
+        bottomMargin=inch,
+        # Without this ReportLab writes its own "(anonymous)" placeholder, which
+        # is what a PDF viewer shows in the tab/window title.
+        title=title,
+    )
+
+    base = getSampleStyleSheet()
+    title_style = ParagraphStyle("BankTitle", parent=base["Title"], fontSize=18, spaceAfter=14)
+    meta_style = ParagraphStyle(
+        "Meta", parent=base["Normal"], fontSize=9,
+        textColor=colors.HexColor("#555555"), spaceAfter=4,
+    )
+    question_style = ParagraphStyle(
+        "Question", parent=base["Normal"], fontSize=11, leading=15,
+        spaceAfter=4, fontName="Helvetica-Bold",
+    )
+    option_style = ParagraphStyle(
+        "Option", parent=base["Normal"], fontSize=10, leading=14,
+        leftIndent=16, spaceAfter=2,
+    )
+    feedback_style = ParagraphStyle(
+        "Feedback", parent=base["Normal"], fontSize=9,
+        textColor=colors.HexColor("#555555"), leftIndent=16, spaceAfter=2,
+        fontName="Helvetica-Oblique",
+    )
+    answer_key_header_style = ParagraphStyle(
+        "AKHeader", parent=base["Heading2"], fontSize=13, spaceBefore=24, spaceAfter=8,
+    )
+    # Table cells only wrap when they hold a Paragraph -- a plain string is
+    # drawn on one line and runs off the page. Short answer/cloze answers are
+    # free text, so the answer column has to wrap.
+    answer_cell_style = ParagraphStyle(
+        "AKCell", parent=base["Normal"], fontSize=10, leading=12,
+    )
+
+    story = [Paragraph(_pdf_text(title), title_style)]
+    answer_rows: list[list] = []
+
+    for number, question in enumerate(questions, start=1):
+        options = _displayed_options(question)
+        kind = _question_kind(question)
+
+        story.append(
+            Paragraph(f"{number}. {_pdf_text(question['question_text'])}", question_style)
+        )
+        story.append(Paragraph(_printable_meta_line_pdf(question, kind), meta_style))
+
+        for index, option in enumerate(options):
+            story.append(
+                Paragraph(
+                    f"{_option_label(index)}.  {_pdf_text(option['option_text'])}", option_style
+                )
+            )
+            option_feedback = option.get("feedback")
+            if option_feedback:
+                story.append(Paragraph(f"Feedback: {_pdf_text(option_feedback)}", feedback_style))
+
+        general_correct = question.get("general_feedback_correct")
+        if general_correct:
+            story.append(
+                Paragraph(f"Feedback (correct): {_pdf_text(general_correct)}", feedback_style)
+            )
+        general_incorrect = question.get("general_feedback_incorrect")
+        if general_incorrect:
+            story.append(
+                Paragraph(f"Feedback (incorrect): {_pdf_text(general_incorrect)}", feedback_style)
+            )
+
+        story.append(Spacer(1, 8))
+        answer_rows.append(
+            [
+                str(number),
+                Paragraph(
+                    _pdf_text(_answer_key_text(question, kind, options)), answer_cell_style
+                ),
+            ]
+        )
+
+    story.append(PageBreak())
+    story.append(Paragraph("Answer Key", answer_key_header_style))
+    ak_table = Table([["Q#", "Answer"]] + answer_rows, colWidths=[0.6 * inch, 5.4 * inch])
+    ak_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a5f")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 10),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f0f4f8")]),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+                ("ALIGN", (0, 0), (0, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
+    story.append(ak_table)
+
+    doc.build(story)
+    return buf.getvalue()
+
+
+def build_printable_docx(questions: list[dict], title: str = _DEFAULT_PRINTABLE_TITLE) -> bytes:
+    """DOCX equivalent of build_printable_pdf -- same content and section order."""
+    document = Document()
+    document.core_properties.title = title
+
+    for section in document.sections:
+        section.top_margin = Pt(72)
+        section.bottom_margin = Pt(72)
+        section.left_margin = Pt(72)
+        section.right_margin = Pt(72)
+
+    title_para = document.add_heading(title, level=1)
+    title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    document.add_paragraph()
+
+    answer_rows: list[tuple[str, str]] = []
+
+    for number, question in enumerate(questions, start=1):
+        options = _displayed_options(question)
+        kind = _question_kind(question)
+
+        q_para = document.add_paragraph()
+        q_run = q_para.add_run(f"{number}. {question['question_text']}")
+        q_run.bold = True
+        q_run.font.size = Pt(11)
+
+        meta_para = document.add_paragraph(_printable_meta_line(question, kind))
+        meta_para.runs[0].font.size = Pt(9)
+        meta_para.runs[0].italic = True
+
+        for index, option in enumerate(options):
+            opt_para = document.add_paragraph(style="List Bullet")
+            opt_para.paragraph_format.left_indent = Pt(24)
+            opt_run = opt_para.add_run(f"{_option_label(index)}.  {option['option_text']}")
+            opt_run.font.size = Pt(10)
+
+            option_feedback = option.get("feedback")
+            if option_feedback:
+                fb_para = document.add_paragraph()
+                fb_para.paragraph_format.left_indent = Pt(24)
+                fb_run = fb_para.add_run(f"Feedback: {option_feedback}")
+                fb_run.italic = True
+                fb_run.font.size = Pt(9)
+
+        general_correct = question.get("general_feedback_correct")
+        if general_correct:
+            fb_para = document.add_paragraph()
+            fb_run = fb_para.add_run(f"Feedback (correct): {general_correct}")
+            fb_run.italic = True
+            fb_run.font.size = Pt(9)
+        general_incorrect = question.get("general_feedback_incorrect")
+        if general_incorrect:
+            fb_para = document.add_paragraph()
+            fb_run = fb_para.add_run(f"Feedback (incorrect): {general_incorrect}")
+            fb_run.italic = True
+            fb_run.font.size = Pt(9)
+
+        document.add_paragraph()
+        answer_rows.append((str(number), _answer_key_text(question, kind, options)))
+
+    document.add_page_break()
+    document.add_heading("Answer Key", level=2)
+
+    table = document.add_table(rows=1, cols=2)
+    table.style = "Table Grid"
+    hdr = table.rows[0].cells
+    hdr[0].text = "Q#"
+    hdr[1].text = "Answer"
+    for cell in hdr:
+        run = cell.paragraphs[0].runs[0]
+        run.bold = True
+        run.font.size = Pt(10)
+
+    for q_number, answer_text in answer_rows:
+        row = table.add_row().cells
+        row[0].text = q_number
+        row[1].text = answer_text
+        for cell in row:
+            cell.paragraphs[0].runs[0].font.size = Pt(10)
+
+    buf = io.BytesIO()
+    document.save(buf)
+    return buf.getvalue()
+
+
+ExportFormat = Literal["aiken", "blackboard", "respondus", "printable"]
+ExportExtension = Literal["txt", "rtf", "docx", "csv", "pdf"]
 
 
 def render_export(
-    export_format: ExportFormat, extension: ExportExtension, questions: list[dict]
+    export_format: ExportFormat,
+    extension: ExportExtension,
+    questions: list[dict],
+    title: str | None = None,
 ) -> tuple[bytes, int]:
     """Dispatches to the right builder.
 
     Returns (content_bytes, included_count) -- included_count is the number
     of questions actually present in the file. Multi-correct AIKEN rows and
-    short-answer/cloze questions are skipped until typed export exists.
+    short-answer/cloze questions are skipped until typed export exists for
+    those lettered formats. Printable includes every question, so its
+    included_count is always the full question count.
+
+    Raises ValueError on a format/extension pair no builder handles. Callers
+    are expected to reject those first (the export router does), so this is a
+    guard against a bad pair silently rendering as some other format.
     """
     if export_format == "aiken":
         text, skipped_count = build_aiken(questions)
@@ -371,14 +707,27 @@ def render_export(
         text, skipped_count = build_blackboard(questions)
         return text.encode("utf-8"), len(questions) - skipped_count
 
-    if extension == "txt":
-        text, skipped_count = build_respondus_txt(questions)
-        return text.encode("utf-8"), len(questions) - skipped_count
-    if extension == "rtf":
-        content, skipped_count = build_respondus_rtf(questions)
-        return content, len(questions) - skipped_count
-    if extension == "docx":
-        content, skipped_count = build_respondus_docx(questions)
-        return content, len(questions) - skipped_count
-    content, skipped_count = build_respondus_csv(questions)
-    return content, len(questions) - skipped_count
+    if export_format == "printable":
+        printable_title = title or _DEFAULT_PRINTABLE_TITLE
+        if extension == "pdf":
+            return build_printable_pdf(questions, title=printable_title), len(questions)
+        if extension == "docx":
+            return build_printable_docx(questions, title=printable_title), len(questions)
+        raise ValueError(f"unsupported printable extension: {extension}")
+
+    if export_format == "respondus":
+        if extension == "txt":
+            text, skipped_count = build_respondus_txt(questions)
+            return text.encode("utf-8"), len(questions) - skipped_count
+        if extension == "rtf":
+            content, skipped_count = build_respondus_rtf(questions)
+            return content, len(questions) - skipped_count
+        if extension == "docx":
+            content, skipped_count = build_respondus_docx(questions)
+            return content, len(questions) - skipped_count
+        if extension == "csv":
+            content, skipped_count = build_respondus_csv(questions)
+            return content, len(questions) - skipped_count
+        raise ValueError(f"unsupported respondus extension: {extension}")
+
+    raise ValueError(f"unsupported export format: {export_format}")

@@ -1,6 +1,10 @@
 import csv
 import io
 
+import pytest
+from docx import Document
+from pypdf import PdfReader
+
 from app.parsers.question_aiken import parse_question_aiken
 from app.parsers.question_blackboard import parse_question_blackboard
 from app.parsers.question_respondus import parse_question_respondus
@@ -9,6 +13,8 @@ from app.parsers.respondus_binary import extract_docx_text, extract_rtf_text
 from app.services.question_export_builders import (
     build_aiken,
     build_blackboard,
+    build_printable_docx,
+    build_printable_pdf,
     build_respondus_csv,
     build_respondus_docx,
     build_respondus_rtf,
@@ -448,6 +454,21 @@ class TestRenderExport:
         assert txt_content.startswith(b"1. What is 2+2?")
         assert csv_content.startswith(b"MC,")
 
+    # The export router rejects these pairs before we get here, so these are
+    # guards against a future caller skipping that check -- an unhandled pair
+    # must fail loudly instead of falling through to another format's builder.
+    def test_rejects_an_extension_respondus_does_not_support(self):
+        with pytest.raises(ValueError):
+            render_export("respondus", "pdf", [_mc_question()])
+
+    def test_rejects_an_extension_printable_does_not_support(self):
+        with pytest.raises(ValueError):
+            render_export("printable", "txt", [_mc_question()])
+
+    def test_rejects_an_unknown_format(self):
+        with pytest.raises(ValueError):
+            render_export("moodle_xml", "txt", [_mc_question()])
+
 
 def _short_answer_question():
     return {
@@ -492,6 +513,232 @@ class TestSkipShortAnswerClozeExports:
         assert skipped == 1
         assert "Capital of France?" not in text
         assert "Paris" not in text
+
+
+def _cloze_question():
+    return {
+        "question_text": "[a] is the capital of [b].",
+        "question_type": "cloze",
+        "difficulty": "medium",
+        "topic": None,
+        "learning_outcome": None,
+        "answer_options": [
+            {
+                "option_text": "Paris",
+                "is_correct": True,
+                "is_displayed": False,
+                "blank_key": "a",
+            },
+            {
+                "option_text": "France",
+                "is_correct": True,
+                "is_displayed": False,
+                "blank_key": "b",
+            },
+        ],
+    }
+
+
+class TestBuildPrintablePdf:
+    def test_returns_pdf_bytes(self):
+        result = build_printable_pdf([_mc_question()])
+        assert result[:4] == b"%PDF"
+
+    def test_includes_every_question_type_without_skipping(self):
+        questions = [
+            _mc_question(),
+            _ma_question(),
+            _tf_question(),
+            _short_answer_question(),
+            _cloze_question(),
+        ]
+        result = build_printable_pdf(questions)
+        pages = PdfReader(io.BytesIO(result)).pages
+        text = "\n".join(page.extract_text() or "" for page in pages)
+
+        assert "What is 2+2?" in text
+        assert "Which are primes?" in text
+        assert "sky is blue" in text
+        assert "Capital of France?" in text
+        assert "capital of" in text
+
+    def test_answer_key_is_on_a_separate_page(self):
+        result = build_printable_pdf([_mc_question()])
+        pages = PdfReader(io.BytesIO(result)).pages
+
+        assert len(pages) >= 2
+        assert "Answer Key" not in (pages[0].extract_text() or "")
+        assert "Answer Key" in (pages[1].extract_text() or "")
+
+    def test_short_answer_accepted_answers_hidden_until_the_answer_key(self):
+        result = build_printable_pdf([_short_answer_question()])
+        pages = PdfReader(io.BytesIO(result)).pages
+        question_page_text = pages[0].extract_text() or ""
+        answer_key_text = "\n".join(page.extract_text() or "" for page in pages[1:])
+
+        assert "Paris" not in question_page_text
+        assert "Paris" in answer_key_text
+
+    def test_long_answer_key_value_wraps_inside_the_answer_column(self):
+        # A plain string cell is drawn on a single line and runs off the page,
+        # so a long short answer/cloze answer has to reach the table as a
+        # Paragraph: still present in full, but broken across lines. Extracted
+        # text keeps off-page runs, so presence alone would not catch this --
+        # the answer must not come back as one unbroken line.
+        long_answer = (
+            "photosynthesis converts light energy into chemical energy stored in "
+            "glucose using carbon dioxide and water while releasing oxygen"
+        )
+        question = _short_answer_question()
+        question["answer_options"] = [
+            {"option_text": long_answer, "is_correct": True, "is_displayed": False}
+        ]
+
+        result = build_printable_pdf([question])
+        pages = PdfReader(io.BytesIO(result)).pages
+        answer_key_text = "\n".join(page.extract_text() or "" for page in pages[1:])
+
+        assert long_answer not in answer_key_text
+        assert long_answer in " ".join(answer_key_text.split())
+
+    def test_mc_answer_key_shows_the_correct_letter(self):
+        result = build_printable_pdf([_mc_question()])  # correct option is index 1 -> B
+        pages = PdfReader(io.BytesIO(result)).pages
+        answer_key_text = "\n".join(page.extract_text() or "" for page in pages[1:])
+
+        assert "B" in answer_key_text
+
+    def test_ma_answer_key_lists_every_correct_letter(self):
+        result = build_printable_pdf([_ma_question()])  # correct options are index 0, 2 -> A, C
+        pages = PdfReader(io.BytesIO(result)).pages
+        answer_key_text = "\n".join(page.extract_text() or "" for page in pages[1:])
+
+        assert "A" in answer_key_text
+        assert "C" in answer_key_text
+
+    def test_includes_points_and_feedback(self):
+        question = _mc_question()
+        question["points"] = 5
+        question["general_feedback_correct"] = "Nice work"
+        question["answer_options"][0]["feedback"] = "Feedback for A"
+        result = build_printable_pdf([question])
+        pages = PdfReader(io.BytesIO(result)).pages
+        question_page_text = pages[0].extract_text() or ""
+
+        assert "Points: 5" in question_page_text
+        assert "Nice work" in question_page_text
+        assert "Feedback for A" in question_page_text
+
+    def test_uses_given_title(self):
+        result = build_printable_pdf([_mc_question()], title="Midterm Bank")
+        pages = PdfReader(io.BytesIO(result)).pages
+        assert "Midterm Bank" in (pages[0].extract_text() or "")
+
+    def test_uses_given_title_as_the_pdf_document_title(self):
+        # ReportLab fills in "(anonymous)" when no title is set, and that is
+        # what a PDF viewer shows in its tab/window title.
+        result = build_printable_pdf([_mc_question()], title="Midterm Bank")
+
+        assert PdfReader(io.BytesIO(result)).metadata.get("/Title") == "Midterm Bank"
+
+    def test_renders_reportlab_markup_characters_in_question_text_literally(self):
+        question = _mc_question(text="Which value satisfies x < 5 && y > 2?")
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "Which value satisfies x < 5 && y > 2?" in text
+
+    def test_renders_markup_looking_option_text_literally_instead_of_as_tags(self):
+        question = _mc_question()
+        question["answer_options"][0]["option_text"] = "<b>literal text</b>"
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "<b>literal text</b>" in text
+
+    def test_renders_special_characters_in_feedback_and_metadata_literally(self):
+        question = _mc_question()
+        question["topic"] = "A & B < C"
+        question["general_feedback_correct"] = "Correct: x < 5 & y > 2"
+        question["answer_options"][0]["feedback"] = "<i>see notes</i>"
+        result = build_printable_pdf([question])
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "A & B < C" in text
+        assert "Correct: x < 5 & y > 2" in text
+        assert "<i>see notes</i>" in text
+
+    def test_renders_special_characters_in_title_literally(self):
+        result = build_printable_pdf([_mc_question()], title="Algebra <101> & Beyond")
+        text = PdfReader(io.BytesIO(result)).pages[0].extract_text() or ""
+
+        assert "Algebra <101> & Beyond" in text
+
+
+class TestBuildPrintableDocx:
+    def test_returns_bytes(self):
+        result = build_printable_docx([_mc_question()])
+        assert isinstance(result, bytes)
+
+    def test_includes_every_question_type_without_skipping(self):
+        questions = [_mc_question(), _short_answer_question(), _cloze_question()]
+        result = build_printable_docx(questions)
+        text = extract_docx_text(result)
+
+        assert "What is 2+2?" in text
+        assert "Capital of France?" in text
+        assert "capital of" in text
+
+    def test_answer_key_appears_after_every_question(self):
+        result = build_printable_docx([_mc_question(), _short_answer_question()])
+        text = extract_docx_text(result)
+
+        assert text.index("Answer Key") > text.index("Capital of France?")
+
+    def test_short_answer_accepted_answers_only_in_the_answer_key(self):
+        result = build_printable_docx([_short_answer_question()])
+        text = extract_docx_text(result)
+        answer_key_index = text.index("Answer Key")
+
+        assert "Paris" not in text[:answer_key_index]
+        assert "Paris" in text[answer_key_index:]
+
+    def test_cloze_answer_key_includes_each_blank_key(self):
+        result = build_printable_docx([_cloze_question()])
+        text = extract_docx_text(result)
+        answer_key_text = text[text.index("Answer Key"):]
+
+        assert "a:" in answer_key_text
+        assert "b:" in answer_key_text
+
+    def test_uses_given_title(self):
+        result = build_printable_docx([_mc_question()], title="Midterm Bank")
+        assert "Midterm Bank" in extract_docx_text(result)
+
+    def test_uses_given_title_as_the_document_title(self):
+        result = build_printable_docx([_mc_question()], title="Midterm Bank")
+
+        assert Document(io.BytesIO(result)).core_properties.title == "Midterm Bank"
+
+
+class TestRenderExportPrintable:
+    def test_dispatches_pdf(self):
+        content, included_count = render_export(
+            "printable", "pdf", [_mc_question(), _short_answer_question()]
+        )
+
+        assert included_count == 2
+        assert content[:4] == b"%PDF"
+
+    def test_dispatches_docx(self):
+        content, included_count = render_export("printable", "docx", [_mc_question()])
+
+        assert included_count == 1
+        assert "What is 2+2?" in extract_docx_text(content)
+
+    def test_passes_title_through(self):
+        content, _ = render_export("printable", "docx", [_mc_question()], title="My Bank")
+        assert "My Bank" in extract_docx_text(content)
 
     def test_hidden_accepted_answers_are_not_exported_as_mc_choices(self):
         # Even if question_type were missing, is_displayed=false rows must not

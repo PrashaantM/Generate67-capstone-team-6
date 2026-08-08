@@ -694,7 +694,7 @@ export default function QuestionBankDetailPage () {
                       close()
                     }}
                   >
-                    Export CSV
+                    Export
                   </button>
                   {canCopyBank && (
                     <button
