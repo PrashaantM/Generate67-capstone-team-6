@@ -114,20 +114,8 @@ class CourseOfferingCreate(BaseModel):
     course_id: int = Field(..., gt=0)
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    section: Optional[str] = Field(default=None, min_length=1, max_length=20)
     term: str = Field(..., min_length=1, max_length=50)
     year: int = Field(..., ge=2000, le=2100)
-
-    @field_validator("section")
-    @classmethod
-    def section_not_blank(cls, value: Optional[str]) -> Optional[str]:
-        """
-        Allows section to be omitted for automatic generation, while still
-        rejecting blank section values when one is explicitly supplied.
-        """
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
 
     @field_validator("term")
     @classmethod
