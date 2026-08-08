@@ -32,7 +32,6 @@ export default function ContextMenu ({ open, x, y, onClose, header, items }) {
     if (nextTop !== position.top || nextLeft !== position.left) {
       setPosition({ top: nextTop, left: nextLeft })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, position])
 
   usePopoverDismiss(open, onClose, [menuRef])

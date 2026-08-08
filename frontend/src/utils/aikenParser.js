@@ -25,7 +25,10 @@ const MALFORMED_ANSWER_RE = /^ANSWER\b/i
 const UNRECOGNIZED_OPTION_RE = /^(?:[0-9]+|[a-z])[.)]\s+(.+)$/
 
 // Mirrors MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS in
-// backend/app/routers/question_banks.py — keep both in sync.
+// backend/app/parsers/question_import_dispatch.py — keep both in sync.
+// backend/tests/test_import_limit_constants.py asserts these values match,
+// so a change on one side without the other fails CI instead of silently
+// drifting into a "the UI accepted it but the server rejected it" bug.
 export const MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
 export const MAX_IMPORT_QUESTION_BLOCKS = 500
 

@@ -70,7 +70,17 @@ export default function CourseQuestionBanksPanel({ courseId }) {
             <tr
               key={bank.bank_id}
               className={styles.clickableRow}
+              role="link"
+              tabIndex={0}
+              aria-label={`Open question bank ${bank.bank_name}`}
               onClick={() => navigate(`/banks/${bank.bank_id}`)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  navigate(`/banks/${bank.bank_id}`)
+                }
+              }}
             >
               <td className={styles.nameCell}>
                 <Link to={`/banks/${bank.bank_id}`} onClick={(event) => event.stopPropagation()}>

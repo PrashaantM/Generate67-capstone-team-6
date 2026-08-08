@@ -843,7 +843,9 @@ describe('QuestionBanksOverview "Shared With Me" tab (UR2.27)', () => {
     )
     expect(screen.getByRole('button', { name: 'Copy' })).toBeDisabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'create a course' }))
+    const createCourseLink = screen.getByRole('link', { name: 'create a course' })
+    expect(createCourseLink).toHaveAttribute('href', '/')
+    fireEvent.click(createCourseLink)
     expect(await screen.findByRole('heading', { name: 'Courses (create open)' })).toBeInTheDocument()
   })
 })

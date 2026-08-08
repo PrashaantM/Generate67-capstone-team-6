@@ -9,6 +9,7 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import LETTER, landscape
@@ -1916,7 +1917,11 @@ async def export_student_report_pdf(
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
-    content = _student_reports_pdf(
+    # _student_reports_pdf is synchronous reportlab rendering — one section
+    # per student, so a large class can take a while. Offload it so it
+    # doesn't block other requests on this worker process.
+    content = await run_in_threadpool(
+        _student_reports_pdf,
         reports,
         anonymize=anonymize,
         include_answer_key=include_answer_key,
@@ -1987,7 +1992,11 @@ async def export_bulk_student_reports_pdf(
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
-    content = _student_reports_pdf(
+    # Bulk export renders one PDF section per selected student — offload the
+    # same as the single-student export above so a large class export
+    # doesn't stall other users' requests.
+    content = await run_in_threadpool(
+        _student_reports_pdf,
         reports,
         anonymize=request.anonymize,
         include_answer_key=request.include_answer_key,

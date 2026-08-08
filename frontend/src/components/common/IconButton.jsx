@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import Tooltip from './Tooltip'
 import styles from './IconButton.module.css'
 
@@ -25,6 +26,8 @@ export const ICONS = {
 export default function IconButton ({
   icon,
   label,
+  to,
+  state,
   onClick,
   disabled = false,
   danger = false,
@@ -33,20 +36,30 @@ export default function IconButton ({
   tooltipPosition = 'top',
 }) {
   const path = ICONS[icon]
+  const combinedClassName = `${styles.button} ${danger ? styles.danger : ''} ${className}`
+  const glyph = (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d={path} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
 
   return (
     <Tooltip content={label} placement={tooltipPosition}>
-      <button
-        type={type}
-        className={`${styles.button} ${danger ? styles.danger : ''} ${className}`}
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d={path} strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {to ? (
+        <Link to={to} state={state} className={combinedClassName} aria-label={label}>
+          {glyph}
+        </Link>
+      ) : (
+        <button
+          type={type}
+          className={combinedClassName}
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {glyph}
+        </button>
+      )}
     </Tooltip>
   )
 }

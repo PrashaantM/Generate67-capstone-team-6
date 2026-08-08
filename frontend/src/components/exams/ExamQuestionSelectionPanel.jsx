@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchQuestionBanks } from '../../api/question_bank'
 import IconButton, { ICONS } from '../common/IconButton'
@@ -56,8 +56,6 @@ export default function ExamQuestionSelectionPanel ({
   onQuestionsChanged = async () => {},
   onError,
 }) {
-  const navigate = useNavigate()
-
   const [selectionMode, setSelectionMode] = useState('manual')
   const [autoModeVisited, setAutoModeVisited] = useState(false)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
@@ -768,13 +766,9 @@ export default function ExamQuestionSelectionPanel ({
           {availableBanks.length === 0 && (
             <div className={styles.noBanksMessage}>
               No Question Banks available for this course.
-              <button
-                type="button"
-                className={styles.noBanksLink}
-                onClick={() => navigate('/question-banks')}
-              >
+              <Link className={styles.noBanksLink} to="/question-banks">
                 Go to Question Banks
-              </button>
+              </Link>
             </div>
           )}
         </div>
@@ -857,7 +851,8 @@ export default function ExamQuestionSelectionPanel ({
                   <IconButton
                     icon="edit"
                     label="Edit this question bank"
-                    onClick={() => navigate(`/banks/${selectedBank.bank_id}`, { state: { backExamId: examId } })}
+                    to={`/banks/${selectedBank.bank_id}`}
+                    state={{ backExamId: examId }}
                   />
                   <span className={styles.muted}>{bankAvailableQuestions.length} questions available</span>
                 </>
@@ -1079,7 +1074,7 @@ export default function ExamQuestionSelectionPanel ({
                           <IconButton
                             icon="edit"
                             label="View in question bank"
-                            onClick={() => navigate(`/banks/${question.bank_id}?question=${question.question_id}`)}
+                            to={`/banks/${question.bank_id}?question=${question.question_id}`}
                           />
                           <IconButton icon="remove" label="Remove" danger onClick={() => onRemoveQuestion(question.exam_question_id)} />
                         </td>

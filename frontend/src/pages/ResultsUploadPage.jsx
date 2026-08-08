@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react"
-import { useLocation, useNavigate, useParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import Papa from "papaparse"
 import { fetchExam } from "../api/exams"
 import { getBackendErrorMessage, getBackendValidationSummary } from "../api/client"
@@ -157,9 +157,9 @@ export default function ResultsUploadPage() {
           <p className={styles.error} role="alert">
             {contextError || "Choose an exam before opening results upload."}
           </p>
-          <button type="button" onClick={() => navigate("/exams")}>
+          <Link className={styles.chooseExamLink} to="/exams">
             Choose an Exam
-          </button>
+          </Link>
         </section>
       </main>
     )

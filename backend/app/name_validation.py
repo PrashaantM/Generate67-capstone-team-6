@@ -3,7 +3,13 @@
 import re
 
 MAX_DISPLAY_NAME_LENGTH = 100
-DISPLAY_NAME_PATTERN = re.compile(r"^[\w\d][\w\d &'().,_:/#%\-]*$", re.UNICODE)
+# First character excludes underscore (`[^\W_]` = word character minus `_`,
+# i.e. a Unicode letter or digit) to match frontend/src/utils/nameValidation.js's
+# `\p{L}\p{N}` start-of-name class — `\w`'s inclusion of `_` here was
+# unintentional and let the backend accept names the frontend's client-side
+# check rejected first. `_` is still allowed anywhere after the first
+# character on both sides.
+DISPLAY_NAME_PATTERN = re.compile(r"^[^\W_][\w\d &'().,_:/#%\-]*$", re.UNICODE)
 
 
 def validate_display_name(value: str, label: str = "Name") -> str:

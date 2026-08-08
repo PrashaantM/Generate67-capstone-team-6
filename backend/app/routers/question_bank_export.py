@@ -13,6 +13,7 @@ import zipfile
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from app.auth_utils import require_instructor
@@ -85,16 +86,26 @@ async def export_question_bank(
             detail="Question bank not found",
         )
 
+    # list_questions is called directly here (not through FastAPI's HTTP
+    # dispatch), so its limit/offset Query(...) defaults never resolve --
+    # pass them explicitly. An export must always include every question
+    # regardless, so unpaginated is also the only correct choice here.
     questions = await list_questions(
         bank_id=bank_id,
         tag=None,
         label_ids=[],
         status_filter=status_filter,
+        limit=None,
+        offset=0,
         current_user=current_user,
         db=db,
     )
 
-    content_bytes, included_count = render_export(export_format, extension, questions)
+    # render_export builds the file synchronously (reportlab/python-docx for
+    # some formats) — offload so it doesn't block the event loop.
+    content_bytes, included_count = await run_in_threadpool(
+        render_export, export_format, extension, questions
+    )
 
     filename = _export_filename(bank_row["bank_name"], included_count, export_format, extension)
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
@@ -217,11 +228,15 @@ async def export_question_banks_bulk(
                 tag=None,
                 label_ids=[],
                 status_filter=status_filter,
+                limit=None,
+                offset=0,
                 current_user=current_user,
                 db=db,
             )
 
-            content_bytes, included_count = render_export(export_format, extension, questions)
+            content_bytes, included_count = await run_in_threadpool(
+                render_export, export_format, extension, questions
+            )
             total_included_count += included_count
 
             filename = _export_filename(

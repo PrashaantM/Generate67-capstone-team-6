@@ -44,7 +44,6 @@ export default function ExportsPage() {
       .catch(() => setError('Failed to load exams.'))
       .finally(() => setExamsLoading(false))
     // Only re-run if the deep-linked exam id itself changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselectedExamId])
 
   useEffect(() => {

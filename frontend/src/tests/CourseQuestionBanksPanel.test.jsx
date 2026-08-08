@@ -41,9 +41,26 @@ it('opens a question bank via keyboard by activating the bank name link', async 
   renderPanel('1')
 
   const link = await screen.findByRole('link', { name: 'Bank A' })
+  // Two ways to reach the same bank via keyboard: the whole row (a second
+  // findByRole('link') match, since it also carries role="link") is the
+  // first tab stop for a larger hit area, then the bank-name link itself.
+  await user.tab()
   await user.tab()
   expect(link).toHaveFocus()
   expect(link).toHaveAttribute('href', '/banks/7')
+})
+
+it('opens a question bank via keyboard by activating the row itself', async () => {
+  fetchQuestionBanks.mockResolvedValue({
+    data: [{ bank_id: 7, bank_name: 'Bank A', question_count: 5, status: 'active' }],
+  })
+  const user = userEvent.setup()
+  renderPanel('1')
+
+  await screen.findByText('Bank A')
+  const row = screen.getByRole('link', { name: 'Open question bank Bank A' })
+  await user.tab()
+  expect(row).toHaveFocus()
 })
 
 it('ignores a slower, older request when the course changes before it resolves', async () => {
