@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS question_label_history (
     course_id_snapshot    INTEGER REFERENCES course(course_id) ON DELETE SET NULL,
     action                VARCHAR(10) NOT NULL CHECK (action IN ('added', 'removed')),
     changed_by_user_id    INTEGER REFERENCES "user"(user_id) ON DELETE SET NULL,
-    changed_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    changed_at            TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_question_label_history_question_id

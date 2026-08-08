@@ -232,7 +232,12 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         parent=base["Normal"],
         fontSize=10,
         textColor=colors.HexColor("#333333"),
-        spaceAfter=12,
+        # Carries the whole gap down to the first question. It used to be 12
+        # with a Spacer(1, 6) after it, but a Spacer does not merge with the
+        # following paragraph's spaceBefore the way paragraph spacing does,
+        # so leaving it in place added question_style's spaceBefore on top
+        # and pushed question 1 further down than every later question.
+        spaceAfter=18,
         borderPad=6,
     )
     question_style = ParagraphStyle(
@@ -240,6 +245,12 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         parent=base["Normal"],
         fontSize=11,
         leading=15,
+        # Separates each question from the one above it. This has to live on
+        # the question rather than as a trailing Spacer after the options: a
+        # trailing spacer on a full page overflows onto a page of its own,
+        # which the PageBreak before the Answer Key then turns into a blank
+        # page. spaceBefore is dropped at the top of a frame, so it can't.
+        spaceBefore=8,
         spaceAfter=4,
         fontName="Helvetica-Bold",
     )
@@ -276,8 +287,6 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     if meta.get("instructions"):
         story.append(Paragraph(f"<i>Instructions: {meta['instructions']}</i>", instructions_style))
 
-    story.append(Spacer(1, 6))
-
     # --- Questions ---
     for q in questions:
         story.append(
@@ -287,7 +296,6 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             story.append(
                 Paragraph(f"{opt['label']}.  {opt['text']}", option_style)
             )
-        story.append(Spacer(1, 8))
 
     # --- Answer Key ---
     story.append(PageBreak())
@@ -355,12 +363,22 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         run = instr.add_run(f"Instructions: {meta['instructions']}")
         run.italic = True
         run.font.size = Pt(10)
-
-    doc.add_paragraph()
+        instr.paragraph_format.space_after = Pt(18)
+    else:
+        sub_para.paragraph_format.space_after = Pt(18)
 
     # --- Questions ---
     for q in questions:
         q_para = doc.add_paragraph()
+        # Same reasoning as the PDF builder's question spaceBefore. The gap
+        # between questions used to be a trailing empty paragraph appended
+        # after each one, which put an empty paragraph between the last
+        # question and the hard page break below. An empty paragraph that
+        # lands at the top of a page leaves that page otherwise blank, which
+        # is what produced the extra page before the Answer Key in the PDF.
+        # Paragraph spacing cannot do that because Word drops it at a page
+        # boundary.
+        q_para.paragraph_format.space_before = Pt(8)
         q_run = q_para.add_run(f"{q['question_number']}. {q['question_text']}")
         q_run.bold = True
         q_run.font.size = Pt(11)
@@ -370,8 +388,6 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             opt_para.paragraph_format.left_indent = Pt(24)
             opt_run = opt_para.add_run(f"{opt['label']}.  {opt['text']}")
             opt_run.font.size = Pt(10)
-
-        doc.add_paragraph()
 
     # --- Answer Key ---
     doc.add_page_break()

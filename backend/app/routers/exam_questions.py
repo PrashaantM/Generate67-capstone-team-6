@@ -91,14 +91,29 @@ def _normalize_construction_config(row: dict) -> dict:
 
 
 def _config_snapshot(config: dict) -> dict:
+    # randomization_seed is deliberately excluded: it regenerates on every
+    # parameter save (see ExamParametersPanel's saveAndPreset/applyPreset)
+    # rather than being a user-set value, so tracking it here would add a
+    # noise entry to the audit history on every single save regardless of
+    # what the instructor actually changed.
     return {
         "number_of_versions": config["number_of_versions"],
         "questions_per_exam": config["questions_per_exam"],
         "shuffle_questions": config["shuffle_questions"],
         "shuffle_answers": config["shuffle_answers"],
         "shuffle_strategy": config.get("shuffle_strategy", "both"),
-        "randomization_seed": config.get("randomization_seed"),
         "difficulty_distribution": config.get("difficulty_distribution") or {},
+    }
+
+
+def _audit_snapshot(config: dict) -> dict:
+    # Everything a save persists, seed included. The general audit_log records
+    # that the configuration was written at all, which is a separate concern
+    # from the instructor-facing Parameter History that _config_snapshot
+    # drives -- a save that only moved the seed still has to be audited.
+    return {
+        **_config_snapshot(config),
+        "randomization_seed": config.get("randomization_seed"),
     }
 
 
@@ -450,6 +465,7 @@ async def save_exam_construction_config(
     )
     old_config = _normalize_construction_config(old_row) if old_row else None
     old_snapshot = _config_snapshot(old_config) if old_config else None
+    old_audit_snapshot = _audit_snapshot(old_config) if old_config else None
     strategy = payload.shuffle_strategy or (
         "both" if payload.shuffle_questions and payload.shuffle_answers
         else "questions" if payload.shuffle_questions else "answers"
@@ -500,11 +516,12 @@ async def save_exam_construction_config(
         json.dumps(payload.difficulty_distribution),
     )
     new_config = _normalize_construction_config(row)
-    if old_snapshot != _config_snapshot(new_config):
-        actor = int(current_user["sub"])
-        for parameter_name in _config_snapshot(new_config):
-            old_value = (old_snapshot or _config_snapshot(new_config)).get(parameter_name)
-            new_value = _config_snapshot(new_config).get(parameter_name)
+    actor = int(current_user["sub"])
+    new_snapshot = _config_snapshot(new_config)
+
+    if old_snapshot != new_snapshot:
+        for parameter_name, new_value in new_snapshot.items():
+            old_value = (old_snapshot or new_snapshot).get(parameter_name)
             if old_value != new_value:
                 await db.execute(
                     """
@@ -515,6 +532,11 @@ async def save_exam_construction_config(
                     exam_id, actor, parameter_name, json.dumps(old_value),
                     json.dumps(new_value), "construction config updated",
                 )
+
+    # Gated separately from the parameter history above: the seed is left out
+    # of Parameter History as noise, but a save that only moved it is still a
+    # write to the configuration and has to stay on the audit trail.
+    if old_audit_snapshot != _audit_snapshot(new_config):
         await write_audit_log(
             db, action="exam.construction_config.update", success=True,
             actor_user_id=actor, target_type="exam", target_id=exam_id,
