@@ -200,6 +200,22 @@ def test_rejects_default_txt_extension_for_printable(
     assert response.status_code == 400
 
 
+def test_rejects_pdf_extension_for_respondus(
+    api_client, instructor_user, bank_with_export_questions
+):
+    # pdf is only valid for printable -- without a per-format allow-list it
+    # falls through to the Respondus CSV builder and gets served as a .pdf.
+    _course_id, bank_id, _active_id, _archived_id = bank_with_export_questions
+
+    response = api_client.get(
+        f"/api/v1/banks/{bank_id}/export",
+        headers=auth_headers(instructor_user),
+        params={"format": "respondus", "extension": "pdf"},
+    )
+
+    assert response.status_code == 400
+
+
 def test_returns_404_for_a_bank_owned_by_another_instructor(
     api_client, other_instructor, bank_with_export_questions
 ):

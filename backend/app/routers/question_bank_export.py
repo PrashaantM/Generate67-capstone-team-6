@@ -32,7 +32,16 @@ _MEDIA_TYPES = {
     "pdf": "application/pdf",
 }
 
-_PRINTABLE_EXTENSIONS = {"pdf", "docx"}
+# Every format's allowed extensions. The extension query param is a union of
+# all of them, so each format has to be narrowed here -- otherwise an
+# extension valid for one format silently falls through to another format's
+# builder and gets served under the wrong content type.
+_FORMAT_EXTENSIONS = {
+    "aiken": ("txt",),
+    "blackboard": ("txt",),
+    "respondus": ("txt", "rtf", "docx", "csv"),
+    "printable": ("pdf", "docx"),
+}
 
 _UNSAFE_FILENAME_CHARS_RE = re.compile(r"[^A-Za-z0-9 _.-]")
 
@@ -50,16 +59,16 @@ def _export_filename(name: str, included_count: int, export_format: str, extensi
 
 
 def _validate_format_extension(export_format: str, extension: str) -> None:
-    if export_format in ("aiken", "blackboard") and extension != "txt":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"{export_format} exports are always .txt",
-        )
-    if export_format == "printable" and extension not in _PRINTABLE_EXTENSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="printable exports are .pdf or .docx",
-        )
+    allowed = _FORMAT_EXTENSIONS[export_format]
+    if extension in allowed:
+        return
+
+    if len(allowed) == 1:
+        detail = f"{export_format} exports are always .{allowed[0]}"
+    else:
+        names = [f".{ext}" for ext in allowed]
+        detail = f"{export_format} exports are {', '.join(names[:-1])} or {names[-1]}"
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
 
 @router.get("/{bank_id}/export")
