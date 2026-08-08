@@ -155,15 +155,14 @@ class CourseOfferingCreate(BaseModel):
 class CourseOfferingUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    section: Optional[str] = Field(default=None, min_length=1, max_length=20)
     term: Optional[str] = Field(default=None, min_length=1, max_length=50)
     year: Optional[int] = Field(default=None, ge=2000, le=2100)
 
-    @field_validator("section", "term")
+    @field_validator("term")
     @classmethod
-    def not_blank(cls, value: Optional[str]) -> Optional[str]:
+    def term_not_blank(cls, value: Optional[str]) -> Optional[str]:
         """
-        Allows partial updates, but rejects blank section or term values if provided.
+        Allows partial updates, but rejects a blank term if provided.
         """
         if value is not None and not value.strip():
             raise ValueError("must not be blank")
