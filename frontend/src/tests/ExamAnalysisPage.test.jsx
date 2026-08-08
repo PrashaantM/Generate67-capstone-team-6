@@ -371,6 +371,11 @@ function renderPage(initialEntry = "/exams/42/analysis") {
         />
 
         <Route
+          path="/"
+          element={<div>Course Analytics Page</div>}
+        />
+
+        <Route
           path="/courses"
           element={<div>Courses Page</div>}
         />
@@ -473,7 +478,7 @@ describe("ExamAnalysisPage", () => {
     });
   });
 
-  it("renders the exam header and breadcrumb links", async () => {
+  it("renders the exam header and course analytics breadcrumb links", async () => {
     mockSuccessfulAnalysis();
 
     renderPage();
@@ -484,33 +489,38 @@ describe("ExamAnalysisPage", () => {
       name: "Breadcrumb",
     });
 
-    const backLink = within(breadcrumb).getByRole("link", {
-      name: "Back to Exam Details",
+    const courseDetailsLink = within(breadcrumb).getByRole("link", {
+      name: "Back to Course Details",
     });
-    expect(backLink).toBeInTheDocument();
-    expect(backLink).toHaveAttribute("href", "/exams/42");
+
+    expect(courseDetailsLink).toBeInTheDocument();
+    expect(courseDetailsLink).toHaveAttribute(
+      "href",
+      "/?course=7"
+    );
+
+    const analyticsLink = within(breadcrumb).getByRole("link", {
+      name: "Analytics",
+    });
+
+    expect(analyticsLink).toBeInTheDocument();
+    expect(analyticsLink).toHaveAttribute(
+      "href",
+      "/?course=7&view=analytics"
+    );
 
     expect(
-      within(breadcrumb).queryByRole("link", { name: "Courses" })
-    ).not.toBeInTheDocument();
-    expect(
-      within(breadcrumb).queryByRole("link", {
-        name: "Fall 2026 · Section 001",
-      })
-    ).not.toBeInTheDocument();
-
-    expect(
-      within(breadcrumb).getByText("Analysis")
+      within(breadcrumb).getByText("Midterm Exam Analysis")
     ).toHaveAttribute("aria-current", "page");
 
     expect(
       within(breadcrumb).queryByRole("link", {
-        name: "Midterm Exam",
+        name: "Back to Exam Details",
       })
     ).not.toBeInTheDocument();
   });
 
-  it("removes analytics after confirmation and returns to Exam Details", async () => {
+  it("removes analytics after confirmation and returns to course Analytics", async () => {
     mockSuccessfulAnalysis();
     removeExamResults.mockResolvedValue({ message: "Removed." });
     vi.stubGlobal("confirm", vi.fn(() => true));
@@ -527,11 +537,13 @@ describe("ExamAnalysisPage", () => {
         "This will delete student responses, scores, upload history, and the " +
         "current analysis. You will be able to import a new results CSV afterward."
     );
+
     await waitFor(() => {
       expect(removeExamResults).toHaveBeenCalledWith("42");
     });
+
     expect(
-      await screen.findByText("Exam Details Page")
+      await screen.findByText("Course Analytics Page")
     ).toBeInTheDocument();
   });
 

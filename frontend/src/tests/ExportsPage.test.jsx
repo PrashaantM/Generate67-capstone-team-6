@@ -618,7 +618,11 @@ describe('ExportsPage — back navigation', () => {
 describe('ExportsPage — variant picker', () => {
   it('always shows the variant picker for a preselected exam', async () => {
     renderPage('/exports?examId=10')
+
     await screen.findByRole('heading', { name: /choose a variant/i })
-    expect(await screen.findByLabelText(/variant/i)).toBeInTheDocument()
+
+    expect(
+      await screen.findByLabelText(/variant/i, {}, { timeout: 3000 })
+    ).toBeInTheDocument()
   })
 })

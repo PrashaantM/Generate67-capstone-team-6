@@ -263,7 +263,7 @@ describe("ExamAnalysisPage", () => {
     ).toBeDisabled();
   });
 
-  it("renders a breadcrumb back to Exam Details", async () => {
+  it("renders breadcrumbs back through Course Details and Analytics", async () => {
     analysisApi.getExamSimilarity.mockResolvedValue(
       SIMILARITY_RESPONSE
     );
@@ -281,25 +281,33 @@ describe("ExamAnalysisPage", () => {
       name: "Breadcrumb",
     });
 
-    const backLink = within(breadcrumb).getByRole("link", {
-      name: "Back to Exam Details",
+    const courseDetailsLink = within(breadcrumb).getByRole("link", {
+      name: "Back to Course Details",
     });
-    expect(backLink).toBeInTheDocument();
-    expect(backLink).toHaveAttribute("href", "/exams/10");
+
+    expect(courseDetailsLink).toBeInTheDocument();
+    expect(courseDetailsLink).toHaveAttribute(
+      "href",
+      "/?course=3"
+    );
+
+    const analyticsLink = within(breadcrumb).getByRole("link", {
+      name: "Analytics",
+    });
+
+    expect(analyticsLink).toBeInTheDocument();
+    expect(analyticsLink).toHaveAttribute(
+      "href",
+      "/?course=3&view=analytics"
+    );
 
     expect(
-      within(breadcrumb).queryByRole("link", {
-        name: "Courses",
-      })
-    ).not.toBeInTheDocument();
-
-    expect(
-      within(breadcrumb).getByText("Analysis")
+      within(breadcrumb).getByText("Midterm A Analysis")
     ).toHaveAttribute("aria-current", "page");
 
     expect(
       within(breadcrumb).queryByRole("link", {
-        name: "Midterm A",
+        name: "Back to Exam Details",
       })
     ).not.toBeInTheDocument();
   });
