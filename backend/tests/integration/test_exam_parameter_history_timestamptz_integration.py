@@ -163,6 +163,28 @@ def test_rerunning_the_migration_does_not_shift_stored_instants(
         db_connection.rollback()
 
 
+def test_rerunning_the_migration_is_safe_on_a_non_utc_session(
+    db_connection, history_exam, instructor_user
+):
+    """The rerun path must not depend on the session timezone. Applied to an
+    already-converted column, an unguarded `AT TIME ZONE 'UTC'` yields a naive
+    timestamp that is then read back in the session's own timezone, which
+    shifts every stored instant by that offset."""
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute("SET LOCAL TimeZone = 'America/Vancouver'")
+            cursor.execute(_INSERT_CHANGE, (history_exam, instructor_user))
+            change_id = cursor.fetchone()[0]
+            before = _changed_at(cursor, change_id)
+
+            cursor.execute(_migration_sql())
+            after = _changed_at(cursor, change_id)
+
+        assert after == before
+    finally:
+        db_connection.rollback()
+
+
 def test_new_rows_get_a_timezone_aware_changed_at(
     db_connection, history_exam, instructor_user
 ):
