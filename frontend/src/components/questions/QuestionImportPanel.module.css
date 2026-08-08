@@ -388,15 +388,27 @@
   align-items: flex-start;
 }
 
+/* Both are single dropdowns, so they take only the room they need rather
+   than growing to fill the row. */
 .fieldRow > * {
-  flex: 3 1 18rem;
+  flex: 0 1 15%;
   min-width: 0;
 }
 
-/* A course name is much shorter than the Difficulty field's full sentence
-   of a label, so give it a quarter of the row rather than half. */
 .fieldRow > .courseSlot {
-  flex: 1 1 9rem;
+  flex: 0 1 25%;
+}
+
+/* Difficulty sizes to its own label rather than a percentage: the label
+   stays on one line and the select below stretches to match it, so the
+   control is exactly as wide as the words above it. */
+.fieldRow > .bankNameField {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.fieldRow > .bankNameField select {
+  width: 100%;
 }
 
 .fieldErrorSlot {
