@@ -519,8 +519,50 @@ def test_summary_serves_cached_result_without_recomputing(client):
 
 
 def test_summary_populates_cache_on_miss(client):
-    """A cache miss must fall back to live computation and write the
-    result through to exam_analytics_cache."""
+    """A cache miss on an exam with real results must fall back to live
+    computation and write the result through to exam_analytics_cache."""
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        if "generated_at" in query:
+            return []
+        if "student_question_response sqr" in query:
+            return []
+        if "ser.variant_id" in query:
+            return [{"variant_id": 1, "variant_label": "1", "percentage": 80.0}]
+        return []
+
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return None
+        if "FROM exam_variant" in query:
+            return {"variant_id": 1}
+        return {"exam_id": 1}
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+    with db_override(mock_db):
+        response = client.get(SUMMARY_URL, headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["student_count"] == 1
+
+    upsert_calls = [
+        call
+        for call in mock_db.execute.await_args_list
+        if "INSERT INTO exam_analytics_cache" in call.args[0]
+    ]
+    assert len(upsert_calls) == 1
+    assert upsert_calls[0].args[1] == 1  # exam_id
+
+
+def test_summary_does_not_cache_a_no_results_summary(client):
+    """A cache miss on an exam with no processed results yet (its analytics
+    page opened before the first upload) must not write an all-zeros
+    summary to exam_analytics_cache -- otherwise that zero summary would
+    keep being served after results are eventually uploaded, since a first
+    upload has no existing cache row to invalidate."""
     mock_db = AsyncMock()
 
     async def fetch_side_effect(query, *args):
@@ -540,14 +582,14 @@ def test_summary_populates_cache_on_miss(client):
         response = client.get(SUMMARY_URL, headers=auth_headers())
 
     assert response.status_code == 200
+    assert response.json()["student_count"] == 0
 
     upsert_calls = [
         call
         for call in mock_db.execute.await_args_list
         if "INSERT INTO exam_analytics_cache" in call.args[0]
     ]
-    assert len(upsert_calls) == 1
-    assert upsert_calls[0].args[1] == 1  # exam_id
+    assert upsert_calls == []
 
 
 def test_summary_returns_empty_state_when_no_results(client):

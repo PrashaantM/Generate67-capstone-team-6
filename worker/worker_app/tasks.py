@@ -294,18 +294,12 @@ _CLAIM_ANALYTICS_REFRESH_SQL = """
     WHERE exam_id = (
         SELECT exam_id
         FROM analytics_refresh_queue
+        WHERE NOT (exam_id = ANY($1::int[]))
         ORDER BY requested_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1
     )
     RETURNING exam_id
-"""
-
-_UPSERT_ANALYTICS_CACHE_SQL = """
-    INSERT INTO exam_analytics_cache (exam_id, summary, computed_at)
-    VALUES ($1, $2::jsonb, now())
-    ON CONFLICT (exam_id) DO UPDATE
-    SET summary = $2::jsonb, computed_at = now()
 """
 
 
@@ -321,9 +315,36 @@ async def compute_analytics(conn: asyncpg.Connection) -> None:
     app.services.exam_analytics.compute_exam_summary uses for a live
     (cache-miss) request, so the cached and live-computed shapes never
     drift apart.
+
+    The claim (DELETE ... RETURNING), the recompute, and the cache upsert
+    all run inside one transaction per exam. Without that, the claim commits
+    the moment it runs — since _CLAIM_ANALYTICS_REFRESH_SQL is a plain
+    fetchrow with no surrounding transaction — so a failure in either step
+    after the claim would drop the row from analytics_refresh_queue with
+    nothing re-enqueuing it: that refresh request is simply lost and the
+    cache keeps its old contents. Wrapping the three in a transaction means
+    a failure rolls the claim back too, leaving the exam queued for the next
+    poll tick to retry (see _claim_next_variant_generation_job for the same
+    idea applied to the variant queue).
+
+    A rolled-back claim leaves that exam_id at the front of the queue again,
+    so the claim query takes an exclusion list (`failed_exam_ids`) of every
+    exam_id that has already failed once in this call and skips them. Without
+    that, a single persistently-failing exam (bad data that always raises in
+    compute_exam_summary, say) would either spin this function in a tight
+    claim-fail-rollback loop on that one exam, or — if failures instead
+    aborted the whole drain — permanently starve every other exam behind it
+    in the queue, since each new call would just reclaim the same broken
+    exam first every time. Skipping it for the rest of *this* call lets
+    every other queued exam still get refreshed this tick; the broken one is
+    retried fresh (with an empty exclusion list) on the next poll tick, same
+    as any other left-in-the-queue failure.
     """
     try:
-        from app.services.exam_analytics import compute_exam_summary
+        from app.services.exam_analytics import (
+            UPSERT_EXAM_ANALYTICS_CACHE_SQL,
+            compute_exam_summary,
+        )
     except ImportError:
         logger.error(
             "Cannot import app.services.exam_analytics — the backend "
@@ -333,23 +354,39 @@ async def compute_analytics(conn: asyncpg.Connection) -> None:
         )
         return
 
-    while True:
-        row = await conn.fetchrow(_CLAIM_ANALYTICS_REFRESH_SQL)
-        if row is None:
-            return
+    failed_exam_ids: list[int] = []
 
-        exam_id = row["exam_id"]
+    while True:
+        # None until the claim below succeeds, so a failure raised by the
+        # claim itself (e.g. a dropped connection) is distinguishable from a
+        # failure while processing an already-claimed exam_id.
+        exam_id = None
         try:
-            summary = await compute_exam_summary(conn, exam_id, None)
-            await conn.execute(
-                _UPSERT_ANALYTICS_CACHE_SQL,
-                exam_id,
-                json.dumps(summary),
-            )
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    _CLAIM_ANALYTICS_REFRESH_SQL, failed_exam_ids
+                )
+                if row is None:
+                    return
+
+                exam_id = row["exam_id"]
+                summary = await compute_exam_summary(conn, exam_id, None)
+                await conn.execute(
+                    UPSERT_EXAM_ANALYTICS_CACHE_SQL,
+                    exam_id,
+                    json.dumps(summary),
+                )
         except Exception as exc:  # noqa: BLE001 - one bad exam must not stop the drain loop
+            if exam_id is None:
+                # Failed to even claim a row — likely a connection-level
+                # problem that will not clear up by retrying instantly in a
+                # tight loop. Let it propagate so the caller's poll interval
+                # provides backoff before the next attempt.
+                raise
             logger.error(
                 "analytics refresh for exam %s failed: %s",
                 exam_id,
                 exc,
                 exc_info=True,
             )
+            failed_exam_ids.append(exam_id)

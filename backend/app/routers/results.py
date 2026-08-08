@@ -1281,12 +1281,36 @@ async def upload_exam_results(
             # Ask the worker's compute_analytics task to refresh this exam's
             # cached summary (see analysis.py::get_exam_summary) instead of
             # leaving every dashboard view to recompute it from scratch.
+            #
+            # This touches analytics_refresh_queue before exam_analytics_cache
+            # below, and delete_exam_results does the same. Match that order
+            # here rather than the more narratively obvious cache-then-queue
+            # one: compute_analytics (worker/worker_app/tasks.py) always
+            # claims a queue row before it can know which cache row to touch,
+            # so its lock order is fixed as queue-then-cache. If a request
+            # handler ever locked cache-then-queue for the same exam_id while
+            # the worker held queue-then-cache, a concurrent claim and
+            # request could deadlock (each transaction holding the lock the
+            # other one wants next). Keeping every writer's lock order
+            # consistent (queue, then cache) rules that out.
             await db.execute(
                 """
                 INSERT INTO analytics_refresh_queue (exam_id)
                 VALUES ($1)
                 ON CONFLICT (exam_id) DO UPDATE SET requested_at = now()
                 """,
+                exam_id,
+            )
+
+            # The just-uploaded results make any existing cached summary
+            # stale. Remove it now rather than waiting on the worker to
+            # overwrite it (mirrors delete_exam_results, which does the same)
+            # so a request that lands before the worker's next poll tick
+            # recomputes live instead of serving pre-upload numbers — if the
+            # worker never runs, this is a lost cache-warm optimization, not
+            # a correctness bug.
+            await db.execute(
+                "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
                 exam_id,
             )
 
@@ -1539,13 +1563,16 @@ async def delete_exam_results(
         # Deleted results invalidate any cached analytics summary — remove
         # it outright rather than leaving stale statistics for whatever
         # data used to exist (also drop any pending refresh, since there's
-        # nothing left to compute).
+        # nothing left to compute). Queue before cache, same lock order as
+        # upload_exam_results and compute_analytics — see the comment on
+        # the queue insert in upload_exam_results for why that order
+        # matters for avoiding a lock-order deadlock against the worker.
         await db.execute(
-            "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
+            "DELETE FROM analytics_refresh_queue WHERE exam_id = $1",
             exam_id,
         )
         await db.execute(
-            "DELETE FROM analytics_refresh_queue WHERE exam_id = $1",
+            "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
             exam_id,
         )
 

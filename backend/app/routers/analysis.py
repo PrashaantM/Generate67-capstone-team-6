@@ -12,6 +12,7 @@ from app.schemas.analysis import (
     ExamSummaryResponse,
 )
 from app.services.exam_analytics import (
+    UPSERT_EXAM_ANALYTICS_CACHE_SQL,
     compute_exam_summary,
     percentage_from_row,
     summarize_percentages,
@@ -296,16 +297,20 @@ async def get_exam_summary(
         return json.loads(raw_summary) if isinstance(raw_summary, str) else raw_summary
 
     summary = await compute_exam_summary(db, exam_id, None)
-    await db.execute(
-        """
-        INSERT INTO exam_analytics_cache (exam_id, summary, computed_at)
-        VALUES ($1, $2::jsonb, now())
-        ON CONFLICT (exam_id) DO UPDATE
-        SET summary = $2::jsonb, computed_at = now()
-        """,
-        exam_id,
-        json.dumps(summary),
-    )
+
+    # Only cache once there is something real to cache. An exam with no
+    # processed results yet (analytics viewed before the first upload) would
+    # otherwise cache an all-zeros summary that keeps being served as-is —
+    # nothing invalidates it later, since a *first* upload has no prior
+    # cache row to delete. Leaving it uncached means every such view
+    # recomputes live (cheap: the underlying queries return no rows) until
+    # results actually exist.
+    if summary["student_count"] > 0:
+        await db.execute(
+            UPSERT_EXAM_ANALYTICS_CACHE_SQL,
+            exam_id,
+            json.dumps(summary),
+        )
     return summary
 
 

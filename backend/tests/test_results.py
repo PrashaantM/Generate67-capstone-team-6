@@ -463,6 +463,54 @@ class TestResultUpload:
         assert "status = 'completed'" in query
         assert args == (1,)
 
+    def test_upload_results_invalidates_stale_analytics_cache(self):
+        """A successful upload must delete any existing exam_analytics_cache
+        row (not just enqueue a refresh) so a request landing before the
+        worker's next poll tick recomputes live instead of serving
+        pre-upload numbers -- see delete_exam_results, which does the same
+        on the deletion path.
+
+        The queue insert must happen before the cache delete: the worker's
+        compute_analytics claims a queue row before it can touch the cache
+        row (it has to know the exam_id first), so its lock order is fixed
+        as queue-then-cache. Matching that order here (instead of the more
+        narratively obvious cache-then-queue) avoids a lock-order deadlock
+        against a concurrent worker claim for the same exam."""
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        queries = [query for query, _args in self.pool.calls]
+
+        queue_insert_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "INSERT INTO analytics_refresh_queue" in query
+        )
+        cache_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        assert queue_insert_index < cache_delete_index
+
+        cache_delete_call = next(
+            (query, args)
+            for query, args in self.pool.calls
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        _, args = cache_delete_call
+        assert args == (1,)
+
     def test_upload_results_accepts_upload_for_analytics_available_exam(self):
         client = TestClient(get_test_app(FakePool(exam_status="analytics_available")))
         csv_data = (
@@ -1979,6 +2027,23 @@ class TestDeleteExamResults:
             and "SET status = 'completed'" in query
             for query in queries
         )
+
+        # Deleting results must also drop the cached analytics summary and
+        # any pending refresh -- there's nothing left to compute. The queue
+        # delete must come before the cache delete (same lock order as
+        # upload_exam_results and compute_analytics -- see the comment on
+        # the queue delete in delete_exam_results for why).
+        queue_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM analytics_refresh_queue" in query
+        )
+        cache_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        assert queue_delete_index < cache_delete_index
 
     def test_delete_exam_results_rejects_exam_without_processed_results(self):
         pool = FakePool(exam_status="completed")

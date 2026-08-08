@@ -38,6 +38,30 @@ def _load_worker_tasks_module():
     return module
 
 
+class _FakeTransaction:
+    """
+    Simulates just enough of asyncpg's transaction rollback semantics for
+    compute_analytics' tests: on a clean exit, whatever happened inside
+    (the claim pop, any executed statements) stays; on an exception, both
+    are rolled back to how they looked at __aenter__, then the exception is
+    left to propagate (matching real ROLLBACK-then-reraise behavior).
+    """
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    async def __aenter__(self):
+        self._queue_snapshot = list(self._conn._queued_exam_ids)
+        self._executed_snapshot = len(self._conn.executed)
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            self._conn._queued_exam_ids = self._queue_snapshot
+            del self._conn.executed[self._executed_snapshot :]
+        return False
+
+
 class FakeAnalyticsConnection:
     """
     Minimal stand-in for asyncpg.Connection that answers every query
@@ -50,11 +74,16 @@ class FakeAnalyticsConnection:
         self._question_rows = question_rows or []
         self.executed: list[tuple[str, tuple]] = []
 
+    def transaction(self):
+        return _FakeTransaction(self)
+
     async def fetchrow(self, query, *args):
         if "FOR UPDATE SKIP LOCKED" in query:
-            if not self._queued_exam_ids:
-                return None
-            return {"exam_id": self._queued_exam_ids.pop(0)}
+            excluded = set(args[0]) if args and args[0] else set()
+            for index, exam_id in enumerate(self._queued_exam_ids):
+                if exam_id not in excluded:
+                    return {"exam_id": self._queued_exam_ids.pop(index)}
+            return None
         return None
 
     async def fetch(self, query, *args):
@@ -137,3 +166,102 @@ class TestComputeAnalyticsWorkerTask:
             "Cannot import" in record.message and record.levelno == logging.ERROR
             for record in caplog.records
         ), "ImportError branch must log an error, not fail silently"
+
+    async def test_failed_refresh_rolls_back_the_claim_instead_of_losing_it(
+        self, monkeypatch, caplog
+    ):
+        """
+        A failure between claiming a row and finishing its cache upsert
+        (compute_exam_summary raising here) must roll back the
+        DELETE FROM analytics_refresh_queue claim along with it, so the
+        exam is retried on the next poll tick instead of the refresh
+        request silently disappearing with the stale cache left in place.
+        """
+        tasks = _load_worker_tasks_module()
+
+        import app.services.exam_analytics as exam_analytics_module
+
+        async def _boom(db, exam_id, variant_id=None):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(exam_analytics_module, "compute_exam_summary", _boom)
+
+        conn = FakeAnalyticsConnection(queued_exam_ids=[10])
+
+        with caplog.at_level(logging.ERROR):
+            await tasks.compute_analytics(conn)
+
+        # Rolled back -- exam 10 is still queued, not lost.
+        assert conn._queued_exam_ids == [10]
+        # Nothing was (partially) written to the cache.
+        assert conn.executed == []
+        assert any(
+            "analytics refresh for exam 10 failed" in record.message
+            for record in caplog.records
+        )
+
+    async def test_failed_exam_does_not_spin_reclaiming_itself(self, monkeypatch):
+        """
+        Once a claim is rolled back, that exam_id is back at the front of
+        the queue. compute_analytics must not loop straight back into
+        reclaiming (and re-failing on) the same row forever -- it should
+        stop draining for this call and let the next poll tick retry, so a
+        single persistently-broken exam can't spin the worker in a tight
+        claim-fail-rollback loop.
+        """
+        tasks = _load_worker_tasks_module()
+
+        import app.services.exam_analytics as exam_analytics_module
+
+        call_count = 0
+
+        async def _always_boom(db, exam_id, variant_id=None):
+            nonlocal call_count
+            call_count += 1
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(
+            exam_analytics_module, "compute_exam_summary", _always_boom
+        )
+
+        conn = FakeAnalyticsConnection(queued_exam_ids=[10])
+
+        await tasks.compute_analytics(conn)
+
+        assert call_count == 1
+        assert conn._queued_exam_ids == [10]
+
+    async def test_one_failed_exam_does_not_block_other_queued_exams(
+        self, monkeypatch
+    ):
+        """
+        A failure on one exam must not starve every other exam behind it in
+        the queue: the failing exam_id is excluded from further claims for
+        the rest of this call (see the no-tight-loop test above), so a
+        different, healthy exam later in the queue still gets refreshed in
+        the same drain instead of waiting on a fix for the broken one.
+        """
+        tasks = _load_worker_tasks_module()
+
+        import app.services.exam_analytics as exam_analytics_module
+
+        real_compute = exam_analytics_module.compute_exam_summary
+
+        async def _fail_only_for_ten(db, exam_id, variant_id=None):
+            if exam_id == 10:
+                raise RuntimeError("boom")
+            return await real_compute(db, exam_id, variant_id)
+
+        monkeypatch.setattr(
+            exam_analytics_module, "compute_exam_summary", _fail_only_for_ten
+        )
+
+        conn = FakeAnalyticsConnection(queued_exam_ids=[10, 20])
+
+        await tasks.compute_analytics(conn)
+
+        # Exam 10's claim was rolled back -- still queued for the next tick.
+        assert conn._queued_exam_ids == [10]
+        # Exam 20 was not starved by exam 10's failure.
+        upserts = _executed_queries(conn, "INSERT INTO exam_analytics_cache")
+        assert {call_args[0] for _, call_args in upserts} == {20}

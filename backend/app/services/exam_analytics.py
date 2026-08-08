@@ -18,6 +18,18 @@ SCORE_DISTRIBUTION_BUCKETS = (
     ("90-100%", 90, 100),
 )
 
+# Shared by the two writers of exam_analytics_cache: analysis.py's
+# get_exam_summary (cache-miss fallback) and the worker's compute_analytics
+# task. Both cache a compute_exam_summary(..., variant_id=None) result under
+# the same shape, so they share one upsert statement rather than keeping two
+# copies in sync by hand.
+UPSERT_EXAM_ANALYTICS_CACHE_SQL = """
+    INSERT INTO exam_analytics_cache (exam_id, summary, computed_at)
+    VALUES ($1, $2::jsonb, now())
+    ON CONFLICT (exam_id) DO UPDATE
+    SET summary = $2::jsonb, computed_at = now()
+"""
+
 
 def _to_float(value) -> float:
     if value is None:
