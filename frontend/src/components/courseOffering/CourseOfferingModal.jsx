@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import MiniCalendar from '../common/MiniCalendar'
-import { fetchTermTemplates } from '../../api/courses'
+import {
+  fetchNextCourseOfferingSection,
+  fetchTermTemplates,
+} from '../../api/courses'
 import styles from './CourseOfferingModal.module.css'
 
 const TERM_SELECT_OPTIONS = [
@@ -54,6 +57,9 @@ export default function CourseOfferingModal({
   onSubmit,
 }) {
   const [form, setForm] = useState(() => buildInitialForm(offering))
+  const [nextSection, setNextSection] = useState('')
+  const [loadingSection, setLoadingSection] = useState(false)
+
   const isEditing = Boolean(offering)
   const currentYear = new Date().getFullYear()
 
@@ -63,6 +69,7 @@ export default function CourseOfferingModal({
   // closure from when they started. None of these drive rendering directly,
   // so plain refs (not state) are enough.
   const formRef = useRef(form)
+
   // For a brand-new offering, changing the year should auto-fill dates for
   // whichever term is already selected. For an existing offering, its
   // recorded dates shouldn't be overwritten until the instructor explicitly
@@ -70,6 +77,8 @@ export default function CourseOfferingModal({
   const termTouchedRef = useRef(!offering)
   const templatesRef = useRef([])
   const latestRequestIdRef = useRef(0)
+  const latestSectionRequestIdRef = useRef(0)
+
   // The most recent in-flight (or just-settled) template lookup. Submitting
   // awaits this so Create/Save can't beat the lookup it just triggered.
   const pendingLoadRef = useRef(null)
@@ -96,7 +105,12 @@ export default function CourseOfferingModal({
   function applyTemplateDates(term, templateList) {
     const template = templateList.find((entry) => entry.term === term)
     if (!template) return
-    mutateForm((current) => ({ ...current, start_date: template.start_date, end_date: template.end_date }))
+
+    mutateForm((current) => ({
+      ...current,
+      start_date: template.start_date,
+      end_date: template.end_date,
+    }))
   }
 
   async function loadTemplates(year) {
@@ -104,23 +118,32 @@ export default function CourseOfferingModal({
     if (!numericYear || Number.isNaN(numericYear)) return
 
     const requestId = ++latestRequestIdRef.current
+
     const request = (async () => {
       try {
         const response = await fetchTermTemplates(numericYear)
-        if (requestId !== latestRequestIdRef.current) return // superseded by a newer year request
+
+        if (requestId !== latestRequestIdRef.current) return
+
         templatesRef.current = response.data
+
         if (termTouchedRef.current && formRef.current.term) {
-          applyTemplateDates(formRef.current.term, response.data)
+          applyTemplateDates(
+            formRef.current.term,
+            response.data,
+          )
         }
       } catch {
         // Auto-fill is a convenience on top of manual date entry — if the
         // lookup fails, the instructor can still type dates in directly.
         if (requestId !== latestRequestIdRef.current) return
+
         templatesRef.current = []
       }
     })()
 
     pendingLoadRef.current = request
+
     try {
       await request
     } finally {
@@ -130,14 +153,66 @@ export default function CourseOfferingModal({
     }
   }
 
+  async function loadNextSection(term, year) {
+    if (isEditing) return
+
+    const numericYear = Number(year)
+
+    if (
+      !term
+      || !numericYear
+      || Number.isNaN(numericYear)
+      || numericYear < currentYear
+      || numericYear > 2100
+    ) {
+      latestSectionRequestIdRef.current += 1
+      setNextSection('')
+      setLoadingSection(false)
+      return
+    }
+
+    const requestId = ++latestSectionRequestIdRef.current
+    setLoadingSection(true)
+
+    try {
+      const response = await fetchNextCourseOfferingSection(
+        courseId,
+        term,
+        numericYear,
+      )
+
+      if (requestId !== latestSectionRequestIdRef.current) return
+
+      setNextSection(response.data.section)
+    } catch {
+      if (requestId !== latestSectionRequestIdRef.current) return
+
+      setNextSection('')
+    } finally {
+      if (requestId === latestSectionRequestIdRef.current) {
+        setLoadingSection(false)
+      }
+    }
+  }
+
   function updateForm(field, value) {
-    mutateForm((current) => ({ ...current, [field]: value }))
+    mutateForm((current) => ({
+      ...current,
+      [field]: value,
+    }))
   }
 
   function handleTermChange(term) {
     termTouchedRef.current = true
     updateForm('term', term)
     applyTemplateDates(term, templatesRef.current)
+
+    if (!isEditing) {
+      loadNextSection(
+        term,
+        formRef.current.year,
+      )
+    }
   }
 
   function handleYearChange(year) {
@@ -147,11 +222,20 @@ export default function CourseOfferingModal({
     // previous year's dates.
     termTouchedRef.current = true
     updateForm('year', year)
+
+    if (!isEditing) {
+      loadNextSection(
+        formRef.current.term,
+        year,
+      )
+    }
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+
     if (submittingRef.current) return
+
     submittingRef.current = true
 
     try {
@@ -162,14 +246,20 @@ export default function CourseOfferingModal({
       }
 
       const latest = formRef.current
-      onSubmit({
+
+      const payload = {
         course_id: Number(courseId),
         term: latest.term,
         year: Number(latest.year),
-        section: latest.section.trim(),
         start_date: latest.start_date || null,
         end_date: latest.end_date || null,
-      })
+      }
+
+      if (isEditing) {
+        payload.section = latest.section.trim()
+      }
+
+      onSubmit(payload)
     } finally {
       submittingRef.current = false
     }
@@ -178,9 +268,16 @@ export default function CourseOfferingModal({
   return (
     <div className={styles.overlay}>
       <div className={styles.modal}>
-        <h2>{isEditing ? 'Edit Course Offering' : 'Create Course Offering'}</h2>
+        <h2>
+          {isEditing
+            ? 'Edit Course Offering'
+            : 'Create Course Offering'}
+        </h2>
 
-        <form onSubmit={handleSubmit} className={styles.form}>
+        <form
+          onSubmit={handleSubmit}
+          className={styles.form}
+        >
           <label>
             Term
             <select
@@ -189,9 +286,20 @@ export default function CourseOfferingModal({
               onChange={(event) => handleTermChange(event.target.value)}
               required
             >
-              <option value="" disabled>Select a term</option>
+              <option
+                value=""
+                disabled
+              >
+                Select a term
+              </option>
+
               {termOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option
+                  key={option.value}
+                  value={option.value}
+                >
+                  {option.label}
+                </option>
               ))}
             </select>
           </label>
@@ -208,19 +316,41 @@ export default function CourseOfferingModal({
               onBlur={(event) => loadTemplates(event.target.value)}
               required
             />
-            <span className={styles.fieldHint}>{yearFieldHint(form.term, form.year)}</span>
+
+            <span className={styles.fieldHint}>
+              {yearFieldHint(
+                form.term,
+                form.year,
+              )}
+            </span>
           </label>
 
-          <label>
-            Section
-            <input
-              className={styles.textInput}
-              value={form.section}
-              onChange={(event) => updateForm('section', event.target.value)}
-              placeholder="001"
-              required
-            />
-          </label>
+          {isEditing ? (
+            <label>
+              Section
+              <input
+                className={styles.textInput}
+                value={form.section}
+                onChange={(event) => updateForm('section', event.target.value)}
+                required
+              />
+            </label>
+          ) : (
+            <label>
+              Section
+              <input
+                className={styles.textInput}
+                value={loadingSection ? 'Loading...' : nextSection}
+                placeholder="Select a term and year"
+                readOnly
+                aria-readonly="true"
+              />
+
+              <span className={styles.fieldHint}>
+                Section is assigned automatically for this term and year.
+              </span>
+            </label>
+          )}
 
           <label>
             Start date
@@ -239,14 +369,35 @@ export default function CourseOfferingModal({
             />
           </label>
 
-          {error && <p className={styles.error} role="alert">{error}</p>}
+          {error && (
+            <p
+              className={styles.error}
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
 
           <div className={styles.modalActions}>
-            <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={onClose}
+              disabled={saving}
+            >
               Cancel
             </button>
-            <button type="submit" className={styles.primaryButton} disabled={saving || !form.term}>
-              {saving ? 'Saving...' : isEditing ? 'Save Offering' : 'Create Offering'}
+
+            <button
+              type="submit"
+              className={styles.primaryButton}
+              disabled={saving || !form.term}
+            >
+              {saving
+                ? 'Saving...'
+                : isEditing
+                  ? 'Save Offering'
+                  : 'Create Offering'}
             </button>
           </div>
         </form>
