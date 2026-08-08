@@ -1005,13 +1005,10 @@ async def get_bank_history(
 # never appends to an existing one. Nothing is written to the database when
 # the file fails to parse.
 #
-# Reusable question_label creation/assignment (see app.services.question_labels)
-# is CSV-only for now, via the `labels` column in app.parsers.question_csv
-# (used by the per-bank /banks/{bank_id}/questions/import endpoint, not this
-# one). AIKEN, Blackboard, and Respondus have no equivalent column for
-# label names, so blocks parsed here are persisted via _persist_question()
-# without label_names -- only the legacy `topic` field, if present in the
-# source format, is carried over.
+# No supported import format carries label names, so imported questions get
+# no reusable question_label assignments (see app.services.question_labels) --
+# only the legacy `topic` field, if present in the source format, is carried
+# over. Labels are assigned after import, from the bank's question list.
 @router.post("/import", response_model=QuestionBankImportResponse, status_code=201)
 async def import_question_bank(
     file: UploadFile = File(...),

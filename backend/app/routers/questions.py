@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import JSONResponse
 from app.auth_utils import require_instructor
 from app.database import get_db
-from app.parsers.question_csv import parse_question_csv
+from app.parsers.question_respondus_csv import parse_question_respondus_csv
 from app.parsers.question_import_dispatch import (
     MAX_IMPORT_FILE_SIZE_BYTES,
     MAX_IMPORT_QUESTION_BLOCKS,
@@ -273,22 +273,18 @@ async def _persist_question(
     *,
     source_meta: dict | None = None,
     instructor_id: int | None = None,
-    label_names: list[str] | None = None,
 ) -> dict:
     """Insert a question, link it to the bank, and create answer options.
 
-    Labels come from two sources: `payload.label_ids` (existing labels
-    selected by id, the manual-creation path) and `label_names` (free-text
-    names to reuse-or-create, the CSV-import path). These are assigned
-    independently of the legacy `payload.topic` write below -- both systems
-    are kept in sync with their own inputs until the frontend cuts over to
-    labels.
+    Labels come from `payload.label_ids` (existing labels selected by id, the
+    manual-creation path). They are assigned independently of the legacy
+    `payload.topic` write below -- both systems are kept in sync with their
+    own inputs until the frontend cuts over to labels. No import format
+    carries label names, so import has no way to set labels.
 
     `payload.label_ids` is validated in full before anything is inserted: a
     missing or out-of-scope id raises 404, matching the dedicated assign
-    endpoint's contract, instead of silently skipping it. `label_names`
-    (CSV import) stays best-effort/reuse-or-create -- there's no id for a
-    caller to have gotten wrong, only a name to resolve or create.
+    endpoint's contract, instead of silently skipping it.
     """
 
     from app.schemas.questions import EXAM_ELIGIBLE_QUESTION_TYPES
@@ -425,11 +421,8 @@ async def _persist_question(
             )
             answer_option_rows.append(dict(answer_option_row))
 
-    # Assign the already-validated selected labels (manual creation) and/or
-    # reuse-or-create labels by name (CSV import, still best-effort -- a
-    # blank/uncreatable name is skipped rather than failing the whole row).
+    # Assign the already-validated selected labels (manual creation).
     assigned_labels: list[dict] = []
-    assigned_label_ids: set[int] = set()
 
     for label in resolved_selected_labels:
         await question_labels.assign_label(
@@ -439,24 +432,6 @@ async def _persist_question(
             changed_by_user_id=instructor_id,
         )
         assigned_labels.append(label)
-        assigned_label_ids.add(label["label_id"])
-
-    for name in label_names or []:
-        label = await question_labels.get_or_create_label(
-            db,
-            course_id=course_id,
-            name=name,
-            created_by_user_id=instructor_id,
-        )
-        if label is not None and label["label_id"] not in assigned_label_ids:
-            await question_labels.assign_label(
-                db,
-                question_id=question_id,
-                label_id=label["label_id"],
-                changed_by_user_id=instructor_id,
-            )
-            assigned_labels.append(dict(label))
-            assigned_label_ids.add(label["label_id"])
 
     return {
         **dict(question_row),
@@ -730,16 +705,14 @@ async def import_questions(
     db=Depends(get_db),
 ):
     """
-    Import MCQ questions into an existing bank from a CSV, AIKEN, Blackboard,
-    Respondus (text/.rtf/.docx) file.
+    Import questions into an existing bank from an AIKEN, Blackboard, or
+    Respondus (CSV/text/.rtf/.docx) file.
 
-    The CSV format (prompt/option_a/option_b/correct/difficulty/... columns)
-    is validated strictly: any row error blocks the whole import, and nothing
-    is inserted. AIKEN/Blackboard/Respondus/RTF/DOCX are parsed leniently,
-    matching the /banks/import (new-bank) endpoint -- invalid question blocks
-    are skipped and reported, valid ones are still imported. `difficulties`
-    and `format` are only used by the non-CSV formats, which carry no
-    in-file difficulty; a CSV upload ignores them.
+    Format selection and parsing behavior match the /banks/import (new-bank)
+    endpoint exactly, so the same file means the same thing at either entry
+    point: .csv is Respondus CSV, and every format is parsed leniently --
+    invalid question blocks are skipped and reported, valid ones are still
+    imported.
     """
     instructor_id = int(current_user["sub"])
 
@@ -756,66 +729,15 @@ async def import_questions(
 
     extension = extension_of(file.filename)
 
-    if extension == "csv":
-        rows, errors = parse_question_csv(content)
-
-        if errors:
-            return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content=QuestionImportResponse(added=0, errors=errors).model_dump(),
-            )
-
-        if len(rows) > MAX_IMPORT_QUESTION_BLOCKS:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"This file has {len(rows)} row(s), which exceeds the "
-                    f"{MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files."
-                ),
-            )
-
-        async with db.transaction():
-            for _, payload, source_meta, label_names in rows:
-                await _persist_question(
-                    db,
-                    bank_id,
-                    bank.get("course_id"),
-                    payload,
-                    source_meta=source_meta,
-                    instructor_id=instructor_id,
-                    label_names=label_names,
-                )
-
-            if rows:
-                actor_email = await get_actor_email(db, instructor_id)
-                await record_history(
-                    db,
-                    bank_id=bank_id,
-                    entity_type="question",
-                    action="question.import",
-                    entity_label=f"added={len(rows)}",
-                    changed_by_user_id=instructor_id,
-                    changed_by_email=actor_email,
-                )
-
-        if rows:
-            await _recalculate_bank_stats(db, bank_id)
-            await write_audit_log(
-                db,
-                action="question.import",
-                success=True,
-                actor_user_id=instructor_id,
-                target_type="question_bank",
-                target_id=bank_id,
-                details=f"added={len(rows)}",
-            )
-
-        return QuestionImportResponse(added=len(rows), errors=[])
-
     parsed_difficulties = parse_difficulties_field(difficulties if difficulties is not None else "{}")
-    blocks, file_errors, file_warnings = dispatch_non_csv_import(
-        content, extension, manual_format, parsed_difficulties
-    )
+
+    if extension == "csv":
+        blocks, file_errors = parse_question_respondus_csv(content, parsed_difficulties)
+        file_warnings: list[QuestionImportRowError] = []
+    else:
+        blocks, file_errors, file_warnings = dispatch_non_csv_import(
+            content, extension, manual_format, parsed_difficulties
+        )
 
     if file_errors:
         return JSONResponse(

@@ -12,6 +12,7 @@ assignment is created or required.
 
 from __future__ import annotations
 
+import json
 import uuid
 
 from tests.integration.conftest import auth_headers
@@ -252,19 +253,16 @@ def test_complete_backend_requirements_workflow(
         assert direct_question["labels"] == []
         assert direct_question["answer_options"][1]["is_correct"] is True
 
-        question_csv = (
-            "prompt,option_a,option_b,option_c,option_d,correct,"
-            "topic,labels,difficulty,learning_outcome,status,"
-            "source_label,source_exam_name,source_year,notes\n"
-            "Which value is even?,Three,Four,Five,Seven,B,"
-            "Number Theory,Number Theory,medium,Identify even numbers,active,"
-            f"Q2,Requirements Exam {suffix},2026,"
-            "Imported by the backend acceptance test\n"
-        )
+        # Respondus CSV: Type, Title/ID, Points, Question Wording, Correct
+        # Answer, then Choice 1..N. Difficulty is not carried in the file for
+        # any supported format -- it comes from the `difficulties` form field,
+        # keyed by the record's 1-based position.
+        question_csv = 'MC,,,Which value is even?,B,Three,Four,Five,Seven\n'
 
         question_import_response = api_client.post(
             f"/api/v1/banks/{bank_id}/questions/import",
             headers=owner_headers,
+            data={"difficulties": json.dumps({"1": "medium"})},
             files={
                 "file": (
                     "requirements-questions.csv",
@@ -303,11 +301,9 @@ def test_complete_backend_requirements_workflow(
             if question["question_text"] == "Which value is even?"
         )
         assert imported_question["difficulty"] == "medium"
-        assert imported_question["topic"] == "Number Theory"
-        assert [label["name"] for label in imported_question["labels"]] == ["Number Theory"]
-        assert imported_question["learning_outcome"] == (
-            "Identify even numbers"
-        )
+        # No supported import format carries topic, labels, or learning
+        # outcome -- those are set after import, from the bank's question list.
+        assert imported_question["labels"] == []
         assert next(
             option
             for option in imported_question["answer_options"]
