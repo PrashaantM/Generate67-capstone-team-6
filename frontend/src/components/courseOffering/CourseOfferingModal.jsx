@@ -14,29 +14,6 @@ const TERM_SELECT_OPTIONS = [
   { value: 'Summer Term 1 and Summer Term 2', label: 'Summer Term 1 + 2' },
 ]
 
-const SUMMER_TERMS = new Set([
-  'Summer Term 1',
-  'Summer Term 2',
-  'Summer Term 1 and Summer Term 2',
-])
-
-// Deliberately avoids the word "term" — this hint is rendered inside the
-// Year <label>, and tests locate the Term <select> via getByLabelText(/term/i);
-// that regex would otherwise also match this label's accessible text.
-function yearFieldHint(term, year) {
-  const numericYear = Number(year)
-  const hasYear = Number.isFinite(numericYear) && numericYear > 0
-
-  if (SUMMER_TERMS.has(term)) {
-    return hasYear
-      ? `Runs within calendar year ${numericYear}.`
-      : 'Enter the calendar year this offering runs in.'
-  }
-
-  return hasYear
-    ? `Winter session start year — January dates fall in ${numericYear + 1}.`
-    : "Enter the Winter session's September start year (January dates fall in the following year)."
-}
 
 function buildInitialForm(offering) {
   return {
@@ -255,10 +232,6 @@ export default function CourseOfferingModal({
         end_date: latest.end_date || null,
       }
 
-      if (isEditing) {
-        payload.section = latest.section.trim()
-      }
-
       onSubmit(payload)
     } finally {
       submittingRef.current = false
@@ -316,41 +289,24 @@ export default function CourseOfferingModal({
               onBlur={(event) => loadTemplates(event.target.value)}
               required
             />
-
-            <span className={styles.fieldHint}>
-              {yearFieldHint(
-                form.term,
-                form.year,
-              )}
-            </span>
           </label>
 
-          {isEditing ? (
-            <label>
-              Section
-              <input
-                className={styles.textInput}
-                value={form.section}
-                onChange={(event) => updateForm('section', event.target.value)}
-                required
-              />
-            </label>
-          ) : (
-            <label>
-              Section
-              <input
-                className={styles.textInput}
-                value={loadingSection ? 'Loading...' : nextSection}
-                placeholder="Select a term and year"
-                readOnly
-                aria-readonly="true"
-              />
-
-              <span className={styles.fieldHint}>
-                Section is assigned automatically for this term and year.
-              </span>
-            </label>
-          )}
+          <label>
+            Section
+            <input
+              className={styles.textInput}
+              value={
+                isEditing
+                  ? form.section
+                  : loadingSection
+                    ? 'Loading...'
+                    : nextSection
+              }
+              placeholder={isEditing ? undefined : 'Select a term and year'}
+              readOnly
+              aria-readonly="true"
+            />
+          </label>
 
           <label>
             Start date
