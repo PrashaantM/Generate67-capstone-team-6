@@ -28,7 +28,7 @@ export default function ExamMetadataForm ({
   return (
     <section className={`${styles.panel} ${styles.metadataPanel}`}>
       <div className={styles.metadataRow}>
-        <div className={styles.metadataField}>
+        <div className={`${styles.metadataField} ${styles.metadataWideField}`}>
           <span className={styles.fieldLabelRow}>
             <label htmlFor="exam-title-input">Exam Title</label>
             <InfoTooltip text={`Up to ${MAX_NAME_LENGTH} characters; letters, numbers, spaces, and common punctuation.`} />
@@ -43,7 +43,7 @@ export default function ExamMetadataForm ({
           />
         </div>
 
-        <label className={styles.metadataField}>
+        <label className={`${styles.metadataField} ${styles.metadataWideField}`}>
           <span className={styles.fieldLabelRow}>
             <span>Course Offering</span>
             <InfoTooltip text="The course, section, and term this exam belongs to. Locked after the exam is created — duplicate the exam to build one for a different offering." />

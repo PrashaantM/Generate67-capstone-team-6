@@ -1,4 +1,5 @@
 .panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -7,9 +8,12 @@
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+  overflow: hidden;
 }
 .panelCollapsed {
-  align-self: flex-start;
+  align-self: stretch;
+  height: 100%;
   max-width: 100%;
   gap: 0;
   padding: 0;
@@ -18,8 +22,8 @@
   box-shadow: none;
 }
 .hidden { display: none; }
-.header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-.headerLeft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.header { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+.headerLeft { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .sectionToggle {
   display: inline-flex;
   align-items: center;
@@ -34,6 +38,11 @@
   padding: 0;
   cursor: pointer;
   text-align: left;
+}
+.toggleTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .chevron {
   display: inline-flex;
@@ -50,19 +59,33 @@
   line-height: 1;
 }
 .collapsedSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   color: var(--text-2);
   font-size: 0.82rem;
   font-weight: 500;
 }
 .panelCollapsed .sectionToggle {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   min-height: 44px;
+  box-sizing: border-box;
   padding: 0.55rem 0.9rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.panelCollapsed .collapsedSummary {
+  padding-left: 34px;
+  line-height: 1.4;
 }
 .panelCollapsed .sectionToggle:hover {
   border-color: var(--primary);
@@ -160,29 +183,61 @@
   width: 4.5em;
 }
 
+.distributionRow {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+}
+
+.distributionRow .quadrantFieldset {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .paramButtonsRow {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  justify-content: center;
-  margin-top: 20px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.buttonsRowWarning {
+  margin-right: auto;
 }
 
 .percentageToggle {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+  white-space: nowrap;
+}
+
+.percentageToggle:hover {
+  background: var(--primary-mid);
+  box-shadow: var(--shadow);
 }
 
 .percentageInputRow {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.percentSign {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .percentagePreview {
@@ -197,13 +252,28 @@
   font-weight: 700;
 }
 
-/* Left column: Questions Per Exam / Shuffle Strategy lines. Right column:
-   the easy/medium/hard difficulty fieldset, stacked vertically next to it. */
+/* The two general settings share the first row. Difficulty distribution
+   spans the row below so all three difficulty cards fit without horizontal
+   scrolling inside the half-page parameters workspace. */
 .paramGrid {
   display: grid;
-  grid-template-columns: minmax(250px, 0.8fr) minmax(420px, 1.4fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   align-items: flex-start;
+  min-width: 0;
+}
+
+.topParameterFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  min-width: 0;
+}
+
+.topParameterFields .paramLine {
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .form .quadrantFieldset {
@@ -216,19 +286,60 @@
   gap: 10px;
 }
 
+.difficultyCard {
+  border: 1px solid var(--border) !important;
+  border-top: 3px solid var(--primary) !important;
+  border-radius: var(--radius) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-sm);
+  padding: 12px 14px !important;
+  gap: 12px !important;
+}
+
+.difficultyCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.difficultyCardTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
 .difficultyFields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(110px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
 }
 
 .difficultyField {
   flex-direction: column;
   align-items: flex-start;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  width: auto;
+  max-width: none;
+}
+
+.difficultyField:last-child {
+  border-right: 0;
 }
 
 .difficultyField .levelLabel {
@@ -254,7 +365,13 @@
 
 @media (max-width: 720px) {
   .paramGrid { grid-template-columns: 1fr; gap: 20px; }
+  .topParameterFields { grid-template-columns: 1fr; padding-right: 0; }
+  .distributionRow { flex-direction: column; align-items: stretch; }
+  .paramButtonsRow { justify-content: stretch; }
+  .paramButtonsRow .tintButton { flex: 1 1 auto; }
   .difficultyFields { grid-template-columns: 1fr; }
+  .difficultyField { border-right: 0; border-bottom: 1px solid var(--border); }
+  .difficultyField:last-child { border-bottom: 0; }
 }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -265,10 +382,24 @@
    control group from the parameter form/stat grid above it, with each
    button colored by what it does. */
 .presetToolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px 12px;
+  padding: 8px 10px;
+}
+
+.presetToolbar .actionWithInfo {
+  min-width: 0;
+}
+
+.historyToolbarButton {
+  margin-left: auto;
 }
 
 /* Shared "tinted" button look — same sizing/weight/radius as the app's
@@ -339,14 +470,53 @@
   border: 1px solid var(--border);
   border-left: 3px solid var(--primary);
   border-radius: var(--radius-sm);
-  padding: 14px 20px 14px 16px;
+  padding: 14px 16px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
 }
+
 .error { color: var(--red); background: var(--red-light); padding: 8px; border-radius: 6px; }
 .success { color: var(--green); }
 .warning { color: var(--amber); background: var(--amber-light); padding: 8px; border-radius: 6px; }
+.warningInline {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.presetsInlinePanel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+.presetsInlinePanel .presetsPopover {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 220px;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+}
+
 
 /* Houses the edit-parameters content (stat grid / form) side by side with
    the history panel when it's open -- the history rectangle should read as

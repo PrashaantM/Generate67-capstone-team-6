@@ -1093,8 +1093,13 @@ export default function ExamParametersPanel({
       setConfigMenuOpen(false)
       setLoadPresetOpen(false)
       setPreviewPresetId(null)
+      applyDraft(config)
+      setEditing(false)
+      setExpanded(false)
+      return
     }
-    setExpanded((current) => !current)
+    setExpanded(true)
+    if (!finalized) openBlankEditing()
   }
 
   if (busy) return <p className={styles.muted}>Loading parameter controls...</p>
@@ -1113,11 +1118,15 @@ export default function ExamParametersPanel({
             aria-expanded={expanded}
             aria-label="Exam Parameters"
           >
-            <span className={styles.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-            <span id="parameter-controls-heading">Exam Parameters</span>
+            <span className={styles.toggleTitleRow}>
+              <span className={styles.chevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+              <span id="parameter-controls-heading">Exam Parameters</span>
+            </span>
             {!expanded && (
               <span className={styles.collapsedSummary}>
-                {displayQuestionsPerExam} questions · Easy {displayDistribution.easy || 0} · Medium {displayDistribution.medium || 0} · Hard {displayDistribution.hard || 0} · {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}
+                <span>Questions: {displayQuestionsPerExam}</span>
+                <span>Shuffle strategy: {STRATEGIES[config.shuffle_strategy] || 'Questions and answers'}</span>
+                <span>Easy {displayDistribution.easy || 0} · Medium {displayDistribution.medium || 0} · Hard {displayDistribution.hard || 0}</span>
               </span>
             )}
           </button>
@@ -1157,17 +1166,17 @@ export default function ExamParametersPanel({
               <InfoTooltip text="Import parameter values from a JSON file, or export the current values (including the randomization seed) to a JSON file." />
             </span>
             <input ref={fileRef} hidden type="file" accept="application/json" onChange={importConfig} />
+            <Tooltip content="Show a log of who changed each parameter and when.">
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintNeutral} ${styles.historyToolbarButton}`}
+                onClick={() => setShowHistory((current) => !current)}
+              >
+                {showHistory ? 'Hide History' : 'View History'}
+              </button>
+            </Tooltip>
           </div>}
         </div>
-        {expanded && <Tooltip content="Show a log of who changed each parameter and when.">
-          <button
-            type="button"
-            className={`${styles.tintButton} ${styles.tintNeutral}`}
-            onClick={() => setShowHistory((current) => !current)}
-          >
-            {showHistory ? 'Hide History' : 'View History'}
-          </button>
-        </Tooltip>}
       </div>
 
       {expanded && <>
@@ -1201,14 +1210,8 @@ export default function ExamParametersPanel({
         </div>
 
       <div className={editing ? `${styles.form} ${styles.formAccent}` : styles.hidden} hidden={!editing}>
-          {noPoolsLinked && (
-            <p className={styles.warning}>
-              No question bank is linked to this exam yet, so there's nothing to base a default on
-              — link a bank first, or fill in these fields yourself.
-            </p>
-          )}
           <div className={styles.paramGrid}>
-            <div className={styles.paramCol}>
+            <div className={styles.topParameterFields}>
               <label className={styles.paramLine}>
                 <span>Questions Per Exam:</span>
                 <input
@@ -1236,15 +1239,17 @@ export default function ExamParametersPanel({
             </div>
 
             <fieldset
-              className={`${styles.paramCol} ${styles.quadrantFieldset}`}
+              className={`${styles.paramCol} ${styles.quadrantFieldset} ${styles.difficultyCard}`}
               onBlur={percentageMode ? handleDifficultyPercentageBlur : handleDifficultyBlur}
             >
-              <legend>
-                Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+              <div className={styles.difficultyCardHeader}>
+                <span className={styles.difficultyCardTitle}>
+                  Difficulty distribution<InfoTooltip text={PARAM_EXPLANATIONS.difficulty} />
+                </span>
                 <button type="button" className={styles.percentageToggle} onClick={togglePercentageMode}>
                   {percentageMode ? 'Enter Count' : 'Enter Percentage'}
                 </button>
-              </legend>
+              </div>
               <div className={styles.difficultyFields}>
               {DIFFICULTY_LEVELS.map((level) => {
                 const previewCount = percentageMode ? percentagePreviewCount(level) : null
@@ -1263,6 +1268,7 @@ export default function ExamParametersPanel({
                           onChange={(e) => updateDifficultyPercentageText(level, e.target.value.replace(/[^0-9]/g, ''))}
                           onBlur={() => commitDifficultyPercentage(level)}
                         />
+                        <span className={styles.percentSign} aria-hidden="true">%</span>
                         {previewCount !== null && (
                           <span className={styles.percentagePreview} aria-hidden="true">
                             ({previewCount} question{previewCount === 1 ? '' : 's'})
@@ -1286,34 +1292,33 @@ export default function ExamParametersPanel({
               })}
               </div>
             </fieldset>
+
+            <div className={styles.paramButtonsRow}>
+              {noPoolsLinked && (
+                <p className={`${styles.warning} ${styles.warningInline} ${styles.buttonsRowWarning}`}>
+                  No question bank is linked to this exam.
+                </p>
+              )}
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintPrimary}`}
+                onClick={saveAndPreset}
+                disabled={saving || Boolean(validationError)}
+              >
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+              <button
+                type="button"
+                className={`${styles.tintButton} ${styles.tintPrimary}`}
+                onClick={applyPreset}
+                disabled={saving || Boolean(validationError)}
+              >
+                {saving ? 'Applying...' : 'Apply Changes'}
+              </button>
+            </div>
           </div>
 
           {validationError && <p className={styles.error}>{validationError}</p>}
-          <div className={styles.paramButtonsRow}>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintPrimary}`}
-              onClick={saveAndPreset}
-              disabled={saving || Boolean(validationError)}
-            >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintPrimary}`}
-              onClick={applyPreset}
-              disabled={saving || Boolean(validationError)}
-            >
-              {saving ? 'Applying...' : 'Apply Changes'}
-            </button>
-            <button
-              type="button"
-              className={`${styles.tintButton} ${styles.tintDanger}`}
-              onClick={() => { applyDraft(config); setEditing(false) }}
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       </div>
 
@@ -1357,109 +1362,107 @@ export default function ExamParametersPanel({
       )}
       </div>
 
-      <PopoverCard
-        open={loadPresetOpen}
-        onClose={closeLoadPreset}
-        anchorEl={loadPresetButtonRef.current}
-      >
-        <div className={styles.presetsPopover}>
-          <div className={styles.presetsPopoverHeader}>
-            <h3>Load Preset</h3>
-            <button
-              type="button"
-              className={styles.presetsPopoverClose}
-              aria-label="Close"
-              onClick={closeLoadPreset}
-            >
-              ×
-            </button>
-          </div>
-          {presets.length === 0 ? (
-            <p className={styles.muted}>No presets yet.</p>
-          ) : (
-            <ul className={styles.presetsPopoverList} role="listbox" aria-label="Presets">
-              {presets.map((preset) => {
-                const isPreviewing = previewPresetId === preset.preset_id
-                const compatible = presetIsCompatible(preset)
-                return (
-                  <li key={preset.preset_id}>
-                    <div className={styles.presetsPopoverRowMain}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isPreviewing}
-                        className={styles.presetsPopoverLoad}
-                        onClick={() => togglePresetPreview(preset.preset_id)}
-                      >
-                        <span className={styles.presetsPopoverName}>
-                          {preset.name}
-                          <Tooltip
-                            content={compatible
-                              ? 'Compatible with this exam’s current mandatory questions and linked banks.'
-                              : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
-                          >
+      {loadPresetOpen && (
+        <div className={styles.presetsInlinePanel} role="dialog" aria-label="Load Preset">
+          <div className={styles.presetsPopover}>
+            <div className={styles.presetsPopoverHeader}>
+              <h3>Load Preset</h3>
+              <button
+                type="button"
+                className={styles.presetsPopoverClose}
+                aria-label="Close"
+                onClick={closeLoadPreset}
+              >
+                ×
+              </button>
+            </div>
+            {presets.length === 0 ? (
+              <p className={styles.muted}>No presets yet.</p>
+            ) : (
+              <ul className={styles.presetsPopoverList} role="listbox" aria-label="Presets">
+                {presets.map((preset) => {
+                  const isPreviewing = previewPresetId === preset.preset_id
+                  const compatible = presetIsCompatible(preset)
+                  return (
+                    <li key={preset.preset_id}>
+                      <div className={styles.presetsPopoverRowMain}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={isPreviewing}
+                          className={styles.presetsPopoverLoad}
+                          onClick={() => togglePresetPreview(preset.preset_id)}
+                        >
+                          <span className={styles.presetsPopoverName}>
+                            {preset.name}
+                            <Tooltip
+                              content={compatible
+                                ? 'Compatible with this exam’s current mandatory questions and linked banks.'
+                                : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
+                            >
+                              <span
+                                className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
+                              >
+                                {compatible ? 'Compatible' : 'Incompatible'}
+                              </span>
+                            </Tooltip>
+                          </span>
+                          <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.presetsPopoverDelete}
+                          aria-label={`Delete ${preset.name}`}
+                          onClick={() => removePreset(preset.preset_id)}
+                        >
+                          🗑
+                        </button>
+                      </div>
+                      {isPreviewing && (
+                        <div className={styles.presetPreview}>
+                          <dl className={styles.presetPreviewList}>
+                            <div>
+                              <dt>Questions per exam</dt>
+                              <dd>{isBlank(preset.configuration.questions_per_exam) ? '—' : preset.configuration.questions_per_exam}</dd>
+                            </div>
+                            <div>
+                              <dt>Shuffle strategy</dt>
+                              <dd>{STRATEGIES[preset.configuration.shuffle_strategy] || 'Questions and answers'}</dd>
+                            </div>
+                            <div>
+                              <dt>Difficulty</dt>
+                              <dd>
+                                {DIFFICULTY_LEVELS.map((level) => {
+                                  const count = preset.configuration.difficulty_distribution?.[level]
+                                  return `${level} ${isBlank(count) ? '—' : count}`
+                                }).join(' · ')}
+                              </dd>
+                            </div>
+                          </dl>
+                          <span className={styles.actionWithInfo}>
+                            <button
+                              type="button"
+                              className={`${styles.tintButton} ${styles.tintPrimary} ${styles.presetPreviewLoad}`}
+                              onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
+                            >
+                              Load Preset
+                            </button>
                             <span
                               className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
                             >
-                              {compatible ? 'Compatible' : 'Incompatible'}
+                              {compatible ? 'Compatible — applies immediately' : 'Incompatible — opens Edit Parameters'}
                             </span>
-                          </Tooltip>
-                        </span>
-                        <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.presetsPopoverDelete}
-                        aria-label={`Delete ${preset.name}`}
-                        onClick={() => removePreset(preset.preset_id)}
-                      >
-                        🗑
-                      </button>
-                    </div>
-                    {isPreviewing && (
-                      <div className={styles.presetPreview}>
-                        <dl className={styles.presetPreviewList}>
-                          <div>
-                            <dt>Questions per exam</dt>
-                            <dd>{isBlank(preset.configuration.questions_per_exam) ? '—' : preset.configuration.questions_per_exam}</dd>
-                          </div>
-                          <div>
-                            <dt>Shuffle strategy</dt>
-                            <dd>{STRATEGIES[preset.configuration.shuffle_strategy] || 'Questions and answers'}</dd>
-                          </div>
-                          <div>
-                            <dt>Difficulty</dt>
-                            <dd>
-                              {DIFFICULTY_LEVELS.map((level) => {
-                                const count = preset.configuration.difficulty_distribution?.[level]
-                                return `${level} ${isBlank(count) ? '—' : count}`
-                              }).join(' · ')}
-                            </dd>
-                          </div>
-                        </dl>
-                        <span className={styles.actionWithInfo}>
-                          <button
-                            type="button"
-                            className={`${styles.tintButton} ${styles.tintPrimary} ${styles.presetPreviewLoad}`}
-                            onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
-                          >
-                            Load Preset
-                          </button>
-                          <span
-                            className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
-                          >
-                            {compatible ? 'Compatible — applies immediately' : 'Incompatible — opens Edit Parameters'}
                           </span>
-                        </span>
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         </div>
-      </PopoverCard>
+      )}
 
       <PopoverCard
         open={configMenuOpen}
