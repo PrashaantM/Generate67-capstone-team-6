@@ -254,7 +254,7 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Export Exam' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Exam Complete' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
@@ -300,9 +300,12 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
-
-    expect(mockNavigate).toHaveBeenCalledWith('/exports?examId=101')
+    // Export Exam is a real Link now (see IconButton's `to` prop), not a
+    // button wired to navigate() -- assert on its href instead.
+    expect(screen.getByRole('link', { name: 'Export Exam' })).toHaveAttribute(
+      'href',
+      '/exports?examId=101'
+    )
   })
 
   it('shows Export Exam, Duplicate, Upload Results, and Archive actions for a completed exam', async () => {
@@ -310,7 +313,7 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Export Exam' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Upload Results' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
@@ -321,9 +324,10 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export Exam' }))
-
-    expect(mockNavigate).toHaveBeenCalledWith('/exports?examId=101')
+    expect(screen.getByRole('link', { name: 'Export Exam' })).toHaveAttribute(
+      'href',
+      '/exports?examId=101'
+    )
   })
 
   it('shows Export Exam, Duplicate, View Analysis, Remove Results, and Archive actions once analytics are available', async () => {
@@ -335,7 +339,7 @@ describe('ExamListView Component', () => {
     await screen.findByText('Math Final')
 
     expect(
-      screen.getByRole('button', { name: 'Export Exam' })
+      screen.getByRole('link', { name: 'Export Exam' })
     ).toBeInTheDocument()
 
     expect(
@@ -343,7 +347,7 @@ describe('ExamListView Component', () => {
     ).toBeInTheDocument()
 
     expect(
-      screen.getByRole('button', { name: 'View Analysis' })
+      screen.getByRole('link', { name: 'View Analysis' })
     ).toBeInTheDocument()
 
     expect(
@@ -535,7 +539,7 @@ describe('ExamListView Component', () => {
     )
   })
 
-  it('navigates to analytics once results are available', async () => {
+  it('links to analytics once results are available', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{ ...EXAM, status: 'analytics_available' }],
     })
@@ -543,11 +547,10 @@ describe('ExamListView Component', () => {
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'View Analysis' })
+    expect(screen.getByRole('link', { name: 'View Analysis' })).toHaveAttribute(
+      'href',
+      '/exams/101/analysis'
     )
-
-    expect(mockNavigate).toHaveBeenCalledWith('/exams/101/analysis')
   })
 
   it('displays an error message if the API call fails', async () => {

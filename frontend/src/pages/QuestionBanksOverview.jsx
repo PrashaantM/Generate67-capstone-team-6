@@ -296,7 +296,20 @@ function SharedBankCard({ bank, navigate, onExport, onOpenCopyModal }) {
   }
 
   return (
-    <div className={ws.card} onClick={openBank}>
+    <div
+      className={ws.card}
+      role="link"
+      tabIndex={0}
+      aria-label={`Open question bank ${bank.bank_name}`}
+      onClick={openBank}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openBank()
+        }
+      }}
+    >
       <div className={ws.cardTopRow}>
         <div className={ws.cardTitle} title={bank.bank_name}>{bank.bank_name}</div>
         <div className={ws.cardTitleActions}>
@@ -365,7 +378,19 @@ function SharedBankTableRow ({ bank, navigate, onExport, onOpenCopyModal }) {
   }
 
   return (
-    <tr onClick={openBank}>
+    <tr
+      role="link"
+      tabIndex={0}
+      aria-label={`Open question bank ${bank.bank_name}`}
+      onClick={openBank}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openBank()
+        }
+      }}
+    >
       <td className={ws.tableNameCell}>
         <div className={ws.tableNameText}>
           {bank.bank_name}

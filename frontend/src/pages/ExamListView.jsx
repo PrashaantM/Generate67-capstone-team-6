@@ -950,8 +950,7 @@ export default function ExamListView () {
                                 <IconButton
                                   icon="export"
                                   label="Export Exam"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                  to={`/exports?examId=${exam.exam_id}`}
                                 />
                                 <IconButton
                                   icon="finalize"
@@ -979,8 +978,7 @@ export default function ExamListView () {
                                 <IconButton
                                   icon="export"
                                   label="Export Exam"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                  to={`/exports?examId=${exam.exam_id}`}
                                 />
                                 <IconButton
                                   icon="duplicate"
@@ -1008,8 +1006,7 @@ export default function ExamListView () {
                               <IconButton
                                 icon="export"
                                 label="Export Exam"
-                                disabled={saving}
-                                onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                to={`/exports?examId=${exam.exam_id}`}
                               />
                               <IconButton
                                 icon="duplicate"
@@ -1020,8 +1017,7 @@ export default function ExamListView () {
                               <IconButton
                                 icon="analytics"
                                 label="View Analysis"
-                                disabled={saving}
-                                onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                                to={`/exams/${exam.exam_id}/analysis`}
                               />
                               <IconButton
                                 icon="remove"
