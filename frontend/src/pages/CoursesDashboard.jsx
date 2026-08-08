@@ -417,24 +417,23 @@ export default function CoursesDashboard() {
     loadOfferings()
   }, [loadOfferings])
 
-  // Keep the selected offering pointed at a real, active offering for the
-  // current course: re-pick the "current" one whenever the course changes,
-  // the previously-selected offering disappears, or it gets archived (it's
-  // no longer rendered as a card, so offering-scoped actions shouldn't keep
-  // targeting it), but otherwise leave the user's manual selection alone.
+  // Keep the selected offering pointed at a usable offering for the current
+  // workspace. Normal course actions require an active offering, but Student
+  // Reports must be allowed to stay on an archived historical offering.
   useEffect(() => {
     if (pendingReportContext != null) return
 
     setSelectedOfferingId((current) => {
-      const stillActive = offerings.some(
-        (offering) =>
-          String(offering.offering_id) === String(current) && offering.status !== 'archived'
+      const selected = offerings.find(
+        (offering) => String(offering.offering_id) === String(current)
       )
-      if (stillActive) return current
+      const stillSelectable =
+        selected && (activeView === 'reports' || selected.status !== 'archived')
+      if (stillSelectable) return current
       const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
-  }, [offerings, pendingReportContext])
+  }, [activeView, offerings, pendingReportContext])
 
   useEffect(() => {
     if (pendingReportContext == null || offeringsLoading) return
@@ -445,11 +444,14 @@ export default function CoursesDashboard() {
       return
     }
 
+    // Report filters are allowed to target archived offerings because
+    // historical terms remain valid reporting cohorts. Do not silently
+    // substitute an active offering when the report filter explicitly
+    // requested an archived one.
     const requestedOffering = offerings.find(
       (offering) =>
         String(offering.offering_id) ===
-          String(pendingReportContext.offeringId) &&
-        offering.status !== 'archived'
+        String(pendingReportContext.offeringId)
     )
     const fallback = pickCurrentOffering(
       offerings.filter((offering) => offering.status !== 'archived')

@@ -931,7 +931,7 @@ it('keeps an individual report inside Courses and returns through the Student Re
   expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
 })
 
-it('keeps Student Reports open while report filters switch course and offering context', async () => {
+it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {
   const user = userEvent.setup()
 
   fetchCourseOfferings.mockImplementation((courseId) =>
@@ -941,7 +941,14 @@ it('keeps Student Reports open while report filters switch course and offering c
           ? [
               {
                 offering_id: 20,
-                term: 'Winter',
+                term: 'Winter Term 1',
+                year: 2026,
+                section: '001',
+                status: 'archived',
+              },
+              {
+                offering_id: 21,
+                term: 'Winter Term 2',
                 year: 2026,
                 section: '001',
                 status: 'active',

@@ -190,22 +190,6 @@ def test_item_metrics_explain_unavailable_values():
     assert "at least 8" in metric["discrimination_unavailable_reason"]
 
 
-@pytest.mark.asyncio
-async def test_question_rows_use_reusable_labels_not_legacy_topics_or_tags():
-    mock_db = AsyncMock()
-    mock_db.fetch.return_value = []
-
-    await _load_student_question_rows(mock_db, 77)
-
-    query = mock_db.fetch.await_args.args[0]
-    assert "question_label_assignment" in query
-    assert "JOIN question_label ql" in query
-    assert "ql.scope_type = 'global'" in query
-    assert "ql.course_id = co.course_id" in query
-    assert "q.topic" not in query
-    assert "question_tag" not in query
-
-
 def test_anonymized_labels_are_stable_inside_one_export():
     labels = build_anonymized_labels([42, 7, 42])
 
@@ -678,8 +662,15 @@ def test_pdf_export_includes_feedback_gated_by_answer_key():
         [build_report()], anonymize=False, include_answer_key=False
     )
 
-    assert "Review the reading on photosynthesis" in extract_text(shown)
-    assert "Review the reading on photosynthesis" not in extract_text(hidden)
+    shown_text = extract_text(shown)
+    hidden_text = extract_text(hidden)
+
+    assert "Review the reading on photosynthesis" in shown_text
+    assert "Review the reading on photosynthesis" not in hidden_text
+    assert "No label data is available." in shown_text
+    assert "Labels" in shown_text
+    assert "Topic / group" not in shown_text
+    assert "No topic data is available." not in shown_text
 
 
 def test_filter_options_group_reportable_exams_by_course_offering(client):
@@ -1323,6 +1314,140 @@ async def _seed_multi_answer_candidate(db) -> dict:
         "alternate_option_label": "B",
         "exam_question_id": exam_question_id,
     }
+
+
+@pytest.mark.asyncio
+async def test_real_database_report_labels_include_global_and_current_course_only():
+    await create_db_pool()
+    pool = get_pool()
+
+    try:
+        async with pool.acquire() as db:
+            transaction = db.transaction()
+            await transaction.start()
+            try:
+                candidate = await _seed_multi_answer_candidate(db)
+                scope = await db.fetchrow(
+                    """
+                    SELECT co.course_id, eq.question_id
+                    FROM exam e
+                    JOIN course_offering co ON co.offering_id = e.offering_id
+                    JOIN exam_question eq ON eq.exam_id = e.exam_id
+                    WHERE e.exam_id = $1
+                      AND eq.exam_question_id = $2
+                    """,
+                    int(candidate["exam_id"]),
+                    int(candidate["exam_question_id"]),
+                )
+                assert scope is not None
+
+                suffix = uuid.uuid4().hex[:8]
+                foreign_course_id = await db.fetchval(
+                    """
+                    INSERT INTO course (
+                        created_by_user_id,
+                        course_name,
+                        course_code
+                    )
+                    VALUES ($1, 'Foreign Label Course', $2)
+                    RETURNING course_id
+                    """,
+                    int(candidate["user_id"]),
+                    f"FL{suffix[:6].upper()}",
+                )
+
+                own_label_name = f"Own Course {suffix}"
+                global_label_name = f"Global {suffix}"
+                foreign_label_name = f"Foreign Course {suffix}"
+
+                own_label_id = await db.fetchval(
+                    """
+                    INSERT INTO question_label (
+                        name,
+                        scope_type,
+                        course_id,
+                        created_by_user_id
+                    )
+                    VALUES ($1, 'course', $2, $3)
+                    RETURNING label_id
+                    """,
+                    own_label_name,
+                    int(scope["course_id"]),
+                    int(candidate["user_id"]),
+                )
+                global_label_id = await db.fetchval(
+                    """
+                    INSERT INTO question_label (
+                        name,
+                        scope_type,
+                        course_id,
+                        created_by_user_id
+                    )
+                    VALUES ($1, 'global', NULL, $2)
+                    RETURNING label_id
+                    """,
+                    global_label_name,
+                    int(candidate["user_id"]),
+                )
+                foreign_label_id = await db.fetchval(
+                    """
+                    INSERT INTO question_label (
+                        name,
+                        scope_type,
+                        course_id,
+                        created_by_user_id
+                    )
+                    VALUES ($1, 'course', $2, $3)
+                    RETURNING label_id
+                    """,
+                    foreign_label_name,
+                    int(foreign_course_id),
+                    int(candidate["user_id"]),
+                )
+
+                for label_id in (
+                    own_label_id,
+                    global_label_id,
+                    foreign_label_id,
+                ):
+                    await db.execute(
+                        """
+                        INSERT INTO question_label_assignment (
+                            question_id,
+                            label_id
+                        )
+                        VALUES ($1, $2)
+                        """,
+                        int(scope["question_id"]),
+                        int(label_id),
+                    )
+
+                bundle = await _prepare_exam_bundle(
+                    db,
+                    int(candidate["exam_id"]),
+                    int(candidate["user_id"]),
+                )
+                report = await _build_student_report_from_bundle(
+                    db,
+                    bundle,
+                    int(candidate["student_id"]),
+                )
+                question = next(
+                    item
+                    for item in report["questions"]
+                    if int(item["exam_question_id"])
+                    == int(candidate["exam_question_id"])
+                )
+
+                assert set(question["topics"]) == {
+                    own_label_name,
+                    global_label_name,
+                }
+                assert foreign_label_name not in question["topics"]
+            finally:
+                await transaction.rollback()
+    finally:
+        await close_db_pool()
 
 
 @pytest.mark.asyncio

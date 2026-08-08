@@ -63,7 +63,20 @@ export default function ReportExportPreviewModal({ preview, onClose }) {
         frameWindow.print();
       } else {
         const printWindow = window.open(objectUrl, "_blank");
-        printWindow?.addEventListener?.("load", () => printWindow.print(), { once: true });
+        if (!printWindow) {
+          setPreviewError("Allow pop-ups to print this PDF export.");
+          return;
+        }
+        printWindow.opener = null;
+        const printPdf = () => {
+          printWindow.focus?.();
+          printWindow.print?.();
+        };
+        if (printWindow.addEventListener) {
+          printWindow.addEventListener("load", printPdf, { once: true });
+        } else {
+          printPdf();
+        }
       }
       return;
     }

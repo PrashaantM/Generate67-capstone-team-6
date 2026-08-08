@@ -1677,7 +1677,7 @@ def _student_reports_pdf(
             )
             story.append(topic_table)
         else:
-            story.append(Paragraph("No topic data is available.", small_style))
+            story.append(Paragraph("No label data is available.", small_style))
 
         story.append(CondPageBreak(0.85 * inch))
         story.append(Paragraph("Item-level analysis", section_style))
@@ -1692,7 +1692,7 @@ def _student_reports_pdf(
         )
         headers = [
             "Q",
-            "Topic / group",
+            "Labels",
             "Question",
             "Answer review",
             "Result",

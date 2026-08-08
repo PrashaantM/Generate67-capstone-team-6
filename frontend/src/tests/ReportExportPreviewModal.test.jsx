@@ -61,12 +61,15 @@ describe("ReportExportPreviewModal", () => {
     };
     vi.spyOn(window, "open").mockReturnValue(printWindow);
 
+    const csvBlob = new Blob(
+      ["student,score\nFatima Ali,8\nLeo Brown,7\n"],
+      { type: "text/csv" }
+    );
+
     render(
       <ReportExportPreviewModal
         preview={{
-          blob: { text: vi.fn().mockResolvedValue(
-            "student,score\nFatima Ali,8\nLeo Brown,7\n"
-          ) },
+          blob: csvBlob,
           filename: "student-reports.csv",
           format: "csv",
           details: [{ label: "Students", value: 2 }],
@@ -77,6 +80,7 @@ describe("ReportExportPreviewModal", () => {
 
     expect(await screen.findByRole("cell", { name: "Fatima Ali" }))
       .toBeInTheDocument();
+    expect(createObjectURL).toHaveBeenCalledWith(csvBlob);
     expect(screen.getByText("2 rows detected")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Download" }));
@@ -88,11 +92,38 @@ describe("ReportExportPreviewModal", () => {
     expect(printWindow.print).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a clear error when the CSV print popup is blocked", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const csvBlob = new Blob(
+      ["student,score\nFatima Ali,8\n"],
+      { type: "text/csv" }
+    );
+
+    render(
+      <ReportExportPreviewModal
+        preview={{
+          blob: csvBlob,
+          filename: "student-reports.csv",
+          format: "csv",
+        }}
+        onClose={vi.fn()}
+      />
+    );
+
+    await screen.findByRole("cell", { name: "Fatima Ali" });
+    await user.click(screen.getByRole("button", { name: "Print" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Allow pop-ups to print this CSV export."
+    );
+  });
+
   it("prints a PDF through its embedded viewer and revokes its URL", async () => {
     const user = userEvent.setup();
     const { unmount } = render(
       <ReportExportPreviewModal
-        preview={{ blob: {}, filename: "student-report.pdf", format: "pdf" }}
+        preview={{ blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }), filename: "student-report.pdf", format: "pdf" }}
         onClose={vi.fn()}
       />
     );
@@ -121,4 +152,70 @@ describe("ReportExportPreviewModal", () => {
       expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl)
     );
   });
+  it("falls back to a new window when the embedded PDF viewer cannot print", async () => {
+    const user = userEvent.setup();
+    const pdfBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    const printWindow = {
+      opener: {},
+      addEventListener: vi.fn(),
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(printWindow);
+
+    render(
+      <ReportExportPreviewModal
+        preview={{ blob: pdfBlob, filename: "student-report.pdf", format: "pdf" }}
+        onClose={vi.fn()}
+      />
+    );
+
+    const frame = await screen.findByTitle("student-report.pdf preview");
+    await waitFor(() => expect(frame.contentWindow).not.toBeNull());
+    Object.defineProperty(frame.contentWindow, "print", {
+      configurable: true,
+      value: undefined,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Print" }));
+
+    expect(openSpy).toHaveBeenCalledWith(objectUrl, "_blank");
+    expect(printWindow.opener).toBeNull();
+    expect(printWindow.addEventListener).toHaveBeenCalledWith(
+      "load",
+      expect.any(Function),
+      { once: true }
+    );
+    const onLoad = printWindow.addEventListener.mock.calls[0][1];
+    onLoad();
+    expect(printWindow.focus).toHaveBeenCalledTimes(1);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a clear error when the PDF fallback popup is blocked", async () => {
+    const user = userEvent.setup();
+    const pdfBlob = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    vi.spyOn(window, "open").mockReturnValue(null);
+
+    render(
+      <ReportExportPreviewModal
+        preview={{ blob: pdfBlob, filename: "student-report.pdf", format: "pdf" }}
+        onClose={vi.fn()}
+      />
+    );
+
+    const frame = await screen.findByTitle("student-report.pdf preview");
+    await waitFor(() => expect(frame.contentWindow).not.toBeNull());
+    Object.defineProperty(frame.contentWindow, "print", {
+      configurable: true,
+      value: undefined,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Print" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Allow pop-ups to print this PDF export."
+    );
+  });
+
 });
