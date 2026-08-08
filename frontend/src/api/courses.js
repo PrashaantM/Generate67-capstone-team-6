@@ -28,6 +28,12 @@ export function fetchCourseOfferings(courseId) {
   return client.get(`/courses/${courseId}/offerings`)
 }
 
+export function fetchNextCourseOfferingSection(courseId, term, year) {
+  return client.get(`/courses/${courseId}/offerings/next-section`, {
+    params: { term, year },
+  })
+}
+
 export function fetchTermTemplates(year) {
   return client.get('/courses/term-templates', { params: { year } })
 }
