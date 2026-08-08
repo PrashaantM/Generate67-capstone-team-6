@@ -68,9 +68,9 @@ export default function ActivateAccountPage() {
       <div className={styles.bgCircles} />
       <div className={styles.loginCard}>
         <div className={styles.loginLogo}>
-          <div className={styles.loginLogoIcon}>C</div>
+          <img className={styles.loginLogoIcon} src="/GenerateLogo.png" alt="Generate67" />
           <div className={styles.loginLogoName}>
-            Capstone
+            Generate67
           </div>
         </div>
 

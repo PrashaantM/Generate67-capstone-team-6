@@ -1032,6 +1032,8 @@ export default function ExamDetailPage () {
           totalMarksJustSynced={totalMarksJustSynced}
           totalMarksSyncError={totalMarksSyncError}
           targetTotalMarks={targetTotalMarks}
+          attachedQuestions={attachedQuestions.filter(isIncludedQuestion)}
+          totalMarks={totalMarks}
           tomorrowDate={tomorrowDate}
           offeringLabel={offeringLabel}
           onFieldChange={updateField}

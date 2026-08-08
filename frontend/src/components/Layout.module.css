@@ -29,13 +29,7 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: var(--primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-primary);
-  font-size: 15px;
-  font-weight: 800;
+  object-fit: cover;
   flex-shrink: 0;
 }
 
@@ -465,6 +459,59 @@
   background: linear-gradient(135deg, #333539 50%, #22d3ee 50%);
   border-color: rgba(255, 255, 255, 0.15);
   box-shadow: 0 0 6px rgba(34, 211, 238, 0.7);
+}
+
+/* ==================== FAQ POPUP ==================== */
+.faqList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.faqLink {
+  display: block;
+  width: 100%;
+  padding: 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.faqLink:hover {
+  color: var(--primary-h);
+}
+
+.faqAnswerCard {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  width: 100%;
+  max-width: 320px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.faqAnswerQuestion {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.faqAnswerText {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 
 .profileCloseBtn {

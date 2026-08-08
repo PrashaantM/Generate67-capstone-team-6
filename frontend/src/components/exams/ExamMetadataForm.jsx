@@ -20,6 +20,8 @@ export default function ExamMetadataForm ({
   totalMarksJustSynced,
   totalMarksSyncError,
   targetTotalMarks,
+  attachedQuestions,
+  totalMarks,
   tomorrowDate,
   offeringLabel,
   onFieldChange,
@@ -196,33 +198,55 @@ export default function ExamMetadataForm ({
         )}
       >
         <div className={styles.finalizeCanvas}>
-          {editingInstructions ? (
-            <div className={styles.instructionsEditPage}>
-              <label className={styles.instructionsEditLabel} htmlFor="front-page-instructions-input">
-                Instructions to Students
-              </label>
-              <textarea
-                id="front-page-instructions-input"
-                className={styles.instructionsEditTextarea}
-                value={instructionsDraft}
-                onChange={event => setInstructionsDraft(event.target.value)}
-                disabled={savingInstructions}
-                rows={10}
-                autoFocus
-              />
-              {instructionsError && <p className={styles.error}>{instructionsError}</p>}
+          <ExamFrontPage
+            courseName={exam?.course_name}
+            offeringSection={exam?.offering_section}
+            offeringTerm={exam?.offering_term}
+            offeringYear={exam?.offering_year}
+            examTitle={exam?.exam_title}
+            examDate={exam?.exam_date}
+            totalMarks={targetTotalMarks}
+            instructions={editingInstructions ? instructionsDraft : form.instructions}
+            editableInstructions={editingInstructions}
+            onInstructionsChange={setInstructionsDraft}
+            instructionsInputProps={{
+              id: 'front-page-instructions-input',
+              'aria-label': 'Instructions to Students',
+              disabled: savingInstructions,
+              autoFocus: true,
+            }}
+          />
+          {editingInstructions && instructionsError && <p className={styles.error}>{instructionsError}</p>}
+
+          {/* On a draft, the front page is the only place to see the exam as
+              currently configured before it's marked ready -- so it shows the
+              full document (front page + questions), not just the cover. */}
+          {isDraft && attachedQuestions?.length > 0 && (
+            <div className={styles.finalizeQuestionsPage}>
+              <p>
+                <strong>{attachedQuestions.length}</strong> questions, <strong>{totalMarks}</strong> / {targetTotalMarks} marks.
+              </p>
+
+              <ol className={styles.previewQuestionList}>
+                {attachedQuestions.map(question => (
+                  <li key={question.exam_question_id}>
+                    <div className={styles.previewQuestionHeading}>
+                      <strong>{question.question_number}. {question.question_text}</strong>
+                      <span>{Number(question.marks)} marks</span>
+                    </div>
+                    {question.answer_options?.length > 0 && (
+                      <ol className={styles.previewOptions}>
+                        {question.answer_options.map((option, index) => (
+                          <li key={`${question.exam_question_id}-${index}`}>
+                            <span>{String.fromCharCode(65 + index)}.</span> {option}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </div>
-          ) : (
-            <ExamFrontPage
-              courseName={exam?.course_name}
-              offeringSection={exam?.offering_section}
-              offeringTerm={exam?.offering_term}
-              offeringYear={exam?.offering_year}
-              examTitle={exam?.exam_title}
-              examDate={exam?.exam_date}
-              totalMarks={targetTotalMarks}
-              instructions={form.instructions}
-            />
           )}
         </div>
       </Modal>

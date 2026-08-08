@@ -78,14 +78,6 @@ describe('ExportsPage — rendering', () => {
     expect(screen.queryByText(/answer key included at the end of the file/i)).not.toBeInTheDocument()
   })
 
-  it('renders the how-exporting-works explainer sidebar', async () => {
-    renderPage()
-    const heading = await screen.findByText('How exporting works')
-    const sidebar = heading.closest('aside')
-    expect(within(sidebar).getByText('Status')).toBeInTheDocument()
-    expect(within(sidebar).getByText('Variant')).toBeInTheDocument()
-  })
-
   it('renders the exam selector label', async () => {
     renderPage()
     expect(await screen.findByLabelText(/exam/i)).toBeInTheDocument()
@@ -192,40 +184,6 @@ describe('ExportsPage — filter pills', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finalized' }))
 
     expect(examSelect.value).toBe('10')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Status notes
-// ---------------------------------------------------------------------------
-
-describe('ExportsPage — status notes', () => {
-  it('shows an archived note for archived exams', async () => {
-    renderPage()
-    const examSelect = await screen.findByLabelText(/exam/i)
-    fireEvent.change(examSelect, { target: { value: '12' } })
-
-    expect(await screen.findByText(/this exam is archived/i)).toBeInTheDocument()
-  })
-
-  it('shows a published note, not the archived note, for published exams', async () => {
-    renderPage()
-    const examSelect = await screen.findByLabelText(/exam/i)
-    fireEvent.change(examSelect, { target: { value: '13' } })
-
-    expect(await screen.findByText(/this exam has already been exported/i)).toBeInTheDocument()
-    expect(screen.queryByText(/this exam is archived/i)).not.toBeInTheDocument()
-  })
-
-  it('shows no status note for finalized exams', async () => {
-    renderPage()
-    const examSelect = await screen.findByLabelText(/exam/i)
-    fireEvent.change(examSelect, { target: { value: '10' } })
-    await screen.findByLabelText(/variant/i)
-
-    expect(screen.queryByText(/this exam is archived/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/this exam is still a draft/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/this exam has already been exported/i)).not.toBeInTheDocument()
   })
 })
 

@@ -142,6 +142,33 @@
   white-space: pre-wrap;
 }
 
+/* Instructions become directly editable in place on the page itself (the
+   same font/size/width as .instructionsText) instead of swapping the whole
+   front page out for a separate plain textarea -- editing should feel like
+   annotating the printed page, not leaving it. */
+.instructionsTextEditable {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.9rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.02);
+  color: #1a1a1a;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.instructionsTextEditable:hover,
+.instructionsTextEditable:focus {
+  border-color: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.04);
+  outline: none;
+}
+
 .standardRules {
   margin: 0;
   padding-left: 1.25rem;

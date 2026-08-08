@@ -3,7 +3,6 @@ import { useState, createContext, useContext, useEffect, useMemo, useRef } from 
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { useNotify } from '../context/NotificationContext'
 import SiteFooter from './common/SiteFooter'
 import styles from './Layout.module.css'
 
@@ -67,7 +66,7 @@ function getDefaultTitle(pathname) {
     return 'Exam Details'
   }
 
-  return PAGE_TITLES[pathname] ?? 'Capstone'
+  return PAGE_TITLES[pathname] ?? 'Generate67'
 }
 
 // Pages that own their own full-width layout (no contextual sidebar unless
@@ -209,6 +208,84 @@ function ThemeRadioGroup({ theme, setTheme }) {
   )
 }
 
+const FAQ_ITEMS = [
+  {
+    id: 'create-exam',
+    question: 'How do I create a new exam?',
+    answer: 'Open Exams, click New Exam, pick the course offering, then attach or auto-generate questions from your question banks.',
+  },
+  {
+    id: 'mark-as-ready',
+    question: 'What happens when I mark an exam as ready?',
+    answer: 'Its questions, order, and marks are locked for good, and you can start generating variants for students.',
+  },
+  {
+    id: 'variants',
+    question: 'How do exam variants work?',
+    answer: 'Each variant reshuffles the question order and answer choices so students seated near each other don’t share the same layout. Generate them from the Exam Variants section once the exam is ready.',
+  },
+  {
+    id: 'upload-results',
+    question: 'How do I upload student results?',
+    answer: 'From Upload Results, choose the exam and upload a CSV with a variant_label (or variant_id) column plus each student’s per-question answers.',
+  },
+  {
+    id: 'export',
+    question: 'How do I export an exam?',
+    answer: 'Open Exports, choose the exam and a variant, then download a PDF or DOCX that includes the instructor answer key.',
+  },
+  {
+    id: 'labels',
+    question: 'How do question labels work?',
+    answer: 'Labels help you organize and filter questions inside a question bank -- attach one or more to a question, then filter by label while building an exam.',
+  },
+]
+
+function FaqPopup({ onClose }) {
+  const [activeId, setActiveId] = useState(null)
+  const active = FAQ_ITEMS.find((item) => item.id === activeId)
+
+  return (
+    <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="faq-title" onClick={onClose}>
+      <div className={styles.profileModal} onClick={(e) => e.stopPropagation()}>
+        <h2 id="faq-title" className={styles.profileModalTitle}>Frequently Asked Questions</h2>
+
+        <ul className={styles.faqList}>
+          {FAQ_ITEMS.map((item) => (
+            <li key={item.id}>
+              <button type="button" className={styles.faqLink} onClick={() => setActiveId(item.id)}>
+                {item.question}
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <button className={styles.profileCloseBtn} onClick={onClose}>
+          Close
+        </button>
+      </div>
+
+      {active && (
+        <div
+          className={styles.overlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="faq-answer-title"
+          onClick={(e) => { e.stopPropagation(); setActiveId(null) }}
+        >
+          <div className={styles.faqAnswerCard} onClick={(e) => e.stopPropagation()}>
+            <h3 id="faq-answer-title" className={styles.faqAnswerQuestion}>{active.question}</h3>
+            <p className={styles.faqAnswerText}>{active.answer}</p>
+            <button className={styles.profileCloseBtn} onClick={() => setActiveId(null)}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
   const { theme, setTheme } = useTheme()
 
@@ -284,8 +361,8 @@ export default function Layout() {
   const { role, user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const notify = useNotify()
   const [showProfile, setShowProfile] = useState(false)
+  const [showFaq, setShowFaq] = useState(false)
   const [pageMeta, setPageMeta] = useState(null)
 
   const menuLinks = role === 'admin'
@@ -301,7 +378,7 @@ export default function Layout() {
   const title = pageMeta?.title ?? getDefaultTitle(location.pathname)
 
   useEffect(() => {
-    document.title = title === 'Capstone' ? 'Capstone' : `${title} · Capstone`
+    document.title = title === 'Generate67' ? 'Generate67' : `${title} · Generate67`
   }, [title])
 
   function handleLogout() {
@@ -310,7 +387,8 @@ export default function Layout() {
   }
 
   function handleHelpAndOnboarding() {
-    notify.info('The onboarding walkthrough will be available soon.')
+    setShowProfile(false)
+    setShowFaq(true)
   }
 
   const outletContext = useMemo(() => ({ setPageMeta }), [])
@@ -322,8 +400,8 @@ export default function Layout() {
         {/* -------------------------- top bar -------------------------- */}
         <header className={styles.topbar}>
           <div className={styles.brand}>
-            <div className={styles.brandIcon}>C</div>
-            <span className={styles.brandText}>Capstone</span>
+            <img className={styles.brandIcon} src="/GenerateLogo.png" alt="Generate67" />
+            <span className={styles.brandText}>Generate67</span>
           </div>
 
           <div className={styles.topbarRight}>
@@ -380,6 +458,8 @@ export default function Layout() {
             onClose={() => setShowProfile(false)}
           />
         )}
+
+        {showFaq && <FaqPopup onClose={() => setShowFaq(false)} />}
 
         {/* --------------------------- body ----------------------------- */}
         <div className={styles.body}>

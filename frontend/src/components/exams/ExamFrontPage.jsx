@@ -33,6 +33,9 @@ export default function ExamFrontPage ({
   instructions,
   variantLabel,
   className = '',
+  editableInstructions = false,
+  onInstructionsChange,
+  instructionsInputProps,
 }) {
   const formattedDate = formatExamDate(examDate)
   const formattedMarks = formatMarks(totalMarks)
@@ -90,9 +93,20 @@ export default function ExamFrontPage ({
 
       <div className={styles.instructionsSection}>
         <h2 className={styles.sectionHeading}>Instructions to Students</h2>
-        <p className={styles.instructionsText}>
-          {instructions?.trim() || 'No additional instructions have been provided for this exam.'}
-        </p>
+        {editableInstructions ? (
+          <textarea
+            className={styles.instructionsTextEditable}
+            value={instructions ?? ''}
+            onChange={(event) => onInstructionsChange?.(event.target.value)}
+            placeholder="No additional instructions have been provided for this exam."
+            rows={4}
+            {...instructionsInputProps}
+          />
+        ) : (
+          <p className={styles.instructionsText}>
+            {instructions?.trim() || 'No additional instructions have been provided for this exam.'}
+          </p>
+        )}
         <ul className={styles.standardRules}>
           <li>This exam paper must not be removed from the examination room.</li>
           <li>No electronic devices, notes, or aids are permitted unless explicitly stated above.</li>

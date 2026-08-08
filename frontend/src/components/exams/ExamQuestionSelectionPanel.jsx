@@ -1224,24 +1224,24 @@ export default function ExamQuestionSelectionPanel ({
                               </Tooltip>
                             )
                           ) : key === 'labels' ? (
-                            availableLabelOptions.length > 0 ? (
-                              <Dropdown
-                                trigger={({ toggle, open }) => (
-                                  <button
-                                    type="button"
-                                    className={styles.toggleChip}
-                                    aria-expanded={open}
-                                    onClick={toggle}
-                                    data-preserve-selection
-                                  >
-                                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
-                                    <span aria-hidden="true"> ▾</span>
-                                  </button>
-                                )}
-                              >
-                                {() => (
-                                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
-                                    {availableLabelOptions.map(option => (
+                            <Dropdown
+                              trigger={({ toggle, open }) => (
+                                <button
+                                  type="button"
+                                  className={styles.toggleChip}
+                                  aria-expanded={open}
+                                  onClick={toggle}
+                                  data-preserve-selection
+                                >
+                                  Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                                  <span aria-hidden="true"> ▾</span>
+                                </button>
+                              )}
+                            >
+                              {() => (
+                                <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                                  {availableLabelOptions.length > 0 ? (
+                                    availableLabelOptions.map(option => (
                                       <label key={option.label_id} className={styles.toggleChip}>
                                         <input
                                           type="checkbox"
@@ -1250,11 +1250,13 @@ export default function ExamQuestionSelectionPanel ({
                                         />
                                         {option.name}
                                       </label>
-                                    ))}
-                                  </div>
-                                )}
-                              </Dropdown>
-                            ) : label
+                                    ))
+                                  ) : (
+                                    <span className={styles.muted}>No labels</span>
+                                  )}
+                                </div>
+                              )}
+                            </Dropdown>
                           ) : label}
                           <span
                             className={styles.resizeHandle}

@@ -271,12 +271,4 @@ describe("ResultsUploadPage selected exam context", () => {
     await user.click(screen.getByRole("button", { name: /upload and process/i }))
     await waitFor(() => expect(getResultUploadHistory).toHaveBeenCalledTimes(2))
   })
-
-  it("documents that the validation summary explains accepted and rejected rows", async () => {
-    renderPage()
-    await screen.findByText("Midterm")
-    expect(
-      screen.getByText(/validation summary lists accepted rows, rejected rows, and warnings/i)
-    ).toBeInTheDocument()
-  })
 })

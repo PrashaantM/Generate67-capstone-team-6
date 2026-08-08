@@ -777,7 +777,10 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                     examTitle={answerKey.exam_title}
                     examDate={exam?.exam_date}
                     totalMarks={exam?.total_marks}
-                    instructions={exam?.instructions}
+                    instructions={edits.instructions ?? exam?.instructions}
+                    editableInstructions={!readOnly}
+                    onInstructionsChange={(value) => recordEdit({ ...edits, instructions: value })}
+                    instructionsInputProps={{ 'aria-label': 'Exam instructions' }}
                     variantLabel={formatVariantDisplayLabel(answerKey)}
                   />
                   <div className={styles.paperPage}>
@@ -940,15 +943,11 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                   </div>
                 </div>
 
-                <div className={styles.instructionsBox}>
-                  <span>Instructions (edit before copying)</span>
-                  <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
-                </div>
-
                 {/* Same paper-page treatment as the Finalize preview -- the
                     front page and the question pages read as one continuous
                     printed document, matching what a student's actual copy
-                    looks like. */}
+                    looks like. Instructions are edited directly on the page
+                    itself instead of a separate textarea floating above it. */}
                 <div className={styles.frontPageCanvas}>
                   <ExamFrontPage
                     courseName={exam?.course_name}
@@ -959,6 +958,9 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                     examDate={exam?.exam_date}
                     totalMarks={exam?.total_marks}
                     instructions={previewVariant.instructions}
+                    editableInstructions={!readOnly}
+                    onInstructionsChange={(value) => { recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }}
+                    instructionsInputProps={{ 'aria-label': 'Exam instructions' }}
                     variantLabel={formatVariantDisplayLabel(previewVariant)}
                   />
                   <div className={styles.paperPage}>
