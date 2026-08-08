@@ -11,8 +11,8 @@ function todayStr () {
 
 const OTHER_DATE = '2099-01-01'
 
-const EXAM_A = { exam_id: 1, exam_title: 'Midterm 1', exam_date: OTHER_DATE, status: 'finalized', question_count: 10, variant_count: 1 }
-const EXAM_B = { exam_id: 2, exam_title: 'Midterm 2', exam_date: '2026-11-10', status: 'finalized', question_count: 8, variant_count: 1 }
+const EXAM_A = { exam_id: 1, exam_title: 'Midterm 1', exam_date: OTHER_DATE, status: 'ready', question_count: 10, variant_count: 1 }
+const EXAM_B = { exam_id: 2, exam_title: 'Midterm 2', exam_date: '2026-11-10', status: 'ready', question_count: 8, variant_count: 1 }
 
 function renderCards (props) {
   return render(
@@ -27,13 +27,13 @@ function renderCards (props) {
 }
 
 describe('CourseExamCards automatic status and controls', () => {
-  it('does not show an Ongoing pill for a finalized exam whose date is not today', () => {
+  it('does not show an Ongoing pill for a ready exam whose date is not today', () => {
     renderCards({})
     const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
     expect(within(card).queryByText('Ongoing')).not.toBeInTheDocument()
   })
 
-  it('shows an Ongoing pill for a finalized exam whose date is today and calls onPinExam', () => {
+  it('shows an Ongoing pill for a ready exam whose date is today and calls onPinExam', () => {
     const onPinExam = vi.fn()
     renderCards({
       exams: [{ ...EXAM_A, exam_date: todayStr() }, EXAM_B],
@@ -44,7 +44,7 @@ describe('CourseExamCards automatic status and controls', () => {
     expect(onPinExam).toHaveBeenCalledWith(1)
   })
 
-  it.each(['draft', 'completed', 'archived', 'analytics_available'])(
+  it.each(['draft', 'archived', 'analytics_available'])(
     'does not auto-pin a %s exam dated today unless it is already in pinnedIds',
     (status) => {
       const onPinExam = vi.fn()
@@ -60,9 +60,9 @@ describe('CourseExamCards automatic status and controls', () => {
     }
   )
 
-  it('keeps a non-finalized exam dated today pinned to the top when it is already in pinnedIds', () => {
+  it('keeps a non-ready exam dated today pinned to the top when it is already in pinnedIds', () => {
     renderCards({
-      exams: [{ ...EXAM_A, status: 'completed', exam_date: todayStr() }, EXAM_B],
+      exams: [{ ...EXAM_A, status: 'analytics_available', exam_date: todayStr() }, EXAM_B],
       pinnedIds: { 1: true },
     })
     const cards = screen.getAllByText(/Midterm/).map((el) => el.closest('div[class^="_card_"]'))
@@ -102,31 +102,8 @@ describe('CourseExamCards automatic status and controls', () => {
     expect(screen.queryByRole('button', { name: /Open Exam/ })).not.toBeInTheDocument()
   })
 
-  it('shows Mark Complete for an ongoing (finalized, dated today) exam and calls onMarkComplete when clicked', () => {
-    const onMarkComplete = vi.fn()
-    const ongoingExam = { ...EXAM_A, exam_date: todayStr() }
-    renderCards({ exams: [ongoingExam, EXAM_B], onMarkComplete })
-    const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
-    fireEvent.click(within(card).getByRole('button', { name: 'Mark Complete' }))
-    expect(onMarkComplete).toHaveBeenCalledWith(ongoingExam)
-  })
-
-  it('does not show Mark Complete for a finalized exam that is not ongoing', () => {
-    renderCards({})
-    const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
-    expect(within(card).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
-  })
-
-  it('shows a static Completed indicator and no interactive controls once the exam is really completed', () => {
-    renderCards({ exams: [{ ...EXAM_A, status: 'completed' }, EXAM_B] })
-    const card = screen.getByText('Midterm 1').closest('div[class^="_card_"]')
-    expect(card.querySelector('[class*="overrideTogglePurpleActive"]').textContent).toBe('Completed')
-    expect(within(card).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
-  })
-
-  it('does not render override controls or a drag handle when showOverrideControls is false', () => {
+  it('does not render a drag handle when showOverrideControls is false', () => {
     renderCards({ showOverrideControls: false })
-    expect(screen.queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Drag to reorder')).not.toBeInTheDocument()
   })
 

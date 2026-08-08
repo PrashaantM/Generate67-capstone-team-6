@@ -1052,12 +1052,6 @@ export default function ExamDetailPage () {
         />
       )}
 
-      <ExamCompletionBlockedModal
-        exam={completionBlockedExam}
-        onClose={closeCompletionBlocked}
-        onOpenExam={(id) => navigate(`/exams/${id}`)}
-      />
-
       <Modal
         open={showDuplicateVariantsDialog}
         onClose={() => setShowDuplicateVariantsDialog(false)}
@@ -1076,7 +1070,16 @@ export default function ExamDetailPage () {
           </>
         }
       >
-        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
+        <p>
+          This creates a new draft copy of "{exam.exam_title}". The original
+          exam and its variants are not changed either way.
+        </p>
+        <p>
+          <strong>Keep Variants</strong> copies this exam's already-generated variants onto
+          the new draft, so it starts out with the same variants already attached.{' '}
+          <strong>Discard Variants</strong> starts the new draft with no variants — you'll
+          generate new ones for it once it's ready again.
+        </p>
         {exam.status === 'analytics_available' && (
           <p className={styles.warning}>
             Analytics and imported results will not carry over to the duplicate.
