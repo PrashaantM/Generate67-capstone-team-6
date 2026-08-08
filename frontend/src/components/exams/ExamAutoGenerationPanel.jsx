@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
+  createExamPreset,
   deleteExamQuestion,
   fetchExamConstructionConfig,
+  fetchExamPresets,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   getBackendErrorMessage,
@@ -112,6 +114,11 @@ export default function ExamAutoGenerationPanel({
   const [touchedMarksLevels, setTouchedMarksLevels] = useState(() => new Set())
   const [linkedPools, setLinkedPools] = useState([])
   const [availableBanks, setAvailableBanks] = useState([])
+  // Exam Templates -- the same saved-preset store Exam Parameters uses
+  // (fetchExamPresets/createExamPreset), surfaced here too so an instructor
+  // can populate Generation Configuration below without leaving this tab.
+  const [templates, setTemplates] = useState([])
+  const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [showGenerationSuccess, setShowGenerationSuccess] = useState(false)
   const [availability, setAvailability] = useState(null)
   // Bank-supplied capacity per difficulty (attached + still-available in
@@ -284,12 +291,14 @@ export default function ExamAutoGenerationPanel({
     onError('')
 
     try {
-      const [configResponse, poolsResponse, banks, availabilityResponse] = await Promise.all([
+      const [configResponse, poolsResponse, banks, availabilityResponse, presetsResponse] = await Promise.all([
         fetchExamConstructionConfig(examId),
         fetchExamQuestionPools(examId),
         courseId ? fetchQuestionBanks(courseId, { status: 'active' }).then(res => res.data) : Promise.resolve([]),
         fetchPoolAvailability(examId),
+        fetchExamPresets().then(res => res.data).catch(() => []),
       ])
+      setTemplates(presetsResponse || [])
 
       const savedConfig = configResponse.data
       const hasSavedConfig = hasSavedConstructionConfig(savedConfig)
@@ -420,6 +429,48 @@ export default function ExamAutoGenerationPanel({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBankId, loading])
+
+  // Populates Questions per exam + the difficulty counts below from a
+  // saved template -- the instructor still reviews Question Availability
+  // and clicks Preview & Generate themselves, this just fills the form.
+  function applyTemplate(presetId) {
+    setSelectedTemplateId(presetId)
+    if (!presetId) return
+    const template = templates.find((item) => String(item.preset_id) === String(presetId))
+    if (!template) return
+    const templateConfig = template.configuration || {}
+    setConfigNeedsSaving(true)
+    setAvailability(null)
+    setConfig((current) => ({
+      ...current,
+      questions_per_exam: templateConfig.questions_per_exam ?? current.questions_per_exam,
+      difficulty_distribution: {
+        ...current.difficulty_distribution,
+        ...(templateConfig.difficulty_distribution || {}),
+      },
+    }))
+  }
+
+  async function saveAsTemplate() {
+    const name = window.prompt('Save the current Questions per exam and difficulty counts as a template. Enter a name:')
+    if (!name?.trim()) return
+    try {
+      await createExamPreset({
+        name: name.trim(),
+        configuration: {
+          number_of_versions: 1,
+          questions_per_exam: config.questions_per_exam,
+          shuffle_strategy: config.shuffle_strategy,
+          randomization_seed: null,
+          difficulty_distribution: config.difficulty_distribution,
+        },
+      })
+      const response = await fetchExamPresets()
+      setTemplates(response.data || [])
+    } catch (error) {
+      onError(getBackendErrorMessage(error, 'Unable to save this template.'))
+    }
+  }
 
   function updateDistribution(level, value) {
     setConfigNeedsSaving(true)
@@ -640,6 +691,35 @@ export default function ExamAutoGenerationPanel({
 
   return (
     <div className={styles.page}>
+      <p className={styles.autoGenIntro}>
+        Auto-generate builds this exam's question set from the linked bank, using the counts
+        below — a faster starting point than picking questions one by one in Manual Selection.
+        It's separate from <strong>Generate Variants</strong>, which comes later (once this exam
+        is ready) and creates shuffled student copies from the questions you end up with here.
+      </p>
+
+      <section className={styles.section} aria-labelledby="templates-heading">
+        <h3 id="templates-heading">Exam Templates</h3>
+        <p>Save a Questions-per-exam and difficulty split you reuse often, or load one to fill in the configuration below.</p>
+        <div className={styles.templatesRow}>
+          <label className={styles.visuallyHidden} htmlFor="exam-template-select">Exam template</label>
+          <select
+            id="exam-template-select"
+            className={styles.templateSelect}
+            value={selectedTemplateId}
+            onChange={(event) => applyTemplate(event.target.value)}
+          >
+            <option value="">— Choose a template —</option>
+            {templates.map((template) => (
+              <option key={template.preset_id} value={template.preset_id}>{template.name}</option>
+            ))}
+          </select>
+          <button type="button" className={styles.secondary} onClick={saveAsTemplate}>
+            Save Current as Template
+          </button>
+        </div>
+      </section>
+
       <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
         <h3 id="generation-config-heading">Generation Configuration</h3>
         {configNeedsSaving && (
