@@ -34,29 +34,10 @@ from app.services.variant_generation import (
 from app.services.variant_labels import attach_sequential_version_numbers, fetch_variant_version_map
 from app.services.audit_log import write_audit_log
 from app.services.course_access import record_ta_access
+from app.services.exam_access import EXAM_OWNER_SELECT
+from app.services.exam_access import require_owned_exam as _require_owned_exam_access
 
 router = APIRouter(prefix="/exams", tags=["exams"])
-
-_EXAM_OWNER_SELECT = """
-    SELECT
-        e.exam_id,
-        e.offering_id,
-        e.created_by_user_id,
-        e.exam_title,
-        e.exam_date,
-        e.instructions,
-        e.total_marks,
-        e.status,
-        e.previous_status,
-        e.created_at,
-        co.status AS offering_status,
-        c.status AS course_status
-    FROM exam e
-    JOIN course_offering co ON co.offering_id = e.offering_id
-    JOIN course c ON c.course_id = co.course_id
-    WHERE e.exam_id = $1
-      AND user_can_access_course(c.course_id, $2)
-"""
 
 _VARIANT_SELECT = """
     SELECT
@@ -185,18 +166,14 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     Fetch an exam, requiring the current instructor can access its course
     (UR2.20: owner or course_member) rather than requiring they created the
     exam itself — exams are shared collaboration territory like the rest of
-    the course.
+    the course. Thin wrapper so the ~15 call sites in this file don't need
+    to change — see app.services.exam_access for the shared implementation
+    (also used by exam_questions.py and variant_assignments.py).
     """
-    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-    return dict(row)
+    return await _require_owned_exam_access(db, exam_id, current_user)
 
 
-_EXAM_READ_SELECT = _EXAM_OWNER_SELECT.replace(
+_EXAM_READ_SELECT = EXAM_OWNER_SELECT.replace(
     "user_can_access_course(c.course_id, $2)",
     "user_can_access_offering(e.offering_id, $2, 'exams')",
 )
@@ -208,9 +185,6 @@ async def _require_exam_read_access(db, exam_id: int, current_user: dict) -> dic
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
     return dict(row)
-
-
-_EXAM_OWNER_SELECT_FOR_UPDATE = _EXAM_OWNER_SELECT + " FOR UPDATE OF e"
 
 
 async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> dict:
@@ -225,13 +199,7 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
     archive. See `lock_exam_history` for the same pattern applied to
     variant history mutations.
     """
-    row = await db.fetchrow(_EXAM_OWNER_SELECT_FOR_UPDATE, exam_id, int(current_user["sub"]))
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-    return dict(row)
+    return await _require_owned_exam_access(db, exam_id, current_user, lock=True)
 
 
 def _ensure_exam_course_is_active(exam_row: dict) -> None:

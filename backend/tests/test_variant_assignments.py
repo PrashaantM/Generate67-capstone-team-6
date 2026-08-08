@@ -31,7 +31,7 @@ OWNED_EXAM = {
     "exam_id": 10,
     "offering_id": 2,
     "created_by_user_id": 2,
-    "exam_status": "finalized",
+    "status": "finalized",
     "offering_status": "active",
     "course_status": "active",
 }

@@ -15,27 +15,11 @@ from app.schemas.variant_assignments import (
     VariantAssignmentUpsert,
 )
 from app.services.audit_log import write_audit_log
+from app.services.exam_access import require_owned_exam as require_owned_exam_access
 from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_labels import attach_sequential_version_numbers
 
 router = APIRouter(prefix="/exams", tags=["variant-assignments"])
-
-_EXAM_OWNER_SELECT = """
-    SELECT
-        e.exam_id,
-        e.offering_id,
-        e.created_by_user_id,
-        e.status AS exam_status,
-        co.status AS offering_status,
-        c.status AS course_status
-    FROM exam e
-    JOIN course_offering co
-      ON co.offering_id = e.offering_id
-    JOIN course c
-      ON c.course_id = co.course_id
-    WHERE e.exam_id = $1
-      AND user_can_access_course(c.course_id, $2)
-"""
 
 _ASSIGNMENT_SELECT = """
     SELECT
@@ -61,40 +45,12 @@ async def _require_owned_exam(
     *,
     require_mutable: bool = False,
 ) -> dict:
-    row = await db.fetchrow(
-        _EXAM_OWNER_SELECT,
-        exam_id,
-        int(current_user["sub"]),
+    """Thin wrapper over app.services.exam_access.require_owned_exam so call
+    sites in this file don't need to change (also used by exams.py and
+    exam_questions.py)."""
+    return await require_owned_exam_access(
+        db, exam_id, current_user, require_mutable=require_mutable
     )
-
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-
-    exam = dict(row)
-
-    if require_mutable:
-        if exam["course_status"] == "archived":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Variant assignments cannot be modified under an archived course",
-            )
-
-        if exam["offering_status"] == "archived":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Variant assignments cannot be modified under an archived course offering",
-            )
-
-        if exam["exam_status"] == "archived":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Archived exam variant assignments are read-only",
-            )
-
-    return exam
 
 
 async def _require_roster_student(db, offering_id: int, student_id: int) -> None:
