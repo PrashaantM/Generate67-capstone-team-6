@@ -59,6 +59,10 @@ function loadStoredSharedViewMode () {
 // pattern behind "Status ▾ / Course ▾ / Outcome ▾" so they read as one
 // cohesive toolbar instead of several different widgets.
 function FilterChip ({ label, value, options, onChange }) {
+  // `current` can legitimately be missing -- e.g. a deep link sets this
+  // filter to a value (a course_id, say) before that value's own option has
+  // loaded, or ever will (a course with nothing to filter for isn't listed).
+  // Falls back to just the bare label rather than crashing on `.label`.
   const current = options.find((o) => o.value === value)
   const isActive = value !== options[0].value
 
@@ -71,7 +75,7 @@ function FilterChip ({ label, value, options, onChange }) {
           aria-expanded={open}
           onClick={toggle}
         >
-          {label}{isActive ? `: ${current.label}` : ''} <span className={ws.filterChipCaret}>▾</span>
+          {label}{isActive && current ? `: ${current.label}` : ''} <span className={ws.filterChipCaret}>▾</span>
         </button>
       )}
     >
@@ -1161,7 +1165,12 @@ export default function QuestionBanksOverview () {
 
   const labelOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.learning_outcomes || []))).sort()
-  const courseOptions = courseGroups.map(({ course }) => course)
+  // Every active course, not just ones with at least one bank (courseGroups
+  // itself is filtered down to those) -- otherwise a course reached with
+  // zero banks (e.g. the "Go to Question Banks" empty-state link, or the
+  // backExamId deep link below) sets a Course filter value with no matching
+  // option, and FilterChip crashes reading .label off the missing option.
+  const courseOptions = importCourseOptions
 
   const totalBanks = flatEntries.length
   const activeBankCount = flatEntries.filter(({ bank }) => bank.status === 'active').length

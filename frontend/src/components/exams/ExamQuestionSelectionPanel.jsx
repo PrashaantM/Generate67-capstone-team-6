@@ -46,7 +46,6 @@ export default function ExamQuestionSelectionPanel ({
   draftDirty,
   targetTotalMarks,
   totalMarks,
-  finalizationRequirements,
   canFinalize,
   onAddQuestion,
   onAddSelectedQuestions,
@@ -1174,24 +1173,6 @@ export default function ExamQuestionSelectionPanel ({
                 </table>
               </div>
           )}
-
-          <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
-            <div className={styles.requirementsHeader}>
-              <h3 id="finalization-requirements-heading">Finalization requirements</h3>
-            </div>
-            <ul>
-              {finalizationRequirements.map(requirement => (
-                <li
-                  key={requirement.key}
-                  className={requirement.met ? styles.requirementMet : styles.requirementMissing}
-                >
-                  <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
-                  {requirement.label}
-                </li>
-              ))}
-            </ul>
-            {!canFinalize && <p>Complete requirements before finalizing.</p>}
-          </div>
         </div>
         {autoModeVisited && (
         <div className={selectionMode === 'auto' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'auto'} hidden={selectionMode !== 'auto'}>

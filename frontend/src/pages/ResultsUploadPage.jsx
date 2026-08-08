@@ -70,8 +70,8 @@ export default function ResultsUploadPage() {
     fetchExam(examId)
       .then((data) => {
         if (cancelled) return
-        if (data.status !== "completed" && data.status !== "analytics_available") {
-          setContextError("Results can only be uploaded for a completed exam.")
+        if (data.status !== "ready" && data.status !== "analytics_available") {
+          setContextError("Results can only be uploaded for a ready exam.")
           setExam(null)
           return
         }

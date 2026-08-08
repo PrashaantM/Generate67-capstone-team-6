@@ -984,20 +984,14 @@ export default function ExamListView () {
         }
       >
         <p>
-          This creates a new draft copy of "{duplicateDialogExam?.exam_title}".
-          The original exam and its variants are not changed either way.
+          This action creates a new draft copy of "{duplicateDialogExam?.exam_title}." The
+          original exam and its variants are unchanged.
         </p>
-        <p>
-          <strong>Keep Variants</strong> copies this exam's already-generated variants onto
-          the new draft, so it starts out with the same variants already attached.{' '}
-          <strong>Discard Variants</strong> starts the new draft with no variants — you'll
-          generate new ones for it once it's ready again.
-        </p>
-        {duplicateDialogExam?.status === 'analytics_available' && (
-          <p className={styles.warning}>
-            Analytics and imported results will not carry over to the duplicate.
-          </p>
-        )}
+        <ul className={styles.duplicateVariantsList}>
+          <li><strong>Keep Variants:</strong> Copies the existing variants to the new draft.</li>
+          <li><strong>Discard Variants:</strong> Creates the draft without variants. Generate new ones when it's ready.</li>
+          <li>Analytics and imported results are not copied.</li>
+        </ul>
       </Modal>
 
       <ContextMenu

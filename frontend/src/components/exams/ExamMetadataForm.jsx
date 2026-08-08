@@ -131,30 +131,22 @@ export default function ExamMetadataForm ({
           )}
         </div>
 
-        {isDraft ? (
-          <label className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
-            Instructions
-            <textarea
-              className={`${styles.input} ${styles.instructionsInput}`}
-              value={form.instructions}
-              disabled={savingMetadata}
-              rows={2}
-              onChange={event => onFieldChange('instructions', event.target.value)}
-            />
-          </label>
-        ) : (
-          <div className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
-            <span className={styles.fieldLabelRow}>
-              <span>Instructions</span>
-              {canEditInstructions && (
-                <IconButton icon="edit" label="Edit exam instructions" onClick={() => { openFrontPage(); startEditingInstructions() }} />
-              )}
-            </span>
-            <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
-              View Front Page
-            </button>
-          </div>
-        )}
+        {/* Same read-only front-page trigger + edit modal on every exam
+            status, draft included -- the exam's instructions are what
+            becomes its printed front page, so previewing/editing them
+            should look identical everywhere instead of a plain textarea
+            on drafts and a paper preview everywhere else. */}
+        <div className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
+          <span className={styles.fieldLabelRow}>
+            <span>Instructions</span>
+            {canEditInstructions && (
+              <IconButton icon="edit" label="Edit exam instructions" onClick={() => { openFrontPage(); startEditingInstructions() }} />
+            )}
+          </span>
+          <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
+            View Front Page
+          </button>
+        </div>
 
         {showActions && (
           <div className={styles.metadataActions}>

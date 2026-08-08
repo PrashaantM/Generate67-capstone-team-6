@@ -712,22 +712,6 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
             )}
 
             {answerKey && (
-              <div className={styles.frontPageCanvas}>
-                <ExamFrontPage
-                  courseName={exam?.course_name}
-                  offeringSection={exam?.offering_section}
-                  offeringTerm={exam?.offering_term}
-                  offeringYear={exam?.offering_year}
-                  examTitle={answerKey.exam_title}
-                  examDate={exam?.exam_date}
-                  totalMarks={exam?.total_marks}
-                  instructions={exam?.instructions}
-                  variantLabel={formatVariantDisplayLabel(answerKey)}
-                />
-              </div>
-            )}
-
-            {answerKey && (
               <div className={styles.answerKeyContent}>
                 <div className={styles.previewBanner}>
                   <div>
@@ -780,16 +764,33 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                   </div>
                 )}
 
-                <div className={styles.questionPreviewList}>
+                {/* Same paper-page treatment as the Finalize preview -- the
+                    front page and the question pages read as one continuous
+                    printed document instead of a paper front page floating
+                    above an app-styled question list. */}
+                <div className={styles.frontPageCanvas}>
+                  <ExamFrontPage
+                    courseName={exam?.course_name}
+                    offeringSection={exam?.offering_section}
+                    offeringTerm={exam?.offering_term}
+                    offeringYear={exam?.offering_year}
+                    examTitle={answerKey.exam_title}
+                    examDate={exam?.exam_date}
+                    totalMarks={exam?.total_marks}
+                    instructions={exam?.instructions}
+                    variantLabel={formatVariantDisplayLabel(answerKey)}
+                  />
+                  <div className={styles.paperPage}>
+                  <ol className={styles.paperQuestionList}>
                   {answerKey.questions.map((question) => (
-                    <article
+                    <li
                       key={question.question_number}
-                      className={`${styles.questionPreviewCard} ${
+                      className={`${styles.paperQuestionCard} ${
                         question.is_valid ? '' : styles.questionPreviewInvalid
                       }`}
                     >
-                      <div className={styles.questionPreviewHeader}>
-                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                      <div className={styles.paperQuestionHeader}>
+                        <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                         <span
                           className={`${styles.questionStatus} ${
                             question.is_valid ? styles.questionStatusValid : styles.questionStatusInvalid
@@ -802,7 +803,7 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                       <textarea
                         readOnly={readOnly}
                         aria-label={`Question ${question.question_number}`}
-                        className={styles.editText}
+                        className={styles.paperEditText}
                         value={question.question_text}
                         onChange={(e) => {
                           const value = e.target.value
@@ -819,13 +820,14 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         }}
                       />
 
-                      <div className={styles.optionStack}>
-                        {(question.answer_options || question.correct_options || []).map((option) => (
-                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
+                      <div className={styles.paperOptionStack}>
+                        {(question.answer_options || question.correct_options || []).map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
                             <input
                               readOnly={readOnly}
                               aria-label={`Answer ${question.question_number} ${option.option_label}`}
-                              className={styles.editInput}
+                              className={styles.paperEditInput}
                               value={option.option_text}
                               onChange={(e) => {
                                 const questionKey = question.exam_question_id ?? question.question_number
@@ -854,7 +856,7 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         ))}
                       </div>
 
-                      <div className={styles.answerKeySummary}>
+                      <div className={styles.paperAnswerKeySummary}>
                         <span className={styles.answerKeyLabel}>Correct label:</span>
                         {question.correct_labels.length > 0 ? (
                           <span className={styles.correctLabels}>
@@ -866,11 +868,11 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                       </div>
 
                       {question.correct_options.length > 0 && (
-                        <div className={styles.optionStack}>
+                        <div className={styles.paperOptionStack}>
                           {question.correct_options.map((option) => (
                             <div
                               key={option.option_label}
-                              className={`${styles.optionPreviewRow} ${styles.correctOption}`}
+                              className={`${styles.paperAnswerMappingRow} ${styles.correctOption}`}
                             >
                               <span className={styles.answerMapping}>
                                 <span className={styles.answerMappingLabel}>
@@ -885,8 +887,10 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                           ))}
                         </div>
                       )}
-                    </article>
+                    </li>
                   ))}
+                  </ol>
+                  </div>
                 </div>
               </div>
             )}
@@ -936,6 +940,15 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                   </div>
                 </div>
 
+                <div className={styles.instructionsBox}>
+                  <span>Instructions (edit before copying)</span>
+                  <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
+                </div>
+
+                {/* Same paper-page treatment as the Finalize preview -- the
+                    front page and the question pages read as one continuous
+                    printed document, matching what a student's actual copy
+                    looks like. */}
                 <div className={styles.frontPageCanvas}>
                   <ExamFrontPage
                     courseName={exam?.course_name}
@@ -948,32 +961,28 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                     instructions={previewVariant.instructions}
                     variantLabel={formatVariantDisplayLabel(previewVariant)}
                   />
-                </div>
-
-                <div className={styles.instructionsBox}>
-                  <span>Instructions (edit before copying)</span>
-                  <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
-                </div>
-
-                <div className={styles.questionPreviewList}>
+                  <div className={styles.paperPage}>
+                  <ol className={styles.paperQuestionList}>
                   {previewVariant.questions.map((question) => (
-                    <article key={question.question_number} className={styles.questionPreviewCard}>
-                      <div className={styles.questionPreviewHeader}>
-                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                    <li key={question.question_number} className={styles.paperQuestionCard}>
+                      <div className={styles.paperQuestionHeader}>
+                        <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
 
-                      <div className={styles.optionStack}>
-                        {question.answer_options.map((option) => (
-                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
-                            <span className={styles.srOnly}>{option.option_label}. {option.option_text}</span>
-                            <input readOnly={readOnly} aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
+                      <div className={styles.paperOptionStack}>
+                        {question.answer_options.map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
+                            <input readOnly={readOnly} aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.paperEditInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
                       </div>
-                    </article>
+                    </li>
                   ))}
+                  </ol>
+                  </div>
                 </div>
               </>
             ) : null}

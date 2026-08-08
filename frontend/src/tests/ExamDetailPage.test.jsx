@@ -264,9 +264,6 @@ describe('ExamDetailPage', () => {
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Midterm A Updated' },
     })
-    fireEvent.change(screen.getByLabelText('Instructions'), {
-      target: { value: 'Answer every question.' },
-    })
 
     const saveButton = screen.getByRole('button', { name: 'Save & Exit' })
     expect(saveButton).toBeEnabled()
@@ -275,10 +272,29 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
         exam_title: 'Midterm A Updated',
-        instructions: 'Answer every question.',
       }))
     })
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
+  })
+
+  it('edits instructions on a draft exam through the same front-page modal used on ready/analytics-available exams', async () => {
+    updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: 'Answer every question.' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    // No plain Instructions textarea on a draft any more -- same read-only
+    // front-page trigger as every other status.
+    expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
+    const textarea = await screen.findByLabelText('Instructions to Students')
+    fireEvent.change(textarea, { target: { value: 'Answer every question.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Answer every question.' })
+    })
   })
 
   it('lets the backend decide whether a draft title can be reused', async () => {
@@ -1144,6 +1160,42 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', { status: 'ready' })
     })
+  })
+
+  it('explains why Mark as ready is blocked when clicked with no questions attached, instead of doing nothing', async () => {
+    fetchExamQuestions.mockResolvedValue({ data: [] })
+    fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+    renderPage()
+
+    const readyButton = await screen.findByRole('button', { name: 'Mark as ready' })
+    expect(readyButton).toBeEnabled()
+    expect(readyButton).toHaveAttribute('aria-disabled', 'true')
+
+    fireEvent.click(readyButton)
+
+    expect(await screen.findByText('Add at least 1 question to the exam.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('does not retry saving (or show a validation error) once the last attached question is removed from a draft', async () => {
+    renderPage()
+    await screen.findByText('Attached question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    // The removed question reappears in Available Questions (still "Attached
+    // question" as text, just relocated) -- deleteExamQuestion actually
+    // firing is what confirms the removal itself went through.
+    await waitFor(() => expect(deleteExamQuestion).toHaveBeenCalled())
+
+    // The old bug retried a save every ~800ms forever (each attempt 422ing
+    // on an empty questions list), flashing a validation error on and off.
+    // Give it a couple of debounce cycles' worth of time and confirm it
+    // never fires.
+    await new Promise((resolve) => setTimeout(resolve, 1800))
+    expect(reorderExamQuestions).not.toHaveBeenCalled()
+    expect(screen.queryByText(/List should have at least 1 item/i)).not.toBeInTheDocument()
   })
 
   it('keeps the Course Details breadcrumb link valid after marking ready, even though PATCH /exams/{id} omits course_id/offering fields', async () => {

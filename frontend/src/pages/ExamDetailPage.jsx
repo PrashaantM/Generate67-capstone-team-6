@@ -258,7 +258,7 @@ export default function ExamDetailPage () {
     const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
 
     return [
-      { key: 'questions', label: 'Select at least one question.', met: hasQuestions },
+      { key: 'questions', label: 'Add at least 1 question to the exam.', met: hasQuestions },
       { key: 'marks', label: 'Use active questions with marks greater than zero.', met: hasValidQuestions },
       { key: 'order', label: 'Keep a complete question order starting at 1.', met: hasCompleteOrder },
       { key: 'total-marks', label: `Match assigned marks to the exam target (${targetTotalMarks}).`, met: hasMatchingTotalMarks },
@@ -660,6 +660,17 @@ export default function ExamDetailPage () {
     if (!draftDirty) return true
 
     const normalized = renumberQuestions(attachedQuestions)
+
+    // Nothing to reorder/save once every question has been removed --
+    // reorderExamQuestions requires at least one item, so calling it with
+    // an empty list would 422 forever (draftDirty never clears, so the
+    // autosave effect below just keeps retrying and re-showing the error).
+    if (normalized.length === 0) {
+      setDraftDirty(false)
+      setError('')
+      return true
+    }
+
     const invalidMarks = normalized.some(
       question => Number(question.marks) <= 0 || Number.isNaN(Number(question.marks))
     )
@@ -779,7 +790,12 @@ export default function ExamDetailPage () {
   }
 
   async function handleOpenFinalizePreview () {
-    if (saving || finalizing || !canFinalize) return
+    if (saving || finalizing) return
+    if (!canFinalize) {
+      const firstUnmet = finalizationRequirements.find(requirement => !requirement.met)
+      setError(firstUnmet ? firstUnmet.label : 'Complete the finalization requirements before marking this exam ready.')
+      return
+    }
     const saved = await handleSaveDraft()
     if (!saved) return
     setFinalizeAcknowledged(false)
@@ -931,7 +947,7 @@ export default function ExamDetailPage () {
               <>
                 <button
                   type="button"
-                  className={styles.secondary}
+                  className={styles.headerDangerButton}
                   onClick={handleCancelDraft}
                   disabled={deletingDraft}
                 >
@@ -939,9 +955,11 @@ export default function ExamDetailPage () {
                 </button>
                 <button
                   type="button"
-                  className={styles.primary}
+                  className={styles.headerReadyButton}
                   onClick={handleOpenFinalizePreview}
-                  disabled={!canFinalize || saving || finalizing}
+                  disabled={saving || finalizing}
+                  aria-disabled={!canFinalize}
+                  title={!canFinalize ? 'Complete the finalization requirements before marking this exam ready.' : undefined}
                 >
                   Mark as ready
                 </button>
@@ -995,7 +1013,7 @@ export default function ExamDetailPage () {
           form={form}
           exam={exam}
           isDraft={canManageExam && isDraft}
-          canEditInstructions={canManageExam && !isDraft && exam.status !== 'archived'}
+          canEditInstructions={canManageExam && exam.status !== 'archived'}
           savingMetadata={savingMetadata}
           savingInstructions={savingInstructions}
           saving={saving}
@@ -1037,7 +1055,6 @@ export default function ExamDetailPage () {
           draftDirty={draftDirty}
           targetTotalMarks={targetTotalMarks}
           totalMarks={totalMarks}
-          finalizationRequirements={finalizationRequirements}
           canFinalize={canFinalize}
           onAddQuestion={handleAddQuestion}
           onAddSelectedQuestions={handleAddSelectedQuestions}
@@ -1104,20 +1121,14 @@ export default function ExamDetailPage () {
         }
       >
         <p>
-          This creates a new draft copy of "{exam.exam_title}". The original
-          exam and its variants are not changed either way.
+          This action creates a new draft copy of "{exam.exam_title}." The original exam and
+          its variants are unchanged.
         </p>
-        <p>
-          <strong>Keep Variants</strong> copies this exam's already-generated variants onto
-          the new draft, so it starts out with the same variants already attached.{' '}
-          <strong>Discard Variants</strong> starts the new draft with no variants — you'll
-          generate new ones for it once it's ready again.
-        </p>
-        {exam.status === 'analytics_available' && (
-          <p className={styles.warning}>
-            Analytics and imported results will not carry over to the duplicate.
-          </p>
-        )}
+        <ul className={styles.duplicateVariantsList}>
+          <li><strong>Keep Variants:</strong> Copies the existing variants to the new draft.</li>
+          <li><strong>Discard Variants:</strong> Creates the draft without variants. Generate new ones when it's ready.</li>
+          <li>Analytics and imported results are not copied.</li>
+        </ul>
       </Modal>
     </div>
   )

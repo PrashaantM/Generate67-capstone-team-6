@@ -391,14 +391,14 @@ describe('ExamListView Component', () => {
     })
   })
 
-  it('warns that analytics will not carry over when duplicating an analytics_available exam', async () => {
+  it('explains that analytics and results are not copied when duplicating an analytics_available exam', async () => {
     api.fetchExams.mockResolvedValue({ data: [{ ...EXAM, status: 'analytics_available' }] })
     renderWithRouter(<ExamListView />)
     await screen.findByText('Math Final')
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
 
-    expect(await screen.findByText(/Analytics and imported results will not carry over/)).toBeInTheDocument()
+    expect(await screen.findByText('Analytics and imported results are not copied.')).toBeInTheDocument()
   })
 
   it('cancelling the duplicate dialog does not call duplicateExam', async () => {

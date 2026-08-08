@@ -554,7 +554,7 @@ describe('ExamVariantPanel', () => {
     })
     expect(await screen.findByText('Midterm — V1')).toBeInTheDocument()
     expect(screen.getByText('What is a loop?')).toBeInTheDocument()
-    expect(screen.getByText('A. A control structure')).toBeInTheDocument()
+    expect(screen.getByLabelText('Answer 1 A')).toHaveValue('A control structure')
   })
 
   it('sends stable question and option identifiers when creating an edited copy', async () => {

@@ -1,6 +1,5 @@
 import React from 'react'
 import Modal from '../common/Modal'
-import DifficultyBadge from '../questions/DifficultyBadge'
 import ExamFrontPage from './ExamFrontPage'
 import styles from '../../pages/ExamDetailPage.module.css'
 
@@ -80,16 +79,7 @@ export default function FinalizeExamModal ({
                   <strong>{question.question_number}. {question.question_text}</strong>
                   <span>{Number(question.marks)} marks</span>
                 </div>
-                <p>
-                  {question.difficulty || (question.labels || []).length > 0 ? (
-                    <>
-                      {question.difficulty && <DifficultyBadge difficulty={question.difficulty} />}
-                      {question.difficulty && (question.labels || []).length > 0 ? ' · ' : ''}
-                      {(question.labels || []).map(label => label.name).join(' · ')}
-                    </>
-                  ) : 'No question metadata'}
-                  {question.is_mandatory ? ' · Mandatory' : ''}
-                </p>
+                {question.is_mandatory && <p>Mandatory</p>}
                 {question.answer_options?.length > 0 && (
                   <ol className={styles.previewOptions}>
                     {question.answer_options.map((option, index) => (

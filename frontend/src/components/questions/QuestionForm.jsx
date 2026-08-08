@@ -128,6 +128,73 @@ function stripBlankMarkerFromPrompt (promptText, letter) {
     .trim()
 }
 
+// Inserts `(letter)` at the given cursor position (replacing any active
+// selection, the same way typing a character would) instead of always
+// appending to the end -- lets an instructor place the caret wherever the
+// blank belongs in the sentence before clicking + Add blank. Adds a space
+// on either side only where the surrounding text needs one, mirroring the
+// append-only spacer logic this generalizes.
+function insertBlankMarkerAtPosition (promptText, selectionStart, selectionEnd, letter) {
+  const text = promptText || ''
+  const start = Math.max(0, Math.min(selectionStart ?? text.length, text.length))
+  const end = Math.max(start, Math.min(selectionEnd ?? start, text.length))
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  const needsLeadingSpace = before.length > 0 && !/\s$/.test(before)
+  // No space needed before punctuation that should hug the blank (a
+  // period, comma, etc.) -- "(a)." reads correctly; "(a) ." doesn't.
+  const needsTrailingSpace = after.length > 0 && !/^[\s.,;:!?)\]]/.test(after)
+  const insertion = `${needsLeadingSpace ? ' ' : ''}(${letter})${needsTrailingSpace ? ' ' : ''}`
+  return { text: `${before}${insertion}${after}`, cursor: before.length + insertion.length }
+}
+
+// Splits the prompt into word- and blank-marker segments, in prompt order
+// -- the model the Fill In The Blank preview renders from, and the same
+// shape moveBlankSegment reorders to move a blank within the sentence (see
+// below). Word-level (not whole-text-run-level) so a blank with a long run
+// of plain text on either side can still move one word at a time instead
+// of only ever jumping all the way to either end of that run.
+function promptToSegments (promptText) {
+  const segments = []
+  const text = promptText || ''
+  const markerRegex = /\(([a-zA-Z])\)/g
+  let lastIndex = 0
+  let match
+  function pushWords (run) {
+    run.split(/\s+/).filter(Boolean).forEach((word) => {
+      segments.push({ type: 'text', value: word })
+    })
+  }
+  while ((match = markerRegex.exec(text))) {
+    if (match.index > lastIndex) pushWords(text.slice(lastIndex, match.index))
+    segments.push({ type: 'blank', letter: match[1].toLowerCase() })
+    lastIndex = match.index + match[0].length
+  }
+  if (lastIndex < text.length) pushWords(text.slice(lastIndex))
+  return segments
+}
+
+// Reconstructs a plain prompt string from word/blank segments, single-space
+// separated -- moving a blank (see moveBlank) re-normalizes spacing this
+// way rather than trying to preserve exactly how many spaces separated the
+// original words, the same simplification stripBlankMarkerFromPrompt above
+// already makes when a blank is removed.
+function segmentsToPrompt (segments) {
+  return segments.map((segment) => (segment.type === 'blank' ? `(${segment.letter})` : segment.value)).join(' ')
+}
+
+// Moves the blank segment at `index` one step earlier/later (direction -1
+// or 1) by swapping it with whatever segment -- text or another blank --
+// currently sits next to it. A no-op past either end of the sentence.
+function moveBlankSegment (segments, index, direction) {
+  const targetIndex = index + direction
+  if (targetIndex < 0 || targetIndex >= segments.length) return segments
+  const next = [...segments]
+  const [moved] = next.splice(index, 1)
+  next.splice(targetIndex, 0, moved)
+  return next
+}
+
 function defaultShortAnswerOptions () {
   return Array.from({ length: MIN_FILL_IN_OPTIONS }, () => '')
 }
@@ -242,6 +309,11 @@ export default function QuestionForm ({
     initial?.questionType ?? 'mc'
   )
   const [prompt, setPrompt] = useState(initial?.prompt ?? '')
+  // Lets + Add blank insert at the caret instead of always at the end (see
+  // insertBlankAtCursor below), and lets the Fill In The Blank preview's
+  // move buttons restore focus/caret after reordering a blank.
+  const promptTextareaRef = useRef(null)
+  const pendingCursorRef = useRef(null)
   const [options, setOptions] = useState(() =>
     questionType === 'tf'
       ? (initial?.options ?? ['True', 'False'])
@@ -304,6 +376,45 @@ export default function QuestionForm ({
     return undefined
   }, [prompt, questionType])
 
+  // Restores focus + caret position after a prompt change that came from
+  // insertBlankAtCursor or moveBlank (see below) rather than direct typing
+  // -- runs post-render, once the textarea's value has actually updated, so
+  // the caret lands in the right place instead of wherever it happened to
+  // be before the DOM update.
+  useEffect(() => {
+    if (pendingCursorRef.current == null) return
+    const textarea = promptTextareaRef.current
+    const cursor = pendingCursorRef.current
+    pendingCursorRef.current = null
+    if (!textarea) return
+    textarea.focus()
+    textarea.setSelectionRange(cursor, cursor)
+  }, [prompt])
+
+  // Inserts the next blank marker at wherever the caret (or selection)
+  // currently is in the question text, instead of always at the end --
+  // lets an instructor click into the middle of a sentence and drop the
+  // blank exactly there.
+  function insertBlankAtCursor (letter) {
+    const textarea = promptTextareaRef.current
+    const selectionStart = typeof textarea?.selectionStart === 'number' ? textarea.selectionStart : prompt.length
+    const selectionEnd = typeof textarea?.selectionEnd === 'number' ? textarea.selectionEnd : prompt.length
+    const { text, cursor } = insertBlankMarkerAtPosition(prompt, selectionStart, selectionEnd, letter)
+    pendingCursorRef.current = cursor
+    setPrompt(text)
+  }
+
+  // Moves an existing blank one step earlier/later in the sentence (see
+  // moveBlankSegment) -- the Fill In The Blank preview's ‹ › buttons call
+  // this so an instructor can reposition a blank without retyping the
+  // question text or hunting for the right spot to cut/paste "(a)" into.
+  function moveBlank (segmentIndex, direction) {
+    const segments = promptToSegments(prompt)
+    const moved = moveBlankSegment(segments, segmentIndex, direction)
+    if (moved === segments) return
+    setPrompt(segmentsToPrompt(moved))
+  }
+
   // Runs after a failed save click (see handleSave) re-renders the form
   // with error messages visible, and scrolls to whichever [role="alert"]
   // now appears first in the DOM -- the exam-locked banner is role="status"
@@ -316,6 +427,12 @@ export default function QuestionForm ({
 
   const isFillIn =
     questionType === 'short_answer' || questionType === 'cloze'
+
+  // Backs both the Fill In The Blank preview (render) and moveBlank (event
+  // handler) -- recomputed from `prompt` each render rather than kept as
+  // its own state, since `prompt` (the (a)/(b)-marker text) stays the
+  // single source of truth for blank position and order.
+  const promptSegments = questionType === 'cloze' ? promptToSegments(prompt) : []
 
   /* Validation */
   const normalizedPrompt = prompt.trim()
@@ -690,6 +807,7 @@ export default function QuestionForm ({
 
               <textarea
                 id="prompt"
+                ref={promptTextareaRef}
                 rows={5}
                 className={styles.textarea}
                 maxLength={5000}
@@ -714,6 +832,53 @@ export default function QuestionForm ({
               <div className={styles.counter}>
                 {prompt.length} / 5000 characters
               </div>
+
+              {/* A real fill-in-the-blank preview: each (a)/(b)/… marker
+                  renders as an actual blank box instead of literal
+                  parenthesized text, and its ‹ › buttons move it earlier/
+                  later in the sentence -- no need to cut/paste the marker
+                  text by hand to reposition a blank. */}
+              {questionType === 'cloze' && (
+                <div className={styles.clozePreview}>
+                  <span className={styles.clozePreviewLabel}>Preview</span>
+                  <div className={styles.clozePreviewText}>
+                    {promptSegments.length === 0 ? (
+                      <span className={styles.helpText}>Type your question above to see the preview.</span>
+                    ) : (
+                      promptSegments.map((segment, index) => (
+                        <React.Fragment key={index}>
+                          {index > 0 && ' '}
+                          {segment.type === 'blank' ? (
+                            <span className={styles.blankChip}>
+                              <button
+                                type="button"
+                                className={styles.blankMoveButton}
+                                onClick={() => moveBlank(index, -1)}
+                                disabled={index === 0}
+                                aria-label={`Move blank ${segment.letter} earlier in the question`}
+                              >
+                                ‹
+                              </button>
+                              <span className={styles.blankChipLabel}>Blank {segment.letter.toUpperCase()}</span>
+                              <button
+                                type="button"
+                                className={styles.blankMoveButton}
+                                onClick={() => moveBlank(index, 1)}
+                                disabled={index === promptSegments.length - 1}
+                                aria-label={`Move blank ${segment.letter} later in the question`}
+                              >
+                                ›
+                              </button>
+                            </span>
+                          ) : (
+                            <span>{segment.value}</span>
+                          )}
+                        </React.Fragment>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Answer options (MC) or accepted answers (short_answer / cloze) */}
@@ -875,13 +1040,7 @@ export default function QuestionForm ({
                             }))
                           )
                           if (!letter) return
-                          setPrompt((current) => {
-                            const trimmed = current.trimEnd()
-                            const spacer = trimmed.length === 0 || /\s$/.test(current)
-                              ? ''
-                              : ' '
-                            return `${trimmed}${spacer}(${letter})`
-                          })
+                          insertBlankAtCursor(letter)
                         }}
                       >
                         + Add blank
