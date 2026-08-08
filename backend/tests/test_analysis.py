@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import date, datetime
+import json
 import os
 from unittest.mock import AsyncMock
 
@@ -457,6 +458,11 @@ def get_summary(
         return []
 
     async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            # Default every test to a cache miss so the existing live-
+            # computation assertions below keep exercising that path;
+            # cache-hit/cache-write behavior gets its own dedicated tests.
+            return None
         if "FROM exam_variant" in query:
             return variant_row
         return exam_row
@@ -473,6 +479,75 @@ def get_summary(
             url,
             headers=auth_headers(role=role),
         )
+
+
+def test_summary_serves_cached_result_without_recomputing(client):
+    """A cache hit (exam_analytics_cache row present) must be returned
+    as-is, without issuing any of the live-computation queries."""
+    mock_db = AsyncMock()
+    cached_summary = {
+        "exam_id": 1,
+        "selected_variant_id": None,
+        "student_count": 5,
+        "average_percentage": 77.0,
+        "standard_deviation": 3.0,
+        "median_percentage": 78.0,
+        "min_percentage": 60.0,
+        "max_percentage": 90.0,
+        "score_distribution": [],
+        "questions": [],
+        "variants": [],
+    }
+
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return {"summary": json.dumps(cached_summary)}
+        if "FROM exam_variant" in query:
+            return {"variant_id": 1}
+        return {"exam_id": 1}
+
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+    with db_override(mock_db):
+        response = client.get(SUMMARY_URL, headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["student_count"] == 5
+    assert response.json()["average_percentage"] == 77.0
+    # The cache hit must short-circuit before any live-computation fetch().
+    assert mock_db.fetch.await_count == 0
+
+
+def test_summary_populates_cache_on_miss(client):
+    """A cache miss must fall back to live computation and write the
+    result through to exam_analytics_cache."""
+    mock_db = AsyncMock()
+
+    async def fetch_side_effect(query, *args):
+        return []
+
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return None
+        if "FROM exam_variant" in query:
+            return {"variant_id": 1}
+        return {"exam_id": 1}
+
+    mock_db.fetch.side_effect = fetch_side_effect
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+    with db_override(mock_db):
+        response = client.get(SUMMARY_URL, headers=auth_headers())
+
+    assert response.status_code == 200
+
+    upsert_calls = [
+        call
+        for call in mock_db.execute.await_args_list
+        if "INSERT INTO exam_analytics_cache" in call.args[0]
+    ]
+    assert len(upsert_calls) == 1
+    assert upsert_calls[0].args[1] == 1  # exam_id
 
 
 def test_summary_returns_empty_state_when_no_results(client):
@@ -770,8 +845,13 @@ def test_summary_queries_all_processed_uploads(client):
             return []
         return []
 
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return None
+        return {"exam_id": 1}
+
     mock_db.fetch.side_effect = fetch_side_effect
-    mock_db.fetchrow.return_value = {"exam_id": 1}
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
 
     with db_override(mock_db):
         response = client.get(

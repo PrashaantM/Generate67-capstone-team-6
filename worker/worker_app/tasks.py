@@ -289,13 +289,67 @@ async def import_csv_results(conn: asyncpg.Connection) -> None:
     pass
 
 
+_CLAIM_ANALYTICS_REFRESH_SQL = """
+    DELETE FROM analytics_refresh_queue
+    WHERE exam_id = (
+        SELECT exam_id
+        FROM analytics_refresh_queue
+        ORDER BY requested_at
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+    )
+    RETURNING exam_id
+"""
+
+_UPSERT_ANALYTICS_CACHE_SQL = """
+    INSERT INTO exam_analytics_cache (exam_id, summary, computed_at)
+    VALUES ($1, $2::jsonb, now())
+    ON CONFLICT (exam_id) DO UPDATE
+    SET summary = $2::jsonb, computed_at = now()
+"""
+
+
 async def compute_analytics(conn: asyncpg.Connection) -> None:
     """
-    Should allow the analytics API to serve pre-aggregated exam statistics
-    without performing expensive queries on request.
+    Allows the analytics API to serve pre-aggregated exam statistics without
+    performing expensive queries on every dashboard request.
 
-    - Should process exams that have received new results since the last run
-    - Should compute average score, per-question pass rate, and score distribution
-    - Should write the aggregated statistics to an analytics cache table
+    Drains analytics_refresh_queue (populated by results.py after a results
+    upload or deletion — see that router's enqueue calls), recomputing and
+    upserting each exam's result-statistics summary into
+    exam_analytics_cache via the same aggregation
+    app.services.exam_analytics.compute_exam_summary uses for a live
+    (cache-miss) request, so the cached and live-computed shapes never
+    drift apart.
     """
-    pass
+    try:
+        from app.services.exam_analytics import compute_exam_summary
+    except ImportError:
+        logger.error(
+            "Cannot import app.services.exam_analytics — the backend "
+            "package is not mounted into this worker container. "
+            "Analytics caches will not refresh until this is fixed.",
+            exc_info=True,
+        )
+        return
+
+    while True:
+        row = await conn.fetchrow(_CLAIM_ANALYTICS_REFRESH_SQL)
+        if row is None:
+            return
+
+        exam_id = row["exam_id"]
+        try:
+            summary = await compute_exam_summary(conn, exam_id, None)
+            await conn.execute(
+                _UPSERT_ANALYTICS_CACHE_SQL,
+                exam_id,
+                json.dumps(summary),
+            )
+        except Exception as exc:  # noqa: BLE001 - one bad exam must not stop the drain loop
+            logger.error(
+                "analytics refresh for exam %s failed: %s",
+                exam_id,
+                exc,
+                exc_info=True,
+            )

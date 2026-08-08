@@ -1278,6 +1278,18 @@ async def upload_exam_results(
                 exam_id,
             )
 
+            # Ask the worker's compute_analytics task to refresh this exam's
+            # cached summary (see analysis.py::get_exam_summary) instead of
+            # leaving every dashboard view to recompute it from scratch.
+            await db.execute(
+                """
+                INSERT INTO analytics_refresh_queue (exam_id)
+                VALUES ($1)
+                ON CONFLICT (exam_id) DO UPDATE SET requested_at = now()
+                """,
+                exam_id,
+            )
+
             await write_audit_log(
                 db,
                 action="results.upload",
@@ -1521,6 +1533,19 @@ async def delete_exam_results(
             DELETE FROM result_upload
             WHERE exam_id = $1
             """,
+            exam_id,
+        )
+
+        # Deleted results invalidate any cached analytics summary — remove
+        # it outright rather than leaving stale statistics for whatever
+        # data used to exist (also drop any pending refresh, since there's
+        # nothing left to compute).
+        await db.execute(
+            "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
+            exam_id,
+        )
+        await db.execute(
+            "DELETE FROM analytics_refresh_queue WHERE exam_id = $1",
             exam_id,
         )
 
