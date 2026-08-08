@@ -23,6 +23,7 @@ instance.
 
 import importlib.util
 import logging
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -73,7 +74,14 @@ class FakeWorkerConnection:
     backend/tests/test_variants.py's *_side_effect() helpers do.
     """
 
-    def __init__(self, jobs, exams, questions_by_exam, variant_counts=None):
+    def __init__(
+        self,
+        jobs,
+        exams,
+        questions_by_exam,
+        variant_counts=None,
+        reclaim_job_id_during_persist=None,
+    ):
         # The real claim query also selects status/started_at (see
         # STUCK_PROCESSING_JOB_TIMEOUT_MINUTES reclaim logic) -- default
         # every fixture job to a freshly queued row unless a test overrides
@@ -86,6 +94,18 @@ class FakeWorkerConnection:
         self._variant_counts = variant_counts or {}
         self._variant_seq = 0
         self.executed: list[tuple[str, tuple]] = []
+        # When set, simulates another worker's stuck-job reclaim landing
+        # partway through this attempt's persistence work -- see
+        # test_stale_lease_is_not_committed_when_job_is_reclaimed_mid_run.
+        self._reclaim_job_id_during_persist = reclaim_job_id_during_persist
+        # job_id -> the lease_token most recently stamped by a claim (see
+        # execute()'s "SET status = 'processing' ... lease_token" branch
+        # below). The completion-update fetchrow branch compares against
+        # this, so a test can simulate "another worker reclaimed this job
+        # and stamped a newer token" by driving a second claim for the same
+        # job_id before the first attempt's completion update runs -- see
+        # test_stale_lease_is_not_committed_when_job_is_reclaimed_mid_run.
+        self._current_lease_token_by_job_id: dict[int, object] = {}
 
     def transaction(self):
         return _FakeTransaction()
@@ -99,6 +119,12 @@ class FakeWorkerConnection:
             return {"generation_id": 1}
         if "dependency_type" in query:
             return None  # regeneration never blocked in these tests
+        if "status = 'completed'" in query and "lease_token = $2" in query:
+            job_id, lease_token = args[0], args[1]
+            self.executed.append((query, args))
+            if self._current_lease_token_by_job_id.get(job_id) != lease_token:
+                return None
+            return {"job_id": job_id}
         if "FOR UPDATE" in query:
             return {"exam_id": args[0]}  # lock_exam_history
         return None
@@ -107,6 +133,14 @@ class FakeWorkerConnection:
         if "FROM exam_question eq" in query:
             return self._questions_by_exam.get(args[0], [])
         if "INSERT INTO exam_variant" in query:
+            if self._reclaim_job_id_during_persist is not None:
+                # Another worker's stuck-job reclaim stamps a fresh
+                # lease_token right as this attempt starts persisting --
+                # exactly the race the completion update's lease check
+                # guards against.
+                self._current_lease_token_by_job_id[
+                    self._reclaim_job_id_during_persist
+                ] = uuid.uuid4()
             exam_id, _generation_id, labels = args
             rows = []
             for label in labels:
@@ -124,8 +158,11 @@ class FakeWorkerConnection:
         if "INSERT INTO variant_question" in query:
             variant_id, exam_question_ids, _question_numbers = args
             return [
-                {"variant_question_id": variant_id * 100 + i}
-                for i in range(len(exam_question_ids))
+                {
+                    "variant_question_id": variant_id * 100 + i,
+                    "exam_question_id": exam_question_id,
+                }
+                for i, exam_question_id in enumerate(exam_question_ids)
             ]
         return []
 
@@ -138,6 +175,9 @@ class FakeWorkerConnection:
 
     async def execute(self, query, *args):
         self.executed.append((query, args))
+        if "SET status = 'processing'" in query and "lease_token = $2" in query:
+            job_id, lease_token = args
+            self._current_lease_token_by_job_id[job_id] = lease_token
         return "OK"
 
 
@@ -178,8 +218,9 @@ class TestGenerateExamVariantsWorkerTask:
 
         completed_updates = _executed_queries(conn, "status = 'completed'")
         assert len(completed_updates) == 1
-        job_id, result_json = completed_updates[0][1]
+        job_id, lease_token, result_json = completed_updates[0][1]
         assert job_id == 1
+        assert lease_token == conn._current_lease_token_by_job_id[1]
         assert '"variant_label": "1"' in result_json
         assert '"exam_id": 10' in result_json
 
@@ -274,7 +315,7 @@ class TestGenerateExamVariantsWorkerTask:
 
         failed_updates = _executed_queries(conn, "status = 'failed'")
         assert len(failed_updates) == 1
-        failed_job_id, error_message = failed_updates[0][1]
+        failed_job_id, _lease_token, error_message = failed_updates[0][1]
         assert failed_job_id == 3
         assert "no questions" in error_message.lower()
 
@@ -339,6 +380,69 @@ class TestGenerateExamVariantsWorkerTask:
             "Reclaiming" in record.message and "5" in record.message
             for record in caplog.records
         ), "reclaiming a stuck 'processing' job must be logged"
+
+    async def test_stale_lease_is_not_committed_when_job_is_reclaimed_mid_run(
+        self, caplog
+    ):
+        """
+        Regression test for the "long-running job reclaimed while still
+        legitimately alive" gap named in the review: STUCK_PROCESSING_JOB_
+        TIMEOUT_MINUTES firing does not always mean the original worker
+        crashed -- it might just be slower than the timeout. If another
+        worker reclaims the job in that window and starts a second,
+        concurrent attempt, this (now-stale) worker's completion update
+        must not take effect: no duplicate 'completed' status with this
+        worker's variants, and no audit log entry for work nobody should
+        treat as authoritative.
+        """
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 6,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                }
+            ],
+            exams={
+                10: {
+                    "status": "finalized",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+            reclaim_job_id_during_persist=6,
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await tasks.generate_exam_variants(conn)
+
+        # The completion update was attempted (and recorded -- the fake
+        # logs every fetchrow call matching this pattern regardless of
+        # outcome) but the lease_token it used no longer matches the one
+        # the simulated reclaim stamped, so it must not have taken effect.
+        completed_updates = _executed_queries(conn, "status = 'completed'")
+        assert len(completed_updates) == 1
+        _job_id, attempted_lease_token, _result_json = completed_updates[0][1]
+        assert attempted_lease_token != conn._current_lease_token_by_job_id[6]
+
+        # This worker did not encounter a real failure -- it lost a race.
+        # The job must not be marked 'failed' either, which would clobber
+        # whatever the reclaiming worker eventually sets.
+        assert _executed_queries(conn, "status = 'failed'") == []
+
+        # No audit log entry for work that was never actually committed.
+        assert _executed_queries(conn, "INSERT INTO audit_log") == []
+
+        assert any(
+            "reclaimed by another worker" in record.message and "6" in record.message
+            for record in caplog.records
+        ), "losing the lease race must be logged, not silently swallowed"
 
     async def test_missing_backend_package_logs_loudly_instead_of_silent_return(
         self, monkeypatch, caplog

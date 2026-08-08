@@ -202,7 +202,7 @@ _INSERT_NEW_ROSTER_STUDENTS_SQL = """
     SELECT student_number, first_name, last_name, email
     FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[])
         AS t(student_number, first_name, last_name, email)
-    RETURNING student_id
+    RETURNING student_id, student_number
 """
 
 _INSERT_OFFERING_ROSTER_ROWS_SQL = """
@@ -256,7 +256,18 @@ async def import_enrollment_rows(
             [row["last_name"] for _, row in new_rows],
             [row["email"] for _, row in new_rows],
         )
+        # Matched back by student_number rather than by position: Postgres
+        # does not guarantee INSERT ... SELECT ... FROM UNNEST ... RETURNING
+        # preserves source-array order. student_number is safe to key on
+        # here because `student.student_number` is UNIQUE and every row in
+        # new_rows was already filtered to "not an existing student_number"
+        # above, so a duplicate within new_rows itself would fail this
+        # INSERT outright rather than silently collide.
         new_student_ids = [created_row["student_id"] for created_row in created]
+        student_id_by_new_number = {
+            created_row["student_number"]: created_row["student_id"]
+            for created_row in created
+        }
 
         # FR2.1: every student gets a stable anonymous_id at creation time so
         # it can always be returned to instructors, regardless of the
@@ -270,8 +281,10 @@ async def import_enrollment_rows(
             new_student_ids,
         )
 
-        for (_, row), student_id in zip(new_rows, new_student_ids):
-            student_id_by_number[row["student_number"]] = student_id
+        for _, row in new_rows:
+            student_id_by_number[row["student_number"]] = student_id_by_new_number[
+                row["student_number"]
+            ]
 
     await db.execute(
         _INSERT_OFFERING_ROSTER_ROWS_SQL,

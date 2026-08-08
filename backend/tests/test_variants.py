@@ -252,7 +252,7 @@ class TestGenerateVariantsQueuing:
     """
 
     def test_queues_job_and_returns_202(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = _owner_side_effect(2)
         mock_db.fetchval.return_value = 501
 
@@ -274,6 +274,34 @@ class TestGenerateVariantsQueuing:
         assert insert_args[2] == 3  # count
         assert insert_args[3] == "both"  # strategy
         assert insert_args[4] is False  # replace_existing
+
+    def test_reuses_an_already_active_job_instead_of_queuing_a_duplicate(self, client):
+        """
+        Regression test for the blocking review finding that a frontend
+        retry (its poll for the previous request timed out client-side
+        while the job was still running server-side -- see
+        ExamVariantPanel.jsx's JOB_POLL_TIMEOUT_MS) could queue a second
+        job for the same exam and race the first to persist variants.
+        """
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 42, "status": "processing"}
+            return await _owner_side_effect(2)(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 42, "status": "processing"}
+        mock_db.fetchval.assert_not_awaited()
 
     def test_rejects_non_finalized_exam_without_queuing(self, client):
         mock_db = AsyncMock()
@@ -334,7 +362,7 @@ class TestRegenerateVariantsQueuing:
         return side
 
     def test_queues_job_and_returns_202(self, client):
-        mock_db = AsyncMock()
+        mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = self._side_effect()
         mock_db.fetchval.return_value = 777
 
@@ -350,6 +378,27 @@ class TestRegenerateVariantsQueuing:
 
         insert_args = mock_db.fetchval.await_args.args[1:]
         assert insert_args[4] is True  # replace_existing
+
+    def test_reuses_an_already_active_job_instead_of_queuing_a_duplicate(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 43, "status": "queued"}
+            return await self._side_effect()(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 43, "status": "queued"}
+        mock_db.fetchval.assert_not_awaited()
 
     def test_blocked_regeneration_returns_409_without_queuing(self, client):
         mock_db = AsyncMock()

@@ -690,7 +690,7 @@ _INSERT_STUDENT_EXAM_RESULTS_SQL = """
     SELECT $1, student_id, variant_id, total_score, percentage
     FROM UNNEST($2::int[], $3::int[], $4::numeric[], $5::numeric[])
         AS t(student_id, variant_id, total_score, percentage)
-    RETURNING student_exam_result_id
+    RETURNING student_exam_result_id, student_id
 """
 
 _INSERT_STUDENT_QUESTION_RESPONSES_SQL = """
@@ -700,7 +700,7 @@ _INSERT_STUDENT_QUESTION_RESPONSES_SQL = """
     SELECT student_exam_result_id, variant_question_id, is_correct, marks_awarded
     FROM UNNEST($1::int[], $2::int[], $3::bool[], $4::numeric[])
         AS t(student_exam_result_id, variant_question_id, is_correct, marks_awarded)
-    RETURNING student_question_response_id
+    RETURNING student_question_response_id, student_exam_result_id, variant_question_id
 """
 
 _INSERT_STUDENT_RESPONSE_SELECTED_OPTIONS_SQL = """
@@ -1176,59 +1176,90 @@ async def upload_exam_results(
                     exam_result_percentages,
                 )
 
-                # Batch 2: one insert for every student_question_response row
-                # across every student. UNNEST-based INSERT ... SELECT
-                # preserves input-array order, so `exam_result_rows` (from
-                # batch 1) lines up positionally with `per_student_questions`.
-                response_exam_result_ids: list[int] = []
-                response_variant_question_ids: list[int] = []
-                response_is_correct: list[bool] = []
-                response_marks_awarded: list[float] = []
+                # Matched back by student_id rather than by array position:
+                # Postgres does not guarantee that INSERT ... SELECT ... FROM
+                # UNNEST ... RETURNING preserves source-array order (that's
+                # an unspecified detail of the current plan shape, not a
+                # documented contract), so pairing exam_result_rows[i] with
+                # exam_result_student_ids[i] positionally could silently
+                # attach one student's result row to another student's
+                # question responses. student_id is safe to key on instead
+                # because student_exam_result has a UNIQUE
+                # (upload_id, student_id) constraint and every row in this
+                # batch shares the same upload_id, so student_id alone is
+                # guaranteed unique across these rows -- a duplicate would
+                # have failed the INSERT outright rather than silently
+                # colliding.
+                student_exam_result_id_by_student_id = {
+                    row["student_id"]: row["student_exam_result_id"]
+                    for row in exam_result_rows
+                }
 
-                for exam_result_row, question_entries in zip(
-                    exam_result_rows, per_student_questions
+                # Batch 2: one insert for every student_question_response row
+                # across every student. exam_result_student_ids and
+                # per_student_questions are both pure-Python lists built
+                # together in the loop above (no DB round trip between
+                # them), so zipping them is safe -- unlike zipping against a
+                # RETURNING result.
+                response_records: list[dict[str, Any]] = []
+                for student_id, question_entries in zip(
+                    exam_result_student_ids, per_student_questions
                 ):
+                    student_exam_result_id = student_exam_result_id_by_student_id[
+                        student_id
+                    ]
                     for entry in question_entries:
-                        response_exam_result_ids.append(
-                            exam_result_row["student_exam_result_id"]
+                        response_records.append(
+                            {
+                                "student_exam_result_id": student_exam_result_id,
+                                "variant_question_id": entry["variant_question_id"],
+                                "is_correct": entry["is_correct"],
+                                "marks_awarded": entry["marks_awarded"],
+                                "selected_option_ids": entry["selected_option_ids"],
+                            }
                         )
-                        response_variant_question_ids.append(
-                            entry["variant_question_id"]
-                        )
-                        response_is_correct.append(entry["is_correct"])
-                        response_marks_awarded.append(entry["marks_awarded"])
 
                 response_rows = (
                     await db.fetch(
                         _INSERT_STUDENT_QUESTION_RESPONSES_SQL,
-                        response_exam_result_ids,
-                        response_variant_question_ids,
-                        response_is_correct,
-                        response_marks_awarded,
+                        [r["student_exam_result_id"] for r in response_records],
+                        [r["variant_question_id"] for r in response_records],
+                        [r["is_correct"] for r in response_records],
+                        [r["marks_awarded"] for r in response_records],
                     )
-                    if response_variant_question_ids
+                    if response_records
                     else []
                 )
 
+                # Matched back by (student_exam_result_id, variant_question_id)
+                # rather than by position, for the same reason as batch 1:
+                # student_question_response has a UNIQUE
+                # (student_exam_result_id, variant_question_id) constraint,
+                # so this pair is guaranteed unique across these rows.
+                response_id_by_key = {
+                    (
+                        row["student_exam_result_id"],
+                        row["variant_question_id"],
+                    ): row["student_question_response_id"]
+                    for row in response_rows
+                }
+
                 # Batch 3: one insert for every selected-option row, expanding
                 # each question response's (possibly multiple) selected
-                # options. Same positional-order guarantee lines `response_rows`
-                # up with the flattened (exam_result_row, entry) pairs above.
+                # options.
                 selected_response_ids: list[int] = []
                 selected_option_ids: list[int] = []
 
-                flat_index = 0
-                for _exam_result_row, question_entries in zip(
-                    exam_result_rows, per_student_questions
-                ):
-                    for entry in question_entries:
-                        response_id = response_rows[flat_index][
-                            "student_question_response_id"
-                        ]
-                        for option_id in entry["selected_option_ids"]:
-                            selected_response_ids.append(response_id)
-                            selected_option_ids.append(option_id)
-                        flat_index += 1
+                for record in response_records:
+                    response_id = response_id_by_key[
+                        (
+                            record["student_exam_result_id"],
+                            record["variant_question_id"],
+                        )
+                    ]
+                    for option_id in record["selected_option_ids"]:
+                        selected_response_ids.append(response_id)
+                        selected_option_ids.append(option_id)
 
                 if selected_response_ids:
                     await db.execute(

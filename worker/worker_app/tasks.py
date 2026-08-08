@@ -7,6 +7,7 @@ Replace the placeholder bodies with real logic as features are built.
 
 import json
 import logging
+import uuid
 
 import asyncpg
 
@@ -50,6 +51,14 @@ async def _claim_next_variant_generation_job(conn: asyncpg.Connection) -> dict |
     STUCK_PROCESSING_JOB_TIMEOUT_MINUTES, so a worker crash between claiming
     a job and completing it doesn't strand that job forever — the next poll
     (from this worker after a restart, or another replica) picks it back up.
+
+    Every claim (fresh or reclaimed) is stamped with a new random
+    lease_token. generate_exam_variants conditions every write it makes for
+    this job on that token still being current, so if this reclaim actually
+    raced a still-legitimately-running worker (the timeout fired but that
+    worker had not crashed, just not finished yet) rather than a genuinely
+    dead one, only one of the two ends up persisting its work — see that
+    function's docstring for the full reasoning.
     """
     async with conn.transaction():
         row = await conn.fetchrow(
@@ -62,19 +71,35 @@ async def _claim_next_variant_generation_job(conn: asyncpg.Connection) -> dict |
         if job["status"] == "processing":
             logger.warning(
                 "Reclaiming variant_generation_job %s stuck in 'processing' "
-                "since %s (worker likely crashed mid-job)",
+                "since %s (worker likely crashed mid-job, or it is still "
+                "running past the %s-minute timeout)",
                 job["job_id"],
                 job["started_at"],
+                STUCK_PROCESSING_JOB_TIMEOUT_MINUTES,
             )
+        lease_token = uuid.uuid4()
         await conn.execute(
             """
             UPDATE variant_generation_job
-            SET status = 'processing', started_at = now()
+            SET status = 'processing', started_at = now(), lease_token = $2
             WHERE job_id = $1
             """,
             job["job_id"],
+            lease_token,
         )
+        job["lease_token"] = lease_token
     return job
+
+
+class _JobLeaseLostError(Exception):
+    """
+    Raised internally when this worker's completion/failure update for a
+    job affects zero rows — meaning another worker already reclaimed the
+    same job (see STUCK_PROCESSING_JOB_TIMEOUT_MINUTES /
+    _claim_next_variant_generation_job) and holds a newer lease_token.
+    Never escapes generate_exam_variants; it only exists to trigger a
+    rollback of this worker's now-stale work via the enclosing transaction.
+    """
 
 
 async def generate_exam_variants(conn: asyncpg.Connection) -> None:
@@ -94,6 +119,25 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
     of waiting for the next 5s poll tick, so a burst of requests drains
     quickly. One job's failure is caught and recorded on that job without
     stopping the loop from continuing to drain the rest of the queue.
+
+    Generating the variants and marking the job 'completed' run inside one
+    transaction, and the completion update only takes effect while this
+    worker still holds the job's lease_token. Without the transaction,
+    generate_variants_for_exam committed its own work (the
+    variant_generation_session, exam_variant/variant_question/
+    variant_answer_option rows) independently, well before the job was
+    marked 'completed' — a worker crash in that window left the job stuck
+    at 'processing' with the variants already persisted, so the next
+    stuck-job reclaim ran generate_variants_for_exam a second time and
+    created a duplicate set of variants. Without the lease check, the same
+    thing could happen even without a crash: if a job legitimately runs
+    longer than STUCK_PROCESSING_JOB_TIMEOUT_MINUTES, another worker
+    reclaims it and starts a second, concurrent attempt, and whichever one
+    commits its completion update last would silently overwrite the
+    other's status. Now either everything (generation + audit log +
+    completion) commits together with a verified-current lease, or (on a
+    crash, or on losing the lease to a reclaim) none of it does, and the
+    job is retried cleanly from scratch on the next claim.
     """
     try:
         from app.services.audit_log import write_audit_log
@@ -131,67 +175,80 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
         count = job["count"]
         strategy = job["strategy"]
         replace_existing = job["replace_existing"]
+        lease_token = job["lease_token"]
 
         try:
-            exam_title = await conn.fetchval(
-                "SELECT exam_title FROM exam WHERE exam_id = $1",
-                exam_id,
-            )
-
-            previous_variant_count = None
-            if replace_existing:
-                previous_variant_count = await conn.fetchval(
-                    "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
+            async with conn.transaction():
+                exam_title = await conn.fetchval(
+                    "SELECT exam_title FROM exam WHERE exam_id = $1",
                     exam_id,
                 )
 
-            variants = await generate_variants_for_exam(
-                conn,
-                exam_id,
-                count,
-                strategy,
-                replace_existing=replace_existing,
-                user_id=requested_by_user_id,
-            )
+                previous_variant_count = None
+                if replace_existing:
+                    previous_variant_count = await conn.fetchval(
+                        "SELECT COUNT(*) FROM exam_variant WHERE exam_id = $1",
+                        exam_id,
+                    )
 
-            result = {
-                "exam_id": exam_id,
-                "count": count,
-                "strategy": strategy,
-                "variants": [variant.model_dump(mode="json") for variant in variants],
-            }
-
-            await conn.execute(
-                """
-                UPDATE variant_generation_job
-                SET status = 'completed',
-                    completed_at = now(),
-                    result = $2::jsonb
-                WHERE job_id = $1
-                """,
-                job_id,
-                json.dumps(result),
-            )
-
-            if replace_existing:
-                action = "exam.variants.regenerate"
-                details = (
-                    f"previous_variant_count={previous_variant_count}; "
-                    f"new_count={len(variants)}; strategy={strategy}"
+                variants = await generate_variants_for_exam(
+                    conn,
+                    exam_id,
+                    count,
+                    strategy,
+                    replace_existing=replace_existing,
+                    user_id=requested_by_user_id,
                 )
-            else:
-                action = "exam.variants.generate"
-                details = f"count={len(variants)}; strategy={strategy}"
 
-            await write_audit_log(
-                conn,
-                action=action,
-                success=True,
-                actor_user_id=requested_by_user_id,
-                target_type="exam",
-                target_id=exam_id,
-                target_label=exam_title,
-                details=details,
+                result = {
+                    "exam_id": exam_id,
+                    "count": count,
+                    "strategy": strategy,
+                    "variants": [variant.model_dump(mode="json") for variant in variants],
+                }
+
+                completed_row = await conn.fetchrow(
+                    """
+                    UPDATE variant_generation_job
+                    SET status = 'completed',
+                        completed_at = now(),
+                        result = $3::jsonb
+                    WHERE job_id = $1 AND lease_token = $2
+                    RETURNING job_id
+                    """,
+                    job_id,
+                    lease_token,
+                    json.dumps(result),
+                )
+                if completed_row is None:
+                    raise _JobLeaseLostError(job_id)
+
+                if replace_existing:
+                    action = "exam.variants.regenerate"
+                    details = (
+                        f"previous_variant_count={previous_variant_count}; "
+                        f"new_count={len(variants)}; strategy={strategy}"
+                    )
+                else:
+                    action = "exam.variants.generate"
+                    details = f"count={len(variants)}; strategy={strategy}"
+
+                await write_audit_log(
+                    conn,
+                    action=action,
+                    success=True,
+                    actor_user_id=requested_by_user_id,
+                    target_type="exam",
+                    target_id=exam_id,
+                    target_label=exam_title,
+                    details=details,
+                )
+        except _JobLeaseLostError:
+            logger.warning(
+                "variant_generation_job %s was reclaimed by another worker "
+                "before this attempt finished — discarding this worker's "
+                "now-duplicate work instead of committing it",
+                job_id,
             )
         except (
             ExamNotFinalizedError,
@@ -202,10 +259,11 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
             await conn.execute(
                 """
                 UPDATE variant_generation_job
-                SET status = 'failed', completed_at = now(), error_message = $2
-                WHERE job_id = $1
+                SET status = 'failed', completed_at = now(), error_message = $3
+                WHERE job_id = $1 AND lease_token = $2
                 """,
                 job_id,
+                lease_token,
                 str(exc),
             )
         except Exception as exc:  # noqa: BLE001 - one bad job must not stop the drain loop
@@ -219,10 +277,11 @@ async def generate_exam_variants(conn: asyncpg.Connection) -> None:
                 await conn.execute(
                     """
                     UPDATE variant_generation_job
-                    SET status = 'failed', completed_at = now(), error_message = $2
-                    WHERE job_id = $1
+                    SET status = 'failed', completed_at = now(), error_message = $3
+                    WHERE job_id = $1 AND lease_token = $2
                     """,
                     job_id,
+                    lease_token,
                     str(exc),
                 )
             except Exception:

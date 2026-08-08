@@ -27,6 +27,7 @@ from app.schemas.variants import (
     VariantGenerationJobStatus,
     VariantResponse,
 )
+from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_generation import (
     VariantRegenerationBlockedError,
     ensure_variants_can_be_replaced,
@@ -1378,6 +1379,9 @@ async def duplicate_exam(
     return dict(row)
 
 
+_ACTIVE_VARIANT_GENERATION_JOB_STATUSES = ["queued", "processing"]
+
+
 async def _enqueue_variant_generation_job(
     db,
     exam_id: int,
@@ -1386,26 +1390,64 @@ async def _enqueue_variant_generation_job(
     *,
     replace_existing: bool,
 ) -> VariantGenerationJobQueued:
-    job_id = await db.fetchval(
-        """
-        INSERT INTO variant_generation_job (
+    """
+    Enqueues a generate/regenerate job, or hands back an already-active one
+    for this exam instead of enqueueing a duplicate.
+
+    The frontend's poll for a job gives up client-side after a few minutes
+    (see ExamVariantPanel.jsx's JOB_POLL_TIMEOUT_MS) without cancelling the
+    still-running server-side job, and its timeout message invites the user
+    to "try again" -- which calls this same endpoint a second time. Without
+    a check here, that retry (or any other double-submit: a second tab, a
+    double click before the button disables) would queue a second job for
+    the same exam, and the worker would race the two, persisting two
+    independent sets of variants instead of one.
+    """
+    async with db.transaction():
+        # Serialize against a concurrent enqueue for the same exam (same
+        # lock generate/regenerate/result-upload/variant-assignment already
+        # share for exam-history changes) so two near-simultaneous requests
+        # can't both see "no active job" and both insert.
+        await lock_exam_history(db, exam_id)
+
+        existing_job = await db.fetchrow(
+            """
+            SELECT job_id, status
+            FROM variant_generation_job
+            WHERE exam_id = $1
+              AND status = ANY($2::text[])
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
             exam_id,
-            requested_by_user_id,
-            count,
-            strategy,
-            replace_existing,
-            status
+            _ACTIVE_VARIANT_GENERATION_JOB_STATUSES,
         )
-        VALUES ($1, $2, $3, $4, $5, 'queued')
-        RETURNING job_id
-        """,
-        exam_id,
-        user_id,
-        payload.count,
-        payload.strategy,
-        replace_existing,
-    )
-    return VariantGenerationJobQueued(job_id=job_id, status="queued")
+        if existing_job is not None:
+            return VariantGenerationJobQueued(
+                job_id=existing_job["job_id"],
+                status=existing_job["status"],
+            )
+
+        job_id = await db.fetchval(
+            """
+            INSERT INTO variant_generation_job (
+                exam_id,
+                requested_by_user_id,
+                count,
+                strategy,
+                replace_existing,
+                status
+            )
+            VALUES ($1, $2, $3, $4, $5, 'queued')
+            RETURNING job_id
+            """,
+            exam_id,
+            user_id,
+            payload.count,
+            payload.strategy,
+            replace_existing,
+        )
+        return VariantGenerationJobQueued(job_id=job_id, status="queued")
 
 
 @router.post(

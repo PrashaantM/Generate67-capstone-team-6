@@ -914,7 +914,10 @@ class TestImportRosterCsv:
             if "student_number = ANY" in query:
                 return []
             if "INSERT INTO student" in query:
-                return [{"student_id": 10}, {"student_id": 11}]
+                return [
+                    {"student_id": 10, "student_number": "12345678"},
+                    {"student_id": 11, "student_number": "87654321"},
+                ]
             if "offering_roster" in query:
                 return []
             return []
@@ -1605,7 +1608,10 @@ def test_import_validation_and_writes_share_one_transaction(client):
         if "student_number = ANY" in query:
             return []
         if "INSERT INTO student" in query:
-            return [{"student_id": 10}, {"student_id": 11}]
+            return [
+                {"student_id": 10, "student_number": "12345678"},
+                {"student_id": 11, "student_number": "87654321"},
+            ]
         if "offering_roster" in query:
             return []
         return []

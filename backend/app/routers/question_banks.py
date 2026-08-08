@@ -289,14 +289,11 @@ async def _unique_copy_name(db, course_id: int, base_name: str) -> str:
         suffix += 1
 
 
-_INSERT_DUPLICATED_QUESTIONS_SQL = """
+_INSERT_DUPLICATED_QUESTION_SQL = """
     INSERT INTO question (
         question_text, difficulty, topic, learning_outcome, status, question_type
     )
-    SELECT question_text, difficulty, topic, learning_outcome, status, question_type
-    FROM UNNEST(
-        $1::text[], $2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[], $6::varchar[]
-    ) AS t(question_text, difficulty, topic, learning_outcome, status, question_type)
+    VALUES ($1, $2, $3, $4, $5, $6)
     RETURNING question_id
 """
 
@@ -422,14 +419,23 @@ async def duplicate_question_bank(
             bank_id,
         )
 
-        # Batch every table instead of looping per source question (which
-        # was N x (3 + options + tags) round trips for an N-question bank):
-        # fetch all options/tags for the whole bank up front with two
-        # ANY($1)-scoped queries, batch-insert the new `question` rows in
-        # one UNNEST statement, then use the old-id -> new-id mapping from
-        # its RETURNING to batch-insert answer_option/question_bank_question/
-        # question_tag in three more UNNEST statements — seven round trips
-        # total regardless of bank size.
+        # Fetch all options/tags for the whole bank up front with two
+        # ANY($1)-scoped queries instead of one per source question, then
+        # batch-insert answer_option/question_bank_question/question_tag in
+        # three UNNEST statements once old_to_new_question_id is known.
+        #
+        # The `question` table itself is inserted one row at a time (not
+        # batched via UNNEST) because there is no column, or combination of
+        # columns, guaranteed unique per source question within one batch
+        # (question_text/difficulty/topic/etc. can legitimately repeat, e.g.
+        # a bank with two near-identical questions) to correlate RETURNING
+        # rows back to the source row that produced them: PostgreSQL does
+        # not guarantee INSERT ... SELECT ... FROM UNNEST ... RETURNING
+        # preserves source-array order, so pairing new_question_rows[i] with
+        # source_question_ids[i] by position could silently attach the
+        # wrong answer options/tags/source metadata to a duplicated
+        # question. A single-row INSERT ... RETURNING makes that row's
+        # identity unambiguous.
         # source_questions is non-empty here — question_count was already
         # checked above before the transaction started.
         source_question_ids = [
@@ -462,20 +468,20 @@ async def duplicate_question_bank(
             source_question_ids,
         )
 
-        new_question_rows = await db.fetch(
-            _INSERT_DUPLICATED_QUESTIONS_SQL,
-            [sq["question_text"] for sq in source_questions],
-            [sq["difficulty"] for sq in source_questions],
-            [sq["topic"] for sq in source_questions],
-            [sq["learning_outcome"] for sq in source_questions],
-            [sq["status"] for sq in source_questions],
-            [sq["question_type"] or "mc" for sq in source_questions],
-        )
-
-        old_to_new_question_id = {
-            source_question_ids[index]: new_question_rows[index]["question_id"]
-            for index in range(len(source_question_ids))
-        }
+        old_to_new_question_id: dict[int, int] = {}
+        for source_question in source_questions:
+            new_question_row = await db.fetchrow(
+                _INSERT_DUPLICATED_QUESTION_SQL,
+                source_question["question_text"],
+                source_question["difficulty"],
+                source_question["topic"],
+                source_question["learning_outcome"],
+                source_question["status"],
+                source_question["question_type"] or "mc",
+            )
+            old_to_new_question_id[source_question["question_id"]] = (
+                new_question_row["question_id"]
+            )
 
         if source_options:
             await db.execute(

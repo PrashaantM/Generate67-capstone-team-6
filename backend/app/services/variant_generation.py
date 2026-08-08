@@ -123,7 +123,7 @@ _INSERT_VARIANT_QUESTIONS_SQL = """
     INSERT INTO variant_question (variant_id, exam_question_id, question_number)
     SELECT $1, exam_question_id, question_number
     FROM UNNEST($2::int[], $3::int[]) AS t(exam_question_id, question_number)
-    RETURNING variant_question_id
+    RETURNING variant_question_id, exam_question_id
 """
 
 _INSERT_VARIANT_ANSWER_OPTIONS_SQL = """
@@ -143,10 +143,19 @@ async def _persist_plans(
     """
     Batch-inserts one exam_variant row per plan, then one multi-row insert of
     variant_question and variant_answer_option rows per variant, instead of a
-    triple-nested loop of single-row round trips. Relies on PostgreSQL's
-    documented single-statement INSERT ... SELECT ... FROM UNNEST behavior:
-    output rows are produced in the same order as the source array, so
-    RETURNING rows line up positionally with the input arrays.
+    triple-nested loop of single-row round trips.
+
+    PostgreSQL does not guarantee that INSERT ... SELECT ... FROM UNNEST ...
+    RETURNING rows come back in source-array order (that's an unspecified
+    detail of the current plan shape, not a documented contract), so the
+    returned rows are matched back to their plan/question by a column that
+    is actually unique within this one batch instead of by position:
+    variant_label (unique per exam_id -- see exam_variant's
+    UNIQUE (exam_id, variant_label) constraint, and _VARIANT_LABELS never
+    repeats within one build_variant_plans() call) for exam_variant, and
+    exam_question_id (unique per variant -- see variant_question's
+    UNIQUE (variant_id, exam_question_id) constraint; a plan's `questions`
+    is a permutation of the exam's distinct questions) for variant_question.
     """
     if not plans:
         return []
@@ -157,10 +166,12 @@ async def _persist_plans(
         generation_id,
         [plan.variant_label for plan in plans],
     )
+    variant_row_by_label = {row["variant_label"]: row for row in variant_rows}
 
     variants: list[VariantResponse] = []
 
-    for plan, variant_row in zip(plans, variant_rows):
+    for plan in plans:
+        variant_row = variant_row_by_label[plan.variant_label]
         variant_id = variant_row["variant_id"]
 
         if plan.questions:
@@ -170,13 +181,19 @@ async def _persist_plans(
                 [question.exam_question_id for question in plan.questions],
                 [question.question_number for question in plan.questions],
             )
+            variant_question_id_by_exam_question_id = {
+                row["exam_question_id"]: row["variant_question_id"]
+                for row in question_rows
+            }
 
             answer_variant_question_ids: list[int] = []
             answer_option_ids: list[int] = []
             answer_option_labels: list[str] = []
 
-            for question, question_row in zip(plan.questions, question_rows):
-                variant_question_id = question_row["variant_question_id"]
+            for question in plan.questions:
+                variant_question_id = variant_question_id_by_exam_question_id[
+                    question.exam_question_id
+                ]
                 for answer in question.answer_options:
                     answer_variant_question_ids.append(variant_question_id)
                     answer_option_ids.append(answer.answer_option_id)
