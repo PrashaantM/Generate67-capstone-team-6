@@ -209,6 +209,9 @@ function finalizeRecord (position, fields) {
     return { row: position, questionText, options: [], correctLabels: [], issues }
   }
 
+  // Mirrors question_respondus_csv.py's stored_type: MR is stored as ma.
+  const questionType = typeCode === 'MC' ? 'mc' : typeCode === 'TF' ? 'tf' : 'ma'
+
   let resolved
   if (typeCode === 'MC') resolved = resolveMcAnswer(correctRaw, optionTexts.length)
   else if (typeCode === 'TF') resolved = resolveTfAnswer(correctRaw)
@@ -224,12 +227,13 @@ function finalizeRecord (position, fields) {
   })
 
   if (resolved.error) {
-    return { row: position, questionText, options, correctLabels: [], issues: [resolved.error] }
+    return { row: position, questionText, questionType, options, correctLabels: [], issues: [resolved.error] }
   }
 
   return {
     row: position,
     questionText,
+    questionType,
     options,
     correctLabels: resolved.indices.map(labelFor),
     issues: [],

@@ -26,6 +26,21 @@ describe('question import template files', () => {
     expect(questions.length).toBeGreaterThan(0)
   })
 
+  it('respondus-csv-import-template.csv reports the question type of every row', () => {
+    const { questions } = parseRespondusCsvText(csvTemplateRaw)
+
+    // The preview's Type column reads questionType, so a parser that leaves
+    // it unset shows a dash for a question the backend stores a type for.
+    expect(questions.map((question) => question.questionType))
+      .toEqual(['mc', 'mc', 'tf', 'ma', 'short_answer'])
+  })
+
+  it('aiken-import-template.txt reports every block as multiple choice', () => {
+    const { questions } = parseAikenText(aikenTemplateRaw)
+
+    expect(questions.every((question) => question.questionType === 'mc')).toBe(true)
+  })
+
   it('respondus-csv-import-template.csv includes a fill-in-the-blank example', () => {
     const { questions } = parseRespondusCsvText(csvTemplateRaw)
 
