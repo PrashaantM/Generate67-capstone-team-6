@@ -97,12 +97,50 @@ vi.mock('../pages/OfferingRoster', () => ({
 
 vi.mock('../pages/StudentReportsPage', () => ({
   default: (props) =>
-    React.createElement('div', {
-      'data-testid': 'student-reports-stub',
-      'data-embedded': String(props.embedded),
-      'data-offering-id': String(props.offeringId),
-      'data-course-id': String(props.courseId),
-    }),
+    React.createElement(
+      'div',
+      {
+        'data-testid': 'student-reports-stub',
+        'data-embedded': String(props.embedded),
+        'data-offering-id': String(props.offeringId),
+        'data-course-id': String(props.courseId),
+        'data-selected-student': props.selectedStudent?.name || '',
+      },
+      props.onContextChange &&
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              props.onContextChange({
+                courseId: 2,
+                offeringId: 20,
+                examId: 88,
+              }),
+          },
+          'Switch report context (stub)'
+        ),
+      props.onOpenStudent &&
+        !props.selectedStudent &&
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              props.onOpenStudent({
+                studentId: 5,
+                name: 'Fatima Ali',
+              }),
+          },
+          'Open individual report (stub)'
+        ),
+      props.selectedStudent &&
+        React.createElement(
+          'span',
+          null,
+          `Internal report for ${props.selectedStudent.name}`
+        )
+    ),
 }))
 
 let currentUser = { user_id: 1, email: 'owner@example.com', role: 'instructor' }
@@ -859,6 +897,120 @@ it('embeds the existing Student Reports & Export page when Student Reports is op
   expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
 })
 
+it('keeps an individual report inside Courses and returns through the Student Reports breadcrumb', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'Open individual report (stub)',
+    })
+  )
+
+  const stub = screen.getByTestId('student-reports-stub')
+  expect(stub).toHaveAttribute('data-selected-student', 'Fatima Ali')
+  expect(screen.getByText('Internal report for Fatima Ali')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Student Reports' })).toBeInTheDocument()
+  expect(
+    screen.getByText('Fatima Ali', { selector: '[aria-current="page"]' })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('complementary', { name: 'Courses' })
+  ).toBeInTheDocument()
+  expect(screen.getByText(/COSC111.*Introduction to Programming/)).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Student Reports' }))
+
+  expect(stub).toHaveAttribute('data-selected-student', '')
+  expect(screen.queryByText('Internal report for Fatima Ali')).not.toBeInTheDocument()
+  expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
+})
+
+it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {
+  const user = userEvent.setup()
+
+  fetchCourseOfferings.mockImplementation((courseId) =>
+    Promise.resolve({
+      data:
+        String(courseId) === '2'
+          ? [
+              {
+                offering_id: 20,
+                term: 'Winter Term 1',
+                year: 2026,
+                section: '001',
+                status: 'archived',
+              },
+              {
+                offering_id: 21,
+                term: 'Winter Term 2',
+                year: 2026,
+                section: '001',
+                status: 'active',
+              },
+            ]
+          : [
+              {
+                offering_id: 10,
+                term: 'Fall',
+                year: 2026,
+                section: '001',
+                status: 'active',
+              },
+            ],
+    })
+  )
+  fetchCourse.mockImplementation((courseId) =>
+    Promise.resolve({
+      data:
+        String(courseId) === '2'
+          ? {
+              course_id: 2,
+              created_by_user_id: 1,
+              course_code: 'MATH200',
+              course_name: 'Calculus I',
+              status: 'active',
+            }
+          : {
+              course_id: 1,
+              created_by_user_id: 1,
+              course_code: 'COSC111',
+              course_name: 'Introduction to Programming',
+              status: 'active',
+            },
+    })
+  )
+
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'Switch report context (stub)',
+    })
+  )
+
+  await waitFor(() => {
+    const report = screen.getByTestId('student-reports-stub')
+    expect(report).toHaveAttribute('data-course-id', '2')
+    expect(report).toHaveAttribute('data-offering-id', '20')
+  })
+
+  expect(screen.getByText('MATH200').closest('button')).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
+})
 it('shows the not-implemented Analytics placeholder plus only the exams with analytics available', async () => {
   const user = userEvent.setup()
   renderDashboard()

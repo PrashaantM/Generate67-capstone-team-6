@@ -12,6 +12,7 @@ Future compatibility:
   label text.
 """
 
+from collections import defaultdict
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -477,6 +478,8 @@ async def list_questions(
     label_ids: list[int] = Query(default_factory=list),
     match: Literal["any", "all"] = "any",
     status_filter: str | None = Query(default="active", alias="status"),
+    limit: int | None = Query(default=None, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -488,7 +491,9 @@ async def list_questions(
     the given label(s): `match=any` (default) returns questions with at
     least one of `label_ids`; `match=all` requires every one of them. `tag`
     and `label_ids` can be combined -- both filters, when present, must be
-    satisfied.
+    satisfied. Pagination is opt-in (same pattern as exams.py::list_exams)
+    so existing callers keep receiving the full array unless they
+    explicitly provide `limit`.
     """
 
     if status_filter not in ("active", "archived", "all"):
@@ -516,6 +521,9 @@ async def list_questions(
     label_filter = question_labels.build_label_filter_clause(
         args, label_ids, match, course_id=bank["course_id"]
     )
+    args.extend([limit, offset])
+    limit_param = f"${len(args) - 1}"
+    offset_param = f"${len(args)}"
 
     question_rows = await db.fetch(
         f"""
@@ -568,6 +576,8 @@ async def list_questions(
             q.general_feedback_incorrect,
             q.points
         ORDER BY q.question_id
+        LIMIT COALESCE({limit_param}::int, 2147483647)
+        OFFSET {offset_param}::int
         """,
         *args,
     )
@@ -579,12 +589,15 @@ async def list_questions(
 
     from app.schemas.questions import EXAM_ELIGIBLE_QUESTION_TYPES
 
-    questions = []
-
-    for question_row in question_rows:
-        answer_option_rows = await db.fetch(
+    # Batch the per-question answer_options/tags fetches (previously 2
+    # round trips per question) into 2 queries total for the whole page,
+    # grouped by question_id in Python.
+    answer_options_by_question: dict[int, list[dict]] = defaultdict(list)
+    if question_ids:
+        for row in await db.fetch(
             """
             SELECT
+                question_id,
                 answer_option_id,
                 option_text,
                 default_label,
@@ -593,12 +606,31 @@ async def list_questions(
                 blank_key,
                 feedback
             FROM answer_option
-            WHERE question_id = $1
-            ORDER BY answer_option_id
+            WHERE question_id = ANY($1::int[])
+            ORDER BY question_id, answer_option_id
             """,
-            question_row["question_id"],
-        )
-        tags = await _get_question_tags(db, question_row["question_id"])
+            question_ids,
+        ):
+            row_dict = dict(row)
+            answer_options_by_question[row_dict.pop("question_id")].append(row_dict)
+
+    tags_by_question: dict[int, list[str]] = defaultdict(list)
+    if question_ids:
+        for row in await db.fetch(
+            """
+            SELECT question_id, tag
+            FROM question_tag
+            WHERE question_id = ANY($1::int[])
+            ORDER BY question_id, tag
+            """,
+            question_ids,
+        ):
+            tags_by_question[row["question_id"]].append(row["tag"])
+
+    questions = []
+
+    for question_row in question_rows:
+        question_id = question_row["question_id"]
         qtype = question_row["question_type"] or "mc"
 
         questions.append(
@@ -606,11 +638,9 @@ async def list_questions(
                 **dict(question_row),
                 "question_type": qtype,
                 "bank_id": bank_id,
-                "answer_options": [
-                    dict(row) for row in answer_option_rows
-                ],
-                "tags": tags,
-                "labels": labels_by_question.get(question_row["question_id"], []),
+                "answer_options": answer_options_by_question.get(question_id, []),
+                "tags": tags_by_question.get(question_id, []),
+                "labels": labels_by_question.get(question_id, []),
                 "exam_eligible": qtype in EXAM_ELIGIBLE_QUESTION_TYPES,
             }
         )

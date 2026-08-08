@@ -10,7 +10,11 @@ Endpoints under test:
 
 import pytest
 
-from tests.integration.conftest import auth_headers, create_exam_via_api
+from tests.integration.conftest import (
+    auth_headers,
+    create_exam_via_api,
+    drain_variant_generation_jobs,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -72,8 +76,19 @@ def _generate_variants(api_client, headers, exam_id: int, count: int = 2):
         headers=headers,
         json={"count": count, "strategy": "both"},
     )
-    assert response.status_code == 201, response.text
-    return response.json()["variants"]
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job_id"]
+
+    drain_variant_generation_jobs()
+
+    job_response = api_client.get(
+        f"/api/v1/exams/{exam_id}/generate-variants/jobs/{job_id}",
+        headers=headers,
+    )
+    assert job_response.status_code == 200, job_response.text
+    job = job_response.json()
+    assert job["status"] == "completed", job
+    return job["result"]["variants"]
 
 
 def _expected_display_label(api_client, headers, exam_id: int, variant_id: int) -> str:

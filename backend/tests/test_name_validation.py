@@ -24,3 +24,18 @@ def test_display_names_allow_common_punctuation_and_limit_length():
 def test_display_names_reject_invalid_values(value):
     with pytest.raises((ValidationError, ValueError)):
         ExamCreate(offering_id=1, exam_title=value)
+
+
+def test_display_name_leading_underscore_matches_frontend_rejection():
+    """
+    Regression test: \\w's inclusion of `_` made the backend accept a
+    leading underscore that frontend/src/utils/nameValidation.js's
+    \\p{L}\\p{N} start-of-name class always rejected (see that file's
+    nameValidation.test.js for the mirrored case). A trailing/embedded
+    underscore is unaffected on either side.
+    """
+    with pytest.raises((ValidationError, ValueError)):
+        ExamCreate(offering_id=1, exam_title="_Leading Underscore")
+
+    exam = ExamCreate(offering_id=1, exam_title="Embedded_Underscore")
+    assert exam.exam_title == "Embedded_Underscore"

@@ -1,3 +1,4 @@
+import json
 from collections import defaultdict
 from typing import Any
 
@@ -11,8 +12,8 @@ from app.schemas.analysis import (
     ExamSummaryResponse,
 )
 from app.services.exam_analytics import (
-    build_item_statistics,
-    build_score_distribution,
+    UPSERT_EXAM_ANALYTICS_CACHE_SQL,
+    compute_exam_summary,
     percentage_from_row,
     summarize_percentages,
 )
@@ -263,6 +264,14 @@ async def get_exam_summary(
 
     Includes overall performance, score distribution, item analysis,
     and per-variant performance. Results can be filtered by variant.
+
+    The unfiltered (variant_id=None) summary — the common case, viewing an
+    exam's overall analytics — is served from exam_analytics_cache when
+    present, populated by the worker's compute_analytics task after a
+    results upload (see results.py's enqueue call). On a cache miss this
+    computes live and populates the cache itself, so the very first view
+    is never stuck waiting on the worker. Variant-filtered views are a
+    less common, more specific slice and are always computed live.
     """
 
     user_id = int(current_user["sub"])
@@ -277,204 +286,32 @@ async def get_exam_summary(
 
     if variant_id is not None:
         await _verify_exam_variant(db, exam_id, variant_id)
+        return await compute_exam_summary(db, exam_id, variant_id)
 
-    score_rows = await db.fetch(
-        """
-        SELECT
-            ser.variant_id,
-            ev.variant_label,
-            ser.percentage
-        FROM student_exam_result ser
-        JOIN result_upload ru
-            ON ru.upload_id = ser.upload_id
-        JOIN exam_variant ev
-            ON ev.variant_id = ser.variant_id
-        WHERE ru.exam_id = $1
-        AND ru.status = 'processed'
-        AND (
-            $2::integer IS NULL
-            OR ser.variant_id = $2
-        )
-        ORDER BY
-            ev.variant_label,
-            ser.percentage
-        """,
+    cached = await db.fetchrow(
+        "SELECT summary FROM exam_analytics_cache WHERE exam_id = $1",
         exam_id,
-        variant_id,
     )
+    if cached is not None:
+        raw_summary = cached["summary"]
+        return json.loads(raw_summary) if isinstance(raw_summary, str) else raw_summary
 
-    percentages = [
-        percentage_from_row(row)
-        for row in score_rows
-        if row["percentage"] is not None
-    ]
-    summary = summarize_percentages(percentages)
+    summary = await compute_exam_summary(db, exam_id, None)
 
-    question_rows = await db.fetch(
-        """
-        SELECT
-            eq.exam_question_id,
-            eq.question_number,
-            eq.marks AS question_marks,
-            q.general_feedback_correct,
-            q.general_feedback_incorrect,
-            ser.percentage,
-            sqr.is_correct,
-            sqr.marks_awarded
-        FROM student_question_response sqr
-        JOIN student_exam_result ser
-            ON ser.student_exam_result_id =
-                sqr.student_exam_result_id
-        JOIN result_upload ru
-            ON ru.upload_id = ser.upload_id
-        JOIN variant_question vq
-            ON vq.variant_question_id =
-                sqr.variant_question_id
-        JOIN exam_question eq
-            ON eq.exam_question_id = vq.exam_question_id
-        JOIN question q
-            ON q.question_id = eq.question_id
-        WHERE ru.exam_id = $1
-        AND ru.status = 'processed'
-        AND (
-            $2::integer IS NULL
-            OR ser.variant_id = $2
+    # Only cache once there is something real to cache. An exam with no
+    # processed results yet (analytics viewed before the first upload) would
+    # otherwise cache an all-zeros summary that keeps being served as-is —
+    # nothing invalidates it later, since a *first* upload has no prior
+    # cache row to delete. Leaving it uncached means every such view
+    # recomputes live (cheap: the underlying queries return no rows) until
+    # results actually exist.
+    if summary["student_count"] > 0:
+        await db.execute(
+            UPSERT_EXAM_ANALYTICS_CACHE_SQL,
+            exam_id,
+            json.dumps(summary),
         )
-        ORDER BY
-            eq.question_number,
-            ser.student_exam_result_id
-        """,
-        exam_id,
-        variant_id,
-    )
-
-    question_results = defaultdict(
-        lambda: {
-            "question_number": 0,
-            "general_feedback_correct": None,
-            "general_feedback_incorrect": None,
-            "item_score_values": [],
-            "correctness_values": [],
-            "total_scores": [],
-        }
-    )
-
-    for row in question_rows:
-        if row["percentage"] is None:
-            continue
-
-        question_marks = float(row["question_marks"])
-        marks_awarded = float(row["marks_awarded"])
-
-        item_score = 0.0
-        if question_marks > 0:
-            item_score = marks_awarded / question_marks
-
-        question_result = question_results[
-            row["exam_question_id"]
-        ]
-        question_result["question_number"] = row["question_number"]
-        question_result["general_feedback_correct"] = row[
-            "general_feedback_correct"
-        ]
-        question_result["general_feedback_incorrect"] = row[
-            "general_feedback_incorrect"
-        ]
-        question_result["item_score_values"].append(item_score)
-        question_result["correctness_values"].append(
-            bool(row["is_correct"])
-        )
-        question_result["total_scores"].append(
-            float(row["percentage"])
-        )
-
-    questions = []
-
-    for exam_question_id, result in question_results.items():
-        item_score_values = result["item_score_values"]
-        correctness_values = result["correctness_values"]
-        total_scores = result["total_scores"]
-        item_statistics = build_item_statistics(
-            item_score_values,
-            total_scores,
-        )
-
-        response_count = len(item_score_values)
-        correct_count = sum(
-            1 for is_correct in correctness_values if is_correct
-        )
-
-        questions.append(
-            {
-                "exam_question_id": exam_question_id,
-                "question_number": result["question_number"],
-                "response_count": response_count,
-                "correct_count": correct_count,
-                "difficulty": item_statistics["difficulty"],
-                "point_biserial": item_statistics[
-                    "point_biserial"
-                ],
-                "discrimination_index": item_statistics[
-                    "discrimination_index"
-                ],
-                "general_feedback_correct": result[
-                    "general_feedback_correct"
-                ],
-                "general_feedback_incorrect": result[
-                    "general_feedback_incorrect"
-                ],
-            }
-        )
-
-    questions.sort(key=lambda question: question["question_number"])
-
-    variant_results = defaultdict(
-        lambda: {
-            "variant_label": "",
-            "percentages": [],
-        }
-    )
-
-    for row in score_rows:
-        if row["percentage"] is None:
-            continue
-
-        variant_result = variant_results[row["variant_id"]]
-        variant_result["variant_label"] = row["variant_label"]
-        variant_result["percentages"].append(
-            percentage_from_row(row)
-        )
-
-    version_by_id = await fetch_variant_version_map(db, exam_id)
-
-    variants = []
-
-    for current_variant_id, result in variant_results.items():
-        variant_summary = summarize_percentages(
-            result["percentages"]
-        )
-
-        variants.append(
-            {
-                "variant_id": current_variant_id,
-                "variant_label": result["variant_label"],
-                "version_number": version_by_id.get(
-                    current_variant_id
-                ),
-                **variant_summary,
-            }
-        )
-
-    variants.sort(key=lambda variant: variant["variant_label"])
-
-    return {
-        "exam_id": exam_id,
-        "selected_variant_id": variant_id,
-        **summary,
-        "score_distribution": build_score_distribution(percentages),
-        "questions": questions,
-        "variants": variants,
-    }
+    return summary
 
 
 @router.get(

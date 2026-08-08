@@ -112,6 +112,7 @@ def test_get_current_user_expired():
     response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "session is expired or invalid token"
 
 
 def test_get_current_user_invalid():
@@ -119,12 +120,14 @@ def test_get_current_user_invalid():
     response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "session is expired or invalid token"
 
 
 def test_get_current_user_no_header():
     response = client.get("/protected")
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_get_current_user_missing_sub():
@@ -138,6 +141,7 @@ def test_get_current_user_missing_sub():
     response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token: missing user id"
 
 
 def test_get_current_user_missing_role():
@@ -151,6 +155,7 @@ def test_get_current_user_missing_role():
     response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid token: missing role"
 
 
 def test_require_admin_valid():
@@ -167,12 +172,14 @@ def test_require_admin_invalid():
     response = client.get("/admin", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Invalid role"
 
 
 def test_require_admin_no_header():
     response = client.get("/admin")
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_require_admin_invalid_token():
@@ -180,6 +187,7 @@ def test_require_admin_invalid_token():
     response = client.get("/admin", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "session is expired or invalid token"
 
 
 def test_require_instructor_valid():
@@ -196,12 +204,14 @@ def test_require_instructor_invalid_admin():
     response = client.get("/instructor", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Invalid role"
 
 
 def test_require_instructor_no_header():
     response = client.get("/instructor")
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_require_instructor_invalid_token():
@@ -209,6 +219,7 @@ def test_require_instructor_invalid_token():
     response = client.get("/instructor", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+    assert response.json()["detail"] == "session is expired or invalid token"
 
 
 def test_require_owner_or_admin_allows_admin():
@@ -233,6 +244,7 @@ def test_require_owner_or_admin_blocks_non_owner():
         )
 
     assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "Resource not found"
 
 
 def test_require_owner_or_admin_blocks_missing_sub():
@@ -243,6 +255,7 @@ def test_require_owner_or_admin_blocks_missing_sub():
         )
 
     assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Invalid token: missing user id"
 
 
 def test_require_owner_allows_owner():
@@ -260,6 +273,7 @@ def test_require_owner_blocks_non_owner():
         )
 
     assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "Resource not found"
 
 
 def test_require_owner_blocks_admin():
@@ -270,6 +284,7 @@ def test_require_owner_blocks_admin():
         )
 
     assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "Resource not found"
 
 
 def test_require_owner_blocks_missing_sub():
@@ -280,3 +295,4 @@ def test_require_owner_blocks_missing_sub():
         )
 
     assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Invalid token: missing user id"

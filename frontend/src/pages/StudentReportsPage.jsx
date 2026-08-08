@@ -7,8 +7,8 @@ import {
 } from "react-router-dom";
 
 import {
-  downloadBulkStudentReports,
-  downloadStudentReport,
+  fetchBulkStudentReportsExport,
+  fetchStudentReportExport,
   getExamReportOverview,
   getOfferingReportAvailability,
   getReportFilterOptions,
@@ -16,6 +16,8 @@ import {
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
+import ReportExportPreviewModal from "../components/reports/ReportExportPreviewModal";
+import StudentReportPage from "./StudentReportPage";
 import styles from "./StudentReportsPage.module.css";
 
 
@@ -167,13 +169,17 @@ export default function StudentReportsPage({
   offeringId: offeringIdProp,
   courseId: courseIdProp,
   embedded = false,
+  onContextChange,
+  selectedStudent = null,
+  onOpenStudent,
+  onCloseStudent,
 } = {}) {
   const params = useParams();
   const offeringId = offeringIdProp ?? params.offeringId;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
-  const requestedExamId = searchParams.get("examId");
+  const requestedExamId = embedded ? null : searchParams.get("examId");
 
   const [availability, setAvailability] = useState(null);
   const [filterOptions, setFilterOptions] = useState(null);
@@ -194,6 +200,7 @@ export default function StudentReportsPage({
   const [loadingAvailability, setLoadingAvailability] = useState(true);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [exportingKey, setExportingKey] = useState("");
+  const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
@@ -250,7 +257,11 @@ export default function StudentReportsPage({
       current === nextExamId ? current : nextExamId
     );
 
-    if (nextExamId && String(requestedExamId) !== nextExamId) {
+    if (
+      !embedded &&
+      nextExamId &&
+      String(requestedExamId) !== nextExamId
+    ) {
       const next = new URLSearchParams(searchParams);
       next.set("examId", nextExamId);
       if (!next.get("courseId") && availability.course_id) {
@@ -263,6 +274,7 @@ export default function StudentReportsPage({
     requestedExamId,
     searchParams,
     setSearchParams,
+    embedded,
   ]);
 
   useEffect(() => {
@@ -532,11 +544,25 @@ export default function StudentReportsPage({
     }
   }, [selectedIds.length, studentGroupMode]);
 
-  function navigateToOffering(nextOffering) {
+  function activateOffering(nextOffering) {
     if (!nextOffering) return;
+
+    const nextExamId = nextOffering.exams?.[0]?.exam_id ?? null;
+
+    if (embedded && onContextChange) {
+      setAvailability(null);
+      setOverview(null);
+      setSelectedExamId("");
+      onContextChange({
+        courseId: nextOffering.course_id,
+        offeringId: nextOffering.offering_id,
+        examId: nextExamId,
+      });
+      return;
+    }
+
     const next = new URLSearchParams();
     next.set("courseId", String(nextOffering.course_id));
-    const nextExamId = nextOffering.exams?.[0]?.exam_id;
     if (nextExamId) next.set("examId", String(nextExamId));
     navigate(
       `/offerings/${nextOffering.offering_id}/reports?${next.toString()}`
@@ -554,7 +580,7 @@ export default function StudentReportsPage({
       candidates.find(
         (offering) => String(offering.year) === selectedYear
       ) ?? candidates[0];
-    navigateToOffering(preferred);
+    activateOffering(preferred);
   }
 
   function handleYearChange(event) {
@@ -565,7 +591,7 @@ export default function StudentReportsPage({
         String(offering.year) === nextYear &&
         (offering.exams?.length ?? 0) > 0
     );
-    navigateToOffering(preferred);
+    activateOffering(preferred);
   }
 
   function handleOfferingChange(event) {
@@ -573,17 +599,19 @@ export default function StudentReportsPage({
       (offering) =>
         String(offering.offering_id) === event.target.value
     );
-    navigateToOffering(preferred);
+    activateOffering(preferred);
   }
 
   function handleExamChange(event) {
     const examId = event.target.value;
     setSelectedExamId(examId);
-    const next = new URLSearchParams(searchParams);
-    if (examId) next.set("examId", examId);
-    else next.delete("examId");
-    if (courseId) next.set("courseId", String(courseId));
-    setSearchParams(next);
+    if (!embedded) {
+      const next = new URLSearchParams(searchParams);
+      if (examId) next.set("examId", examId);
+      else next.delete("examId");
+      if (courseId) next.set("courseId", String(courseId));
+      setSearchParams(next);
+    }
   }
 
   function handleScoreBandClick(band) {
@@ -629,12 +657,22 @@ export default function StudentReportsPage({
     setExportingKey(key);
     setError("");
     try {
-      await downloadStudentReport({
+      const file = await fetchStudentReportExport({
         examId: selectedExamId,
         studentId: student.student_id,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          { label: "Scope", value: "Individual report" },
+          { label: "Student", value: fullName(student) },
+          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -653,15 +691,33 @@ export default function StudentReportsPage({
     setExportingKey(key);
     setError("");
     try {
-      await downloadBulkStudentReports({
+      const studentIds =
+        selectedIds.length > 0
+          ? selectedIds
+          : visibleStudents.map((student) => student.student_id);
+      const file = await fetchBulkStudentReportsExport({
         examId: selectedExamId,
-        studentIds:
-          selectedIds.length > 0
-            ? selectedIds
-            : visibleStudents.map((student) => student.student_id),
+        studentIds,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          {
+            label: "Scope",
+            value: selectedIds.length > 0
+              ? "Selected students"
+              : selectedScoreBand
+                ? "Filtered students"
+                : "All students",
+          },
+          { label: "Students", value: studentIds.length },
+          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -674,6 +730,20 @@ export default function StudentReportsPage({
 
   if (loadingAvailability) {
     return <p className={styles.loading}>Loading student reports…</p>;
+  }
+
+  if (embedded && selectedStudent?.studentId) {
+    return (
+      <StudentReportPage
+        embedded
+        offeringId={offeringId}
+        studentId={selectedStudent.studentId}
+        courseId={courseId}
+        examId={selectedExamId}
+        onExamChange={setSelectedExamId}
+        onReturn={onCloseStudent}
+      />
+    );
   }
 
   return (
@@ -1507,12 +1577,27 @@ export default function StudentReportsPage({
                       </td>
                       <td>
                         <div className={styles.rowActions}>
-                          <NavLink
-                            className={styles.viewButton}
-                            to={`/offerings/${offeringId}/reports/students/${student.student_id}?courseId=${courseId}&examId=${selectedExamId}`}
-                          >
-                            View report
-                          </NavLink>
+                          {embedded ? (
+                            <button
+                              type="button"
+                              className={styles.viewButton}
+                              onClick={() =>
+                                onOpenStudent?.({
+                                  studentId: student.student_id,
+                                  name: fullName(student),
+                                })
+                              }
+                            >
+                              View report
+                            </button>
+                          ) : (
+                            <NavLink
+                              className={styles.viewButton}
+                              to={`/offerings/${offeringId}/reports/students/${student.student_id}?courseId=${courseId}&examId=${selectedExamId}`}
+                            >
+                              View report
+                            </NavLink>
+                          )}
                           <button
                             type="button"
                             className={styles.exportButton}
@@ -1544,6 +1629,11 @@ export default function StudentReportsPage({
           </section>
         </>
       ) : null}
+
+      <ReportExportPreviewModal
+        preview={exportPreview}
+        onClose={() => setExportPreview(null)}
+      />
     </main>
   );
 }

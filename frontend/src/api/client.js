@@ -224,19 +224,15 @@ export default client
 
 // --- EXAM MANAGEMENT API ---
 export async function fetchExams(filters = null) {
-  try {
-    const params = typeof filters === 'string'
-      ? { status: filters }
-      : Object.fromEntries(
-          Object.entries(filters || {}).filter(
-            ([, value]) => value !== null && value !== undefined && value !== ''
-          )
+  const params = typeof filters === 'string'
+    ? { status: filters }
+    : Object.fromEntries(
+        Object.entries(filters || {}).filter(
+          ([, value]) => value !== null && value !== undefined && value !== ''
         )
+      )
 
-    return await client.get('/exams', { params })
-  } catch (error) {
-    throw error
-  }
+  return client.get('/exams', { params })
 }
 
 export function fetchExamById (examId) {

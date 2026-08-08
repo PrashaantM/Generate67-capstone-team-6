@@ -115,6 +115,12 @@ def test_replacement_guard_blocks_uploaded_results():
 
 
 def test_regeneration_returns_409_when_history_is_referenced(client):
+    # PATCH /{exam_id}/variants now only performs the cheap synchronous
+    # checks (finalized status, ensure_variants_can_be_replaced) before
+    # enqueueing a variant_generation_job row for the worker to process; the
+    # exam-row FOR UPDATE lock (lock_exam_history) has moved into the worker's
+    # generate_variants_for_exam call, which never runs here because the
+    # dependency check below blocks the request with a 409 first.
     db = AsyncMock()
     db.transaction = MagicMock(return_value=FakeTransaction())
 
@@ -157,17 +163,13 @@ def test_regeneration_returns_409_when_history_is_referenced(client):
 
     assert response.status_code == 409
     assert "cannot be regenerated" in response.json()["detail"]
-    queries = [call.args[0] for call in db.fetchrow.await_args_list]
-    lock_index = next(
-        index for index, query in enumerate(queries) if "FOR UPDATE" in query
-    )
-    dependency_index = next(
-        index
-        for index, query in enumerate(queries)
-        if "SELECT dependency_type" in query
-    )
-    assert lock_index < dependency_index
 
+    queries = [call.args[0] for call in db.fetchrow.await_args_list]
+    assert any("SELECT dependency_type" in query for query in queries)
+    assert not any("FOR UPDATE" in query for query in queries)
+
+    # Blocked before enqueueing: no job row inserted, no worker-side delete.
+    db.fetchval.assert_not_awaited()
     delete_calls = [
         call
         for call in db.execute.await_args_list

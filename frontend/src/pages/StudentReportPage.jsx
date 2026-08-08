@@ -6,13 +6,14 @@ import {
 } from "react-router-dom";
 
 import {
-  downloadStudentReport,
+  fetchStudentReportExport,
   getOfferingReportAvailability,
   getStudentReport,
 } from "../api/reports";
 import { getBackendErrorMessage } from "../api/client";
 import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
+import ReportExportPreviewModal from "../components/reports/ReportExportPreviewModal";
 import styles from "./StudentReportPage.module.css";
 
 
@@ -188,11 +189,21 @@ function ItemMetricVisual({
 
 
 
-export default function StudentReportPage() {
-  const { offeringId, studentId } = useParams();
+export default function StudentReportPage({
+  offeringId: offeringIdProp,
+  studentId: studentIdProp,
+  courseId: courseIdProp,
+  examId: examIdProp,
+  embedded = false,
+  onExamChange,
+  onReturn,
+} = {}) {
+  const params = useParams();
+  const offeringId = offeringIdProp ?? params.offeringId;
+  const studentId = studentIdProp ?? params.studentId;
   const [searchParams, setSearchParams] = useSearchParams();
-  const courseIdFromUrl = searchParams.get("courseId");
-  const requestedExamId = searchParams.get("examId");
+  const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
+  const requestedExamId = examIdProp ?? searchParams.get("examId");
 
   const [availability, setAvailability] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState("");
@@ -202,6 +213,7 @@ export default function StudentReportPage() {
   const [loadingAvailability, setLoadingAvailability] = useState(true);
   const [loadingReport, setLoadingReport] = useState(false);
   const [exporting, setExporting] = useState("");
+  const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
@@ -268,7 +280,11 @@ export default function StudentReportPage() {
       current === nextExamId ? current : nextExamId
     );
 
-    if (nextExamId && String(requestedExamId) !== nextExamId) {
+    if (
+      !embedded &&
+      nextExamId &&
+      String(requestedExamId) !== nextExamId
+    ) {
       const next = new URLSearchParams(searchParams);
       next.set("examId", nextExamId);
       if (!next.get("courseId") && availability.course_id) {
@@ -282,6 +298,7 @@ export default function StudentReportPage() {
     searchParams,
     setSearchParams,
     studentId,
+    embedded,
   ]);
 
   useEffect(() => {
@@ -354,6 +371,12 @@ export default function StudentReportPage() {
   function handleExamChange(event) {
     const examId = event.target.value;
     setSelectedExamId(examId);
+
+    if (embedded) {
+      onExamChange?.(examId);
+      return;
+    }
+
     const next = new URLSearchParams(searchParams);
     next.set("examId", examId);
     if (courseId) next.set("courseId", String(courseId));
@@ -364,12 +387,23 @@ export default function StudentReportPage() {
     setExporting(format);
     setError("");
     try {
-      await downloadStudentReport({
+      const file = await fetchStudentReportExport({
         examId: selectedExamId,
         studentId,
         format,
         anonymize,
         includeAnswerKey,
+      });
+      setExportPreview({
+        ...file,
+        details: [
+          { label: "Student", value: report?.student
+            ? `${report.student.first_name} ${report.student.last_name}`.trim()
+            : studentId },
+          { label: "Exam", value: report?.context?.exam_title || selectedExamId },
+          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
+          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+        ],
       });
     } catch (err) {
       setError(
@@ -384,9 +418,15 @@ export default function StudentReportPage() {
     return <p className={styles.loading}>Loading student report…</p>;
   }
 
+  const PageElement = embedded ? "section" : "main";
+
   return (
-    <main className={styles.page}>
-      <Breadcrumbs
+    <PageElement
+      className={`${styles.page} ${embedded ? styles.embeddedPage : ""}`}
+      aria-label={embedded ? "Individual student report" : undefined}
+    >
+      {!embedded && (
+        <Breadcrumbs
         items={[
           { label: 'Courses', to: '/' },
           {
@@ -401,8 +441,9 @@ export default function StudentReportPage() {
               ? `${report.student.first_name} ${report.student.last_name}`
               : 'Student',
           },
-        ]}
-      />
+          ]}
+        />
+      )}
 
       <header className={styles.header}>
         <div>
@@ -441,9 +482,19 @@ export default function StudentReportPage() {
             This roster student does not currently have a reportable result
             for any exam in the selected offering.
           </p>
-          <NavLink className={styles.primaryButton} to={reportsUrl}>
-            Return to all reports
-          </NavLink>
+          {embedded ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={onReturn}
+            >
+              Return to all reports
+            </button>
+          ) : (
+            <NavLink className={styles.primaryButton} to={reportsUrl}>
+              Return to all reports
+            </NavLink>
+          )}
         </section>
       ) : loadingReport ? (
         <p className={styles.loading}>Building report preview…</p>
@@ -617,14 +668,14 @@ export default function StudentReportPage() {
 
             <article className={styles.insightCard}>
               <div className={styles.visualHeader}>
-                <h2>Topic / Group Performance</h2>
+                <h2>Label Performance</h2>
               </div>
 
               {report.topics.length ? (
                 <div
                   className={styles.topicBars}
                   role="img"
-                  aria-label="Topic and question-group performance"
+                  aria-label="Label performance"
                 >
                   {report.topics.map((topic) => (
                     <div className={styles.topicBarRow} key={topic.topic}>
@@ -645,7 +696,7 @@ export default function StudentReportPage() {
                 </div>
               ) : (
                 <p className={styles.compactEmpty}>
-                  No topic metadata is available.
+                  No label metadata is available.
                 </p>
               )}
             </article>
@@ -736,7 +787,7 @@ export default function StudentReportPage() {
                 <thead>
                   <tr>
                     <th>Question</th>
-                    <th>Topic / group</th>
+                    <th>Labels</th>
                     <th>Selected answer</th>
                     <th>Correct answer</th>
                     <th>Result</th>
@@ -826,14 +877,14 @@ export default function StudentReportPage() {
 
           <section className={styles.reportCard}>
             <div className={styles.cardHeader}>
-              <h2>Topic / Question Group Breakdown</h2>
+              <h2>Label Breakdown</h2>
             </div>
             {report.topics.length ? (
               <div className={styles.tableScroll}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Topic / group</th>
+                      <th>Labels</th>
                       <th>Correct</th>
                       <th>Questions</th>
                       <th>Marks</th>
@@ -858,12 +909,17 @@ export default function StudentReportPage() {
               </div>
             ) : (
               <p className={styles.tableEmpty}>
-                No topic metadata is available.
+                No label metadata is available.
               </p>
             )}
           </section>
         </>
       ) : null}
-    </main>
+
+      <ReportExportPreviewModal
+        preview={exportPreview}
+        onClose={() => setExportPreview(null)}
+      />
+    </PageElement>
   );
 }

@@ -1009,16 +1009,15 @@ export default function ExamDetailPage () {
               <IconButton
                 icon="upload"
                 label="View Results"
-                onClick={() => navigate(`/exams/${examId}/results/upload`, {
-                  state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
-                })}
+                to={`/exams/${examId}/results/upload`}
+                state={{ examTitle: exam.exam_title, uploadOrigin: 'exam-detail' }}
               />
             )}
             {!canManageExam && exam.can_view_analytics && exam.status === 'analytics_available' && (
               <IconButton
                 icon="analytics"
                 label="View Analysis"
-                onClick={() => navigate(`/exams/${examId}/analysis`)}
+                to={`/exams/${examId}/analysis`}
               />
             )}
           </div>

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   fetchVariants,
   generateVariants,
+  fetchVariantGenerationJob,
   fetchVariantDetail,
   fetchVariantAnswerKey,
   formatVariantDisplayLabel,
@@ -20,6 +21,63 @@ import layoutStyles from '../../pages/ExamDetailPage.module.css'
 
 const MAX_VARIANTS = 100
 const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
+const JOB_POLL_INTERVAL_MS = 1300
+// Bounds how long the modal will wait for the worker before giving up and
+// telling the user to check back later, instead of polling forever. A stuck
+// worker (crash after claim, container misconfiguration, etc.) would
+// otherwise leave the "Generating…" button spinning indefinitely with no
+// way to close the modal. Generous enough for the largest allowed batch
+// (MAX_VARIANTS) to finish under normal load.
+const JOB_POLL_TIMEOUT_MS = 3 * 60 * 1000
+
+class VariantGenerationTimeoutError extends Error {
+  constructor() {
+    super('Timed out waiting for variant generation to finish.')
+    this.name = 'VariantGenerationTimeoutError'
+  }
+}
+
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      },
+      { once: true }
+    )
+  })
+}
+
+// Polls the generate-variants job until the worker marks it completed or
+// failed, returning the finished job. Generation itself now happens
+// asynchronously in the worker (see backend/app/routers/exams.py and
+// worker/app/tasks.py) instead of inline in the request handler, so the
+// modal shows a brief "Generating…" state (the existing submitting-driven
+// button label below) instead of an instant result.
+//
+// Bounded by JOB_POLL_TIMEOUT_MS (throws VariantGenerationTimeoutError past
+// that) and cancellable via `signal` (throws an AbortError) so a caller that
+// unmounts mid-poll can stop cleanly instead of leaking an endless loop.
+async function pollVariantGenerationJob(examId, jobId, { signal } = {}) {
+  const deadline = Date.now() + JOB_POLL_TIMEOUT_MS
+  while (true) {
+    const job = await fetchVariantGenerationJob(examId, jobId, { signal })
+    if (job.status === 'completed' || job.status === 'failed') {
+      return job
+    }
+    if (Date.now() >= deadline) {
+      throw new VariantGenerationTimeoutError()
+    }
+    await wait(JOB_POLL_INTERVAL_MS, signal)
+  }
+}
 
 function getOptionKey(option) {
   return option.answer_option_id ?? option.option_label
@@ -67,6 +125,21 @@ function mergeUniqueVariants(...variantGroups) {
 
 export default function ExamVariantPanel({ examId, examStatus, readOnly = false, tabAction, onVariantCountChange }) {
   const navigate = useNavigate()
+  const pollAbortRef = useRef(null)
+  const isMountedRef = useRef(true)
+
+  // Stop an in-flight generate-variants poll if the panel unmounts (e.g. the
+  // instructor navigates away mid-generation) instead of letting the loop
+  // keep running — and eventually calling setState — against a component
+  // that's no longer mounted.
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      pollAbortRef.current?.abort()
+    }
+  }, [])
+
   const isFinalized = examStatus === 'finalized'
   // Variants generated at finalize time stay viewable through the rest of
   // the lifecycle (completed, analytics available, archived) — only a
@@ -237,10 +310,25 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
     setSubmitting(true)
     setActionError(null)
     setSuccessMessage(null)
+
+    pollAbortRef.current?.abort()
+    const controller = new AbortController()
+    pollAbortRef.current = controller
+
     try {
       const priorCount = variants.length
       const payload = { count: Number(count), strategy: 'both' }
-      const result = await generateVariants(examId, payload)
+      const queuedJob = await generateVariants(examId, payload)
+      const job = await pollVariantGenerationJob(examId, queuedJob.job_id, {
+        signal: controller.signal,
+      })
+
+      if (job.status === 'failed') {
+        setActionError(job.error_message || 'Failed to generate variants.')
+        return
+      }
+
+      const result = job.result
       const newVariants = mergeUniqueVariants(result.variants).map((variant, index) => ({
         ...variant,
         version_number: variant.version_number ?? priorCount + index + 1,
@@ -273,13 +361,31 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
       setSuccessMessage(`Generated ${newCount} new variant(s) (${labelText}).`)
       setGenerateOpen(false)
     } catch (err) {
-      if (err.response?.status === 403) {
+      // The component unmounted (or a newer submit superseded this one) —
+      // the abort was intentional, not a failure worth surfacing, and the
+      // component may no longer be mounted to receive setState calls.
+      if (
+        err.name === 'AbortError' ||
+        err.name === 'CanceledError' ||
+        err.code === 'ERR_CANCELED' ||
+        !isMountedRef.current
+      ) {
+        return
+      }
+      if (err.name === 'VariantGenerationTimeoutError') {
+        setActionError(
+          'Variant generation is taking longer than expected. It may still ' +
+          'finish in the background — check back in a few minutes, or try again.'
+        )
+      } else if (err.response?.status === 403) {
         setActionError('You can only generate variants for finalized exams you own.')
       } else {
         setActionError(getBackendErrorMessage(err, 'Failed to generate variants.'))
       }
     } finally {
-      setSubmitting(false)
+      if (isMountedRef.current && pollAbortRef.current === controller) {
+        setSubmitting(false)
+      }
     }
   }
 

@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { fetchExamById } from '../api/client';
 
 export default function ExamEditorView() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [examDetails, setExamDetails] = useState(null);
   const [error, setError] = useState(null);
 
@@ -27,12 +26,12 @@ export default function ExamEditorView() {
           </h2>
           <p className="text-gray-500">Status: {examDetails.status}</p>
         </div>
-        <button
-          onClick={() => navigate('/exams')}
+        <Link
+          to="/exams"
           className="text-blue-600 hover:underline"
         >
           &larr; Back to Exams
-        </button>
+        </Link>
       </header>
 
       <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6">

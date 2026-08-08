@@ -448,20 +448,6 @@ export default function ExamAnalysisPage() {
     }
   }
 
-  async function refreshAnalysis() {
-    const numericExamId = Number(examId);
-
-    const [similarityData, summaryData] = await Promise.all([
-      getExamSimilarity(numericExamId),
-      getExamSummary(numericExamId),
-    ]);
-
-    setSimilarity(similarityData);
-    setSummary(summaryData);
-    setVariantOptions(summaryData.variants ?? []);
-    setSelectedVariantId("");
-  }
-
   async function handleVariantChange(event) {
     const nextVariantId = event.target.value;
     const requestExamId = examId;

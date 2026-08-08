@@ -71,7 +71,7 @@ FROM base AS development
 #   Runs the application directly using Python module execution.
 #   Suitable for debugging and iterative development.
 
-CMD ["python", "-m", "app.main"]
+CMD ["python", "-m", "worker_app.main"]
 
 
 
@@ -116,4 +116,4 @@ USER appuser
 #   Uses module execution so Python resolves imports consistently.
 #   Later replace with Celery worker command when task queue is introduced.
 
-CMD ["python", "-m", "app.main"]
+CMD ["python", "-m", "worker_app.main"]

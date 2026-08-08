@@ -51,7 +51,10 @@ FINALIZED_EXAM = {
     "instructions": "Answer all.",
     "total_marks": 100.0,
     "status": "finalized",
+    "previous_status": None,
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
+    "course_status": "active",
+    "offering_status": "active",
 }
 
 
@@ -241,6 +244,397 @@ class TestGenerateVariantsAuth:
         assert response.status_code == 403
 
 
+class TestGenerateVariantsQueuing:
+    """
+    generate-variants no longer does the work inline — it validates cheaply
+    (ownership, active course, finalized status) and inserts a 'queued' row
+    into variant_generation_job for the worker to pick up, returning 202.
+    """
+
+    def test_queues_job_and_returns_202(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.fetchval.return_value = 501
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 501, "status": "queued"}
+
+        insert_query = mock_db.fetchval.await_args.args[0]
+        insert_args = mock_db.fetchval.await_args.args[1:]
+        assert "INSERT INTO variant_generation_job" in insert_query
+        assert insert_args[0] == 10  # exam_id
+        assert insert_args[1] == 2  # requested_by_user_id
+        assert insert_args[2] == 3  # count
+        assert insert_args[3] == "both"  # strategy
+        assert insert_args[4] is False  # replace_existing
+
+    def test_reuses_an_already_active_job_instead_of_queuing_a_duplicate(self, client):
+        """
+        Regression test for the blocking review finding that a frontend
+        retry (its poll for the previous request timed out client-side
+        while the job was still running server-side -- see
+        ExamVariantPanel.jsx's JOB_POLL_TIMEOUT_MS) could queue a second
+        job for the same exam and race the first to persist variants.
+        """
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 42, "status": "processing", "replace_existing": False}
+            return await _owner_side_effect(2)(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 42, "status": "processing"}
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_active_regenerate_job_is_incompatible_and_returns_409(self, client):
+        """
+        A queued/processing job with a *different* replace_existing isn't a
+        safe dedup target: reusing it would tell the caller their generate
+        request is queued when the running job is actually a wipe-and-replace
+        (see worker/worker_app/tasks.py:generate_exam_variants). It must be
+        reported as a conflict, not silently handed back.
+        """
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 42, "status": "processing", "replace_existing": True}
+            return await _owner_side_effect(2)(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        assert "42" in response.json()["detail"]
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_rejects_non_finalized_exam_without_queuing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = {
+            **FINALIZED_EXAM,
+            "status": "draft",
+            "created_by_user_id": 2,
+            "course_id": 1,
+        }
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 400
+        assert "finalized" in response.json()["detail"].lower()
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_rejects_archived_course_without_queuing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = {
+            **FINALIZED_EXAM,
+            "created_by_user_id": 2,
+            "course_id": 1,
+            "course_status": "archived",
+        }
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        mock_db.fetchval.assert_not_awaited()
+
+
+class TestRegenerateVariantsQueuing:
+    """Same queuing behavior as generate, plus the cheap pre-check that
+    regeneration isn't blocked by existing history."""
+
+    def _side_effect(self, owner_id=2, blocked=False):
+        async def side(query, *args):
+            if "FROM exam" in query and (
+                "created_by_user_id" in query or "user_can_access_course" in query
+            ):
+                if len(args) > 1 and int(args[1]) != int(owner_id):
+                    return None
+                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+            if "dependency_type" in query:
+                return {"dependency_type": "variant assignment"} if blocked else None
+            return None
+
+        return side
+
+    def test_queues_job_and_returns_202(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._side_effect()
+        mock_db.fetchval.return_value = 777
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 777, "status": "queued"}
+
+        insert_args = mock_db.fetchval.await_args.args[1:]
+        assert insert_args[4] is True  # replace_existing
+
+    def test_reuses_an_already_active_job_instead_of_queuing_a_duplicate(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 43, "status": "queued", "replace_existing": True}
+            return await self._side_effect()(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 202
+        assert response.json() == {"job_id": 43, "status": "queued"}
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_active_generate_job_is_incompatible_and_returns_409(self, client):
+        """Mirror of the generate-side test: an in-flight generate job
+        (replace_existing=False) must not be handed back as the result of a
+        regenerate (replace_existing=True) request."""
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 43, "status": "queued", "replace_existing": False}
+            return await self._side_effect()(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        assert "43" in response.json()["detail"]
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_blocked_regeneration_returns_409_without_queuing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = self._side_effect(blocked=True)
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_rejects_non_finalized_exam_without_queuing(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = {
+            **FINALIZED_EXAM,
+            "status": "completed",
+            "created_by_user_id": 2,
+            "course_id": 1,
+        }
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 400
+        mock_db.fetchval.assert_not_awaited()
+
+
+class TestVariantGenerationJobStatus:
+    """GET /{exam_id}/generate-variants/jobs/{job_id} — polled by the
+    frontend until the worker finishes the queued job."""
+
+    def _owner_row(self, owner_id=2):
+        return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+
+    def test_queued_job_status(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [
+            self._owner_row(),
+            {
+                "job_id": 5,
+                "exam_id": 10,
+                "status": "queued",
+                "result": None,
+                "error_message": None,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body == {
+            "job_id": 5,
+            "exam_id": 10,
+            "status": "queued",
+            "result": None,
+            "error_message": None,
+        }
+
+    def test_processing_job_status(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [
+            self._owner_row(),
+            {
+                "job_id": 5,
+                "exam_id": 10,
+                "status": "processing",
+                "result": None,
+                "error_message": None,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "processing"
+
+    def test_completed_job_returns_result_matching_old_synchronous_shape(self, client):
+        import json as _json
+
+        result_payload = {
+            "exam_id": 10,
+            "count": 1,
+            "strategy": "both",
+            "variants": [
+                {
+                    "variant_id": 1,
+                    "exam_id": 10,
+                    "variant_label": "1",
+                    "status": "generated",
+                    "generated_at": "2026-06-25T12:00:00",
+                }
+            ],
+        }
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [
+            self._owner_row(),
+            {
+                "job_id": 5,
+                "exam_id": 10,
+                "status": "completed",
+                "result": _json.dumps(result_payload),
+                "error_message": None,
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "completed"
+        assert body["result"]["exam_id"] == 10
+        assert body["result"]["variants"][0]["variant_label"] == "1"
+
+    def test_failed_job_surfaces_error_message(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [
+            self._owner_row(),
+            {
+                "job_id": 5,
+                "exam_id": 10,
+                "status": "failed",
+                "result": None,
+                "error_message": "Exam has no questions to generate variants from",
+            },
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/5",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "failed"
+        assert body["result"] is None
+        assert "no questions" in body["error_message"].lower()
+
+    def test_missing_job_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = [self._owner_row(), None]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/999",
+                headers=INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+    def test_other_instructor_gets_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/generate-variants/jobs/5",
+                headers=OTHER_INSTRUCTOR_HEADERS,
+            )
+
+        assert response.status_code == 404
+
+
 class TestListVariants:
     def test_ta_with_exam_access_can_list_variants(self, client):
         mock_db = AsyncMock()
@@ -427,7 +821,7 @@ class TestVariantDetail:
 class TestWorkerEntryPoint:
     def test_generate_exam_variants_for_exam_defined_in_worker_tasks(self):
         repo_root = Path(__file__).resolve().parents[2]
-        tasks_file = repo_root / "worker" / "app" / "tasks.py"
+        tasks_file = repo_root / "worker" / "worker_app" / "tasks.py"
         if not tasks_file.is_file():
             pytest.skip("worker source is not mounted in the backend test container")
         source = tasks_file.read_text(encoding="utf-8")

@@ -43,7 +43,6 @@ export default function PopoverCard ({ open, onClose, anchorEl, children, classN
     if (nextTop !== position.top || nextLeft !== position.left) {
       setPosition({ top: nextTop, left: nextLeft })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, position, anchorEl])
 
   usePopoverDismiss(open, onClose, [cardRef, anchorEl])

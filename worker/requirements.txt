@@ -4,6 +4,13 @@ asyncpg==0.30.0
 # Environment variable loading
 python-dotenv==1.0.1
 
+# Required by the mounted backend/app package (see docker-compose.yml worker
+# service volumes): app.schemas.variants and other service modules the
+# worker imports at task-run time are pydantic models. Pinned to match
+# backend/requirements.txt's resolved pydantic version so both containers
+# run the exact same validation behavior against the shared code.
+pydantic==2.10.6
+
 # ── Future task queue integration ────────────────────────────────────────────
 # Uncomment when replacing the polling loop with a real task queue:
 # celery[redis]==5.4.0

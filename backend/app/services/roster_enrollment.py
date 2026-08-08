@@ -37,8 +37,9 @@ async def validate_enrollment_rows(
 ) -> list[RosterImportRowError]:
     errors: list[RosterImportRowError] = []
 
-    for csv_row_number, raw in rows:
-        row = (
+    normalized_rows: list[tuple[int, dict[str, str]]] = [
+        (
+            csv_row_number,
             raw
             if isinstance(raw, dict)
             else {
@@ -46,14 +47,51 @@ async def validate_enrollment_rows(
                 "first_name": raw.first_name,
                 "last_name": raw.last_name,
                 "email": raw.email,
-            }
+            },
         )
+        for csv_row_number, raw in rows
+    ]
 
-        existing_email = await db.fetchrow(
-            'SELECT student_number FROM student WHERE lower(email) = lower($1)',
-            row["email"],
+    if not normalized_rows:
+        return errors
+
+    # Two batched lookups replace what used to be 3 round trips per CSV
+    # row (email check, student_number check, already-enrolled check):
+    # pre-fetch every student that could possibly conflict with this CSV
+    # (by email or by student_number) in one query, then check
+    # already-enrolled status for exactly those candidates in a second
+    # query, and do the rest of the per-row logic in Python.
+    student_numbers = [row["student_number"] for _, row in normalized_rows]
+    emails_lower = [row["email"].lower() for _, row in normalized_rows]
+
+    existing_students = await db.fetch(
+        """
+        SELECT student_id, student_number, email
+        FROM student
+        WHERE lower(email) = ANY($1::text[]) OR student_number = ANY($2::text[])
+        """,
+        emails_lower,
+        student_numbers,
+    )
+    existing_by_email = {s["email"].lower(): s for s in existing_students}
+    existing_by_number = {s["student_number"]: s for s in existing_students}
+
+    already_enrolled_ids: set[int] = set()
+    candidate_student_ids = [s["student_id"] for s in existing_students]
+    if candidate_student_ids:
+        enrolled_rows = await db.fetch(
+            """
+            SELECT student_id FROM offering_roster
+            WHERE offering_id = $1 AND student_id = ANY($2::int[])
+            """,
+            offering_id,
+            candidate_student_ids,
         )
-        if existing_email and existing_email["student_number"] != row["student_number"]:
+        already_enrolled_ids = {row["student_id"] for row in enrolled_rows}
+
+    for csv_row_number, row in normalized_rows:
+        email_match = existing_by_email.get(row["email"].lower())
+        if email_match and email_match["student_number"] != row["student_number"]:
             errors.append(
                 RosterImportRowError(
                     row=csv_row_number,
@@ -61,10 +99,7 @@ async def validate_enrollment_rows(
                 )
             )
 
-        existing = await db.fetchrow(
-            'SELECT student_id, email FROM student WHERE student_number = $1',
-            row["student_number"],
-        )
+        existing = existing_by_number.get(row["student_number"])
         if existing is None:
             continue
 
@@ -77,15 +112,7 @@ async def validate_enrollment_rows(
             )
             continue
 
-        already_enrolled = await db.fetchrow(
-            """
-            SELECT offering_roster_id FROM offering_roster
-            WHERE offering_id = $1 AND student_id = $2
-            """,
-            offering_id,
-            existing["student_id"],
-        )
-        if already_enrolled:
+        if existing["student_id"] in already_enrolled_ids:
             errors.append(
                 RosterImportRowError(
                     row=csv_row_number,
@@ -170,33 +197,102 @@ async def enroll_student(db: Any, offering_id: int, payload: StudentEnrollmentIn
     return student_id
 
 
+_INSERT_NEW_ROSTER_STUDENTS_SQL = """
+    INSERT INTO student (student_number, first_name, last_name, email)
+    SELECT student_number, first_name, last_name, email
+    FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[])
+        AS t(student_number, first_name, last_name, email)
+    RETURNING student_id, student_number
+"""
+
+_INSERT_OFFERING_ROSTER_ROWS_SQL = """
+    INSERT INTO offering_roster (offering_id, student_id)
+    SELECT $1, student_id
+    FROM UNNEST($2::int[]) AS t(student_id)
+"""
+
+
 async def import_enrollment_rows(
     db: Any,
     offering_id: int,
     rows: list[tuple[int, dict[str, str]]],
 ) -> int:
     """
-    Persist validated CSV rows using the shared enroll path.
+    Persist validated CSV rows in a handful of batch statements instead of
+    calling enroll_student/resolve_or_create_student_id (2-3 round trips
+    each) once per row. Safe to batch because the caller already ran
+    validate_enrollment_rows in the same transaction, which rules out
+    email/student_number conflicts and already-enrolled duplicates — every
+    row here is either a genuinely new student or an unambiguous match on
+    student_number.
 
     The caller owns the surrounding transaction so validation and writes
     stay atomic. This helper does not open its own transaction.
     """
-    added = 0
+    if not rows:
+        return 0
 
-    for _, row in rows:
-        await enroll_student(
-            db,
-            offering_id,
-            StudentEnrollmentInput(
-                student_number=row["student_number"],
-                first_name=row["first_name"],
-                last_name=row["last_name"],
-                email=row["email"],
-            ),
+    student_numbers = [row["student_number"] for _, row in rows]
+
+    existing_students = await db.fetch(
+        "SELECT student_id, student_number FROM student WHERE student_number = ANY($1::text[])",
+        student_numbers,
+    )
+    student_id_by_number = {
+        s["student_number"]: s["student_id"] for s in existing_students
+    }
+
+    new_rows = [
+        (row_number, row)
+        for row_number, row in rows
+        if row["student_number"] not in student_id_by_number
+    ]
+
+    if new_rows:
+        created = await db.fetch(
+            _INSERT_NEW_ROSTER_STUDENTS_SQL,
+            [row["student_number"] for _, row in new_rows],
+            [row["first_name"] for _, row in new_rows],
+            [row["last_name"] for _, row in new_rows],
+            [row["email"] for _, row in new_rows],
         )
-        added += 1
+        # Matched back by student_number rather than by position: Postgres
+        # does not guarantee INSERT ... SELECT ... FROM UNNEST ... RETURNING
+        # preserves source-array order. student_number is safe to key on
+        # here because `student.student_number` is UNIQUE and every row in
+        # new_rows was already filtered to "not an existing student_number"
+        # above, so a duplicate within new_rows itself would fail this
+        # INSERT outright rather than silently collide.
+        new_student_ids = [created_row["student_id"] for created_row in created]
+        student_id_by_new_number = {
+            created_row["student_number"]: created_row["student_id"]
+            for created_row in created
+        }
 
-    return added
+        # FR2.1: every student gets a stable anonymous_id at creation time so
+        # it can always be returned to instructors, regardless of the
+        # `anonymize` roster toggle.
+        await db.execute(
+            """
+            UPDATE student
+            SET anonymous_id = 'S' || LPAD(student_id::text, 6, '0')
+            WHERE student_id = ANY($1::int[]) AND anonymous_id IS NULL
+            """,
+            new_student_ids,
+        )
+
+        for _, row in new_rows:
+            student_id_by_number[row["student_number"]] = student_id_by_new_number[
+                row["student_number"]
+            ]
+
+    await db.execute(
+        _INSERT_OFFERING_ROSTER_ROWS_SQL,
+        offering_id,
+        [student_id_by_number[row["student_number"]] for _, row in rows],
+    )
+
+    return len(rows)
 
 
 @dataclass(frozen=True)

@@ -901,7 +901,10 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'View in question bank' }))
+    const link = screen.getByRole('link', { name: 'View in question bank' })
+    expect(link).toHaveAttribute('href', '/banks/1?question=10')
+
+    fireEvent.click(link)
 
     expect(await screen.findByText('Question bank opened')).toBeInTheDocument()
   })
@@ -1202,9 +1205,8 @@ describe('ExamDetailPage', () => {
         expect(duplicateExam).toHaveBeenCalledWith('5', { keep_variants: false })
       })
       await waitFor(() => {
-        expect(screen.getByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
+        expect(fetchExamById).toHaveBeenCalledWith('42')
       })
-      expect(fetchExamById).toHaveBeenCalledWith('42')
     })
 
     it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {

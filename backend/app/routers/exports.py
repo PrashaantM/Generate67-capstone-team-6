@@ -19,6 +19,7 @@ from docx import Document
 from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -413,7 +414,10 @@ async def export_variant_pdf(
     user_id = int(current_user["sub"])
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
-    pdf_bytes = _build_pdf(meta, questions)
+    # _build_pdf is synchronous, CPU-bound reportlab rendering — running it
+    # directly here would block the event loop (and every other concurrent
+    # request on this worker process) for the duration of the render.
+    pdf_bytes = await run_in_threadpool(_build_pdf, meta, questions)
     filename = f"exam_{exam_id}_variant_{meta['display_label']}_instructor_key.pdf"
 
     return StreamingResponse(
@@ -434,7 +438,9 @@ async def export_variant_docx(
     user_id = int(current_user["sub"])
     meta, questions = await _load_variant_data(db, exam_id, variant_id, user_id)
 
-    docx_bytes = _build_docx(meta, questions)
+    # Same reasoning as _build_pdf above: synchronous python-docx rendering
+    # must not run directly on the event loop.
+    docx_bytes = await run_in_threadpool(_build_docx, meta, questions)
     filename = f"exam_{exam_id}_variant_{meta['display_label']}_instructor_key.docx"
 
     return StreamingResponse(
@@ -454,7 +460,10 @@ async def export_original_exam_pdf(
     user_id = int(current_user["sub"])
     meta, questions = await _load_original_exam_data(db, exam_id, user_id)
 
-    pdf_bytes = _build_pdf(meta, questions)
+    # _build_pdf is synchronous, CPU-bound reportlab rendering — running it
+    # directly here would block the event loop (and every other concurrent
+    # request on this worker process) for the duration of the render.
+    pdf_bytes = await run_in_threadpool(_build_pdf, meta, questions)
     filename = f"exam_{exam_id}_original_instructor_key.pdf"
 
     return StreamingResponse(
@@ -474,7 +483,9 @@ async def export_original_exam_docx(
     user_id = int(current_user["sub"])
     meta, questions = await _load_original_exam_data(db, exam_id, user_id)
 
-    docx_bytes = _build_docx(meta, questions)
+    # Same reasoning as _build_pdf above: synchronous python-docx rendering
+    # must not run directly on the event loop.
+    docx_bytes = await run_in_threadpool(_build_docx, meta, questions)
     filename = f"exam_{exam_id}_original_instructor_key.docx"
 
     return StreamingResponse(

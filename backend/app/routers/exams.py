@@ -23,40 +23,22 @@ from app.schemas.variants import (
     GenerateVariantsResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
+    VariantGenerationJobQueued,
+    VariantGenerationJobStatus,
     VariantResponse,
 )
+from app.services.exam_history_lock import lock_exam_history
 from app.services.variant_generation import (
-    ExamNotFinalizedError,
-    NoExamQuestionsError,
     VariantRegenerationBlockedError,
-    generate_variants_for_exam,
+    ensure_variants_can_be_replaced,
 )
 from app.services.variant_labels import attach_sequential_version_numbers, fetch_variant_version_map
 from app.services.audit_log import write_audit_log
 from app.services.course_access import record_ta_access
+from app.services.exam_access import EXAM_OWNER_SELECT
+from app.services.exam_access import require_owned_exam as _require_owned_exam_access
 
 router = APIRouter(prefix="/exams", tags=["exams"])
-
-_EXAM_OWNER_SELECT = """
-    SELECT
-        e.exam_id,
-        e.offering_id,
-        e.created_by_user_id,
-        e.exam_title,
-        e.exam_date,
-        e.instructions,
-        e.total_marks,
-        e.status,
-        e.previous_status,
-        e.created_at,
-        co.status AS offering_status,
-        c.status AS course_status
-    FROM exam e
-    JOIN course_offering co ON co.offering_id = e.offering_id
-    JOIN course c ON c.course_id = co.course_id
-    WHERE e.exam_id = $1
-      AND user_can_access_course(c.course_id, $2)
-"""
 
 _VARIANT_SELECT = """
     SELECT
@@ -185,18 +167,14 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     Fetch an exam, requiring the current instructor can access its course
     (UR2.20: owner or course_member) rather than requiring they created the
     exam itself — exams are shared collaboration territory like the rest of
-    the course.
+    the course. Thin wrapper so the ~15 call sites in this file don't need
+    to change — see app.services.exam_access for the shared implementation
+    (also used by exam_questions.py and variant_assignments.py).
     """
-    row = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-    return dict(row)
+    return await _require_owned_exam_access(db, exam_id, current_user)
 
 
-_EXAM_READ_SELECT = _EXAM_OWNER_SELECT.replace(
+_EXAM_READ_SELECT = EXAM_OWNER_SELECT.replace(
     "user_can_access_course(c.course_id, $2)",
     "user_can_access_offering(e.offering_id, $2, 'exams')",
 )
@@ -208,9 +186,6 @@ async def _require_exam_read_access(db, exam_id: int, current_user: dict) -> dic
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found")
     return dict(row)
-
-
-_EXAM_OWNER_SELECT_FOR_UPDATE = _EXAM_OWNER_SELECT + " FOR UPDATE OF e"
 
 
 async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> dict:
@@ -225,13 +200,7 @@ async def _require_owned_exam_locked(db, exam_id: int, current_user: dict) -> di
     archive. See `lock_exam_history` for the same pattern applied to
     variant history mutations.
     """
-    row = await db.fetchrow(_EXAM_OWNER_SELECT_FOR_UPDATE, exam_id, int(current_user["sub"]))
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-    return dict(row)
+    return await _require_owned_exam_access(db, exam_id, current_user, lock=True)
 
 
 def _ensure_exam_course_is_active(exam_row: dict) -> None:
@@ -300,21 +269,6 @@ _TITLE_UNIQUE_CONSTRAINT = "exam_title_unique_per_offering"
 
 def _is_title_conflict(exc: asyncpg.UniqueViolationError) -> bool:
     return getattr(exc, "constraint_name", None) == _TITLE_UNIQUE_CONSTRAINT
-
-
-def _variants_response(
-    exam_id: int,
-    count: int,
-    strategy: str,
-    variants: list[VariantResponse],
-):
-    payload = {
-        "exam_id": exam_id,
-        "count": count,
-        "strategy": strategy,
-        "variants": variants,
-    }
-    return payload
 
 
 def _validate_exam_date_not_before_tomorrow(exam_date: date | None) -> None:
@@ -1425,10 +1379,106 @@ async def duplicate_exam(
     return dict(row)
 
 
+_ACTIVE_VARIANT_GENERATION_JOB_STATUSES = ["queued", "processing"]
+
+
+async def _enqueue_variant_generation_job(
+    db,
+    exam_id: int,
+    user_id: int,
+    payload: GenerateVariantsRequest,
+    *,
+    replace_existing: bool,
+) -> VariantGenerationJobQueued:
+    """
+    Enqueues a generate/regenerate job, or hands back an already-active one
+    for this exam instead of enqueueing a duplicate.
+
+    The frontend's poll for a job gives up client-side after a few minutes
+    (see ExamVariantPanel.jsx's JOB_POLL_TIMEOUT_MS) without cancelling the
+    still-running server-side job, and its timeout message invites the user
+    to "try again" -- which calls this same endpoint a second time. Without
+    a check here, that retry (or any other double-submit: a second tab, a
+    double click before the button disables) would queue a second job for
+    the same exam, and the worker would race the two, persisting two
+    independent sets of variants instead of one.
+    """
+    async with db.transaction():
+        # Serialize against a concurrent enqueue for the same exam (same
+        # lock generate/regenerate/result-upload/variant-assignment already
+        # share for exam-history changes) so two near-simultaneous requests
+        # can't both see "no active job" and both insert.
+        await lock_exam_history(db, exam_id)
+
+        existing_job = await db.fetchrow(
+            """
+            SELECT job_id, status, replace_existing
+            FROM variant_generation_job
+            WHERE exam_id = $1
+              AND status = ANY($2::text[])
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            exam_id,
+            _ACTIVE_VARIANT_GENERATION_JOB_STATUSES,
+        )
+        if existing_job is not None:
+            # A queued/processing job is only safe to hand back as "your
+            # request" if it's doing the same kind of work. `replace_existing`
+            # isn't just another payload field -- it changes what the worker
+            # does (wipe-and-replace vs. first-time generate; see
+            # worker/worker_app/tasks.py:generate_exam_variants). Reusing a
+            # generate job for a regenerate request (or vice versa) would
+            # report success for an operation that was never actually queued.
+            if existing_job["replace_existing"] == replace_existing:
+                return VariantGenerationJobQueued(
+                    job_id=existing_job["job_id"],
+                    status=existing_job["status"],
+                )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "An active variant-generation job for this exam is "
+                    "already "
+                    + (
+                        "replacing existing variants"
+                        if existing_job["replace_existing"]
+                        else "generating variants"
+                    )
+                    + " (job_id="
+                    + str(existing_job["job_id"])
+                    + "). Wait for it to finish before requesting a "
+                    + ("replace" if replace_existing else "generate")
+                    + "."
+                ),
+            )
+
+        job_id = await db.fetchval(
+            """
+            INSERT INTO variant_generation_job (
+                exam_id,
+                requested_by_user_id,
+                count,
+                strategy,
+                replace_existing,
+                status
+            )
+            VALUES ($1, $2, $3, $4, $5, 'queued')
+            RETURNING job_id
+            """,
+            exam_id,
+            user_id,
+            payload.count,
+            payload.strategy,
+            replace_existing,
+        )
+        return VariantGenerationJobQueued(job_id=job_id, status="queued")
+
+
 @router.post(
     "/{exam_id}/generate-variants",
-    response_model=GenerateVariantsResponse,
-    status_code=status.HTTP_201_CREATED,
+    response_model=VariantGenerationJobQueued,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def generate_exam_variants(
     exam_id: int,
@@ -1437,41 +1487,67 @@ async def generate_exam_variants(
     current_user: dict = Depends(require_instructor),
 ):
     """
-    Generate randomized exam variants (FR13.1–FR13.5).
+    Enqueue randomized exam variant generation (FR13.1–FR13.5).
 
-    Persists rows to exam_variant, variant_question, and variant_answer_option.
+    The actual work — fetching questions, building permutations, and
+    persisting rows to exam_variant, variant_question, and
+    variant_answer_option — happens asynchronously in the worker (see
+    worker/worker_app/tasks.py: generate_exam_variants). This handler only performs
+    cheap synchronous validation and queues a job; poll
+    GET /{exam_id}/generate-variants/jobs/{job_id} for the result.
     """
     exam = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(exam)
-    user_id = int(current_user["sub"])
-    try:
-        variants = await generate_variants_for_exam(
-            db,
-            exam_id,
-            payload.count,
-            payload.strategy,
-            user_id=user_id,
+    if exam["status"] != "finalized":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Variants can only be generated for finalized exams",
         )
-    except ExamNotFinalizedError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except NoExamQuestionsError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    user_id = int(current_user["sub"])
 
-    await write_audit_log(
-        db,
-        action="exam.variants.generate",
-        success=True,
-        actor_user_id=user_id,
-        target_type="exam",
-        target_id=exam_id,
-        target_label=exam["exam_title"],
-        details=f"count={len(variants)}; strategy={payload.strategy}",
+    return await _enqueue_variant_generation_job(
+        db, exam_id, user_id, payload, replace_existing=False
     )
 
-    return GenerateVariantsResponse(
-        **_variants_response(exam_id, payload.count, payload.strategy, variants)
+
+@router.get(
+    "/{exam_id}/generate-variants/jobs/{job_id}",
+    response_model=VariantGenerationJobStatus,
+)
+async def get_variant_generation_job(
+    exam_id: int,
+    job_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """Poll the status/result of a queued generate/regenerate variants job."""
+    await _require_owned_exam(db, exam_id, current_user)
+
+    row = await db.fetchrow(
+        """
+        SELECT job_id, exam_id, status, result, error_message
+        FROM variant_generation_job
+        WHERE job_id = $1 AND exam_id = $2
+        """,
+        job_id,
+        exam_id,
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+
+    result = None
+    raw_result = row["result"]
+    if raw_result is not None:
+        result = GenerateVariantsResponse(
+            **(json.loads(raw_result) if isinstance(raw_result, str) else raw_result)
+        )
+
+    return VariantGenerationJobStatus(
+        job_id=row["job_id"],
+        exam_id=row["exam_id"],
+        status=row["status"],
+        result=result,
+        error_message=row["error_message"],
     )
 
 
@@ -1694,7 +1770,8 @@ async def get_variant_answer_key(
 
 @router.patch(
     "/{exam_id}/variants",
-    response_model=GenerateVariantsResponse,
+    response_model=VariantGenerationJobQueued,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def regenerate_exam_variants(
     exam_id: int,
@@ -1702,57 +1779,34 @@ async def regenerate_exam_variants(
     db=Depends(get_db),
     current_user: dict = Depends(require_instructor),
 ):
-    """Replace existing variants only when no historical references exist."""
+    """
+    Enqueue replacement of existing variants (blocked when historical
+    references — variant assignments or uploaded results — exist).
+
+    Like `generate_exam_variants`, the actual replacement happens
+    asynchronously in the worker; this only performs the cheap synchronous
+    checks (finalized status, no blocking history) that give immediate
+    feedback, then queues a job. The worker re-checks the blocking-history
+    condition itself as a defense against races.
+    """
     exam = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(exam)
-    user_id = int(current_user["sub"])
+    if exam["status"] != "finalized":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Variants can only be generated for finalized exams",
+        )
 
     try:
-        variants = await generate_variants_for_exam(
-            db,
-            exam_id,
-            payload.count,
-            payload.strategy,
-            replace_existing=True,
-            user_id=user_id,
-        )
-    except ExamNotFinalizedError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-    except NoExamQuestionsError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+        await ensure_variants_can_be_replaced(db, exam_id)
     except VariantRegenerationBlockedError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
 
-    await write_audit_log(
-        db,
-        action="exam.variants.regenerate",
-        success=True,
-        actor_user_id=user_id,
-        target_type="exam",
-        target_id=exam_id,
-        target_label=exam["exam_title"],
-        details=f"count={len(variants)}; strategy={payload.strategy}",
-    )
+    user_id = int(current_user["sub"])
 
-    return GenerateVariantsResponse(
-        **_variants_response(
-            exam_id,
-            payload.count,
-            payload.strategy,
-            variants,
-        )
+    return await _enqueue_variant_generation_job(
+        db, exam_id, user_id, payload, replace_existing=True
     )

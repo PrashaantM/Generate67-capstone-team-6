@@ -141,10 +141,18 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL:       ${DATABASE_URL}
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
       ENVIRONMENT:        ${ENVIRONMENT}
     volumes:
       - ./worker:/app
+      # The worker's own package now lives at ./worker/worker_app (mounted
+      # above as /app/worker_app) specifically so it doesn't collide with
+      # this mount: the backend's "app" package needs to be importable as
+      # literally `app` for its own internal absolute imports
+      # (e.g. `from app.services...`) to resolve, both here and in the
+      # backend container itself. Read-only: the worker only calls into
+      # backend services (variant generation, audit log), it never edits them.
+      - ./backend/app:/app/app:ro
     networks:
       - mcq_network
     depends_on:

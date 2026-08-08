@@ -12,7 +12,7 @@ This router handles:
 
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
@@ -240,6 +240,8 @@ async def create_course(
 
 @router.get("", response_model=list[CourseResponse])
 async def list_courses(
+    limit: int | None = Query(default=None, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
@@ -248,7 +250,9 @@ async def list_courses(
     owner, or as a co-instructor added via UR2.20 course collaboration.
 
     Archived courses are included because historical course data should stay
-    visible for future comparison and record keeping.
+    visible for future comparison and record keeping. Pagination is opt-in
+    (same pattern as exams.py::list_exams) so existing callers keep
+    receiving the full array unless they explicitly provide `limit`.
     """
     user_id = get_current_user_id(current_user)
 
@@ -264,8 +268,12 @@ async def list_courses(
         FROM course
         WHERE user_can_access_course(course_id, $1)
         ORDER BY course_code ASC, course_name ASC
+        LIMIT COALESCE($2::int, 2147483647)
+        OFFSET $3::int
         """,
         user_id,
+        limit,
+        offset,
     )
 
     await record_ta_access(

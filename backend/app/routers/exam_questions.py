@@ -32,6 +32,7 @@ from app.schemas.exam_questions import (
 )
 from app.services import question_labels
 from app.services.audit_log import write_audit_log
+from app.services.exam_access import require_owned_exam
 from app.services.exam_auto_generation import (
     DIFFICULTY_LEVELS,
     ExistingNonMandatoryQuestionsError,
@@ -53,21 +54,6 @@ from app.schemas.exam_presets import ParameterChangeResponse
 router = APIRouter(prefix="/exams", tags=["exam-questions"])
 
 
-_EXAM_OWNER_SELECT = """
-    SELECT
-        e.exam_id,
-        e.offering_id,
-        e.created_by_user_id,
-        e.status,
-        c.course_id
-    FROM exam e
-    JOIN course_offering co ON co.offering_id = e.offering_id
-    JOIN course c ON c.course_id = co.course_id
-    WHERE e.exam_id = $1
-      AND user_can_access_course(c.course_id, $2)
-"""
-
-
 async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
     """
     Return an exam only when it exists and the current instructor can access
@@ -76,16 +62,12 @@ async def _require_owned_exam(db, exam_id: int, current_user: dict) -> dict:
 
     Feature 11 should not reveal whether another instructor's exam exists, so
     missing exams and inaccessible exams both end up as 404 responses.
+
+    Thin wrapper so the ~20 call sites in this file don't need to change —
+    see app.services.exam_access for the shared implementation (also used
+    by exams.py and variant_assignments.py).
     """
-    exam = await db.fetchrow(_EXAM_OWNER_SELECT, exam_id, int(current_user["sub"]))
-
-    if not exam:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Exam not found",
-        )
-
-    return dict(exam)
+    return await require_owned_exam(db, exam_id, current_user)
 
 
 
