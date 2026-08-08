@@ -32,9 +32,7 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
-import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
 import ColumnResizer from '../components/common/ColumnResizer'
-import useExamCompletion from '../hooks/useExamCompletion'
 import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
@@ -117,11 +115,11 @@ function validateCourseCode(value) {
   return { normalized: `${subject.toUpperCase()}${number}` }
 }
 
-// Once a finalized exam's date matches "today" it's flagged Ongoing and
+// Once a ready exam's date matches "today" it's flagged Ongoing and
 // pinned to the top of the list (see CourseExamCards). The pin itself is
 // purely cosmetic (sort order only, never sent to the backend) but needs to
 // persist so the card stays pinned after the ongoing day passes or the exam
-// is completed — a small localStorage cache is enough for that.
+// reaches analytics_available — a small localStorage cache is enough for that.
 function loadExamPinned() {
   try {
     const raw = window.localStorage.getItem(EXAM_PINNED_STORAGE_KEY)
@@ -183,7 +181,6 @@ export default function CoursesDashboard() {
   const { user, role } = useAuth()
   const isTa = role === 'ta'
   const notify = useNotify()
-  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -1026,9 +1023,9 @@ export default function CoursesDashboard() {
     })
   }
 
-  // Called by CourseExamCards the first time a finalized exam's date
+  // Called by CourseExamCards the first time a ready exam's date
   // matches today, so it stays pinned to the top even after the ongoing day
-  // passes or the exam is later completed.
+  // passes or the exam later reaches analytics_available.
   function handlePinExam(examId) {
     setExamPinned((current) => {
       if (current[examId]) return current
@@ -1036,22 +1033,6 @@ export default function CoursesDashboard() {
       saveExamPinned(next)
       return next
     })
-  }
-
-  // "Mark Complete" is the same backend action as "Exam Complete" on Manage
-  // Exams (PATCH status: 'completed', gated on having a generated variant) —
-  // shared via useExamCompletion so the two entry points can't drift.
-  async function handleMarkExamComplete(exam) {
-    try {
-      const updated = await completeExam(exam)
-      if (!updated) return
-      setCourseExams((current) =>
-        current.map((item) => (item.exam_id === exam.exam_id ? { ...item, ...updated } : item))
-      )
-      notify.success('Exam marked complete.')
-    } catch (err) {
-      notify.error(getBackendErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
-    }
   }
 
   function handleOpenExam(exam) {
@@ -1718,7 +1699,6 @@ export default function CoursesDashboard() {
                   performanceMap={performanceMap}
                   pinnedIds={examPinned}
                   onPinExam={isTa ? undefined : handlePinExam}
-                  onMarkComplete={isTa ? undefined : handleMarkExamComplete}
                   onOpenExam={handleOpenExam}
                   order={examOrder[selectedCourseId] || []}
                   onReorder={isTa ? undefined : handleReorderExams}
@@ -1842,12 +1822,6 @@ export default function CoursesDashboard() {
           onSubmit={handleSaveOffering}
         />
       )}
-
-      <ExamCompletionBlockedModal
-        exam={completionBlockedExam}
-        onClose={closeCompletionBlocked}
-        onOpenExam={(examId) => navigate(`/exams/${examId}`)}
-      />
     </div>
   )
 }

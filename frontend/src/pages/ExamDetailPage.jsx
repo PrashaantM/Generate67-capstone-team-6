@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   bulkAttachExamQuestions,
   deleteExam,
@@ -18,7 +18,6 @@ import IconButton, { ICONS } from '../components/common/IconButton'
 import Modal from '../components/common/Modal'
 import PopoverCard from '../components/common/PopoverCard'
 import StatusBadge from '../components/common/StatusBadge'
-import ExamCompletionBlockedModal from '../components/exams/ExamCompletionBlockedModal'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamOriginalExportPanel from '../components/exams/ExamOriginalExportPanel'
 import ExamParametersPanel from '../components/exams/ExamParametersPanel'
@@ -28,7 +27,6 @@ import FinalizeExamModal from '../components/exams/FinalizeExamModal'
 import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
-import useExamCompletion from '../hooks/useExamCompletion'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
 import { validateDisplayName } from '../utils/nameValidation'
@@ -69,6 +67,7 @@ function sortByExamQuestionId (questions) {
 export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { role } = useAuth() || {}
   const canManageExam = role !== 'ta'
 
@@ -83,6 +82,7 @@ export default function ExamDetailPage () {
   const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
+  const [savingInstructions, setSavingInstructions] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
   const [totalMarksSyncError, setTotalMarksSyncError] = useState('')
@@ -105,14 +105,13 @@ export default function ExamDetailPage () {
   const [showFinalizePreview, setShowFinalizePreview] = useState(false)
   const [finalizeAcknowledged, setFinalizeAcknowledged] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
-  // Busy flag shared by the header row's Duplicate/Archive/Complete Exam
-  // actions -- they're mutually exclusive, one-at-a-time actions, same as
-  // Manage Exams' shared `saving` flag for its Actions column.
+  // Busy flag shared by the header row's Duplicate/Archive actions -- they're
+  // mutually exclusive, one-at-a-time actions, same as Manage Exams' shared
+  // `saving` flag for its Actions column.
   const [examActionBusy, setExamActionBusy] = useState(false)
   const [showDuplicateVariantsDialog, setShowDuplicateVariantsDialog] = useState(false)
   const [showExportPopover, setShowExportPopover] = useState(false)
   const exportButtonRef = useRef(null)
-  const { completeExam, completionBlockedExam, closeCompletionBlocked } = useExamCompletion()
   // Bumped whenever a question bank is linked/unlinked so ExamParametersPanel
   // (which only refetches pool-availability capacity when attachedQuestions
   // changes) knows to refresh too -- linking a bank changes capacity without
@@ -198,12 +197,21 @@ export default function ExamDetailPage () {
     setPoolsVersion(0)
   }, [examId])
 
+  // Runs after the reset effect above (which clears `success` on every
+  // examId change, including this one) so the banner isn't wiped the moment
+  // it's set. The state flag is cleared via replace so refreshing or
+  // navigating back to this URL doesn't re-show it.
+  useEffect(() => {
+    if (!location.state?.duplicated) return
+    setSuccess('Exam duplicated successfully!')
+    navigate(location.pathname, { replace: true, state: {} })
+  }, [location, navigate])
+
   const handlePoolsChanged = useCallback(() => setPoolsVersion(current => current + 1), [])
 
   // ExamVariantPanel generates variants entirely in its own local state --
-  // without this, exam.variant_count here stays stale at 0 after generating
-  // one, so the Complete Exam button re-blocks with "generate a variant
-  // first" even though a variant now exists.
+  // without this, exam.variant_count here would stay stale at 0 after
+  // generating one.
   const handleVariantCountChange = useCallback((count) => {
     setExam(current => (current ? { ...current, variant_count: count } : current))
   }, [])
@@ -261,7 +269,7 @@ export default function ExamDetailPage () {
     const hasMatchingTotalMarks = hasQuestions && Math.abs(totalMarks - targetTotalMarks) < 0.005
 
     return [
-      { key: 'questions', label: 'Select at least one question.', met: hasQuestions },
+      { key: 'questions', label: 'Add at least 1 question to the exam.', met: hasQuestions },
       { key: 'marks', label: 'Use active questions with marks greater than zero.', met: hasValidQuestions },
       { key: 'order', label: 'Keep a complete question order starting at 1.', met: hasCompleteOrder },
       { key: 'total-marks', label: `Match assigned marks to the exam target (${targetTotalMarks}).`, met: hasMatchingTotalMarks },
@@ -320,6 +328,28 @@ export default function ExamDetailPage () {
       return false
     } finally {
       setSavingMetadata(false)
+    }
+  }
+
+  // Instructions stay editable on the exam's front page after it leaves
+  // draft (see the instructions-only carve-out in the backend's
+  // _validate_exam_update_lifecycle) -- a lighter-weight save than
+  // handleSaveMetadata since it never navigates away and only ever touches
+  // this one field.
+  async function handleSaveInstructions (nextInstructions) {
+    if (savingInstructions) return false
+    setSavingInstructions(true)
+    setError('')
+    try {
+      const response = await updateExam(examId, { instructions: nextInstructions || null })
+      setExam(current => ({ ...current, ...response.data }))
+      setForm(current => ({ ...current, instructions: response.data.instructions || '' }))
+      return true
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to save exam instructions.'))
+      return false
+    } finally {
+      setSavingInstructions(false)
     }
   }
 
@@ -438,7 +468,10 @@ export default function ExamDetailPage () {
       const renumbered = nextAttached.some((item, index) => item.question_number !== merged[index].question_number)
       if (renumbered) setDraftDirty(true)
       setAvailableQuestions(current => current.filter(item => item.question_id !== question.question_id))
-      setSuccess('Question added to the exam.')
+      // No top-of-page success banner here -- inserting/removing it on every
+      // single add reflowed the whole page around the panel the instructor
+      // was actively working in. The panel's own "Saved" status (rendered
+      // inline, no layout shift) already confirms the add went through.
       if (!hadUnsavedEdits) {
         await syncTotalMarksToQuestions(nextAttached)
       }
@@ -477,7 +510,8 @@ export default function ExamDetailPage () {
       if (renumbered) setDraftDirty(true)
       const addedIds = new Set(questionsToAdd.map(question => question.question_id))
       setAvailableQuestions(current => current.filter(item => !addedIds.has(item.question_id)))
-      setSuccess(`${questionsToAdd.length} question${questionsToAdd.length === 1 ? '' : 's'} added to the exam.`)
+      // See handleAddQuestion above for why this intentionally skips the
+      // top-of-page success banner.
       if (!hadUnsavedEdits) {
         await syncTotalMarksToQuestions(nextAttached)
       }
@@ -492,8 +526,6 @@ export default function ExamDetailPage () {
 
   async function handleRemoveQuestion (examQuestionId) {
     if (saving) return
-
-    if (!window.confirm('Remove this question from the exam draft?')) return
 
     // Capture before this removal's own setDraftDirty(true) below — this
     // reflects whether some OTHER attached question already had an unsaved
@@ -539,7 +571,6 @@ export default function ExamDetailPage () {
     if (saving || examQuestionIds.length === 0) return []
 
     const count = examQuestionIds.length
-    if (!window.confirm(`Remove ${count} question${count === 1 ? '' : 's'} from the exam draft?`)) return []
 
     // Same reasoning as handleRemoveQuestion above: capture before this
     // batch's own setDraftDirty(true) so a total-marks sync doesn't treat
@@ -640,6 +671,17 @@ export default function ExamDetailPage () {
     if (!draftDirty) return true
 
     const normalized = renumberQuestions(attachedQuestions)
+
+    // Nothing to reorder/save once every question has been removed --
+    // reorderExamQuestions requires at least one item, so calling it with
+    // an empty list would 422 forever (draftDirty never clears, so the
+    // autosave effect below just keeps retrying and re-showing the error).
+    if (normalized.length === 0) {
+      setDraftDirty(false)
+      setError('')
+      return true
+    }
+
     const invalidMarks = normalized.some(
       question => Number(question.marks) <= 0 || Number.isNaN(Number(question.marks))
     )
@@ -759,7 +801,12 @@ export default function ExamDetailPage () {
   }
 
   async function handleOpenFinalizePreview () {
-    if (saving || finalizing || !canFinalize) return
+    if (saving || finalizing) return
+    if (!canFinalize) {
+      const firstUnmet = finalizationRequirements.find(requirement => !requirement.met)
+      setError(firstUnmet ? firstUnmet.label : 'Complete the finalization requirements before marking this exam ready.')
+      return
+    }
     const saved = await handleSaveDraft()
     if (!saved) return
     setFinalizeAcknowledged(false)
@@ -780,7 +827,7 @@ export default function ExamDetailPage () {
     setSuccess('')
 
     try {
-      const response = await updateExam(examId, { status: 'finalized' })
+      const response = await updateExam(examId, { status: 'ready' })
       // Merge, don't replace: PATCH /exams/{id} responds with ExamResponse,
       // which — unlike the ExamDetailResponse this page loaded from GET —
       // has no course_id/course_name/offering_* fields. A wholesale replace
@@ -788,18 +835,17 @@ export default function ExamDetailPage () {
       setExam(current => ({ ...current, ...response.data }))
       setFinalizeAcknowledged(false)
       setShowFinalizePreview(false)
-      setSuccess('Exam finalized. Variant generation is now available.')
+      setSuccess('Exam marked as ready. Variant generation is now available.')
     } catch (err) {
-      setError(getErrorMessage(err, 'Unable to finalize this exam.'))
+      setError(getErrorMessage(err, 'Unable to mark this exam as ready.'))
     } finally {
       setFinalizing(false)
     }
   }
 
-  // Duplicate/Archive/Complete Exam below mirror the identically-named
-  // handlers on the Manage Exams list (ExamListView) so the two entry
-  // points can't drift -- same confirm copy, same keep/discard-variants
-  // gate, same completion guard.
+  // Duplicate/Archive below mirror the identically-named handlers on the
+  // Manage Exams list (ExamListView) so the two entry points can't drift --
+  // same confirm copy, same keep/discard-variants gate.
   async function runExamDuplicate (keepVariants) {
     if (examActionBusy) return
     setExamActionBusy(true)
@@ -808,7 +854,7 @@ export default function ExamDetailPage () {
 
     try {
       const response = await duplicateExam(examId, { keep_variants: keepVariants })
-      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
+      navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true, duplicated: true } })
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to duplicate this exam.'))
       setExamActionBusy(false)
@@ -816,7 +862,7 @@ export default function ExamDetailPage () {
   }
 
   function handleDuplicateClick () {
-    if (exam.status === 'completed' || exam.status === 'analytics_available') {
+    if (exam.status === 'ready' || exam.status === 'analytics_available') {
       setShowDuplicateVariantsDialog(true)
       return
     }
@@ -847,24 +893,6 @@ export default function ExamDetailPage () {
     }
   }
 
-  async function handleCompleteExamClick () {
-    if (examActionBusy) return
-    setExamActionBusy(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const updated = await completeExam(exam)
-      if (!updated) return
-      setExam(current => ({ ...current, ...updated }))
-      setSuccess('Exam marked complete.')
-    } catch (err) {
-      setError(getErrorMessage(err, 'Unable to mark this exam complete. Please try again.'))
-    } finally {
-      setExamActionBusy(false)
-    }
-  }
-
   /* ------------------------------ render ------------------------------ */
 
   if (loading) {
@@ -880,41 +908,6 @@ export default function ExamDetailPage () {
     exam.offering_section ? `Section ${exam.offering_section}` : null,
     exam.offering_term && exam.offering_year ? `${exam.offering_term} ${exam.offering_year}` : null,
   ].filter(Boolean).join(' · ')
-
-  // The rightmost header button cycles through the exam's lifecycle stages
-  // that aren't already covered by the Exam Variants tab row below (Finalize
-  // preview, useExamCompletion). Upload Results / View Analytics instead
-  // render as a second tab next to Export Variants, matching the two-tab
-  // layout used by draft/finalized exams -- see variantTabAction below.
-  let statusAction = null
-  let variantTabAction = null
-  if (isDraft) {
-    statusAction = {
-      icon: ICONS.finalize,
-      label: 'Finalize',
-      onClick: handleOpenFinalizePreview,
-      disabled: !canFinalize || saving || finalizing,
-    }
-  } else if (exam.status === 'finalized') {
-    statusAction = {
-      icon: ICONS.finalize,
-      label: 'Complete Exam',
-      onClick: handleCompleteExamClick,
-      disabled: examActionBusy,
-    }
-  } else if (exam.status === 'completed') {
-    variantTabAction = {
-      label: 'Upload Results',
-      onClick: () => navigate(`/exams/${examId}/results/upload`, {
-        state: { examTitle: exam.exam_title, uploadOrigin: 'exam-detail' },
-      }),
-    }
-  } else if (exam.status === 'analytics_available') {
-    variantTabAction = {
-      label: 'View Analytics',
-      onClick: () => navigate(`/exams/${examId}/analysis`),
-    }
-  }
 
   return (
     <div className={styles.page}>
@@ -961,26 +954,25 @@ export default function ExamDetailPage () {
                   in the Exam Variants section below instead. */}
               <ExamOriginalExportPanel examId={examId} />
             </PopoverCard>
-            {statusAction && (
-              <button
-                type="button"
-                className={styles.headerActionButton}
-                disabled={statusAction.disabled}
-                onClick={statusAction.onClick}
-              >
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={statusAction.icon} strokeLinecap="round" strokeLinejoin="round" /></svg>
-                {statusAction.label}
-              </button>
-            )}
             {isDraft && (
               <>
                 <button
                   type="button"
-                  className={styles.secondary}
+                  className={styles.headerDangerButton}
                   onClick={handleCancelDraft}
                   disabled={deletingDraft}
                 >
                   {deletingDraft ? 'Deleting...' : 'Delete Draft & Exit'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.headerReadyButton}
+                  onClick={handleOpenFinalizePreview}
+                  disabled={saving || finalizing}
+                  aria-disabled={!canFinalize}
+                  title={!canFinalize ? 'Complete the finalization requirements before marking this exam ready.' : undefined}
+                >
+                  Mark as ready
                 </button>
                 <button
                   type="button"
@@ -1030,8 +1022,11 @@ export default function ExamDetailPage () {
       <div className={styles.examOverviewRow}>
         <ExamMetadataForm
           form={form}
+          exam={exam}
           isDraft={canManageExam && isDraft}
+          canEditInstructions={canManageExam && exam.status !== 'archived'}
           savingMetadata={savingMetadata}
+          savingInstructions={savingInstructions}
           saving={saving}
           deletingDraft={deletingDraft}
           totalMarksJustSynced={totalMarksJustSynced}
@@ -1044,6 +1039,7 @@ export default function ExamDetailPage () {
           onSave={handleSaveExam}
           onCancel={handleCancelDraft}
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
+          onSaveInstructions={handleSaveInstructions}
           showActions={false}
         />
 
@@ -1070,7 +1066,6 @@ export default function ExamDetailPage () {
           draftDirty={draftDirty}
           targetTotalMarks={targetTotalMarks}
           totalMarks={totalMarks}
-          finalizationRequirements={finalizationRequirements}
           canFinalize={canFinalize}
           onAddQuestion={handleAddQuestion}
           onAddSelectedQuestions={handleAddSelectedQuestions}
@@ -1094,9 +1089,10 @@ export default function ExamDetailPage () {
         <section className={styles.panel}>
           <ExamVariantPanel
             examId={examId}
+            exam={exam}
+            examTitle={exam.exam_title}
             examStatus={exam.status}
             readOnly={!canManageExam}
-            tabAction={canManageExam ? variantTabAction : null}
             onVariantCountChange={handleVariantCountChange}
           />
         </section>
@@ -1105,6 +1101,7 @@ export default function ExamDetailPage () {
       {showFinalizePreview && (
         <FinalizeExamModal
           open={showFinalizePreview}
+          exam={exam}
           attachedQuestions={attachedQuestions.filter(isIncludedQuestion)}
           totalMarks={totalMarks}
           targetTotalMarks={targetTotalMarks}
@@ -1115,12 +1112,6 @@ export default function ExamDetailPage () {
           onAcknowledgeChange={setFinalizeAcknowledged}
         />
       )}
-
-      <ExamCompletionBlockedModal
-        exam={completionBlockedExam}
-        onClose={closeCompletionBlocked}
-        onOpenExam={(id) => navigate(`/exams/${id}`)}
-      />
 
       <Modal
         open={showDuplicateVariantsDialog}
@@ -1140,12 +1131,15 @@ export default function ExamDetailPage () {
           </>
         }
       >
-        <p>The duplicate is created as a new draft. Choose whether to carry over its generated exam variants.</p>
-        {exam.status === 'analytics_available' && (
-          <p className={styles.warning}>
-            Analytics and imported results will not carry over to the duplicate.
-          </p>
-        )}
+        <p>
+          This action creates a new draft copy of "{exam.exam_title}." The original exam and
+          its variants are unchanged.
+        </p>
+        <ul className={styles.duplicateVariantsList}>
+          <li><strong>Keep Variants:</strong> Copies the existing variants to the new draft.</li>
+          <li><strong>Discard Variants:</strong> Creates the draft without variants. Generate new ones when it's ready.</li>
+          <li>Analytics and imported results are not copied.</li>
+        </ul>
       </Modal>
     </div>
   )

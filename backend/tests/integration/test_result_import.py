@@ -3,10 +3,7 @@
 import uuid
 
 from tests.integration.conftest import auth_headers
-from tests.integration.test_variant_generation import (
-    _advance_exam_to_completed,
-    _generate_variants_and_wait,
-)
+from tests.integration.test_variant_generation import _generate_variants_and_wait
 
 
 def _create_result_exam(
@@ -99,7 +96,7 @@ def _create_result_exam(
     finalize_response = api_client.patch(
         f"/api/v1/exams/{exam_id}",
         headers=headers,
-        json={"status": "finalized"},
+        json={"status": "ready"},
     )
     assert finalize_response.status_code == 200, finalize_response.text
 
@@ -107,8 +104,6 @@ def _create_result_exam(
         api_client, headers, exam_id, {"count": 2, "strategy": "answers"}
     )
     assert variant_job["status"] == "completed", variant_job
-
-    _advance_exam_to_completed(api_client, headers, exam_id)
 
     return headers, exam_id, question_ids
 

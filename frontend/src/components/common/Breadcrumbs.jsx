@@ -23,7 +23,7 @@ export default function Breadcrumbs ({ items = [] }) {
         return (
           <React.Fragment key={`${item.label}-${index}`}>
             {!isLast && item.to ? (
-              <Link to={item.to} className={styles.breadcrumbBtn}>
+              <Link to={item.to} state={item.state} className={styles.breadcrumbBtn}>
                 {item.label}
               </Link>
             ) : !isLast && item.onClick ? (

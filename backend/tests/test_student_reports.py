@@ -1181,7 +1181,7 @@ async def _seed_multi_answer_candidate(db) -> dict:
     exam_id = await db.fetchval(
         """
         INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status)
-        VALUES ($1, $2, 'Multi-Answer Seed Exam', 1, 'finalized')
+        VALUES ($1, $2, 'Multi-Answer Seed Exam', 1, 'ready')
         RETURNING exam_id
         """,
         offering_id,

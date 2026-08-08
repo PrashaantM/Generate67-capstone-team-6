@@ -82,8 +82,8 @@ if ($AllCompletedExams) {
         param($listedExam)
         Invoke-RestMethod -Method Get -Uri "$($BaseUrl.TrimEnd('/'))/api/v1/exams/$($listedExam.exam_id)" -Headers $authHeaders
     }
-    $eligibleExams = @($exams | Where-Object { $_.status -in @('completed', 'analytics_available') })
-    Write-Output "Found $($eligibleExams.Count) completed/analytics-available exams."
+    $eligibleExams = @($exams | Where-Object { $_.status -in @('ready', 'analytics_available') })
+    Write-Output "Found $($eligibleExams.Count) ready/analytics-available exams."
     foreach ($exam in $eligibleExams) {
         try {
             & $resultsScript -ExamId ([int]$exam.exam_id) -BaseUrl $BaseUrl -Email $Email -Password $Password -OutputDirectory $OutputDirectory
@@ -101,10 +101,10 @@ if ($AllFinalizedExams) {
     Write-Output "Found $($exams.Count) accessible exams."
     Write-Output "Statuses: $(@($exams | ForEach-Object { $_.status } | Sort-Object -Unique) -join ', ')"
     $eligibleExams = @($exams | Where-Object {
-        $_.status -in @('finalized', 'completed', 'analytics_available') -and
+        $_.status -in @('ready', 'analytics_available') -and
         $_.status -ne 'archived'
     })
-    Write-Output "Found $($eligibleExams.Count) finalized-or-later exams."
+    Write-Output "Found $($eligibleExams.Count) ready-or-later exams."
     foreach ($exam in $eligibleExams) {
         try {
             & $resultsScript -ExamId ([int]$exam.exam_id) -BaseUrl $BaseUrl -Email $Email -Password $Password -OutputDirectory $OutputDirectory

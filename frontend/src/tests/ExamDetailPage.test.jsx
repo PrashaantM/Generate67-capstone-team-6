@@ -94,8 +94,7 @@ const DRAFT_EXAM = {
   offering_year: 2026,
 }
 
-const FINALIZED_EXAM = { ...DRAFT_EXAM, status: 'finalized', variant_count: 1 }
-const COMPLETED_EXAM = { ...DRAFT_EXAM, status: 'completed', variant_count: 1 }
+const READY_EXAM = { ...DRAFT_EXAM, status: 'ready', variant_count: 1 }
 const ANALYTICS_EXAM = { ...DRAFT_EXAM, status: 'analytics_available', variant_count: 1, can_view_analytics: true }
 
 const BANK = { bank_id: 1, bank_name: 'Question1' }
@@ -265,9 +264,6 @@ describe('ExamDetailPage', () => {
     fireEvent.change(screen.getByLabelText('Exam Title'), {
       target: { value: 'Midterm A Updated' },
     })
-    fireEvent.change(screen.getByLabelText('Instructions'), {
-      target: { value: 'Answer every question.' },
-    })
 
     const saveButton = screen.getByRole('button', { name: 'Save & Exit' })
     expect(saveButton).toBeEnabled()
@@ -276,10 +272,29 @@ describe('ExamDetailPage', () => {
     await waitFor(() => {
       expect(updateExam).toHaveBeenCalledWith('5', expect.objectContaining({
         exam_title: 'Midterm A Updated',
-        instructions: 'Answer every question.',
       }))
     })
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
+  })
+
+  it('edits instructions on a draft exam through the same front-page modal used on ready/analytics-available exams', async () => {
+    updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: 'Answer every question.' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    // No plain Instructions textarea on a draft any more -- same read-only
+    // front-page trigger as every other status.
+    expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
+    const textarea = await screen.findByLabelText('Instructions to Students')
+    fireEvent.change(textarea, { target: { value: 'Answer every question.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Answer every question.' })
+    })
   })
 
   it('lets the backend decide whether a draft title can be reused', async () => {
@@ -315,17 +330,37 @@ describe('ExamDetailPage', () => {
   })
 
   it('disables metadata editing once the exam is finalized', async () => {
-    fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
     expect(screen.getByLabelText('Exam Title')).toBeDisabled()
-    expect(screen.getByLabelText('Instructions')).toBeDisabled()
+    // Instructions is no longer an input once the exam leaves draft -- it's
+    // the read-only front-page preview, editable only through its own modal.
+    expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
     // Save & Exit / Delete Draft & Exit only apply to drafts -- a finalized
     // exam's header row doesn't render them, and the metadata panel no
     // longer duplicates them.
     expect(screen.queryByRole('button', { name: 'Save & Exit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete Draft & Exit' })).not.toBeInTheDocument()
+  })
+
+  it('edits instructions from the front-page modal on a ready exam', async () => {
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
+    updateExam.mockResolvedValueOnce({ data: { ...READY_EXAM, instructions: 'Updated instructions.' } })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
+
+    const textarea = await screen.findByLabelText('Instructions to Students')
+    fireEvent.change(textarea, { target: { value: 'Updated instructions.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+
+    await waitFor(() => {
+      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Updated instructions.' })
+    })
   })
 
   it('shows exactly one Delete Draft & Exit and one Save & Exit for a draft exam, in the top-right header row', async () => {
@@ -532,11 +567,12 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByText('2 selected')).not.toBeInTheDocument()
   })
 
-  it('does not show a success banner after removing a group of questions', async () => {
+  it('removes a multi-selected group of questions immediately, without a confirmation prompt, and shows no success banner', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
     })
-    vi.stubGlobal('confirm', vi.fn(() => true))
+    const confirmSpy = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirmSpy)
     renderPage()
 
     await screen.findByText('Attached question')
@@ -549,6 +585,8 @@ describe('ExamDetailPage', () => {
     // per-row "Remove" icon button, so it's the first match.
     const [bulkRemoveButton] = screen.getAllByRole('button', { name: 'Remove' })
     fireEvent.click(bulkRemoveButton)
+
+    expect(confirmSpy).not.toHaveBeenCalled()
 
     await waitFor(() => {
       expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
@@ -863,21 +901,22 @@ describe('ExamDetailPage', () => {
     expect(updateExam).not.toHaveBeenCalled()
   })
 
-  it('resets transient UI state (success banner) when navigating to a different exam', async () => {
+  it('resets transient UI state (error banner) when navigating to a different exam', async () => {
     fetchExamById.mockImplementation(examId => Promise.resolve({
       data: examId === '6' ? { ...DRAFT_EXAM, exam_id: 6, exam_title: 'Second Exam' } : DRAFT_EXAM,
     }))
 
     renderWithExamSwitcher()
 
-    const addButton = await screen.findByRole('button', { name: 'Add Available question' })
-    fireEvent.click(addButton)
-    expect(await screen.findByText('Question added to the exam.')).toBeInTheDocument()
+    const titleInput = await screen.findByLabelText('Exam Title')
+    fireEvent.change(titleInput, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
+    expect(await screen.findByText('Exam title is required.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Go to exam 6' }))
 
     expect(await screen.findByRole('heading', { name: 'Second Exam Details' })).toBeInTheDocument()
-    expect(screen.queryByText('Question added to the exam.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Exam title is required.')).not.toBeInTheDocument()
   })
 
   it('does not leak the previous course\'s selected bank when navigating to an exam in a different course', async () => {
@@ -922,7 +961,7 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Question bank opened')).toBeInTheDocument()
   })
 
-  it('asks for confirmation before removing an attached question, and removes it once confirmed', async () => {
+  it('removes an attached question immediately when Remove is clicked, without a confirmation prompt', async () => {
     const confirmSpy = vi.fn(() => true)
     vi.stubGlobal('confirm', confirmSpy)
     renderPage()
@@ -930,25 +969,13 @@ describe('ExamDetailPage', () => {
     await screen.findByText('Attached question')
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(confirmSpy).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(deleteExamQuestion).toHaveBeenCalledWith('5', 900)
     })
     // No success banner at the top of the page for a removal -- unlike
     // adding a question, which still shows one.
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  })
-
-  it('does not remove the question if the confirmation prompt is declined', async () => {
-    const confirmSpy = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirmSpy)
-    renderPage()
-
-    await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-
-    expect(confirmSpy).toHaveBeenCalled()
-    expect(deleteExamQuestion).not.toHaveBeenCalled()
   })
 
   it('keeps an unsaved mark edit on another question after removing a question', async () => {
@@ -1109,15 +1136,15 @@ describe('ExamDetailPage', () => {
     })
   })
 
-  it('requires acknowledgement before finalizing from the preview modal', async () => {
-    updateExam.mockResolvedValue({ data: FINALIZED_EXAM })
+  it('requires acknowledgement before marking ready from the preview modal', async () => {
+    updateExam.mockResolvedValue({ data: READY_EXAM })
     renderPage()
 
     await screen.findByText('Attached question')
 
-    const finalizeButton = screen.getByRole('button', { name: 'Finalize' })
-    expect(finalizeButton).toBeEnabled()
-    fireEvent.click(finalizeButton)
+    const readyButton = screen.getByRole('button', { name: 'Mark as ready' })
+    expect(readyButton).toBeEnabled()
+    fireEvent.click(readyButton)
 
     const dialog = await screen.findByRole('dialog')
     const confirmButton = within(dialog).getByRole('button', { name: 'Finalize Exam' })
@@ -1131,11 +1158,47 @@ describe('ExamDetailPage', () => {
     fireEvent.click(confirmButton)
 
     await waitFor(() => {
-      expect(updateExam).toHaveBeenCalledWith('5', { status: 'finalized' })
+      expect(updateExam).toHaveBeenCalledWith('5', { status: 'ready' })
     })
   })
 
-  it('keeps the Course Details breadcrumb link valid after finalizing, even though PATCH /exams/{id} omits course_id/offering fields', async () => {
+  it('explains why Mark as ready is blocked when clicked with no questions attached, instead of doing nothing', async () => {
+    fetchExamQuestions.mockResolvedValue({ data: [] })
+    fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+    renderPage()
+
+    const readyButton = await screen.findByRole('button', { name: 'Mark as ready' })
+    expect(readyButton).toBeEnabled()
+    expect(readyButton).toHaveAttribute('aria-disabled', 'true')
+
+    fireEvent.click(readyButton)
+
+    expect(await screen.findByText('Add at least 1 question to the exam.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('does not retry saving (or show a validation error) once the last attached question is removed from a draft', async () => {
+    renderPage()
+    await screen.findByText('Attached question')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    // The removed question reappears in Available Questions (still "Attached
+    // question" as text, just relocated) -- deleteExamQuestion actually
+    // firing is what confirms the removal itself went through.
+    await waitFor(() => expect(deleteExamQuestion).toHaveBeenCalled())
+
+    // The old bug retried a save every ~800ms forever (each attempt 422ing
+    // on an empty questions list), flashing a validation error on and off.
+    // Give it a couple of debounce cycles' worth of time and confirm it
+    // never fires.
+    await new Promise((resolve) => setTimeout(resolve, 1800))
+    expect(reorderExamQuestions).not.toHaveBeenCalled()
+    expect(screen.queryByText(/List should have at least 1 item/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps the Course Details breadcrumb link valid after marking ready, even though PATCH /exams/{id} omits course_id/offering fields', async () => {
     // Mirrors the real backend: PATCH responds with the narrower ExamResponse
     // schema (no course_id/course_name/offering_*), unlike the GET response
     // this page loaded from. A prior bug replaced local exam state wholesale
@@ -1149,14 +1212,14 @@ describe('ExamDetailPage', () => {
         exam_date: '2030-01-15',
         instructions: null,
         total_marks: 1,
-        status: 'finalized',
+        status: 'ready',
         created_at: '2026-06-01T00:00:00Z',
       },
     })
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'Finalize' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as ready' }))
 
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('checkbox', {
@@ -1164,33 +1227,33 @@ describe('ExamDetailPage', () => {
     }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Finalize Exam' }))
 
-    await screen.findByText('Exam finalized. Variant generation is now available.')
+    await screen.findByText('Exam marked as ready. Variant generation is now available.')
 
     const breadcrumbLink = screen.getByRole('link', { name: 'Back to Course Details' })
     expect(breadcrumbLink).toHaveAttribute('href', '/?course=3')
   })
 
-  it('locks question editing and shows the variant panel once finalized', async () => {
-    fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
+  it('locks question editing and shows the variant panel once ready', async () => {
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
     renderPage()
 
     expect(await screen.findByRole('button', { name: 'Exam Variants' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Select Your Questions' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('tab', { name: 'Generate Variants' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeEnabled()
   })
 
   describe('header action row', () => {
-    it('shows Duplicate, Archive, Export, and Finalize for a draft exam', async () => {
+    it('shows Duplicate, Archive, Export, and Mark as ready for a draft exam', async () => {
       renderPage()
 
       await screen.findByRole('heading', { name: 'Midterm A Details' })
       expect(screen.getByRole('button', { name: 'Duplicate' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Export Exam' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Finalize' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Mark as ready' })).toBeInTheDocument()
     })
 
-    it.each(['draft', 'finalized', 'completed', 'analytics_available'])(
+    it.each(['draft', 'ready', 'analytics_available'])(
       'Export Exam opens an inline popover to download the original exam, without navigating, on a %s exam',
       async (status) => {
         fetchExamById.mockResolvedValue({ data: { ...DRAFT_EXAM, status } })
@@ -1207,8 +1270,11 @@ describe('ExamDetailPage', () => {
       }
     )
 
-    it('duplicates a draft exam immediately and navigates to the new draft', async () => {
+    it('duplicates a draft exam immediately, navigates to the new draft, and shows a success banner', async () => {
       duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
+      fetchExamById.mockImplementation((id) => Promise.resolve({
+        data: { ...DRAFT_EXAM, exam_id: Number(id) },
+      }))
       renderPage()
 
       await screen.findByRole('heading', { name: 'Midterm A Details' })
@@ -1220,10 +1286,12 @@ describe('ExamDetailPage', () => {
       await waitFor(() => {
         expect(fetchExamById).toHaveBeenCalledWith('42')
       })
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Exam duplicated successfully!')
     })
 
-    it('shows a Keep/Discard Variants dialog when duplicating a completed exam', async () => {
-      fetchExamById.mockResolvedValue({ data: COMPLETED_EXAM })
+    it('shows a Keep/Discard Variants dialog when duplicating a ready exam', async () => {
+      fetchExamById.mockResolvedValue({ data: READY_EXAM })
       duplicateExam.mockResolvedValue({ data: { exam_id: 42 } })
       renderPage()
 
@@ -1264,52 +1332,25 @@ describe('ExamDetailPage', () => {
       expect(updateExam).not.toHaveBeenCalled()
     })
 
-    it('marks a finalized exam complete via Complete Exam', async () => {
-      fetchExamById.mockResolvedValue({ data: FINALIZED_EXAM })
-      vi.stubGlobal('confirm', vi.fn(() => true))
-      updateExam.mockResolvedValue({ data: { ...FINALIZED_EXAM, status: 'completed' } })
+    it('shows Upload Results alongside Generate Variants and Export Variants for a ready exam, and navigates to the upload page', async () => {
+      fetchExamById.mockResolvedValue({ data: READY_EXAM })
       renderPage()
 
-      const completeButton = await screen.findByRole('button', { name: 'Complete Exam' })
-      fireEvent.click(completeButton)
-
-      expect(window.confirm).toHaveBeenCalledWith('Mark this exam as complete?')
-      await waitFor(() => {
-        // useExamCompletion's completeExam calls updateExam with exam.exam_id
-        // (a number, from the loaded exam object) rather than the string
-        // route param other handlers on this page use -- same as its other
-        // callers (ExamListView, CoursesDashboard).
-        expect(updateExam).toHaveBeenCalledWith(5, { status: 'completed' })
-      })
-      expect(await screen.findByText('Exam marked complete.')).toBeInTheDocument()
-    })
-
-    it('blocks completing an exam with no generated variants', async () => {
-      fetchExamById.mockResolvedValue({ data: { ...FINALIZED_EXAM, variant_count: 0 } })
-      renderPage()
-
-      const completeButton = await screen.findByRole('button', { name: 'Complete Exam' })
-      fireEvent.click(completeButton)
-
-      expect(await screen.findByRole('dialog', { name: 'Generate a variant first' })).toBeInTheDocument()
-      expect(updateExam).not.toHaveBeenCalled()
-    })
-
-    it('shows Upload Results as a second tab next to Export Variants for a completed exam, and navigates to the upload page', async () => {
-      fetchExamById.mockResolvedValue({ data: COMPLETED_EXAM })
-      renderPage()
-
-      const uploadButton = await screen.findByRole('tab', { name: 'Upload Results' })
+      expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Export Variants' })).toBeInTheDocument()
+      const uploadButton = screen.getByRole('button', { name: 'Upload Results' })
       fireEvent.click(uploadButton)
 
       expect(await screen.findByText('Upload Results page opened')).toBeInTheDocument()
     })
 
-    it('shows View Analytics as a second tab next to Export Variants for an exam with analytics available, and navigates to the analysis page', async () => {
+    it('shows View Analytics alongside Export Variants for an exam with analytics available, and navigates to the analysis page', async () => {
       fetchExamById.mockResolvedValue({ data: ANALYTICS_EXAM })
       renderPage()
 
-      const viewAnalyticsButton = await screen.findByRole('tab', { name: 'View Analytics' })
+      expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Export Variants' })).toBeInTheDocument()
+      const viewAnalyticsButton = screen.getByRole('button', { name: 'View Analytics' })
       fireEvent.click(viewAnalyticsButton)
 
       expect(await screen.findByText('Analysis page opened')).toBeInTheDocument()

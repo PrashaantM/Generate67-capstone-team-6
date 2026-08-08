@@ -371,10 +371,10 @@ def _enforce_uploadable_exam_status(exam: dict) -> None:
             detail="Results cannot be uploaded for an archived exam.",
         )
 
-    if exam["exam_status"] not in ("completed", "analytics_available"):
+    if exam["exam_status"] not in ("ready", "analytics_available"):
         raise HTTPException(
             status_code=409,
-            detail="Results can only be uploaded for a completed exam.",
+            detail="Results can only be uploaded for a ready exam.",
         )
 
 
@@ -1303,7 +1303,7 @@ async def upload_exam_results(
                 """
                 UPDATE exam
                 SET status = 'analytics_available'
-                WHERE exam_id = $1 AND status = 'completed'
+                WHERE exam_id = $1 AND status = 'ready'
                 RETURNING exam_id
                 """,
                 exam_id,
@@ -1610,7 +1610,7 @@ async def delete_exam_results(
         updated_exam = await db.fetchrow(
             """
             UPDATE exam
-            SET status = 'completed'
+            SET status = 'ready'
             WHERE exam_id = $1
               AND status = 'analytics_available'
             RETURNING exam_id

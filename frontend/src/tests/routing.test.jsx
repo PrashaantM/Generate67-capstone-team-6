@@ -19,7 +19,7 @@ vi.mock('../api/client', () => ({
     data: {
       exam_id: 5,
       exam_title: 'Midterm A',
-      status: 'finalized',
+      status: 'ready',
       exam_date: '2026-07-10',
       total_marks: 50,
       offering_id: 1,
@@ -63,7 +63,7 @@ vi.mock('../api/exams', () => ({
     Promise.resolve({
       exam_id: 5,
       exam_title: 'Midterm A',
-      status: 'finalized',
+      status: 'ready',
       exam_date: '2026-07-10',
     })
   ),
@@ -104,7 +104,7 @@ beforeEach(() => sessionStorage.clear())
 
 it('login route renders successfully', () => {
   renderAt('/login')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('forgot password route renders successfully', () => {
@@ -128,7 +128,7 @@ it('instructors visiting /dashboard are redirected to the Courses Dashboard', ()
 
 it('unauthenticated users are redirected to login', () => {
   renderAt('/dashboard')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 // --- /courses compatibility redirects ---
@@ -149,17 +149,17 @@ it('/courses/:courseId redirects authenticated instructors to the Courses Dashbo
 
 it('unauthenticated access to /courses redirects to login', () => {
   renderAt('/courses')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to /courses/:courseId redirects to login', () => {
   renderAt('/courses/1')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to admin redirects to login', () => {
   renderAt('/admin/instructors')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 // --- admin route ---
@@ -179,7 +179,7 @@ it('non-admin users are denied access to admin routes', () => {
 
 it('admin route with malformed JWT redirects to login', () => {
   renderAt('/admin/instructors', { token: 'bad.!!!.token', role: 'admin' })
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 // --- already-authenticated login redirect ---
@@ -206,7 +206,7 @@ it('exam management route renders for authenticated instructors', async () => {
 
 it('unauthenticated access to exams redirects to login', () => {
   renderAt('/exams')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('/exams/new renders NewExamPage, not the :examId detail route', () => {
@@ -230,7 +230,7 @@ it('offering roster route renders for authenticated instructors', async () => {
 
 it('unauthenticated access to offering roster redirects to login', () => {
   renderAt('/offerings/5/roster')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('the old exam builder route redirects to Exam Details', async () => {
@@ -243,23 +243,23 @@ it('the old exam builder route redirects to Exam Details', async () => {
 
 it('unauthenticated access to exam builder redirects to login', () => {
   renderAt('/exams/5/build')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('authenticated instructors can access exam detail route', async () => {
   renderAt('/exams/5', { token: makeJwt({ sub: '1' }), role: 'instructor' })
   expect(await screen.findByRole('heading', { name: 'Midterm A Details' })).toBeInTheDocument()
-  expect(screen.getByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to exam detail redirects to login', () => {
   renderAt('/exams/5')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 // --- wildcard ---
 
 it('unknown routes redirect to login', () => {
   renderAt('/nonexistent')
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })

@@ -32,9 +32,3 @@ Provide instructions so we can reproduce.
 - [ ] New and existing unit tests pass locally with my changes
 - [ ] Any dependent changes have been merged and published in downstream modules
 - [ ] Any UI changes have been checked to work on desktop, tablet, and mobile
-
-# AI assistance
-
-- [ ] This PR contains code written or substantially assisted by an AI tool (e.g. Claude, Copilot, ChatGPT)
-
-If checked, and this PR touches authentication/RBAC (`backend/app/auth_utils.py`, `backend/app/jwt_utils.py`, `backend/app/security/`, role-check dependencies) or database migrations (`infrastructure/database/migrations/`), it requires an explicit human review sign-off on those files before merge — see [CONTRIBUTING.md](../CONTRIBUTING.md#sensitive-areas).

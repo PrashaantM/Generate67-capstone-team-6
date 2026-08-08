@@ -16,6 +16,42 @@
   flex-wrap: wrap;
 }
 
+/* Generate Variants / Export Variants / Upload Results / View Analytics --
+   independent actions, not exclusive tabs, so each is its own outlined
+   "pill" button (blue border, unfilled) rather than a joined tab strip. */
+.variantActionsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.variantActionBtn {
+  min-width: 9.5rem;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.variantActionBtn:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.variantActionBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-color: var(--border-strong);
+  color: var(--text-3);
+}
+
 .btn {
   padding: 10px 16px;
   border: none;
@@ -255,6 +291,163 @@
   overflow-y: auto;
 }
 
+/* Wide enough to fit the fixed-width paper preview (ExamFrontPage, 816px)
+   plus some breathing room -- stacks with .modalWide's max-height/overflow. */
+.modalXWide {
+  max-width: 940px;
+}
+
+/* Gray document-viewer backdrop the whole "document" (front page, then the
+   question pages) sits on -- the same treatment as the Finalize preview, so
+   this reads as the actual printed exam paper rather than an app panel.
+   Front page and question pages stack as one continuous document instead
+   of the front page floating alone above an otherwise app-styled list. */
+.frontPageCanvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  background: var(--surface-2);
+  padding: 1.5rem 1rem;
+  margin: 0 0 1rem;
+  border-radius: var(--radius);
+}
+
+/* The question pages that continue the front page -- same fixed page
+   width/margins/white background as ExamFrontPage and the Finalize
+   preview's question page, so a variant's Preview/Answer Key reads as more
+   pages of the same paper document instead of switching styles partway
+   through. */
+.paperPage {
+  width: min(816px, 100%);
+  min-height: 1056px;
+  background: #ffffff;
+  color: #1a1a1a;
+  padding: 48px 76px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15), 0 12px 32px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+}
+
+.paperPage > p {
+  color: #4a4a4a;
+  margin: 0 0 1rem;
+}
+
+.paperQuestionList {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.paperQuestionCard {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  padding: 0.85rem 1rem;
+}
+
+.paperQuestionCard.questionPreviewInvalid {
+  border-color: var(--legacy-red-300);
+}
+
+.paperQuestionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.paperQuestionNumber {
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.paperEditText,
+.paperEditInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #1a1a1a;
+  font: inherit;
+  padding: 0.2rem 0.3rem;
+  margin: 0 -0.3rem;
+}
+
+.paperEditText {
+  min-height: 48px;
+  resize: vertical;
+  font-weight: 700;
+}
+
+.paperEditText:hover:not(:read-only),
+.paperEditInput:hover:not(:read-only),
+.paperEditText:focus,
+.paperEditInput:focus {
+  border-color: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.paperOptionStack {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.paperOptionRow {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.paperOptionRow.correctOption {
+  background: var(--legacy-green-100);
+  color: var(--legacy-green-800);
+  border-radius: 4px;
+}
+
+/* The "selected label -> mapped option text" row in the Answer Key's
+   correct-answer mapping list -- a different shape (one text block plus a
+   checkmark) than .paperOptionRow's letter/input/blank three-column grid,
+   so it needs its own two-column layout rather than reusing that one. */
+.paperAnswerMappingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.paperAnswerMappingRow.correctOption {
+  background: var(--legacy-green-100);
+  color: var(--legacy-green-800);
+  border-radius: 4px;
+}
+
+.paperOptionLabel {
+  font-weight: 700;
+  color: #4a4a4a;
+}
+
+.paperAnswerKeySummary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.15);
+  font-size: 0.85rem;
+  color: #4a4a4a;
+}
+
 .modalHeader {
   display: flex;
   align-items: flex-start;
@@ -378,59 +571,8 @@
   margin-bottom: 0.35rem;
 }
 
-.questionPreviewList {
-  display: grid;
-  gap: 0.85rem;
-}
-
-.questionPreviewCard {
-  overflow: hidden;
-  border: 1px solid var(--legacy-gray-300);
-  border-radius: 8px;
-  background: var(--legacy-white);
-}
-
 .questionPreviewInvalid {
   border-color: var(--legacy-red-300);
-}
-
-.questionPreviewHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--legacy-gray-200);
-  background: var(--legacy-gray-50);
-  padding: 0.65rem 0.8rem;
-}
-
-.questionBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: var(--legacy-blue-50);
-  color: var(--legacy-blue-700);
-  font-weight: 900;
-}
-
-.questionPrompt {
-  margin: 0;
-  padding: 0.8rem 0.8rem 0.65rem;
-  color: var(--legacy-gray-900);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.answerKeySummary {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin: 0 0.8rem 0.75rem;
-  color: var(--legacy-gray-700);
-  font-size: 0.85rem;
 }
 
 .answerKeyLabel {
@@ -451,38 +593,6 @@
   color: var(--legacy-red-800);
   padding: 0.2rem 0.55rem;
   font-weight: 800;
-}
-
-.optionStack {
-  display: grid;
-  gap: 0.15rem;
-  padding-bottom: 0.65rem;
-}
-
-.optionPreviewRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: 2rem;
-  padding: 0.35rem 0.8rem;
-  color: var(--legacy-gray-900);
-  overflow-wrap: anywhere;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.optionPreviewRow span:first-child {
-  font-weight: 500;
 }
 
 .correctOption {

@@ -153,42 +153,42 @@ beforeEach(() => {
 describe('ExamVariantPanel', () => {
   it('hides generate button for draft exams', () => {
     render(<ExamVariantPanel examId="5" examStatus="draft" />)
-    expect(screen.getByText(/Finalize this exam before generating variants/i)).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Mark this exam as ready before generating variants/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
     expect(fetchVariants).not.toHaveBeenCalled()
   })
 
-  it.each(['completed', 'analytics_available', 'archived'])(
-    'still shows existing variants once %s, but hides the generate tab and shows only Export Variants',
+  it.each(['analytics_available', 'archived'])(
+    'still shows existing variants once %s, but hides the Generate Variants button and still shows Export Variants',
     async (examStatus) => {
       fetchVariants.mockResolvedValueOnce([VARIANT_A])
       render(<ExamVariantPanel examId="5" examStatus={examStatus} />)
 
       expect(await screen.findByText('V1')).toBeInTheDocument()
-      expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
-      expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Export Variants' })).toBeInTheDocument()
       expect(screen.queryByText(/new variants can no longer be generated/i)).not.toBeInTheDocument()
     }
   )
 
   it('shows generate button and V0 original row when no variants exist', async () => {
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
-    expect(await screen.findByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
+    expect(await screen.findByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
     expect(screen.getByText('V0')).toBeInTheDocument()
     expect(screen.getByText(/Original exam \(not shuffled\)/i)).toBeInTheDocument()
   })
 
   it('does not explain the V0/V1 numbering scheme in a hint anymore', async () => {
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
-    await screen.findByRole('tab', { name: 'Generate Variants' })
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
+    await screen.findByRole('button', { name: 'Generate Variants' })
     expect(
       screen.queryByText(/original exam is V0.*each generated variant/i)
     ).not.toBeInTheDocument()
   })
 
-  it('shows a collapse toggle for a finalized exam that hides the table when collapsed', async () => {
+  it('shows a collapse toggle for a ready exam that hides the table when collapsed', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
 
     await screen.findByText('V1')
     const toggle = screen.getByRole('button', { name: /Exam Variants/ })
@@ -198,49 +198,49 @@ describe('ExamVariantPanel', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('V1')).not.toBeInTheDocument()
-    // The tabs themselves stay visible while collapsed, same as the draft panel.
-    expect(screen.getByRole('tab', { name: 'Generate Variants' })).toBeInTheDocument()
+    // The action buttons themselves stay visible while collapsed, same as the draft panel's tabs.
+    expect(screen.getByRole('button', { name: 'Generate Variants' })).toBeInTheDocument()
 
     fireEvent.click(toggle)
     expect(await screen.findByText('V1')).toBeInTheDocument()
   })
 
   it('navigates to the exports page when Export Variants is clicked', async () => {
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
-    await screen.findByRole('tab', { name: 'Generate Variants' })
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
+    await screen.findByRole('button', { name: 'Generate Variants' })
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export Variants' }))
 
     expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
   })
 
-  it('navigates to the exports page from the single Export Variants tab on a completed exam', async () => {
+  it('navigates to the exports page from Export Variants once analytics are available', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    render(<ExamVariantPanel examId="5" examStatus="analytics_available" />)
     await screen.findByText('V1')
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Export Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export Variants' }))
 
     expect(await screen.findByText('Exports page opened')).toBeInTheDocument()
   })
 
-  it('collapses a completed exam\'s variants table too, using the same toggle', async () => {
+  it('collapses a ready exam\'s variants table too, using the same toggle', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="completed" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: /Exam Variants/ }))
 
     expect(screen.queryByText('V1')).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Export Variants' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export Variants' })).toBeInTheDocument()
   })
 
   it('lets teaching assistants inspect variants without mutation controls', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" readOnly />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" readOnly />)
 
     expect(await screen.findByText('V1')).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Generate Variants' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate Variants' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     const dialog = await screen.findByRole('dialog')
@@ -252,7 +252,7 @@ describe('ExamVariantPanel', () => {
   it('displays generation metadata for each generated variant', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A, VARIANT_B])
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
 
     expect(await screen.findByText('V1')).toBeInTheDocument()
 
@@ -268,10 +268,10 @@ describe('ExamVariantPanel', () => {
   })
 
   it('opens generate modal with count input only', async () => {
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     expect(screen.getByRole('dialog', { name: 'Generate Exam Variants' })).toBeInTheDocument()
     expect(screen.getByLabelText('Number of Variants to Generate')).toHaveValue(1)
@@ -279,9 +279,9 @@ describe('ExamVariantPanel', () => {
   })
 
   it('validates count before generate submit', async () => {
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     fireEvent.change(screen.getByLabelText('Number of Variants to Generate'), {
       target: { value: '150' },
@@ -295,9 +295,9 @@ describe('ExamVariantPanel', () => {
   it('refreshes the displayed list after generation and reports the generated count', async () => {
     fetchVariants.mockResolvedValueOnce([]).mockResolvedValueOnce([VARIANT_A])
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     fireEvent.change(screen.getByLabelText('Number of Variants to Generate'), {
       target: { value: '1' },
@@ -323,9 +323,9 @@ describe('ExamVariantPanel', () => {
       result: { count: 99, variants: [VARIANT_A] },
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(
@@ -347,9 +347,9 @@ describe('ExamVariantPanel', () => {
     fetchVariantGenerationJob.mockReturnValueOnce(jobPoll.promise)
     fetchVariants.mockResolvedValueOnce([]).mockResolvedValueOnce([VARIANT_A])
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(await screen.findByRole('button', { name: 'Generating…' })).toBeDisabled()
@@ -371,9 +371,9 @@ describe('ExamVariantPanel', () => {
     // until ExamVariantPanel's JOB_POLL_TIMEOUT_MS deadline is hit.
     fetchVariantGenerationJob.mockResolvedValue({ job_id: 42, status: 'processing' })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
     try {
@@ -401,9 +401,9 @@ describe('ExamVariantPanel', () => {
     generateVariants.mockResolvedValueOnce({ job_id: 7, status: 'queued' })
     fetchVariantGenerationJob.mockReturnValueOnce(jobPoll.promise)
 
-    const { unmount } = render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    const { unmount } = render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V0')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     await screen.findByRole('button', { name: 'Generating…' })
@@ -441,9 +441,9 @@ describe('ExamVariantPanel', () => {
       error_message: 'Exam has no questions to generate variants from',
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(
@@ -459,9 +459,9 @@ describe('ExamVariantPanel', () => {
       response: { data: { detail: 'Generation failed' } },
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(await screen.findByText('Generation failed')).toBeInTheDocument()
@@ -484,9 +484,9 @@ describe('ExamVariantPanel', () => {
       result: { count: 1, variants: [VARIANT_B] },
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     expect(
@@ -515,9 +515,9 @@ describe('ExamVariantPanel', () => {
       result: { count: 1, variants: [VARIANT_B] },
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
-    fireEvent.click(screen.getByRole('tab', { name: 'Generate Variants' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Variants' }))
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
 
     await screen.findByText('Generated 1 new variant(s) (V2).')
@@ -528,7 +528,7 @@ describe('ExamVariantPanel', () => {
   it('labels generated variants sequentially starting at V1', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A, VARIANT_B])
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
 
     expect(await screen.findByText('V1')).toBeInTheDocument()
     expect(screen.getByText('V2')).toBeInTheDocument()
@@ -538,13 +538,13 @@ describe('ExamVariantPanel', () => {
     fetchVariants.mockRejectedValueOnce({
       response: { data: { detail: 'Exam not found' } },
     })
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     expect(await screen.findByText('Exam not found')).toBeInTheDocument()
   })
 
   it('opens variant preview with shuffled questions and options', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
@@ -554,12 +554,12 @@ describe('ExamVariantPanel', () => {
     })
     expect(await screen.findByText('Midterm — V1')).toBeInTheDocument()
     expect(screen.getByText('What is a loop?')).toBeInTheDocument()
-    expect(screen.getByText('A. A control structure')).toBeInTheDocument()
+    expect(screen.getByLabelText('Answer 1 A')).toHaveValue('A control structure')
   })
 
   it('sends stable question and option identifiers when creating an edited copy', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
@@ -586,7 +586,7 @@ describe('ExamVariantPanel', () => {
 
   it('includes cleared title and instructions in the duplicate request', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
@@ -607,7 +607,7 @@ describe('ExamVariantPanel', () => {
 
   it('undoes an edit against the saved variant source', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
 
@@ -649,7 +649,7 @@ describe('ExamVariantPanel', () => {
       ],
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
     fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
 
@@ -672,7 +672,7 @@ describe('ExamVariantPanel', () => {
 
   it('clears edits when switching from Preview to another variant view', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
     fireEvent.change(await screen.findByRole('textbox', { name: 'Question 1' }), {
@@ -686,7 +686,7 @@ describe('ExamVariantPanel', () => {
 
   it('allows editing from the Answer Key view', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
     fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
     fireEvent.change(await screen.findByRole('textbox', { name: 'Question 1' }), {
@@ -705,7 +705,7 @@ describe('ExamVariantPanel', () => {
     fetchVariantDetail.mockRejectedValueOnce({
       response: { data: { detail: 'Variant not found' } },
     })
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
@@ -714,7 +714,7 @@ describe('ExamVariantPanel', () => {
 
   it('opens answer key modal and shows valid validation state', async () => {
     fetchVariants.mockResolvedValueOnce([VARIANT_A])
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
@@ -759,7 +759,7 @@ describe('ExamVariantPanel', () => {
       ],
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))
@@ -777,7 +777,7 @@ describe('ExamVariantPanel', () => {
       response: { data: { detail: 'Variant has no questions' } },
     })
 
-    render(<ExamVariantPanel examId="5" examStatus="finalized" />)
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
     await screen.findByText('V1')
 
     fireEvent.click(screen.getByRole('button', { name: 'Answer Key' }))

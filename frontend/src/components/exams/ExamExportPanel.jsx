@@ -1,6 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import useExamExport from '../../hooks/useExamExport'
-import { formatVariantDisplayLabel } from '../../api/variants'
+import { fetchVariantDetail, formatVariantDisplayLabel } from '../../api/variants'
+import { fetchExamById, getBackendErrorMessage } from '../../api/client'
+import Modal from '../common/Modal'
+import ExamFrontPage from './ExamFrontPage'
 import styles from './ExamExportPanel.module.css'
 
 export default function ExamExportPanel ({ examId }) {
@@ -20,6 +23,38 @@ export default function ExamExportPanel ({ examId }) {
   const selectedVariant = variants.find(
     variant => String(variant.variant_id) === String(selectedVariantId)
   )
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [previewExam, setPreviewExam] = useState(null)
+  const [previewVariant, setPreviewVariant] = useState(null)
+
+  async function openPreview () {
+    if (!selectedVariantId) return
+    setPreviewOpen(true)
+    setPreviewLoading(true)
+    setPreviewError('')
+    try {
+      const [examResponse, variantDetail] = await Promise.all([
+        fetchExamById(examId),
+        fetchVariantDetail(examId, selectedVariantId),
+      ])
+      setPreviewExam(examResponse.data)
+      setPreviewVariant(variantDetail)
+    } catch (err) {
+      setPreviewError(getBackendErrorMessage(err, 'Unable to load the exam preview.'))
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  function closePreview () {
+    setPreviewOpen(false)
+    setPreviewError('')
+    setPreviewExam(null)
+    setPreviewVariant(null)
+  }
 
   return (
     <div className={styles.panel}>
@@ -62,6 +97,14 @@ export default function ExamExportPanel ({ examId }) {
       )}
 
       <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.btnSecondary}
+          disabled={!selectedVariantId}
+          onClick={openPreview}
+        >
+          Preview
+        </button>
         <button
           type="button"
           className={styles.btnPdf}
@@ -109,6 +152,52 @@ export default function ExamExportPanel ({ examId }) {
           </div>
         </div>
       )}
+
+      <Modal open={previewOpen} onClose={closePreview} title="Exam Preview" xwide>
+        {previewLoading && <p className={styles.muted}>Loading preview...</p>}
+        {previewError && <div className={styles.alertError}>{previewError}</div>}
+        {previewExam && previewVariant && (
+          <div className={styles.previewCanvas}>
+            <ExamFrontPage
+              courseName={previewExam.course_name}
+              offeringSection={previewExam.offering_section}
+              offeringTerm={previewExam.offering_term}
+              offeringYear={previewExam.offering_year}
+              examTitle={previewVariant.exam_title}
+              examDate={previewExam.exam_date}
+              totalMarks={previewExam.total_marks}
+              instructions={previewVariant.instructions}
+              variantLabel={formatVariantDisplayLabel(previewVariant)}
+            />
+            {/* Same paper-page treatment as the Finalize preview and the
+                variant Preview/Answer Key modals -- the exported document's
+                question pages, not just its cover, so this reads as what a
+                downloaded PDF/DOCX actually looks like. */}
+            <div className={styles.paperPage}>
+              <ol className={styles.paperQuestionList}>
+                {previewVariant.questions.map(question => (
+                  <li key={question.question_number} className={styles.paperQuestionCard}>
+                    <div className={styles.paperQuestionHeader}>
+                      <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
+                    </div>
+                    <p className={styles.paperQuestionText}>{question.question_text}</p>
+                    {question.answer_options?.length > 0 && (
+                      <div className={styles.paperOptionStack}>
+                        {question.answer_options.map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
+                            <span>{option.option_text}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

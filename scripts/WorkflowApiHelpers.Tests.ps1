@@ -156,7 +156,7 @@ Describe 'Get-ExamDetailsSkippingFailures' {
             [pscustomobject]@{ exam_id = 1 },
             [pscustomobject]@{ exam_id = 2 }
         )
-        $fetch = { param($listedExam) [pscustomobject]@{ exam_id = $listedExam.exam_id; status = 'completed' } }
+        $fetch = { param($listedExam) [pscustomobject]@{ exam_id = $listedExam.exam_id; status = 'ready' } }
 
         $result = @(Get-ExamDetailsSkippingFailures -ListedExams $listed -FetchExamDetail $fetch)
 
@@ -174,7 +174,7 @@ Describe 'Get-ExamDetailsSkippingFailures' {
         $fetch = {
             param($listedExam)
             if ($listedExam.exam_id -eq 2) { throw '404 Not Found' }
-            [pscustomobject]@{ exam_id = $listedExam.exam_id; status = 'completed' }
+            [pscustomobject]@{ exam_id = $listedExam.exam_id; status = 'ready' }
         }
 
         $warnings = $null

@@ -90,11 +90,10 @@
      Don't add a new status color pair without checking StatusBadge first —
      these are matched 1:1 to backend status enum values. */
   --status-draft-bg:      #e5ebfa; --status-draft-text:      #3e5590;
-  --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
+  --status-ready-bg:      var(--green-light); --status-ready-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
   --status-archived-bg:   #eaeaec; --status-archived-text:   #55585f;
   --status-results-bg:    #dff3f3; --status-results-text:    #0e6e71;
-  --status-completed-bg:  #efe6fb; --status-completed-text:  #5b3a94;
 
   /* Interaction feedback — hover is neutral grey, selection is the one blue
      fill. These back the shared .clickable utility class near the bottom of
@@ -305,11 +304,10 @@
   --on-color:     #0d1114;
 
   --status-draft-bg:      #202a47; --status-draft-text:      #a7bcf0;
-  --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
+  --status-ready-bg:      var(--green-light); --status-ready-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
   --status-archived-bg:   #2b2d33; --status-archived-text:   #b7bac2;
   --status-results-bg:    #113334; --status-results-text:    #5fd1d4;
-  --status-completed-bg:  #2c1f42; --status-completed-text:  #b799ec;
 
   --surface-hover:          #21252d;
   --surface-active:         #2a2f39;
@@ -464,11 +462,10 @@
   --on-color:     #0d1114;
 
   --status-draft-bg:      #123a42; --status-draft-text:      #67e8f9;
-  --status-finalized-bg:  var(--green-light); --status-finalized-text: var(--green);
+  --status-ready-bg:      var(--green-light); --status-ready-text: var(--green);
   --status-exported-bg:   var(--primary-light); --status-exported-text: var(--primary-h);
   --status-archived-bg:   #3c3f45; --status-archived-text:   #c2c4ca;
   --status-results-bg:    #103a3d; --status-results-text:    #5fd1d4;
-  --status-completed-bg:  #34243f; --status-completed-text:  #cba3ef;
 
   --surface-hover:          #3c3f45;
   --surface-active:         #46494f;

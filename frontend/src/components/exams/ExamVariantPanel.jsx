@@ -12,6 +12,7 @@ import {
 } from '../../api/variants'
 import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
+import ExamFrontPage from './ExamFrontPage'
 import styles from './ExamVariantPanel.module.css'
 // The collapse chevron + tab-toggle row is the exact structure the draft
 // question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
@@ -123,7 +124,7 @@ function mergeUniqueVariants(...variantGroups) {
   return Array.from(variantsById.values())
 }
 
-export default function ExamVariantPanel({ examId, examStatus, readOnly = false, tabAction, onVariantCountChange }) {
+export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, readOnly = false, onVariantCountChange }) {
   const navigate = useNavigate()
   const pollAbortRef = useRef(null)
   const isMountedRef = useRef(true)
@@ -140,10 +141,11 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
     }
   }, [])
 
-  const isFinalized = examStatus === 'finalized'
-  // Variants generated at finalize time stay viewable through the rest of
-  // the lifecycle (completed, analytics available, archived) — only a
-  // still-editable draft has none to show yet.
+  const isReady = examStatus === 'ready'
+  const isAnalyticsAvailable = examStatus === 'analytics_available'
+  // Variants generated once ready stay viewable through the rest of the
+  // lifecycle (analytics available, archived) — only a still-editable draft
+  // has none to show yet.
   const canViewVariants = examStatus !== 'draft'
   const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [variants, setVariants] = useState([])
@@ -378,7 +380,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
           'finish in the background — check back in a few minutes, or try again.'
         )
       } else if (err.response?.status === 403) {
-        setActionError('You can only generate variants for finalized exams you own.')
+        setActionError('You can only generate variants for ready exams you own.')
       } else {
         setActionError(getBackendErrorMessage(err, 'Failed to generate variants.'))
       }
@@ -445,17 +447,27 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
       <section className={styles.panel}>
         <h2 className={styles.panelTitle}>Exam Variants</h2>
         <p className={styles.hint}>
-          Finalize this exam before generating variants.
+          Mark this exam as ready before generating variants.
         </p>
       </section>
     )
   }
 
-  // Only a finalized exam can still generate new variants, so it's the only
-  // status that gets a "Generate Variants" tab alongside "Export Variants" --
-  // every later status (completed/analytics available/archived) shows just
-  // the one Export Variants tab.
-  const canGenerate = isFinalized && !readOnly
+  function handleUploadResultsClick() {
+    navigate(`/exams/${examId}/results/upload`, {
+      state: { examTitle, uploadOrigin: 'exam-detail' },
+    })
+  }
+
+  function handleViewAnalyticsClick() {
+    navigate(`/exams/${examId}/analysis`)
+  }
+
+  // Only a ready exam can still generate new variants or accept a results
+  // upload; once analytics are available, View Analytics replaces Upload
+  // Results. Export Variants stays available across every viewable status,
+  // for managers and read-only viewers alike.
+  const canGenerate = isReady && !readOnly
 
   return (
     <section className={styles.panel}>
@@ -472,19 +484,16 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
 
         {/* Sits right after the toggle, same position as Manual Selection/
             Auto-generation on the draft panel -- not pushed to the far
-            right. "Generate Variants" doubles as this section's action
-            trigger (not just a label) since there's only ever one real
-            content view here -- "Export Variants" is a navigation
-            shortcut styled to match, so it never actually becomes the
-            "selected" tab the way Manual/Auto-generation do. */}
-        <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
+            right. Generate Variants, Export Variants, and Upload Results
+            (or View Analytics once graded) are all independently available
+            actions once the exam is ready, not exclusive tabs -- shown
+            together as a disconnected row of outlined buttons. */}
+        <div className={styles.variantActionsRow} aria-label="Exam variants actions">
           {canGenerate && (
             <Tooltip content="Generate new exam variants">
               <button
                 type="button"
-                role="tab"
-                aria-selected="true"
-                className={layoutStyles.modeActive}
+                className={styles.variantActionBtn}
                 onClick={openGenerateModal}
                 disabled={submitting}
               >
@@ -494,22 +503,27 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
           )}
           <button
             type="button"
-            role="tab"
-            aria-selected={!canGenerate}
-            className={canGenerate ? layoutStyles.modeButton : layoutStyles.modeActive}
+            className={styles.variantActionBtn}
             onClick={handleExportVariantsClick}
           >
             Export Variants
           </button>
-          {tabAction && (
+          {isReady && !readOnly && (
             <button
               type="button"
-              role="tab"
-              aria-selected="false"
-              className={layoutStyles.modeButton}
-              onClick={tabAction.onClick}
+              className={styles.variantActionBtn}
+              onClick={handleUploadResultsClick}
             >
-              {tabAction.label}
+              Upload Results
+            </button>
+          )}
+          {isAnalyticsAvailable && !readOnly && (
+            <button
+              type="button"
+              className={styles.variantActionBtn}
+              onClick={handleViewAnalyticsClick}
+            >
+              View Analytics
             </button>
           )}
         </div>
@@ -661,7 +675,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
       {answerKeyOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closeAnswerKey}>
           <div
-            className={`${styles.modal} ${styles.modalWide}`}
+            className={`${styles.modal} ${styles.modalWide} ${styles.modalXWide}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="answer-key-title"
@@ -750,16 +764,33 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                   </div>
                 )}
 
-                <div className={styles.questionPreviewList}>
+                {/* Same paper-page treatment as the Finalize preview -- the
+                    front page and the question pages read as one continuous
+                    printed document instead of a paper front page floating
+                    above an app-styled question list. */}
+                <div className={styles.frontPageCanvas}>
+                  <ExamFrontPage
+                    courseName={exam?.course_name}
+                    offeringSection={exam?.offering_section}
+                    offeringTerm={exam?.offering_term}
+                    offeringYear={exam?.offering_year}
+                    examTitle={answerKey.exam_title}
+                    examDate={exam?.exam_date}
+                    totalMarks={exam?.total_marks}
+                    instructions={exam?.instructions}
+                    variantLabel={formatVariantDisplayLabel(answerKey)}
+                  />
+                  <div className={styles.paperPage}>
+                  <ol className={styles.paperQuestionList}>
                   {answerKey.questions.map((question) => (
-                    <article
+                    <li
                       key={question.question_number}
-                      className={`${styles.questionPreviewCard} ${
+                      className={`${styles.paperQuestionCard} ${
                         question.is_valid ? '' : styles.questionPreviewInvalid
                       }`}
                     >
-                      <div className={styles.questionPreviewHeader}>
-                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                      <div className={styles.paperQuestionHeader}>
+                        <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                         <span
                           className={`${styles.questionStatus} ${
                             question.is_valid ? styles.questionStatusValid : styles.questionStatusInvalid
@@ -772,7 +803,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                       <textarea
                         readOnly={readOnly}
                         aria-label={`Question ${question.question_number}`}
-                        className={styles.editText}
+                        className={styles.paperEditText}
                         value={question.question_text}
                         onChange={(e) => {
                           const value = e.target.value
@@ -789,13 +820,14 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                         }}
                       />
 
-                      <div className={styles.optionStack}>
-                        {(question.answer_options || question.correct_options || []).map((option) => (
-                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
+                      <div className={styles.paperOptionStack}>
+                        {(question.answer_options || question.correct_options || []).map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
                             <input
                               readOnly={readOnly}
                               aria-label={`Answer ${question.question_number} ${option.option_label}`}
-                              className={styles.editInput}
+                              className={styles.paperEditInput}
                               value={option.option_text}
                               onChange={(e) => {
                                 const questionKey = question.exam_question_id ?? question.question_number
@@ -824,7 +856,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                         ))}
                       </div>
 
-                      <div className={styles.answerKeySummary}>
+                      <div className={styles.paperAnswerKeySummary}>
                         <span className={styles.answerKeyLabel}>Correct label:</span>
                         {question.correct_labels.length > 0 ? (
                           <span className={styles.correctLabels}>
@@ -836,11 +868,11 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                       </div>
 
                       {question.correct_options.length > 0 && (
-                        <div className={styles.optionStack}>
+                        <div className={styles.paperOptionStack}>
                           {question.correct_options.map((option) => (
                             <div
                               key={option.option_label}
-                              className={`${styles.optionPreviewRow} ${styles.correctOption}`}
+                              className={`${styles.paperAnswerMappingRow} ${styles.correctOption}`}
                             >
                               <span className={styles.answerMapping}>
                                 <span className={styles.answerMappingLabel}>
@@ -855,8 +887,10 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                           ))}
                         </div>
                       )}
-                    </article>
+                    </li>
                   ))}
+                  </ol>
+                  </div>
                 </div>
               </div>
             )}
@@ -877,7 +911,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
       {previewOpen && (
         <div className={styles.modalBackdrop} role="presentation" onClick={closePreview}>
           <div
-            className={`${styles.modal} ${styles.modalWide}`}
+            className={`${styles.modal} ${styles.modalWide} ${styles.modalXWide}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="variant-preview-title"
@@ -907,29 +941,48 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
                 </div>
 
                 <div className={styles.instructionsBox}>
-                  <span>Instructions</span>
+                  <span>Instructions (edit before copying)</span>
                   <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
                 </div>
 
-                <div className={styles.questionPreviewList}>
+                {/* Same paper-page treatment as the Finalize preview -- the
+                    front page and the question pages read as one continuous
+                    printed document, matching what a student's actual copy
+                    looks like. */}
+                <div className={styles.frontPageCanvas}>
+                  <ExamFrontPage
+                    courseName={exam?.course_name}
+                    offeringSection={exam?.offering_section}
+                    offeringTerm={exam?.offering_term}
+                    offeringYear={exam?.offering_year}
+                    examTitle={previewVariant.exam_title}
+                    examDate={exam?.exam_date}
+                    totalMarks={exam?.total_marks}
+                    instructions={previewVariant.instructions}
+                    variantLabel={formatVariantDisplayLabel(previewVariant)}
+                  />
+                  <div className={styles.paperPage}>
+                  <ol className={styles.paperQuestionList}>
                   {previewVariant.questions.map((question) => (
-                    <article key={question.question_number} className={styles.questionPreviewCard}>
-                      <div className={styles.questionPreviewHeader}>
-                        <span className={styles.questionBadge}>Q{question.question_number}</span>
+                    <li key={question.question_number} className={styles.paperQuestionCard}>
+                      <div className={styles.paperQuestionHeader}>
+                        <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.editText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
 
-                      <div className={styles.optionStack}>
-                        {question.answer_options.map((option) => (
-                          <div key={option.answer_option_id ?? option.option_label} className={styles.optionPreviewRow}>
-                            <span className={styles.srOnly}>{option.option_label}. {option.option_text}</span>
-                            <input readOnly={readOnly} aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.editInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
+                      <div className={styles.paperOptionStack}>
+                        {question.answer_options.map((option, index) => (
+                          <div key={option.answer_option_id ?? option.option_label} className={styles.paperOptionRow}>
+                            <span className={styles.paperOptionLabel}>{String.fromCharCode(65 + index)}.</span>
+                            <input readOnly={readOnly} aria-label={`Answer ${question.question_number} ${option.option_label}`} className={styles.paperEditInput} value={option.option_text} onChange={(e) => { const questionKey = question.exam_question_id ?? question.question_number; const optionKey = option.answer_option_id ?? option.option_label; const answer_options = question.answer_options.map((o) => (o.answer_option_id ?? o.option_label) === optionKey ? { ...o, option_text: e.target.value } : o); updateQuestionEdit(questionKey, { answer_options }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, answer_options } : q) }) }} />
                           </div>
                         ))}
                       </div>
-                    </article>
+                    </li>
                   ))}
+                  </ol>
+                  </div>
                 </div>
               </>
             ) : null}

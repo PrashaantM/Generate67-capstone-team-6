@@ -43,7 +43,7 @@ class FakePool:
         question_count=2,
         question_marks=2,
         answer_mappings=None,
-        exam_status="completed",
+        exam_status="ready",
         offering_status="active",
         course_status="active",
     ):
@@ -460,7 +460,7 @@ class TestResultUpload:
         )
         assert lock_index < upload_insert_index < result_insert_index
 
-    def test_upload_results_moves_a_completed_exam_to_analytics_available(self):
+    def test_upload_results_moves_a_ready_exam_to_analytics_available(self):
         csv_data = (
             "student_number,first_name,last_name,email,variant_label,q1,q2\n"
             "100001,Asha,Patel,asha@example.com,1,A,B\n"
@@ -481,7 +481,7 @@ class TestResultUpload:
         )
         query, args = status_update
         assert "SET status = 'analytics_available'" in query
-        assert "status = 'completed'" in query
+        assert "status = 'ready'" in query
         assert args == (1,)
 
     def test_upload_results_invalidates_stale_analytics_cache(self):
@@ -561,23 +561,7 @@ class TestResultUpload:
         )
 
         assert response.status_code == 409
-        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
-
-    def test_upload_results_rejects_finalized_exam(self):
-        client = TestClient(get_test_app(FakePool(exam_status="finalized")))
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
-            "100001,Asha,Patel,asha@example.com,1,A,B\n"
-        )
-
-        response = client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 409
-        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
+        assert response.json()["detail"] == "Results can only be uploaded for a ready exam."
 
     def test_upload_results_rejects_archived_exam(self):
         client = TestClient(get_test_app(FakePool(exam_status="archived")))
@@ -594,22 +578,6 @@ class TestResultUpload:
 
         assert response.status_code == 409
         assert response.json()["detail"] == "Results cannot be uploaded for an archived exam."
-
-    def test_upload_results_rejects_finalized_exam(self):
-        client = TestClient(get_test_app(FakePool(exam_status="finalized")))
-        csv_data = (
-            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
-            "100001,Asha,Patel,asha@example.com,1,A,B\n"
-        )
-
-        response = client.post(
-            "/api/v1/results/exams/1/upload",
-            headers=auth_headers(),
-            files={"file": ("results.csv", csv_data, "text/csv")},
-        )
-
-        assert response.status_code == 409
-        assert response.json()["detail"] == "Results can only be uploaded for a completed exam."
 
     def test_upload_results_accepts_variant_id_column(self):
         csv_data = (
@@ -2039,7 +2007,7 @@ class TestResultUploadHistory:
         assert [item["upload_id"] for item in response.json()] == [3, 2, 1]
 
 class TestDeleteExamResults:
-    def test_delete_exam_results_removes_results_and_restores_completed_status(self):
+    def test_delete_exam_results_removes_results_and_restores_ready_status(self):
         class DeleteResultsPool(FakePool):
             async def fetchval(self, query, *args):
                 self.calls.append((query, args))
@@ -2068,7 +2036,7 @@ class TestDeleteExamResults:
             async def fetchrow(self, query, *args):
                 if (
                     "UPDATE exam" in query
-                    and "SET status = 'completed'" in query
+                    and "SET status = 'ready'" in query
                 ):
                     self.calls.append((query, args))
                     return {"exam_id": args[0]}
@@ -2112,7 +2080,7 @@ class TestDeleteExamResults:
         )
         assert any(
             "UPDATE exam" in query
-            and "SET status = 'completed'" in query
+            and "SET status = 'ready'" in query
             for query in queries
         )
 
@@ -2134,7 +2102,7 @@ class TestDeleteExamResults:
         assert queue_delete_index < cache_delete_index
 
     def test_delete_exam_results_rejects_exam_without_processed_results(self):
-        pool = FakePool(exam_status="completed")
+        pool = FakePool(exam_status="ready")
         client = TestClient(get_test_app(pool))
 
         response = client.delete(

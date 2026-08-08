@@ -59,10 +59,6 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className={styles.loginSubtitle}>
-          Exam creation, variants, and analytics in one place!
-        </p>
-
         <form onSubmit={handleSubmit}>
           <div className={styles.formGroup}>
             <label htmlFor="email">Email</label>
@@ -137,12 +133,12 @@ export default function LoginPage() {
           )}
 
           <button type="submit" className={styles.submitBtn}>
-            Sign In
+            Log In
           </button>
         </form>
 
-        <p className={styles.loginHint}>
-          Sign in with your university credentials.
+        <p className={styles.accountNotice}>
+          Accounts are created by an administrator. Contact your administrator to get an account, then verify your email to sign in.
         </p>
       </div>
       <SiteFooter className={styles.authFooter} />

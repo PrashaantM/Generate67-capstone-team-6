@@ -3,11 +3,10 @@ import styles from './StatusBadge.module.css'
 
 const STATUS_META = {
   draft: { label: 'Draft', className: styles.draft },
-  finalized: { label: 'Finalized', className: styles.finalized },
-  completed: { label: 'Completed', className: styles.completed },
+  ready: { label: 'Ready', className: styles.ready },
   analytics_available: { label: 'Analytics Available', className: styles.results },
   archived: { label: 'Archived', className: styles.archived },
-  active: { label: 'Active', className: styles.finalized },
+  active: { label: 'Active', className: styles.ready },
   failed: { label: 'Failed', className: styles.failed },
 }
 

@@ -23,9 +23,9 @@
   color: var(--status-draft-text);
 }
 
-.finalized {
-  background: var(--status-finalized-bg);
-  color: var(--status-finalized-text);
+.ready {
+  background: var(--status-ready-bg);
+  color: var(--status-ready-text);
 }
 
 .exported {
@@ -41,11 +41,6 @@
 .results {
   background: var(--status-results-bg);
   color: var(--status-results-text);
-}
-
-.completed {
-  background: var(--status-completed-bg);
-  color: var(--status-completed-text);
 }
 
 .failed {

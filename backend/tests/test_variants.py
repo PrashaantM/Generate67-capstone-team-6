@@ -42,7 +42,7 @@ SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 variants_app = FastAPI()
 variants_app.include_router(exams_router, prefix="/api/v1")
 
-FINALIZED_EXAM = {
+READY_EXAM = {
     "exam_id": 10,
     "offering_id": 2,
     "created_by_user_id": 2,
@@ -50,7 +50,7 @@ FINALIZED_EXAM = {
     "exam_date": "2026-10-15",
     "instructions": "Answer all.",
     "total_marks": 100.0,
-    "status": "finalized",
+    "status": "ready",
     "previous_status": None,
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
     "course_status": "active",
@@ -111,7 +111,7 @@ def _owner_side_effect(owner_id=2):
         if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
             if len(args) > 1 and int(args[1]) != int(owner_id):
                 return None
-            return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+            return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
         if "FROM exam_variant" in query:
             return []
         return None
@@ -331,10 +331,10 @@ class TestGenerateVariantsQueuing:
         assert "42" in response.json()["detail"]
         mock_db.fetchval.assert_not_awaited()
 
-    def test_rejects_non_finalized_exam_without_queuing(self, client):
+    def test_rejects_non_ready_exam_without_queuing(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.return_value = {
-            **FINALIZED_EXAM,
+            **READY_EXAM,
             "status": "draft",
             "created_by_user_id": 2,
             "course_id": 1,
@@ -348,13 +348,13 @@ class TestGenerateVariantsQueuing:
             )
 
         assert response.status_code == 400
-        assert "finalized" in response.json()["detail"].lower()
+        assert "ready" in response.json()["detail"].lower()
         mock_db.fetchval.assert_not_awaited()
 
     def test_rejects_archived_course_without_queuing(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.return_value = {
-            **FINALIZED_EXAM,
+            **READY_EXAM,
             "created_by_user_id": 2,
             "course_id": 1,
             "course_status": "archived",
@@ -382,7 +382,7 @@ class TestRegenerateVariantsQueuing:
             ):
                 if len(args) > 1 and int(args[1]) != int(owner_id):
                     return None
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+                return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "dependency_type" in query:
                 return {"dependency_type": "variant assignment"} if blocked else None
             return None
@@ -466,11 +466,11 @@ class TestRegenerateVariantsQueuing:
         assert response.status_code == 409
         mock_db.fetchval.assert_not_awaited()
 
-    def test_rejects_non_finalized_exam_without_queuing(self, client):
+    def test_rejects_non_ready_exam_without_queuing(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.return_value = {
-            **FINALIZED_EXAM,
-            "status": "completed",
+            **READY_EXAM,
+            "status": "analytics_available",
             "created_by_user_id": 2,
             "course_id": 1,
         }
@@ -491,7 +491,7 @@ class TestVariantGenerationJobStatus:
     frontend until the worker finishes the queued job."""
 
     def _owner_row(self, owner_id=2):
-        return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+        return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
 
     def test_queued_job_status(self, client):
         mock_db = AsyncMock()
@@ -638,7 +638,7 @@ class TestVariantGenerationJobStatus:
 class TestListVariants:
     def test_ta_with_exam_access_can_list_variants(self, client):
         mock_db = AsyncMock()
-        mock_db.fetchrow.return_value = {**FINALIZED_EXAM, "course_id": 1}
+        mock_db.fetchrow.return_value = {**READY_EXAM, "course_id": 1}
         mock_db.fetch.side_effect = _list_variants_fetch_side_effect([])
 
         with db_override(mock_db):
@@ -732,7 +732,7 @@ class TestVariantDetail:
             if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
                 if len(args) > 1 and int(args[1]) != int(owner_id):
                     return None
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+                return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id = $1" in query:
                 if not variant_exists:
                     return None
@@ -778,7 +778,7 @@ class TestVariantDetail:
     def test_ta_with_exam_access_can_open_variant_detail(self, client):
         mock_db = AsyncMock()
         mock_db.fetchrow.side_effect = [
-            {**FINALIZED_EXAM, "course_id": 1},
+            {**READY_EXAM, "course_id": 1},
             {
                 "variant_id": 1,
                 "exam_id": 10,
@@ -835,7 +835,7 @@ class TestVariantAnswerKey:
             if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
                 if len(args) > 1 and int(args[1]) != int(owner_id):
                     return None
-                return {**FINALIZED_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+                return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
             if "FROM exam_variant" in query and "variant_id" in query:
                 if not variant_exists:
                     return None
@@ -898,7 +898,7 @@ class TestVariantAnswerKey:
     def test_ta_with_exam_access_cannot_open_variant_answer_key(self, client):
         mock_db = _mock_transaction(AsyncMock())
         mock_db.fetchrow.side_effect = [
-            {**FINALIZED_EXAM, "course_id": 1},
+            {**READY_EXAM, "course_id": 1},
             {
                 "variant_id": 1,
                 "exam_id": 10,

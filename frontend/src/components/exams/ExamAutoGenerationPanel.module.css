@@ -10,6 +10,49 @@
   background: var(--legacy-white);
 }
 
+/* Distinguishes Auto-generate (builds this exam's question set, here, on a
+   draft) from Generate Variants (shuffles student copies once the exam is
+   ready) -- the two are easy to conflate by name alone. */
+.autoGenIntro {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.templatesRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.templateSelect {
+  flex: 1 1 auto;
+  min-width: 200px;
+  max-width: 360px;
+  border: 1px solid var(--legacy-gray-300);
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  background: var(--legacy-white);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .configurationNotice {
   border: 1px solid var(--legacy-amber-500);
   border-radius: 8px;
@@ -42,47 +85,73 @@
   padding: 0;
 }
 
-.configurationRows {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: minmax(170px, 0.55fr) minmax(390px, 1.35fr) minmax(360px, 1.2fr);
-  align-items: start;
+/* Questions per exam sits on its own row -- the one field that isn't
+   per-difficulty, so it reads as the overall target the three difficulty
+   cards below have to add up to. */
+.questionsPerExamRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
 }
 
-.configurationGroup {
+.questionsPerExamRow label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.questionsPerExamRow .numberInput {
+  width: 5ch;
+}
+
+.configurationTotal {
+  color: var(--legacy-gray-700);
+  font-size: 0.85rem;
+}
+
+/* One card per difficulty level -- count and marks for that level live
+   together, since they're one decision ("how many, worth how much"), not
+   two fields spread across separate groups. */
+.difficultyCards {
   display: grid;
-  gap: 0.65rem;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.difficultyCard {
+  display: grid;
+  gap: 0.5rem;
   border: 1px solid var(--legacy-gray-200);
   border-radius: 8px;
   padding: 0.85rem;
   background: var(--legacy-gray-50);
 }
 
-.configurationGroup h4 {
+.difficultyCard h4 {
   margin: 0;
   font-size: 0.9rem;
 }
 
-.questionsPerExamGroup {
-  align-content: start;
-  padding-right: 0.85rem;
+.difficultyCardField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
-.questionsPerExamGroup .configurationFieldGrid {
-  grid-template-columns: max-content;
-  padding-top: 1.2rem;
+.difficultyCardField label {
+  font-size: 0.82rem;
+  color: var(--legacy-gray-700);
 }
 
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.numberInput {
+  border: 1px solid var(--legacy-gray-300);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+  width: 4.5ch;
+  text-align: center;
 }
 
 .availabilityMeta {
@@ -128,26 +197,6 @@
   color: var(--legacy-blue-900) !important;
 }
 
-.configurationRows + .meta {
-  margin-top: 0.75rem;
-}
-
-.configurationFieldGrid {
-  display: grid;
-  gap: 0.75rem 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-}
-
-@media (max-width: 720px) {
-  .configurationRows {
-    grid-template-columns: 1fr;
-  }
-
-  .configurationFieldGrid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .section h3 {
   margin: 0 0 0.35rem;
   font-size: 1rem;
@@ -178,71 +227,6 @@
   border-radius: 6px;
   padding: 0.5rem 0.65rem;
   font: inherit;
-}
-
-.configurationFieldGrid .fieldRow {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  align-items: flex-start;
-}
-
-.configurationRows > .field .fieldRow,
-.configurationGroup > .field .fieldRow {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-.stepper {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--legacy-gray-300);
-  border-radius: 6px;
-  overflow: hidden;
-  width: calc(3.5rem + 4ch);
-  max-width: 100%;
-}
-
-.stepperButton {
-  flex: 0 0 auto;
-  border: none;
-  background: var(--legacy-gray-100);
-  color: var(--legacy-gray-900);
-  font: inherit;
-  font-weight: 700;
-  width: 1.75rem;
-  cursor: pointer;
-}
-
-.stepperButton:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.stepperButton:disabled {
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-
-.stepper .stepperInput {
-  flex: 0 0 4ch;
-  width: 4ch;
-  min-width: 4ch;
-  border: none;
-  border-left: 1px solid var(--legacy-gray-300);
-  border-right: 1px solid var(--legacy-gray-300);
-  border-radius: 0;
-  padding: 0.5rem 0.4rem;
-  text-align: center;
-  font: inherit;
-  -moz-appearance: textfield;
-}
-
-.stepper .stepperInput::-webkit-outer-spin-button,
-.stepper .stepperInput::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
 }
 
 .errorText {

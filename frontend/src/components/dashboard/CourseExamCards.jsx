@@ -27,14 +27,12 @@ function isExamToday (examDate) {
 }
 
 function isExamOngoing (exam) {
-  return exam.status === 'finalized' && isExamToday(exam.exam_date)
+  return exam.status === 'ready' && isExamToday(exam.exam_date)
 }
 
-// "Ongoing" is derived automatically (a finalized exam whose exam_date is
+// "Ongoing" is derived automatically (a ready exam whose exam_date is
 // today) rather than instructor-toggled. "Graded" is derived from the real
-// analytics_available status. Both are display-only. "Mark Complete" is the
-// one real action here: it's the same PATCH-to-completed call as Manage
-// Exams' "Exam Complete" (see useExamCompletion).
+// analytics_available status. Both are display-only.
 export default function CourseExamCards ({
   exams,
   loading,
@@ -42,7 +40,6 @@ export default function CourseExamCards ({
   performanceMap = {},
   pinnedIds = {},
   onPinExam = () => {},
-  onMarkComplete,
   onOpenExam,
   order = [],
   onReorder = () => {},
@@ -180,30 +177,6 @@ export default function CourseExamCards ({
                 <span>Avg. Score: {formatAvgScore(performanceMap[exam.exam_id])}</span>
               </div>
             </button>
-
-            {showOverrideControls && exam.status === 'completed' && (
-              <div className={styles.cardFooter}>
-                <div className={styles.overrideControls}>
-                  <span className={`${styles.overrideToggle} ${styles.overrideTogglePurpleActive}`}>
-                    Completed
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {showOverrideControls && isOngoing && (
-              <div className={styles.cardFooter}>
-                <div className={styles.overrideControls}>
-                  <button
-                    type="button"
-                    className={`${styles.overrideToggle} ${styles.overrideTogglePurple}`}
-                    onClick={() => onMarkComplete(exam)}
-                  >
-                    Mark Complete
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )
       })}

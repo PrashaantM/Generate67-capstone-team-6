@@ -535,6 +535,30 @@ describe('QuestionBanksOverview manual bank creation', () => {
     expect(screen.queryByRole('link', { name: 'Back to Course Details' })).not.toBeInTheDocument()
   })
 
+  it('shows a Back to Exam breadcrumb and prefills the Course filter when arriving from a draft exam with zero banks for its course', async () => {
+    // Course 3 has no banks at all -- the exact scenario the "Go to
+    // Question Banks" empty-state link on a draft exam reaches this page
+    // from. courseOptions must still include it (it's a real active
+    // course), or the Course FilterChip crashes reading .label off a
+    // missing option once courseFilter is set to it.
+    fetchCourses.mockResolvedValue({
+      data: [...COURSES, { course_id: 3, course_name: 'Bankless Course', course_code: 'COSC000', status: 'active' }],
+    })
+    fetchQuestionBanks.mockImplementation((courseId) => {
+      if (courseId === 1) return Promise.resolve({ data: BANKS_1 })
+      if (courseId === 2) return Promise.resolve({ data: BANKS_2 })
+      return Promise.resolve({ data: [] })
+    })
+
+    renderPageWithState({ backExamId: 42, courseId: 3 })
+
+    const backLink = await screen.findByRole('link', { name: 'Back to Exam' })
+    expect(backLink).toHaveAttribute('href', '/exams/42')
+
+    expect(await screen.findByRole('button', { name: /Course: Bankless Course/ })).toBeInTheDocument()
+    expect(screen.getByText('No question banks match these filters')).toBeInTheDocument()
+  })
+
 })
 
 describe('QuestionBanksOverview import flow (global course selector)', () => {

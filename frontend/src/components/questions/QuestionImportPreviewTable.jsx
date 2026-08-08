@@ -12,7 +12,7 @@ function importQuestionTypeLabel (questionType) {
     case 'short_answer':
       return 'Short answer'
     case 'cloze':
-      return 'Cloze'
+      return 'Fill In The Blank'
     case 'mc':
       return 'Multiple choice'
     default:

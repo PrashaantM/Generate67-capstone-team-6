@@ -60,8 +60,8 @@ async def require_owned_exam(
     only call with lock=True from inside `async with db.transaction():`.
     Without the lock, a status/metadata update is validated against a
     snapshot that a concurrent request can invalidate before the write
-    lands -- e.g. two requests both read "finalized", one archives it, then
-    the other's now-stale "finalized -> completed" write overwrites that
+    lands -- e.g. two requests both read "ready", one archives it, then
+    the other's now-stale "ready -> archived" write overwrites that
     archive. See exam_history_lock.lock_exam_history for the same pattern
     applied to variant history mutations.
     """

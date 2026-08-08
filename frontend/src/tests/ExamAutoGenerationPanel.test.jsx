@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../api/client', () => ({
   autoGenerateExamQuestions: vi.fn(),
   bulkAttachExamQuestions: vi.fn(),
+  createExamPreset: vi.fn(),
   deleteExamQuestion: vi.fn(),
   fetchExamConstructionConfig: vi.fn(),
+  fetchExamPresets: vi.fn(),
   fetchExamQuestionPools: vi.fn(),
   fetchPoolAvailability: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
@@ -23,7 +25,9 @@ vi.mock('../api/question_bank', () => ({
 import {
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
+  createExamPreset,
   fetchExamConstructionConfig,
+  fetchExamPresets,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   getBackendErrorMessage,
@@ -105,6 +109,8 @@ beforeEach(() => {
     ],
   })
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
+  fetchExamPresets.mockResolvedValue({ data: [] })
+  createExamPreset.mockResolvedValue({ data: {} })
   linkExamQuestionPool.mockResolvedValue({ data: {} })
   unlinkExamQuestionPool.mockResolvedValue({ data: {} })
   saveExamConstructionConfig.mockResolvedValue({ data: {} })
@@ -522,6 +528,45 @@ describe('ExamAutoGenerationPanel', () => {
       expect(
         screen.getByText('Question counts must add up to 10 (currently 8).')
       ).toBeInTheDocument()
+    })
+  })
+
+  it('populates Questions per exam and difficulty counts from a selected template', async () => {
+    fetchExamPresets.mockResolvedValue({
+      data: [
+        {
+          preset_id: 9,
+          name: 'Quiz Template',
+          configuration: {
+            questions_per_exam: 6,
+            difficulty_distribution: { easy: 4, medium: 2, hard: 0 },
+          },
+        },
+      ],
+    })
+    renderPanel()
+
+    const select = await screen.findByLabelText('Exam template')
+    fireEvent.change(select, { target: { value: '9' } })
+
+    expect(await screen.findByLabelText('Questions per exam')).toHaveValue(6)
+    expect(document.getElementById('distribution-easy')).toHaveValue(4)
+    expect(document.getElementById('distribution-medium')).toHaveValue(2)
+    expect(document.getElementById('distribution-hard')).toHaveValue(0)
+  })
+
+  it('saves the current configuration as a new template', async () => {
+    vi.stubGlobal('prompt', vi.fn(() => 'My Template'))
+    renderPanel()
+    await screen.findByLabelText('Questions per exam')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Current as Template' }))
+
+    await waitFor(() => {
+      expect(createExamPreset).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'My Template',
+        configuration: expect.objectContaining({ questions_per_exam: 10 }),
+      }))
     })
   })
 

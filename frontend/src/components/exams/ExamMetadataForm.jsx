@@ -1,14 +1,20 @@
-import React from 'react'
+import React, { useState } from 'react'
 import InfoTooltip from '../common/InfoTooltip'
 import Tooltip from '../common/Tooltip'
 import MiniCalendar from '../common/MiniCalendar'
+import Modal from '../common/Modal'
+import IconButton from '../common/IconButton'
+import ExamFrontPage from './ExamFrontPage'
 import styles from '../../pages/ExamDetailPage.module.css'
 import { MAX_NAME_LENGTH } from '../../utils/nameValidation'
 
 export default function ExamMetadataForm ({
   form,
+  exam,
   isDraft,
+  canEditInstructions = false,
   savingMetadata,
+  savingInstructions = false,
   saving,
   deletingDraft,
   totalMarksJustSynced,
@@ -21,10 +27,43 @@ export default function ExamMetadataForm ({
   onSave,
   onCancel,
   onRetryTotalMarksSync,
+  onSaveInstructions,
   saveLabel = 'Save & Exit',
   cancelLabel = 'Delete Draft & Exit',
   showActions = true,
 }) {
+  const [frontPageOpen, setFrontPageOpen] = useState(false)
+  const [editingInstructions, setEditingInstructions] = useState(false)
+  const [instructionsDraft, setInstructionsDraft] = useState('')
+  const [instructionsError, setInstructionsError] = useState('')
+
+  function openFrontPage () {
+    setInstructionsError('')
+    setEditingInstructions(false)
+    setFrontPageOpen(true)
+  }
+
+  function closeFrontPage () {
+    if (savingInstructions) return
+    setFrontPageOpen(false)
+    setEditingInstructions(false)
+  }
+
+  function startEditingInstructions () {
+    setInstructionsDraft(form.instructions || '')
+    setInstructionsError('')
+    setEditingInstructions(true)
+  }
+
+  async function handleSaveInstructionsClick () {
+    const ok = await onSaveInstructions(instructionsDraft)
+    if (ok) {
+      setEditingInstructions(false)
+    } else {
+      setInstructionsError('Unable to save instructions. Please try again.')
+    }
+  }
+
   return (
     <section className={`${styles.panel} ${styles.metadataPanel}`}>
       <div className={styles.metadataRow}>
@@ -92,16 +131,22 @@ export default function ExamMetadataForm ({
           )}
         </div>
 
-        <label className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
-          Instructions
-          <textarea
-            className={`${styles.input} ${styles.instructionsInput}`}
-            value={form.instructions}
-            disabled={!isDraft || savingMetadata}
-            rows={2}
-            onChange={event => onFieldChange('instructions', event.target.value)}
-          />
-        </label>
+        {/* Same read-only front-page trigger + edit modal on every exam
+            status, draft included -- the exam's instructions are what
+            becomes its printed front page, so previewing/editing them
+            should look identical everywhere instead of a plain textarea
+            on drafts and a paper preview everywhere else. */}
+        <div className={`${styles.metadataField} ${styles.metadataInstructionsField}`}>
+          <span className={styles.fieldLabelRow}>
+            <span>Instructions</span>
+            {canEditInstructions && (
+              <IconButton icon="edit" label="Edit exam instructions" onClick={() => { openFrontPage(); startEditingInstructions() }} />
+            )}
+          </span>
+          <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
+            View Front Page
+          </button>
+        </div>
 
         {showActions && (
           <div className={styles.metadataActions}>
@@ -124,6 +169,63 @@ export default function ExamMetadataForm ({
           </div>
         )}
       </div>
+
+      <Modal
+        open={frontPageOpen}
+        onClose={closeFrontPage}
+        title="Exam Front Page"
+        xwide
+        footer={(
+          <>
+            {canEditInstructions && !editingInstructions && (
+              <button type="button" className={styles.secondary} onClick={startEditingInstructions}>
+                Edit Instructions
+              </button>
+            )}
+            {editingInstructions && (
+              <>
+                <button type="button" className={styles.secondary} onClick={() => setEditingInstructions(false)} disabled={savingInstructions}>
+                  Cancel
+                </button>
+                <button type="button" className={styles.primary} onClick={handleSaveInstructionsClick} disabled={savingInstructions}>
+                  {savingInstructions ? 'Saving...' : 'Save Instructions'}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      >
+        <div className={styles.finalizeCanvas}>
+          {editingInstructions ? (
+            <div className={styles.instructionsEditPage}>
+              <label className={styles.instructionsEditLabel} htmlFor="front-page-instructions-input">
+                Instructions to Students
+              </label>
+              <textarea
+                id="front-page-instructions-input"
+                className={styles.instructionsEditTextarea}
+                value={instructionsDraft}
+                onChange={event => setInstructionsDraft(event.target.value)}
+                disabled={savingInstructions}
+                rows={10}
+                autoFocus
+              />
+              {instructionsError && <p className={styles.error}>{instructionsError}</p>}
+            </div>
+          ) : (
+            <ExamFrontPage
+              courseName={exam?.course_name}
+              offeringSection={exam?.offering_section}
+              offeringTerm={exam?.offering_term}
+              offeringYear={exam?.offering_year}
+              examTitle={exam?.exam_title}
+              examDate={exam?.exam_date}
+              totalMarks={targetTotalMarks}
+              instructions={form.instructions}
+            />
+          )}
+        </div>
+      </Modal>
 
     </section>
   )

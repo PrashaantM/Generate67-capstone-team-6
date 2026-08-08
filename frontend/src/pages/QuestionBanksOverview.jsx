@@ -59,6 +59,10 @@ function loadStoredSharedViewMode () {
 // pattern behind "Status ▾ / Course ▾ / Outcome ▾" so they read as one
 // cohesive toolbar instead of several different widgets.
 function FilterChip ({ label, value, options, onChange }) {
+  // `current` can legitimately be missing -- e.g. a deep link sets this
+  // filter to a value (a course_id, say) before that value's own option has
+  // loaded, or ever will (a course with nothing to filter for isn't listed).
+  // Falls back to just the bare label rather than crashing on `.label`.
   const current = options.find((o) => o.value === value)
   const isActive = value !== options[0].value
 
@@ -71,7 +75,7 @@ function FilterChip ({ label, value, options, onChange }) {
           aria-expanded={open}
           onClick={toggle}
         >
-          {label}{isActive ? `: ${current.label}` : ''} <span className={ws.filterChipCaret}>▾</span>
+          {label}{isActive && current ? `: ${current.label}` : ''} <span className={ws.filterChipCaret}>▾</span>
         </button>
       )}
     >
@@ -1002,6 +1006,11 @@ export default function QuestionBanksOverview () {
   // state) so a "Back to Course Details" breadcrumb can stay available for
   // the whole visit to this page, not just the initial render.
   const [backToCourseId, setBackToCourseId] = useState(null)
+  // Set when this page is reached from a draft exam's question-selection
+  // panel (the pencil-edit "Question Banks" breadcrumb, or the "Go to
+  // Question Banks" empty-state link) -- keeps a "Back to Exam" breadcrumb
+  // available for the whole visit, mirroring backToCourseId above.
+  const [backToExamId, setBackToExamId] = useState(null)
 
   const [exportAllModalOpen, setExportAllModalOpen] = useState(false)
   const [exportBankModalState, setExportBankModalState] = useState(null)
@@ -1045,6 +1054,20 @@ export default function QuestionBanksOverview () {
     setShowCreateForm(true)
     setCreateMode('manual')
     setCreateCourseId(String(state.courseId))
+    navigate(location.pathname, { replace: true, state: {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // One-time deep-link intent: arriving from a draft exam's question-
+  // selection panel -- prefills the Course filter for that exam's course
+  // (so the instructor isn't stuck re-finding it) and keeps a "Back to
+  // Exam" breadcrumb available for the rest of this visit.
+  useEffect(() => {
+    const state = location.state
+    if (!state?.backExamId) return
+    setBackToExamId(String(state.backExamId))
+    setActiveTab('mine')
+    if (state.courseId) setCourseFilter(String(state.courseId))
     navigate(location.pathname, { replace: true, state: {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1142,7 +1165,12 @@ export default function QuestionBanksOverview () {
 
   const labelOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort()
   const outcomeOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.learning_outcomes || []))).sort()
-  const courseOptions = courseGroups.map(({ course }) => course)
+  // Every active course, not just ones with at least one bank (courseGroups
+  // itself is filtered down to those) -- otherwise a course reached with
+  // zero banks (e.g. the "Go to Question Banks" empty-state link, or the
+  // backExamId deep link below) sets a Course filter value with no matching
+  // option, and FilterChip crashes reading .label off the missing option.
+  const courseOptions = importCourseOptions
 
   const totalBanks = flatEntries.length
   const activeBankCount = flatEntries.filter(({ bank }) => bank.status === 'active').length
@@ -1238,7 +1266,14 @@ export default function QuestionBanksOverview () {
 
   return (
     <div className={styles.page}>
-      {backToCourseId && (
+      {backToExamId ? (
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Exam', to: `/exams/${backToExamId}` },
+            { label: 'Question Banks' },
+          ]}
+        />
+      ) : backToCourseId && (
         <Breadcrumbs
           items={[
             { label: 'Back to Course Details', to: `/?course=${backToCourseId}` },
@@ -1249,7 +1284,6 @@ export default function QuestionBanksOverview () {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          <p>Search, filter, and manage question banks across your active courses.</p>
           {activeTab === 'mine' && (
             <div className={ws.headerActions}>
               <button

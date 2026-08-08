@@ -189,7 +189,7 @@ const COURSE_1_EXAMS = [
     course_id: 1,
     exam_title: 'Quiz 3',
     exam_date: '2026-10-24',
-    status: 'finalized',
+    status: 'ready',
     question_count: 20,
     variant_count: 1,
   },
@@ -710,7 +710,7 @@ function todayStr () {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-it('pins a finalized exam dated today (Ongoing) to the top of the exams list and persists the pin', async () => {
+it('pins a ready exam dated today (Ongoing) to the top of the exams list and persists the pin', async () => {
   fetchExams.mockResolvedValue({
     data: [
       COURSE_1_EXAMS[0],
@@ -752,87 +752,6 @@ it('shows a Graded badge automatically once an exam has analytics available', as
   // derived from that status directly, no instructor action needed.
   const midterm2Card = screen.getByText('Midterm 2').closest('div[class^="_card_"]')
   expect(within(midterm2Card).getByText('Graded')).toBeInTheDocument()
-})
-
-it('walks a finalized exam that is Ongoing today through a real completion, staying pinned to the top', async () => {
-  const user = userEvent.setup()
-  fetchExams.mockResolvedValue({
-    data: [
-      COURSE_1_EXAMS[0],
-      { ...COURSE_1_EXAMS[1], exam_date: todayStr() },
-      COURSE_1_EXAMS[2],
-      OTHER_COURSE_EXAM,
-    ],
-  })
-  updateExam.mockResolvedValue({
-    data: {
-      exam_id: 502,
-      offering_id: 10,
-      created_by_user_id: 1,
-      exam_title: 'Quiz 3',
-      exam_date: todayStr(),
-      instructions: null,
-      total_marks: 20,
-      status: 'completed',
-      created_at: '2026-06-01T00:00:00Z',
-    },
-  })
-  renderDashboard()
-  await screen.findByText('COSC111')
-  await user.click(screen.getByText('COSC111'))
-
-  const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByText('Midterm 1')
-  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
-
-  expect(within(quizCard).getByText('Ongoing')).toBeInTheDocument()
-  expect(within(quizCard).getByRole('button', { name: 'Mark Complete' })).toBeInTheDocument()
-
-  // Mark Complete is the real backend action (same as Manage Exams' Exam
-  // Complete) -- it calls PATCH /exams/{id} with status: 'completed'.
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
-  expect(updateExam).toHaveBeenCalledWith(502, { status: 'completed' })
-
-  // Once really completed, the exam is no longer finalized so the Ongoing
-  // pill drops away, but the card keeps its pinned top-of-list position.
-  await waitFor(() => {
-    expect(
-      quizCard.querySelector('[class*="overrideTogglePurpleActive"]').textContent
-    ).toBe('Completed')
-  })
-  expect(within(quizCard).queryByText('Ongoing')).not.toBeInTheDocument()
-  expect(within(quizCard).queryByRole('button', { name: 'Mark Complete' })).not.toBeInTheDocument()
-  expect(workspace.textContent.indexOf('Quiz 3')).toBeLessThan(
-    workspace.textContent.indexOf('Midterm 1')
-  )
-})
-
-it('blocks marking an exam complete when it has no generated variants', async () => {
-  const user = userEvent.setup()
-  // Quiz 3 (exam_id 502, finalized) is the only exam eligible for Mark
-  // Complete in this fixture set -- force its variant_count to 0.
-  fetchExams.mockResolvedValue({
-    data: [
-      COURSE_1_EXAMS[0],
-      { ...COURSE_1_EXAMS[1], exam_date: todayStr(), variant_count: 0 },
-      COURSE_1_EXAMS[2],
-      OTHER_COURSE_EXAM,
-    ],
-  })
-  renderDashboard()
-  await screen.findByText('COSC111')
-  await user.click(screen.getByText('COSC111'))
-
-  const workspace = screen.getByLabelText('Course workspace')
-  await within(workspace).findByText('Quiz 3')
-
-  const quizCard = screen.getByText('Quiz 3').closest('div[class^="_card_"]')
-  await user.click(within(quizCard).getByRole('button', { name: 'Mark Complete' }))
-
-  expect(
-    await screen.findByText(/at least one exam variant must be generated/i)
-  ).toBeInTheDocument()
-  expect(updateExam).not.toHaveBeenCalled()
 })
 
 it('reorders exam cards via drag-and-drop and persists the order in localStorage', async () => {

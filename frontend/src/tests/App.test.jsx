@@ -40,7 +40,7 @@ it('unknown path redirects to /login', () => {
 it('/login renders the login form', () => {
   window.history.pushState({}, '', '/login')
   render(<App />)
-  expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
 it('/dashboard renders for an authenticated user', () => {

@@ -16,6 +16,14 @@ import QuestionLabelBadge from '../questions/QuestionLabelBadge'
 import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 
+// Question marks are summed as floats (e.g. 0.5 + 3.43), which can land on
+// values like 3.9299999999999997 -- round for display only, never for the
+// underlying finalization-requirement comparisons (those already use an
+// epsilon tolerance).
+function roundMarks (value) {
+  return Math.round(Number(value || 0) * 100) / 100
+}
+
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
   order: 44,
   question: 320,
@@ -38,7 +46,6 @@ export default function ExamQuestionSelectionPanel ({
   draftDirty,
   targetTotalMarks,
   totalMarks,
-  finalizationRequirements,
   canFinalize,
   onAddQuestion,
   onAddSelectedQuestions,
@@ -430,10 +437,17 @@ export default function ExamQuestionSelectionPanel ({
     [linkedPools]
   )
 
-  const bankAttachedQuestions = useMemo(
+  const allBankAttachedQuestions = useMemo(
     () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
     [attachedQuestions, selectedBankId]
   )
+
+  const bankAttachedQuestions = useMemo(() => {
+    if (selectedLabelFilterIds.size === 0) return allBankAttachedQuestions
+    return allBankAttachedQuestions.filter(question =>
+      (question.labels || []).some(label => selectedLabelFilterIds.has(label.label_id))
+    )
+  }, [allBankAttachedQuestions, selectedLabelFilterIds])
 
   // Display-only ordering. 'original' shows bankAttachedQuestions as-is
   // (insertion order / whatever a drag rearrangement last left it in --
@@ -464,11 +478,11 @@ export default function ExamQuestionSelectionPanel ({
 
   const availableLabelOptions = useMemo(() => {
     const byId = new Map()
-    allBankAvailableQuestions.forEach(question => {
+    ;[...allBankAttachedQuestions, ...allBankAvailableQuestions].forEach(question => {
       (question.labels || []).forEach(label => byId.set(label.label_id, label))
     })
     return Array.from(byId.values())
-  }, [allBankAvailableQuestions])
+  }, [allBankAttachedQuestions, allBankAvailableQuestions])
 
   const bankAvailableQuestions = useMemo(() => {
     if (selectedLabelFilterIds.size === 0) return allBankAvailableQuestions
@@ -767,7 +781,11 @@ export default function ExamQuestionSelectionPanel ({
           {availableBanks.length === 0 && (
             <div className={styles.noBanksMessage}>
               No Question Banks available for this course.
-              <Link className={styles.noBanksLink} to="/question-banks">
+              <Link
+                className={styles.noBanksLink}
+                to="/question-banks"
+                state={{ backExamId: examId, courseId }}
+              >
                 Go to Question Banks
               </Link>
             </div>
@@ -799,44 +817,6 @@ export default function ExamQuestionSelectionPanel ({
         </div>
 
         <div className={styles.headerSpacer} aria-hidden="true" />
-
-        {!panelCollapsed && (
-          <div className={styles.headerActions}>
-            <div className={`${styles.manualHeaderControls} ${selectionMode === 'manual' ? '' : styles.manualHeaderControlsHidden}`} aria-hidden={selectionMode !== 'manual'}>
-            {availableLabelOptions.length > 0 && (
-              <Dropdown
-                trigger={({ toggle, open }) => (
-                  <button
-                    type="button"
-                    className={styles.toggleChip}
-                    aria-expanded={open}
-                    onClick={toggle}
-                    data-preserve-selection
-                  >
-                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
-                    <span aria-hidden="true"> ▾</span>
-                  </button>
-                )}
-              >
-                {() => (
-                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
-                    {availableLabelOptions.map(label => (
-                      <label key={label.label_id} className={styles.toggleChip}>
-                        <input
-                          type="checkbox"
-                          checked={selectedLabelFilterIds.has(label.label_id)}
-                          onChange={() => toggleLabelFilter(label.label_id)}
-                        />
-                        {label.name}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </Dropdown>
-            )}
-            </div>
-          </div>
-        )}
       </div>
 
       {!panelCollapsed && (
@@ -865,7 +845,7 @@ export default function ExamQuestionSelectionPanel ({
                 </>
               )}
               <span className={styles.tableMeta}>
-                {includedAttachedCount} attached · {totalMarks} / {targetTotalMarks} marks ·{' '}
+                {includedAttachedCount} attached · {roundMarks(totalMarks)} / {roundMarks(targetTotalMarks)} marks ·{' '}
                 <span className={draftStatusClass}>{draftStatusLabel}</span>
               </span>
             </div>
@@ -973,6 +953,38 @@ export default function ExamQuestionSelectionPanel ({
                                 </button>
                               </Tooltip>
                             )
+                          ) : key === 'labels' ? (
+                            availableLabelOptions.length > 0 ? (
+                              <Dropdown
+                                trigger={({ toggle, open }) => (
+                                  <button
+                                    type="button"
+                                    className={styles.toggleChip}
+                                    aria-expanded={open}
+                                    onClick={toggle}
+                                    data-preserve-selection
+                                  >
+                                    Labels{selectedLabelFilterIds.size > 0 ? ` (${selectedLabelFilterIds.size})` : ''}
+                                    <span aria-hidden="true"> ▾</span>
+                                  </button>
+                                )}
+                              >
+                                {() => (
+                                  <div className={styles.labelsDropdownPanel} role="group" aria-label="Filter by label" data-preserve-selection>
+                                    {availableLabelOptions.map(option => (
+                                      <label key={option.label_id} className={styles.toggleChip}>
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedLabelFilterIds.has(option.label_id)}
+                                          onChange={() => toggleLabelFilter(option.label_id)}
+                                        />
+                                        {option.name}
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </Dropdown>
+                            ) : label
                           ) : label}
                           <span
                             className={styles.resizeHandle}
@@ -1169,24 +1181,6 @@ export default function ExamQuestionSelectionPanel ({
                 </table>
               </div>
           )}
-
-          <div className={styles.finalizationRequirements} aria-labelledby="finalization-requirements-heading">
-            <div className={styles.requirementsHeader}>
-              <h3 id="finalization-requirements-heading">Finalization requirements</h3>
-            </div>
-            <ul>
-              {finalizationRequirements.map(requirement => (
-                <li
-                  key={requirement.key}
-                  className={requirement.met ? styles.requirementMet : styles.requirementMissing}
-                >
-                  <span aria-hidden="true">{requirement.met ? '✓' : '!'}</span>
-                  {requirement.label}
-                </li>
-              ))}
-            </ul>
-            {!canFinalize && <p>Complete requirements before finalizing.</p>}
-          </div>
         </div>
         {autoModeVisited && (
         <div className={selectionMode === 'auto' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'auto'} hidden={selectionMode !== 'auto'}>
