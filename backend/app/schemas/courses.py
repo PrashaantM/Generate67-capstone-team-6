@@ -99,19 +99,29 @@ class TermTemplateResponse(BaseModel):
     end_date: date
 
 
+class NextCourseOfferingSectionResponse(BaseModel):
+    """
+    The next automatically generated section for a course, term, and year.
+    """
+
+    course_id: int
+    term: str
+    year: int
+    section: str
+
+
 class CourseOfferingCreate(BaseModel):
     course_id: int = Field(..., gt=0)
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    section: str = Field(..., min_length=1, max_length=20)
     term: str = Field(..., min_length=1, max_length=50)
     year: int = Field(..., ge=2000, le=2100)
 
-    @field_validator("section", "term")
+    @field_validator("term")
     @classmethod
-    def not_blank(cls, value: str) -> str:
+    def term_not_blank(cls, value: str) -> str:
         """
-        Prevents instructors from creating offerings with blank section or term values.
+        Prevents instructors from creating offerings with a blank term.
         """
         if not value.strip():
             raise ValueError("must not be blank")
@@ -145,15 +155,14 @@ class CourseOfferingCreate(BaseModel):
 class CourseOfferingUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
-    section: Optional[str] = Field(default=None, min_length=1, max_length=20)
     term: Optional[str] = Field(default=None, min_length=1, max_length=50)
     year: Optional[int] = Field(default=None, ge=2000, le=2100)
 
-    @field_validator("section", "term")
+    @field_validator("term")
     @classmethod
-    def not_blank(cls, value: Optional[str]) -> Optional[str]:
+    def term_not_blank(cls, value: Optional[str]) -> Optional[str]:
         """
-        Allows partial updates, but rejects blank section or term values if provided.
+        Allows partial updates, but rejects a blank term if provided.
         """
         if value is not None and not value.strip():
             raise ValueError("must not be blank")

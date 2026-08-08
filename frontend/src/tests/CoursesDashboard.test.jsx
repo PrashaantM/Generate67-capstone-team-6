@@ -27,6 +27,7 @@ import {
   unarchiveCourse,
   unarchiveCourseOffering,
   updateCourseOffering,
+  fetchNextCourseOfferingSection,
 } from '../api/courses'
 import { fetchExams, updateExam } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
@@ -50,6 +51,7 @@ vi.mock('../api/courses', () => ({
   replaceTaAssignments: vi.fn(),
   addCourseMember: vi.fn(),
   removeCourseMember: vi.fn(),
+  fetchNextCourseOfferingSection: vi.fn(),
 }))
 
 vi.mock('../api/client', () => ({
@@ -243,7 +245,14 @@ beforeEach(() => {
   })
   fetchCourseMembers.mockResolvedValue({ data: [] })
   fetchCourseMemberHistory.mockResolvedValue({ data: [] })
-  fetchTermTemplates.mockResolvedValue({ data: [] })
+  fetchNextCourseOfferingSection.mockResolvedValue({
+    data: {
+      course_id: 1,
+      term: 'Winter Term 1',
+      year: 2027,
+      section: '002',
+    },
+  })
   fetchTaAssignments.mockResolvedValue({ data: [] })
   inviteTeachingAssistant.mockResolvedValue({ data: {} })
   replaceTaAssignments.mockResolvedValue({ data: [] })
@@ -1038,21 +1047,72 @@ it('creates a course offering from the offering row and selects it', async () =>
   await screen.findByText('Fall 2026')
 
   await user.click(screen.getByRole('button', { name: 'New Offering' }))
-  const modal = screen.getByRole('heading', { name: 'Create Course Offering' }).closest('div')
 
-  await user.selectOptions(within(modal).getByLabelText(/term/i), 'Winter Term 1')
-  await user.type(within(modal).getByLabelText(/year/i), '2027')
-  await user.type(within(modal).getByLabelText(/section/i), '002')
+  const modal = screen
+    .getByRole('heading', {
+      name: 'Create Course Offering',
+    })
+    .closest('div')
 
-  await user.click(within(modal).getByRole('button', { name: /create offering/i }))
+  await user.selectOptions(
+    within(modal).getByRole('combobox', {
+      name: /^Term$/i,
+    }),
+    'Winter Term 1'
+  )
+
+  await user.type(
+    within(modal).getByRole('spinbutton', {
+      name: /year/i,
+    }),
+    '2027'
+  )
+
+  await waitFor(() =>
+    expect(fetchNextCourseOfferingSection).toHaveBeenCalledWith(
+      '1',
+      'Winter Term 1',
+      2027
+    )
+  )
+
+  const sectionInput = within(modal).getByRole(
+    'textbox',
+    { name: /section/i }
+  )
+
+  await waitFor(() =>
+    expect(sectionInput).toHaveValue('002')
+  )
+
+  expect(sectionInput).toHaveAttribute('readonly')
+
+  await user.click(
+    within(modal).getByRole('button', {
+      name: /create offering/i,
+    })
+  )
 
   await waitFor(() =>
     expect(createCourseOffering).toHaveBeenCalledWith(
       '1',
-      expect.objectContaining({ term: 'Winter Term 1', year: 2027, section: '002' })
+      expect.objectContaining({
+        term: 'Winter Term 1',
+        year: 2027,
+      })
     )
   )
-  expect(screen.queryByRole('heading', { name: 'Create Course Offering' })).not.toBeInTheDocument()
+
+  const submittedPayload =
+    createCourseOffering.mock.calls[0][1]
+
+  expect(submittedPayload).not.toHaveProperty('section')
+
+  expect(
+    screen.queryByRole('heading', {
+      name: 'Create Course Offering',
+    })
+  ).not.toBeInTheDocument()
 })
 
 it('offers a New Offering action from the Student Roster empty state when the course has no offerings', async () => {
