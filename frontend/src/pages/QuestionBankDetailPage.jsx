@@ -147,7 +147,7 @@ function questionTypeLabel (questionType) {
     case 'short_answer':
       return 'Short answer'
     case 'cloze':
-      return 'Fill In The Blank'
+      return 'Fill in the blank'
     case 'mc':
     default:
       return 'Multiple choice'

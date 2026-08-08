@@ -607,7 +607,7 @@ describe('QuestionBankImportPanel', () => {
 
     expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument()
     // Blackboard FIB maps to cloze in the shared fill-in path.
-    expect(screen.getByText('Fill In The Blank')).toBeInTheDocument()
+    expect(screen.getByText('Fill in the blank')).toBeInTheDocument()
     expect(screen.getByText('Capital of France?')).toBeInTheDocument()
     const row = screen.getByText('Capital of France?').closest('tr')
     expect(within(row).getByText('Paris')).toBeInTheDocument()
