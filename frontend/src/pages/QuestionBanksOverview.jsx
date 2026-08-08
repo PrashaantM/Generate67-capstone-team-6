@@ -1300,6 +1300,22 @@ export default function QuestionBanksOverview () {
         >
           Manage Shares
         </button>
+
+        {/* Counts describe the user's own banks, so they only belong next to the
+            tabs while that tab is the one being shown. */}
+        {activeTab === 'mine' && courseGroups.length > 0 && (
+          <p className={ws.statsBar}>
+            <strong>{totalBanks}</strong> banks
+            <span className={ws.statsDot}>·</span>
+            <strong>{activeBankCount}</strong> active
+            <span className={ws.statsDot}>·</span>
+            <strong>{archivedBankCount}</strong> archived
+            <span className={ws.statsDot}>·</span>
+            <strong>{totalQuestions}</strong> questions
+            <span className={ws.statsDot}>·</span>
+            <strong>{labelOptions.length}</strong> labels in use
+          </p>
+        )}
       </div>
 
       {activeTab === 'shared' ? (
@@ -1449,20 +1465,6 @@ export default function QuestionBanksOverview () {
       {statusError && (
         <p className={styles.error} role="alert">
           {statusError}
-        </p>
-      )}
-
-      {courseGroups.length > 0 && (
-        <p className={ws.statsBar}>
-          <strong>{totalBanks}</strong> banks
-          <span className={ws.statsDot}>·</span>
-          <strong>{activeBankCount}</strong> active
-          <span className={ws.statsDot}>·</span>
-          <strong>{archivedBankCount}</strong> archived
-          <span className={ws.statsDot}>·</span>
-          <strong>{totalQuestions}</strong> questions
-          <span className={ws.statsDot}>·</span>
-          <strong>{labelOptions.length}</strong> labels in use
         </p>
       )}
 

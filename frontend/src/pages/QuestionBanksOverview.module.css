@@ -12,6 +12,8 @@
 
 .pageTabs {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 1.75rem;
   padding: 0.4rem;
@@ -46,12 +48,15 @@
 
 /* ── compact stats bar (low emphasis — a sentence, not a dashboard) ── */
 
+/* Sits in the empty grey space to the right of the tabs. margin-left:auto keeps
+   it pinned to the right edge however many tabs there are. */
 .statsBar {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.4rem;
-  margin: -0.5rem 0 1rem;
+  margin: 0 0 0 auto;
+  padding-right: 0.6rem;
   font-size: 0.82rem;
   color: var(--text-2);
 }
