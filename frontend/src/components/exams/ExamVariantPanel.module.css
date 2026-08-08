@@ -16,6 +16,42 @@
   flex-wrap: wrap;
 }
 
+/* Generate Variants / Export Variants / Upload Results / View Analytics --
+   independent actions, not exclusive tabs, so each is its own outlined
+   "pill" button (blue border, unfilled) rather than a joined tab strip. */
+.variantActionsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.variantActionBtn {
+  min-width: 9.5rem;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.variantActionBtn:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.variantActionBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-color: var(--border-strong);
+  color: var(--text-3);
+}
+
 .btn {
   padding: 10px 16px;
   border: none;

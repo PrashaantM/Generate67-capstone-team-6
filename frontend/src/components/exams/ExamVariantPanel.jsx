@@ -123,7 +123,7 @@ function mergeUniqueVariants(...variantGroups) {
   return Array.from(variantsById.values())
 }
 
-export default function ExamVariantPanel({ examId, examStatus, readOnly = false, tabAction, onVariantCountChange }) {
+export default function ExamVariantPanel({ examId, examTitle, examStatus, readOnly = false, onVariantCountChange }) {
   const navigate = useNavigate()
   const pollAbortRef = useRef(null)
   const isMountedRef = useRef(true)
@@ -140,10 +140,11 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
     }
   }, [])
 
-  const isFinalized = examStatus === 'finalized'
-  // Variants generated at finalize time stay viewable through the rest of
-  // the lifecycle (completed, analytics available, archived) — only a
-  // still-editable draft has none to show yet.
+  const isReady = examStatus === 'ready'
+  const isAnalyticsAvailable = examStatus === 'analytics_available'
+  // Variants generated once ready stay viewable through the rest of the
+  // lifecycle (analytics available, archived) — only a still-editable draft
+  // has none to show yet.
   const canViewVariants = examStatus !== 'draft'
   const [panelCollapsed, setPanelCollapsed] = useState(false)
   const [variants, setVariants] = useState([])
@@ -378,7 +379,7 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
           'finish in the background — check back in a few minutes, or try again.'
         )
       } else if (err.response?.status === 403) {
-        setActionError('You can only generate variants for finalized exams you own.')
+        setActionError('You can only generate variants for ready exams you own.')
       } else {
         setActionError(getBackendErrorMessage(err, 'Failed to generate variants.'))
       }
@@ -445,17 +446,27 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
       <section className={styles.panel}>
         <h2 className={styles.panelTitle}>Exam Variants</h2>
         <p className={styles.hint}>
-          Finalize this exam before generating variants.
+          Mark this exam as ready before generating variants.
         </p>
       </section>
     )
   }
 
-  // Only a finalized exam can still generate new variants, so it's the only
-  // status that gets a "Generate Variants" tab alongside "Export Variants" --
-  // every later status (completed/analytics available/archived) shows just
-  // the one Export Variants tab.
-  const canGenerate = isFinalized && !readOnly
+  function handleUploadResultsClick() {
+    navigate(`/exams/${examId}/results/upload`, {
+      state: { examTitle, uploadOrigin: 'exam-detail' },
+    })
+  }
+
+  function handleViewAnalyticsClick() {
+    navigate(`/exams/${examId}/analysis`)
+  }
+
+  // Only a ready exam can still generate new variants or accept a results
+  // upload; once analytics are available, View Analytics replaces Upload
+  // Results. Export Variants stays available across every viewable status,
+  // for managers and read-only viewers alike.
+  const canGenerate = isReady && !readOnly
 
   return (
     <section className={styles.panel}>
@@ -472,19 +483,16 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
 
         {/* Sits right after the toggle, same position as Manual Selection/
             Auto-generation on the draft panel -- not pushed to the far
-            right. "Generate Variants" doubles as this section's action
-            trigger (not just a label) since there's only ever one real
-            content view here -- "Export Variants" is a navigation
-            shortcut styled to match, so it never actually becomes the
-            "selected" tab the way Manual/Auto-generation do. */}
-        <div className={layoutStyles.modeToggle} role="tablist" aria-label="Exam variants actions">
+            right. Generate Variants, Export Variants, and Upload Results
+            (or View Analytics once graded) are all independently available
+            actions once the exam is ready, not exclusive tabs -- shown
+            together as a disconnected row of outlined buttons. */}
+        <div className={styles.variantActionsRow} aria-label="Exam variants actions">
           {canGenerate && (
             <Tooltip content="Generate new exam variants">
               <button
                 type="button"
-                role="tab"
-                aria-selected="true"
-                className={layoutStyles.modeActive}
+                className={styles.variantActionBtn}
                 onClick={openGenerateModal}
                 disabled={submitting}
               >
@@ -494,22 +502,27 @@ export default function ExamVariantPanel({ examId, examStatus, readOnly = false,
           )}
           <button
             type="button"
-            role="tab"
-            aria-selected={!canGenerate}
-            className={canGenerate ? layoutStyles.modeButton : layoutStyles.modeActive}
+            className={styles.variantActionBtn}
             onClick={handleExportVariantsClick}
           >
             Export Variants
           </button>
-          {tabAction && (
+          {isReady && !readOnly && (
             <button
               type="button"
-              role="tab"
-              aria-selected="false"
-              className={layoutStyles.modeButton}
-              onClick={tabAction.onClick}
+              className={styles.variantActionBtn}
+              onClick={handleUploadResultsClick}
             >
-              {tabAction.label}
+              Upload Results
+            </button>
+          )}
+          {isAnalyticsAvailable && !readOnly && (
+            <button
+              type="button"
+              className={styles.variantActionBtn}
+              onClick={handleViewAnalyticsClick}
+            >
+              View Analytics
             </button>
           )}
         </div>
