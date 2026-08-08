@@ -677,6 +677,10 @@ def render_export(
     short-answer/cloze questions are skipped until typed export exists for
     those lettered formats. Printable includes every question, so its
     included_count is always the full question count.
+
+    Raises ValueError on a format/extension pair no builder handles. Callers
+    are expected to reject those first (the export router does), so this is a
+    guard against a bad pair silently rendering as some other format.
     """
     if export_format == "aiken":
         text, skipped_count = build_aiken(questions)
@@ -690,16 +694,23 @@ def render_export(
         printable_title = title or _DEFAULT_PRINTABLE_TITLE
         if extension == "pdf":
             return build_printable_pdf(questions, title=printable_title), len(questions)
-        return build_printable_docx(questions, title=printable_title), len(questions)
+        if extension == "docx":
+            return build_printable_docx(questions, title=printable_title), len(questions)
+        raise ValueError(f"unsupported printable extension: {extension}")
 
-    if extension == "txt":
-        text, skipped_count = build_respondus_txt(questions)
-        return text.encode("utf-8"), len(questions) - skipped_count
-    if extension == "rtf":
-        content, skipped_count = build_respondus_rtf(questions)
-        return content, len(questions) - skipped_count
-    if extension == "docx":
-        content, skipped_count = build_respondus_docx(questions)
-        return content, len(questions) - skipped_count
-    content, skipped_count = build_respondus_csv(questions)
-    return content, len(questions) - skipped_count
+    if export_format == "respondus":
+        if extension == "txt":
+            text, skipped_count = build_respondus_txt(questions)
+            return text.encode("utf-8"), len(questions) - skipped_count
+        if extension == "rtf":
+            content, skipped_count = build_respondus_rtf(questions)
+            return content, len(questions) - skipped_count
+        if extension == "docx":
+            content, skipped_count = build_respondus_docx(questions)
+            return content, len(questions) - skipped_count
+        if extension == "csv":
+            content, skipped_count = build_respondus_csv(questions)
+            return content, len(questions) - skipped_count
+        raise ValueError(f"unsupported respondus extension: {extension}")
+
+    raise ValueError(f"unsupported export format: {export_format}")

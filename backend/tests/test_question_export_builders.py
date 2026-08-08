@@ -1,6 +1,7 @@
 import csv
 import io
 
+import pytest
 from pypdf import PdfReader
 
 from app.parsers.question_aiken import parse_question_aiken
@@ -451,6 +452,21 @@ class TestRenderExport:
         assert csv_count == 1
         assert txt_content.startswith(b"1. What is 2+2?")
         assert csv_content.startswith(b"MC,")
+
+    # The export router rejects these pairs before we get here, so these are
+    # guards against a future caller skipping that check -- an unhandled pair
+    # must fail loudly instead of falling through to another format's builder.
+    def test_rejects_an_extension_respondus_does_not_support(self):
+        with pytest.raises(ValueError):
+            render_export("respondus", "pdf", [_mc_question()])
+
+    def test_rejects_an_extension_printable_does_not_support(self):
+        with pytest.raises(ValueError):
+            render_export("printable", "txt", [_mc_question()])
+
+    def test_rejects_an_unknown_format(self):
+        with pytest.raises(ValueError):
+            render_export("moodle_xml", "txt", [_mc_question()])
 
 
 def _short_answer_question():
