@@ -2,12 +2,13 @@
    Layered on top of QuestionBanks.module.css (shared with the course-scoped
    page) rather than editing it, so nothing here can affect that page. */
 
+/* Sits opposite the page title in .header's space-between row, so it lines
+   up with the heading rather than stacking under the description. */
 .headerActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-  margin-top: 1rem;
 }
 
 .pageTabs {

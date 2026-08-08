@@ -1273,33 +1273,33 @@ export default function QuestionBanksOverview () {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          {activeTab === 'mine' && (
-            <div className={ws.headerActions}>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => setCreateModalOpen(true)}
-              >
-                New Bank
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setImportModalOpen(true)}
-              >
-                Import Bank
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setExportAllModalOpen(true)}
-                disabled={courseGroups.length === 0}
-              >
-                Export All Banks
-              </button>
-            </div>
-          )}
         </div>
+        {activeTab === 'mine' && (
+          <div className={ws.headerActions}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => setCreateModalOpen(true)}
+            >
+              New Bank
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setImportModalOpen(true)}
+            >
+              Import Bank
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setExportAllModalOpen(true)}
+              disabled={courseGroups.length === 0}
+            >
+              Export All Banks
+            </button>
+          </div>
+        )}
       </div>
 
       <div className={ws.pageTabs} role="tablist" aria-label="Question bank scope">
