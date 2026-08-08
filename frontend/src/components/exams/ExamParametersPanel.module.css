@@ -200,12 +200,20 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   margin-top: 4px;
 }
 
-.buttonsRowWarning {
-  margin-right: auto;
+.paramButtonsLeft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.cancelButton {
+  margin-left: auto;
 }
 
 .percentageToggle {
@@ -368,7 +376,9 @@
   .topParameterFields { grid-template-columns: 1fr; padding-right: 0; }
   .distributionRow { flex-direction: column; align-items: stretch; }
   .paramButtonsRow { justify-content: stretch; }
-  .paramButtonsRow .tintButton { flex: 1 1 auto; }
+  .paramButtonsLeft { width: 100%; }
+  .paramButtonsLeft .tintButton { flex: 1 1 auto; }
+  .cancelButton { margin-left: 0; width: 100%; }
   .difficultyFields { grid-template-columns: 1fr; }
   .difficultyField { border-right: 0; border-bottom: 1px solid var(--border); }
   .difficultyField:last-child { border-bottom: 0; }
@@ -487,36 +497,13 @@
   padding: 6px 10px;
 }
 
-.presetsInlinePanel {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
+.presetsPopoverCard {
   width: max-content;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  padding: 10px 12px;
-  overflow: hidden;
-}
-
-.presetsInlinePanel .presetsPopover {
-  flex: 1 1 auto;
-  min-height: 0;
   min-width: 220px;
-  width: max-content;
-  max-width: 100%;
-  overflow: auto;
+  max-width: min(420px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 24px));
+  overflow-y: auto;
 }
-
 
 /* Houses the edit-parameters content (stat grid / form) side by side with
    the history panel when it's open -- the history rectangle should read as

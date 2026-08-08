@@ -230,6 +230,7 @@ export default function ExamParametersPanel({
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false)
   const [reconcileCandidates, setReconcileCandidates] = useState([])
   const [pendingSkipPresetPrompt, setPendingSkipPresetPrompt] = useState(false)
+  const [pendingCollapsePanel, setPendingCollapsePanel] = useState(false)
   const [pendingConfigPayload, setPendingConfigPayload] = useState(null)
   const [reconciling, setReconciling] = useState(false)
   // Carries the in-flight reconciliation preview across the (up to) two
@@ -707,7 +708,7 @@ export default function ExamParametersPanel({
   }
 
   async function finalizeReconciliation(payload, reincludeQuestionIds, options = {}) {
-    const { skipPresetPrompt = false } = options
+    const { skipPresetPrompt = false, collapsePanel = false } = options
     setReconciling(true)
     setSaving(true)
     setError('')
@@ -721,12 +722,17 @@ export default function ExamParametersPanel({
       setConfig(newConfig)
       applyDraft(newConfig)
       setEditing(false)
+      if (collapsePanel) {
+        setExpanded(false)
+        setShowHistory(false)
+      }
       setReconcileModalOpen(false)
       setFreshQuestionsModalOpen(false)
       setPendingConfigPayload(null)
       setReconcileCandidates([])
       setPendingPreview(null)
       setPendingReincludeIds([])
+      setPendingCollapsePanel(false)
       setMessage('Parameters saved and questions reconciled.')
       await loadHistory()
       onReconciled(response.data)
@@ -762,7 +768,7 @@ export default function ExamParametersPanel({
   }
 
   async function startReconciliation(payload, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, collapsePanel = false } = options
     setSaving(true)
     setError('')
     try {
@@ -790,6 +796,7 @@ export default function ExamParametersPanel({
         setPendingPreview(preview)
         setReconcileCandidates(preview.reincludable_excluded)
         setPendingSkipPresetPrompt(skipPresetPrompt)
+        setPendingCollapsePanel(collapsePanel)
         setReconcileModalOpen(true)
         setSaving(false)
         return
@@ -797,7 +804,7 @@ export default function ExamParametersPanel({
       const reincludeIds = autoConfirmReinclude
         ? (preview.reincludable_excluded || []).map((question) => question.question_id)
         : []
-      await proceedPastReinclude(payload, reincludeIds, preview, { skipPresetPrompt, autoConfirmReinclude })
+      await proceedPastReinclude(payload, reincludeIds, preview, { skipPresetPrompt, autoConfirmReinclude, collapsePanel })
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Unable to preview parameter changes.'))
       setSaving(false)
@@ -812,7 +819,7 @@ export default function ExamParametersPanel({
   // apply), which is meant to apply immediately without any prompts, same
   // as it already skips the reinclude step.
   async function proceedPastReinclude(payload, reincludeIds, preview, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, collapsePanel = false } = options
     const fresh = computeFreshNeeded(preview, reincludeIds)
     const totalFresh = DIFFICULTY_LEVELS.reduce((sum, level) => sum + fresh[level], 0)
     if (totalFresh > 0 && !autoConfirmReinclude) {
@@ -821,11 +828,12 @@ export default function ExamParametersPanel({
       setFreshQuestionsDefaults(fresh)
       setFreshQuestionsAvailable(preview.available_by_difficulty || { easy: 0, medium: 0, hard: 0 })
       setPendingSkipPresetPrompt(skipPresetPrompt)
+      setPendingCollapsePanel(collapsePanel)
       setFreshQuestionsModalOpen(true)
       setSaving(false)
       return
     }
-    await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt })
+    await finalizeReconciliation(payload, reincludeIds, { skipPresetPrompt, collapsePanel })
   }
 
   function handleReincludeConfirm(selectedIds) {
@@ -835,7 +843,10 @@ export default function ExamParametersPanel({
     setReconcileModalOpen(false)
     setReconcileCandidates([])
     setPendingPreview(null)
-    proceedPastReinclude(payload, selectedIds, preview, { skipPresetPrompt: pendingSkipPresetPrompt })
+    proceedPastReinclude(payload, selectedIds, preview, {
+      skipPresetPrompt: pendingSkipPresetPrompt,
+      collapsePanel: pendingCollapsePanel,
+    })
   }
 
   function handleReincludeCancel() {
@@ -844,6 +855,7 @@ export default function ExamParametersPanel({
     setReconcileCandidates([])
     setPendingPreview(null)
     setPendingSkipPresetPrompt(false)
+    setPendingCollapsePanel(false)
   }
 
   // The counts entered here replace only the "brand-new" slice of the
@@ -863,7 +875,10 @@ export default function ExamParametersPanel({
     })
     const payload = { ...pendingConfigPayload, difficulty_distribution: nextDistribution }
     setFreshQuestionsModalOpen(false)
-    finalizeReconciliation(payload, pendingReincludeIds, { skipPresetPrompt: pendingSkipPresetPrompt })
+    finalizeReconciliation(payload, pendingReincludeIds, {
+      skipPresetPrompt: pendingSkipPresetPrompt,
+      collapsePanel: pendingCollapsePanel,
+    })
   }
 
   function handleFreshQuestionsCancel() {
@@ -871,6 +886,7 @@ export default function ExamParametersPanel({
     setPendingConfigPayload(null)
     setPendingReincludeIds([])
     setPendingSkipPresetPrompt(false)
+    setPendingCollapsePanel(false)
   }
 
   // Single commit path shared by "Save Preset", "Apply Preset", and a
@@ -883,7 +899,7 @@ export default function ExamParametersPanel({
   // attached-question set never silently drifts out of sync with the saved
   // target.
   async function commitParameters(payload, options = {}) {
-    const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true } = options
+    const { skipPresetPrompt = false, autoConfirmReinclude = false, requireConfirm = true, collapsePanel = false } = options
     if (finalized) return
     // Mirrors the live validationError above -- validates the exact payload
     // being committed against the same hard capacity ceiling and mandatory
@@ -899,7 +915,7 @@ export default function ExamParametersPanel({
     if (requireConfirm && !window.confirm('Save these parameter changes? Existing variants may need regeneration.')) return
 
     if ((attachedQuestions || []).length > 0 && reconciliationTargetDiffers(payload)) {
-      await startReconciliation(payload, { skipPresetPrompt, autoConfirmReinclude })
+      await startReconciliation(payload, { skipPresetPrompt, autoConfirmReinclude, collapsePanel })
       return
     }
 
@@ -910,6 +926,10 @@ export default function ExamParametersPanel({
       setConfig(response.data)
       applyDraft(response.data)
       setEditing(false)
+      if (collapsePanel) {
+        setExpanded(false)
+        setShowHistory(false)
+      }
       setMessage('Parameters saved and audit history updated.')
       await loadHistory()
     } catch (err) {
@@ -963,7 +983,12 @@ export default function ExamParametersPanel({
     applyDraft(nextDraft)
     setLoadPresetOpen(false)
     setPreviewPresetId(null)
-    await commitParameters(payload, { skipPresetPrompt: true, autoConfirmReinclude: true, requireConfirm: false })
+    await commitParameters(payload, {
+      skipPresetPrompt: true,
+      autoConfirmReinclude: true,
+      requireConfirm: false,
+      collapsePanel: true,
+    })
   }
 
   // Whether a preset's saved parameters can be applied to this exam as-is
@@ -1294,26 +1319,35 @@ export default function ExamParametersPanel({
             </fieldset>
 
             <div className={styles.paramButtonsRow}>
-              {noPoolsLinked && (
-                <p className={`${styles.warning} ${styles.warningInline} ${styles.buttonsRowWarning}`}>
-                  No question bank is linked to this exam.
-                </p>
-              )}
+              <div className={styles.paramButtonsLeft}>
+                {noPoolsLinked && (
+                  <p className={`${styles.warning} ${styles.warningInline}`}>
+                    No question bank is linked to this exam.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className={`${styles.tintButton} ${styles.tintPrimary}`}
+                  onClick={saveAndPreset}
+                  disabled={saving || Boolean(validationError)}
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.tintButton} ${styles.tintPrimary}`}
+                  onClick={applyPreset}
+                  disabled={saving || Boolean(validationError)}
+                >
+                  {saving ? 'Applying...' : 'Apply Changes'}
+                </button>
+              </div>
               <button
                 type="button"
-                className={`${styles.tintButton} ${styles.tintPrimary}`}
-                onClick={saveAndPreset}
-                disabled={saving || Boolean(validationError)}
+                className={`${styles.tintButton} ${styles.tintDanger} ${styles.cancelButton}`}
+                onClick={() => { applyDraft(config) }}
               >
-                {saving ? 'Saving...' : 'Save Changes'}
-              </button>
-              <button
-                type="button"
-                className={`${styles.tintButton} ${styles.tintPrimary}`}
-                onClick={applyPreset}
-                disabled={saving || Boolean(validationError)}
-              >
-                {saving ? 'Applying...' : 'Apply Changes'}
+                Cancel Changes
               </button>
             </div>
           </div>
@@ -1362,107 +1396,110 @@ export default function ExamParametersPanel({
       )}
       </div>
 
-      {loadPresetOpen && (
-        <div className={styles.presetsInlinePanel} role="dialog" aria-label="Load Preset">
-          <div className={styles.presetsPopover}>
-            <div className={styles.presetsPopoverHeader}>
-              <h3>Load Preset</h3>
-              <button
-                type="button"
-                className={styles.presetsPopoverClose}
-                aria-label="Close"
-                onClick={closeLoadPreset}
-              >
-                ×
-              </button>
-            </div>
-            {presets.length === 0 ? (
-              <p className={styles.muted}>No presets yet.</p>
-            ) : (
-              <ul className={styles.presetsPopoverList} role="listbox" aria-label="Presets">
-                {presets.map((preset) => {
-                  const isPreviewing = previewPresetId === preset.preset_id
-                  const compatible = presetIsCompatible(preset)
-                  return (
-                    <li key={preset.preset_id}>
-                      <div className={styles.presetsPopoverRowMain}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={isPreviewing}
-                          className={styles.presetsPopoverLoad}
-                          onClick={() => togglePresetPreview(preset.preset_id)}
-                        >
-                          <span className={styles.presetsPopoverName}>
-                            {preset.name}
-                            <Tooltip
-                              content={compatible
-                                ? 'Compatible with this exam’s current mandatory questions and linked banks.'
-                                : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
-                            >
-                              <span
-                                className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
-                              >
-                                {compatible ? 'Compatible' : 'Incompatible'}
-                              </span>
-                            </Tooltip>
-                          </span>
-                          <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.presetsPopoverDelete}
-                          aria-label={`Delete ${preset.name}`}
-                          onClick={() => removePreset(preset.preset_id)}
-                        >
-                          🗑
-                        </button>
-                      </div>
-                      {isPreviewing && (
-                        <div className={styles.presetPreview}>
-                          <dl className={styles.presetPreviewList}>
-                            <div>
-                              <dt>Questions per exam</dt>
-                              <dd>{isBlank(preset.configuration.questions_per_exam) ? '—' : preset.configuration.questions_per_exam}</dd>
-                            </div>
-                            <div>
-                              <dt>Shuffle strategy</dt>
-                              <dd>{STRATEGIES[preset.configuration.shuffle_strategy] || 'Questions and answers'}</dd>
-                            </div>
-                            <div>
-                              <dt>Difficulty</dt>
-                              <dd>
-                                {DIFFICULTY_LEVELS.map((level) => {
-                                  const count = preset.configuration.difficulty_distribution?.[level]
-                                  return `${level} ${isBlank(count) ? '—' : count}`
-                                }).join(' · ')}
-                              </dd>
-                            </div>
-                          </dl>
-                          <span className={styles.actionWithInfo}>
-                            <button
-                              type="button"
-                              className={`${styles.tintButton} ${styles.tintPrimary} ${styles.presetPreviewLoad}`}
-                              onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
-                            >
-                              Load Preset
-                            </button>
+      <PopoverCard
+        open={loadPresetOpen}
+        onClose={closeLoadPreset}
+        anchorEl={loadPresetButtonRef.current}
+        className={styles.presetsPopoverCard}
+      >
+        <div className={styles.presetsPopover}>
+          <div className={styles.presetsPopoverHeader}>
+            <h3>Load Preset Parameters</h3>
+            <button
+              type="button"
+              className={styles.presetsPopoverClose}
+              aria-label="Close"
+              onClick={closeLoadPreset}
+            >
+              ×
+            </button>
+          </div>
+          {presets.length === 0 ? (
+            <p className={styles.muted}>No presets yet.</p>
+          ) : (
+            <ul className={styles.presetsPopoverList} role="listbox" aria-label="Presets">
+              {presets.map((preset) => {
+                const isPreviewing = previewPresetId === preset.preset_id
+                const compatible = presetIsCompatible(preset)
+                return (
+                  <li key={preset.preset_id}>
+                    <div className={styles.presetsPopoverRowMain}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isPreviewing}
+                        className={styles.presetsPopoverLoad}
+                        onClick={() => togglePresetPreview(preset.preset_id)}
+                      >
+                        <span className={styles.presetsPopoverName}>
+                          {preset.name}
+                          <Tooltip
+                            content={compatible
+                              ? 'Compatible with this exam’s current mandatory questions and linked banks.'
+                              : 'Incompatible with this exam right now — loading it opens Edit Parameters so you can adjust it.'}
+                          >
                             <span
                               className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
                             >
-                              {compatible ? 'Compatible — applies immediately' : 'Incompatible — opens Edit Parameters'}
+                              {compatible ? 'Compatible' : 'Incompatible'}
                             </span>
+                          </Tooltip>
+                        </span>
+                        <span className={styles.presetsPopoverSummary}>{formatPresetSummary(preset.configuration)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.presetsPopoverDelete}
+                        aria-label={`Delete ${preset.name}`}
+                        onClick={() => removePreset(preset.preset_id)}
+                      >
+                        🗑
+                      </button>
+                    </div>
+                    {isPreviewing && (
+                      <div className={styles.presetPreview}>
+                        <dl className={styles.presetPreviewList}>
+                          <div>
+                            <dt>Questions per exam</dt>
+                            <dd>{isBlank(preset.configuration.questions_per_exam) ? '—' : preset.configuration.questions_per_exam}</dd>
+                          </div>
+                          <div>
+                            <dt>Shuffle strategy</dt>
+                            <dd>{STRATEGIES[preset.configuration.shuffle_strategy] || 'Questions and answers'}</dd>
+                          </div>
+                          <div>
+                            <dt>Difficulty</dt>
+                            <dd>
+                              {DIFFICULTY_LEVELS.map((level) => {
+                                const count = preset.configuration.difficulty_distribution?.[level]
+                                return `${level} ${isBlank(count) ? '—' : count}`
+                              }).join(' · ')}
+                            </dd>
+                          </div>
+                        </dl>
+                        <span className={styles.actionWithInfo}>
+                          <button
+                            type="button"
+                            className={`${styles.tintButton} ${styles.tintPrimary} ${styles.presetPreviewLoad}`}
+                            onClick={() => (compatible ? applyPresetDirectly(preset) : selectPreset(preset))}
+                          >
+                            Load Preset
+                          </button>
+                          <span
+                            className={`${styles.compatBadge} ${compatible ? styles.compatCompatible : styles.compatIncompatible}`}
+                          >
+                            {compatible ? 'Compatible — applies immediately' : 'Incompatible — opens Edit Parameters'}
                           </span>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
-      )}
+      </PopoverCard>
 
       <PopoverCard
         open={configMenuOpen}
