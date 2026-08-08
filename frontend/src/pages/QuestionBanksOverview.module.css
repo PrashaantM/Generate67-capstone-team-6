@@ -756,14 +756,13 @@
 
 /* ── course index sidebar: collapsible, searchable, sticky ── */
 
+/* No longer sticky: .overviewLayout stretches this to the full height of the
+   list area, so it scrolls within itself and needs no viewport-based cap. */
 .indexPanel {
   flex-shrink: 0;
   width: 220px;
   border-left: 1px solid var(--border);
   padding-left: 1rem;
-  position: sticky;
-  top: 1rem;
-  max-height: calc(100vh - 2rem);
   overflow-y: auto;
 }
 
