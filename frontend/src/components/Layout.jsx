@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-do
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useNotify } from '../context/NotificationContext'
+import SiteFooter from './common/SiteFooter'
 import styles from './Layout.module.css'
 
 /* ------------------------------------------------------------------ */
@@ -312,6 +313,7 @@ export default function Layout() {
   const coursesActive = location.pathname === '/'
 
   return (
+    <>
     <div className={styles.shell}>
       {/* -------------------------- top bar -------------------------- */}
       <header className={styles.topbar}>
@@ -434,5 +436,11 @@ export default function Layout() {
         </main>
       </div>
     </div>
+
+    {/* Deliberately a sibling of .shell rather than a child: .shell stays
+        exactly 100vh, so nothing above loses a pixel and the strip lives just
+        below the fold. Scrolling the document brings it up, top bar included. */}
+    <SiteFooter className={styles.appFooter} />
+    </>
   )
 }
