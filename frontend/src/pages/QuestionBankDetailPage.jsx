@@ -4,7 +4,6 @@ import {
   archiveQuestion,
   assignQuestionLabels,
   createQuestion,
-  fetchCourseLabels,
   fetchQuestions,
   removeQuestionLabel,
   updateQuestion,
@@ -178,7 +177,6 @@ export default function QuestionBankDetailPage () {
   const [editingQuestion, setEditingQuestion] = useState(null)
   const [error, setError] = useState('')
   const [importOpen, setImportOpen] = useState(false)
-  const [courseLabelsForImport, setCourseLabelsForImport] = useState([])
   const [expandedQuestionIds, setExpandedQuestionIds] = useState(() => new Set())
   const [bulkLabelMode, setBulkLabelMode] = useState(null) // 'add' | 'remove' | null
   const [bulkLabelSelection, setBulkLabelSelection] = useState([])
@@ -479,11 +477,6 @@ export default function QuestionBankDetailPage () {
     setFormOpen(false)
     setEditingQuestion(null)
     setImportOpen(true)
-    if (bank?.course_id) {
-      fetchCourseLabels(bank.course_id)
-        .then(setCourseLabelsForImport)
-        .catch(() => setCourseLabelsForImport([]))
-    }
   }
 
   function closeImportPanel () {
@@ -641,7 +634,7 @@ export default function QuestionBankDetailPage () {
                   data-tooltip={
                     bankArchived
                       ? 'Archived question banks are read-only'
-                      : 'Import questions in bulk from a CSV, AIKEN, Blackboard, or Respondus (text/RTF/DOCX) file'
+                      : 'Import questions in bulk from an AIKEN, Blackboard, or Respondus (CSV/text/RTF/DOCX) file'
                   }
                 >
                   <button
@@ -899,7 +892,6 @@ export default function QuestionBankDetailPage () {
         <QuestionAppendImportPanel
           bankId={bankId}
           bankName={bankName}
-          courseLabelsForImport={courseLabelsForImport}
           onImported={handleQuestionsImported}
           onCancel={closeImportPanel}
         />

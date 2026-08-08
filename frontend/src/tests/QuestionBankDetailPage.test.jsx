@@ -1070,7 +1070,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
+    selectQuestionFile('MC,,,What is 2+2?,B,3,4\n')
 
     expect(await screen.findByText('What is 2+2?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
@@ -1081,10 +1081,11 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\n,3,4,Z,easy\n')
+    selectQuestionFile('MC,,,,Z,3,4\n')
 
-    expect(await screen.findByText(/Missing required field: prompt/)).toBeInTheDocument()
-    expect(screen.getByText(/Correct answer Z does not match any option/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Missing required field: Question Wording/)
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
     expect(importQuestionsCsv).not.toHaveBeenCalled()
   })
@@ -1094,7 +1095,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
+    selectQuestionFile('MC,,,What is 2+2?,B,3,4\n')
     await screen.findByText('What is 2+2?')
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -1118,15 +1119,17 @@ describe('QuestionBankDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
     const file = selectQuestionFile(
-      'prompt,option_a,option_b,correct,difficulty\n' +
-      'What is 2+2?,3,4,B,easy\n' +
-      'What is 3+3?,5,6,B,medium\n'
+      'MC,,,What is 2+2?,B,3,4\n' +
+      'MC,,,What is 3+3?,B,5,6\n'
     )
     await screen.findByText('What is 2+2?')
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
     await waitFor(() => {
-      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file)
+      expect(importQuestionsCsv).toHaveBeenCalledWith('7', file, {
+        difficulties: { 1: 'medium', 2: 'medium' },
+        format: undefined,
+      })
     })
 
     expect(fetchQuestions).toHaveBeenCalledTimes(2)
@@ -1149,7 +1152,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
+    selectQuestionFile('MC,,,What is 2+2?,B,3,4\n')
     await screen.findByText('What is 2+2?')
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
@@ -1170,7 +1173,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
+    selectQuestionFile('MC,,,What is 2+2?,B,3,4\n')
     await screen.findByText('What is 2+2?')
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
@@ -1199,7 +1202,7 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
 
-    selectQuestionFile('prompt,option_a,option_b,correct,difficulty\nWhat is 2+2?,3,4,B,easy\n')
+    selectQuestionFile('MC,,,What is 2+2?,B,3,4\n')
     await screen.findByText('What is 2+2?')
     fireEvent.click(screen.getByRole('button', { name: 'Import' }))
 
@@ -1213,26 +1216,9 @@ describe('QuestionBankDetailPage', () => {
     await screen.findByText('Existing question')
 
     fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
-    expect(screen.getByText(/prompt, option_a, option_b, correct, difficulty/)).toBeInTheDocument()
+    expect(screen.getByText('Respondus CSV')).toBeInTheDocument()
     expect(screen.getByText('AIKEN')).toBeInTheDocument()
     expect(screen.getByText('Blackboard')).toBeInTheDocument()
-    expect(screen.getByText('Respondus')).toBeInTheDocument()
-  })
-
-  it('shows which CSV labels already exist and which will be created', async () => {
-    fetchCourseLabels.mockResolvedValue([{ label_id: 1, name: 'Arithmetic', color: null }])
-
-    renderPage()
-    await screen.findByText('Existing question')
-    fireEvent.click(screen.getByRole('button', { name: 'Import Questions' }))
-    await waitFor(() => expect(fetchCourseLabels).toHaveBeenCalledWith(3))
-
-    selectQuestionFile(
-      'prompt,option_a,option_b,correct,difficulty,labels\n' +
-      'What is 2+2?,3,4,B,easy,Arithmetic;Geometry\n'
-    )
-
-    expect(await screen.findByText(/Existing labels:/)).toHaveTextContent('✓ Arithmetic')
-    expect(screen.getByText(/New labels/)).toHaveTextContent('+ Geometry')
+    expect(screen.getByText('Respondus Text')).toBeInTheDocument()
   })
 })
