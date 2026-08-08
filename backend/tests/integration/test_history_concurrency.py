@@ -27,6 +27,7 @@ from tests.integration.test_results_import_versioning import (
     _upsert_and_enroll_student,
 )
 from tests.integration.test_variant_generation import (
+    _generate_variants_and_wait_async,
     _seed_finalized_exam_with_questions,
 )
 
@@ -66,7 +67,7 @@ async def _wait_until_lock_wait(
     await asyncio.wait_for(waiting(), timeout=timeout)
 
 
-def _seed_exam_variant(
+async def _seed_exam_variant(
     api_client,
     db_connection,
     instructor_user,
@@ -79,12 +80,10 @@ def _seed_exam_variant(
         offering_id,
         question_count=1,
     )
-    response = api_client.post(
-        f"/api/v1/exams/{exam_id}/generate-variants",
-        headers=headers,
-        json={"count": 1, "strategy": "answers"},
+    job = await _generate_variants_and_wait_async(
+        api_client, headers, exam_id, {"count": 1, "strategy": "answers"}
     )
-    assert response.status_code == 201, response.text
+    assert job["status"] == "completed", job
 
     with db_connection.cursor() as cursor:
         cursor.execute(
@@ -109,7 +108,7 @@ async def test_regeneration_and_assignment_upsert_are_serialized(
     instructor_user,
     offering_id,
 ):
-    exam_id, old_variant_id = _seed_exam_variant(
+    exam_id, old_variant_id = await _seed_exam_variant(
         api_client,
         db_connection,
         instructor_user,
@@ -229,7 +228,7 @@ async def test_concurrent_result_uploads_are_serialized(
     # is two results uploads landing for the same exam at once (e.g. two
     # instructors, or a doubled-up client retry), so that's what this test
     # exercises instead of the old regeneration-vs-import pairing.
-    exam_id, variant_id = _seed_exam_variant(
+    exam_id, variant_id = await _seed_exam_variant(
         api_client,
         db_connection,
         instructor_user,
@@ -495,12 +494,10 @@ async def test_concurrent_archive_and_status_update_are_serialized(
         question_count=1,
     )
     # Marking an exam "completed" now requires at least one variant.
-    variant_response = api_client.post(
-        f"/api/v1/exams/{exam_id}/generate-variants",
-        headers=headers,
-        json={"count": 1, "strategy": "answers"},
+    variant_job = await _generate_variants_and_wait_async(
+        api_client, headers, exam_id, {"count": 1, "strategy": "answers"}
     )
-    assert variant_response.status_code == 201, variant_response.text
+    assert variant_job["status"] == "completed", variant_job
 
     blocker, archive_db, completed_db, observer = await _connect_many(4)
     blocker_transaction = blocker.transaction()
@@ -733,7 +730,6 @@ async def test_concurrent_course_archive_and_bank_import_are_serialized(
                 course_id=course_id,
                 bank_name="Concurrent Import Bank",
                 difficulties="{}",
-                offering_id=None,
                 manual_format=None,
                 current_user=current_user,
                 db=import_db,

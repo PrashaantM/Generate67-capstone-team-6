@@ -124,14 +124,6 @@ def _link_pool(db_connection, offering_id: int, exam_id: int, bank_id: int):
     with db_connection.cursor() as cursor:
         cursor.execute(
             """
-            INSERT INTO offering_question_bank (offering_id, bank_id)
-            VALUES (%s, %s)
-            ON CONFLICT (offering_id, bank_id) DO NOTHING
-            """,
-            (offering_id, bank_id),
-        )
-        cursor.execute(
-            """
             INSERT INTO exam_question_pool (
                 exam_id,
                 bank_id,

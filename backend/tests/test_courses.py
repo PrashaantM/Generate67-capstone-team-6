@@ -343,6 +343,25 @@ def test_list_courses():
     assert data[0]["course_code"] == "COSC310"
 
 
+def test_list_courses_accepts_opt_in_pagination_params():
+    # Pagination is opt-in (same pattern as exams.py::list_exams) -- callers
+    # that don't pass limit/offset are unaffected (see test_list_courses
+    # above); this just confirms limit/offset are accepted and bound
+    # without error when a caller does opt in.
+    response = client.get(
+        "/api/v1/courses?limit=1&offset=1", headers=auth_headers()
+    )
+    assert response.status_code == 200
+
+
+def test_list_courses_rejects_out_of_range_limit():
+    response = client.get("/api/v1/courses?limit=0", headers=auth_headers())
+    assert response.status_code == 422
+
+    response = client.get("/api/v1/courses?limit=201", headers=auth_headers())
+    assert response.status_code == 422
+
+
 def test_list_term_templates():
     response = client.get("/api/v1/courses/term-templates?year=2026", headers=auth_headers())
 

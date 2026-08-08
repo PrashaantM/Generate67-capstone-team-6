@@ -1,0 +1,84 @@
+.content {
+  display: grid;
+  gap: 1rem;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.details div { min-width: 8rem; }
+
+.details dt {
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.details dd {
+  margin: 0.2rem 0 0;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.pdfFrame {
+  width: 100%;
+  height: min(68vh, 760px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.loading,
+.error {
+  margin: 0;
+  padding: 1rem;
+  border-radius: var(--radius);
+}
+
+.loading {
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+
+.error {
+  color: var(--red);
+  background: var(--red-light);
+}
+
+.primaryButton,
+.secondaryButton {
+  min-height: 2.5rem;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.primaryButton {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--primary-contrast);
+}
+
+.secondaryButton {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}

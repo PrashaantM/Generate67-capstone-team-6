@@ -23,6 +23,7 @@ class AvailableQuestionResponse(BaseModel):
     status: Literal["active"]
     option_count: int
     usage_count: int = 0
+    points: float | None = None
     labels: list[QuestionLabelBadge] = []
 
 

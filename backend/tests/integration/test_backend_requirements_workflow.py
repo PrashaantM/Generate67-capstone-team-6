@@ -15,7 +15,10 @@ from __future__ import annotations
 import uuid
 
 from tests.integration.conftest import auth_headers
-from tests.integration.test_variant_generation import _advance_exam_to_completed
+from tests.integration.test_variant_generation import (
+    _advance_exam_to_completed,
+    _generate_variants_and_wait,
+)
 
 
 def _assert_response(response, expected_status: int):
@@ -222,13 +225,6 @@ def test_complete_backend_requirements_workflow(
 
         assert bank["course_id"] == course_id
         assert bank["created_by_user_id"] == instructor_user
-
-        assign_bank_response = api_client.post(
-            f"/api/v1/offerings/{offering_id}/banks",
-            headers=owner_headers,
-            json={"bank_id": bank_id},
-        )
-        _assert_response(assign_bank_response, 201)
 
         direct_question_response = api_client.post(
             f"/api/v1/banks/{bank_id}/questions",
@@ -478,12 +474,11 @@ def test_complete_backend_requirements_workflow(
         # ------------------------------------------------------------------
         # Generate two variants and validate their printed answer keys
         # ------------------------------------------------------------------
-        generation_response = api_client.post(
-            f"/api/v1/exams/{exam_id}/generate-variants",
-            headers=owner_headers,
-            json={"count": 2, "strategy": "answers"},
+        generation_job = _generate_variants_and_wait(
+            api_client, owner_headers, exam_id, {"count": 2, "strategy": "answers"}
         )
-        generation = _assert_response(generation_response, 201)
+        assert generation_job["status"] == "completed", generation_job
+        generation = generation_job["result"]
 
         assert generation["exam_id"] == exam_id
         assert generation["count"] == 2

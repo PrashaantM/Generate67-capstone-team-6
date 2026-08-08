@@ -38,6 +38,14 @@ OPTIONAL_COLUMNS = {
     "generation_id",
 }
 
+# Results CSVs have no row/size cap unlike the question-bank importer's
+# MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS
+# (question_banks.py). An oversized or malformed file could otherwise tie up
+# a request — and the exam-history lock held for the whole upload — for an
+# extended period.
+MAX_RESULT_FILE_SIZE_BYTES = 2 * 1024 * 1024
+MAX_RESULT_ROWS = 1000
+
 _EMAIL_VALIDATOR = TypeAdapter(EmailStr)
 
 
@@ -213,6 +221,12 @@ def _read_csv_rows(
 
     if not rows:
         _raise_validation_failure("CSV file has no student rows.")
+
+    if len(rows) > MAX_RESULT_ROWS:
+        _raise_validation_failure(
+            f"CSV has {len(rows)} student rows, which exceeds the "
+            f"{MAX_RESULT_ROWS} limit per upload. Split it into smaller files."
+        )
 
     seen_student_numbers: set[str] = set()
     issues: list[ResultImportIssue] = []
@@ -669,6 +683,36 @@ async def _find_question_answers(
     return [dict(row) for row in rows]
 
 
+_INSERT_STUDENT_EXAM_RESULTS_SQL = """
+    INSERT INTO student_exam_result (
+        upload_id, student_id, variant_id, total_score, percentage
+    )
+    SELECT $1, student_id, variant_id, total_score, percentage
+    FROM UNNEST($2::int[], $3::int[], $4::numeric[], $5::numeric[])
+        AS t(student_id, variant_id, total_score, percentage)
+    RETURNING student_exam_result_id, student_id
+"""
+
+_INSERT_STUDENT_QUESTION_RESPONSES_SQL = """
+    INSERT INTO student_question_response (
+        student_exam_result_id, variant_question_id, is_correct, marks_awarded
+    )
+    SELECT student_exam_result_id, variant_question_id, is_correct, marks_awarded
+    FROM UNNEST($1::int[], $2::int[], $3::bool[], $4::numeric[])
+        AS t(student_exam_result_id, variant_question_id, is_correct, marks_awarded)
+    RETURNING student_question_response_id, student_exam_result_id, variant_question_id
+"""
+
+_INSERT_STUDENT_RESPONSE_SELECTED_OPTIONS_SQL = """
+    INSERT INTO student_response_selected_option (
+        student_question_response_id, variant_answer_option_id
+    )
+    SELECT student_question_response_id, variant_answer_option_id
+    FROM UNNEST($1::int[], $2::int[])
+        AS t(student_question_response_id, variant_answer_option_id)
+"""
+
+
 @router.post(
     "/exams/{exam_id}/upload",
     response_model=ResultImportResponse,
@@ -691,7 +735,18 @@ async def upload_exam_results(
     )
     _enforce_uploadable_exam_status(exam)
 
-    file_contents = await file.read()
+    # Cap the read itself so an oversized upload isn't fully buffered in
+    # memory just to be rejected afterward (mirrors question_banks.py's
+    # MAX_IMPORT_FILE_SIZE_BYTES guard).
+    file_contents = await file.read(MAX_RESULT_FILE_SIZE_BYTES + 1)
+    if len(file_contents) > MAX_RESULT_FILE_SIZE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"File exceeds the "
+                f"{MAX_RESULT_FILE_SIZE_BYTES // (1024 * 1024)}MB import limit"
+            ),
+        )
     rows, question_columns = _read_csv_rows(file_contents)
 
     students_imported = 0
@@ -988,27 +1043,26 @@ async def upload_exam_results(
                         detail=validation_failure_detail(message, summary),
                     )
 
+                # Score every row/question in Python first (no DB round
+                # trips needed — everything scoring depends on was already
+                # fetched while preparing prepared_rows). This lets the
+                # three tables below each be filled with one batch
+                # INSERT ... SELECT ... FROM UNNEST statement instead of a
+                # per-student, per-question, per-selected-option loop of
+                # single-row round trips (same technique used by
+                # variant_generation.py::_persist_plans).
+                exam_result_student_ids: list[int] = []
+                exam_result_variant_ids: list[int] = []
+                exam_result_total_scores: list[float] = []
+                exam_result_percentages: list[float] = []
+                per_student_questions: list[list[dict[str, Any]]] = []
+
                 for prepared_row in prepared_rows:
                     variant = prepared_row["variant"]
                     student = prepared_row["student"]
-                    result = await db.fetchrow(
-                        """
-                        INSERT INTO student_exam_result (
-                            upload_id,
-                            student_id,
-                            variant_id,
-                            total_score,
-                            percentage
-                        )
-                        VALUES ($1, $2, $3, 0, 0)
-                        RETURNING student_exam_result_id
-                        """,
-                        upload["upload_id"],
-                        student["student_id"],
-                        variant["variant_id"],
-                    )
 
                     total_score = 0.0
+                    question_entries: list[dict[str, Any]] = []
 
                     for prepared_question in prepared_row["questions"]:
                         selected_labels = prepared_question["selected_labels"]
@@ -1085,61 +1139,134 @@ async def upload_exam_results(
                             ]
                             for label in selected_labels
                         ]
-                        response = await db.fetchrow(
-                            """
-                            INSERT INTO student_question_response (
-                                student_exam_result_id,
-                                variant_question_id,
-                                is_correct,
-                                marks_awarded
-                            )
-                            VALUES ($1, $2, $3, $4)
-                            RETURNING student_question_response_id
-                            """,
-                            result["student_exam_result_id"],
-                            question_answers[0][
-                                "variant_question_id"
-                            ],
-                            is_correct,
-                            marks_awarded,
+
+                        question_entries.append(
+                            {
+                                "variant_question_id": question_answers[0][
+                                    "variant_question_id"
+                                ],
+                                "is_correct": is_correct,
+                                "marks_awarded": marks_awarded,
+                                "selected_option_ids": selected_option_ids,
+                            }
                         )
 
-                        for selected_option_id in selected_option_ids:
-                            await db.execute(
-                                """
-                                INSERT INTO student_response_selected_option (
-                                    student_question_response_id,
-                                    variant_answer_option_id
-                                )
-                                VALUES ($1, $2)
-                                """,
-                                response[
-                                    "student_question_response_id"
-                                ],
-                                selected_option_id,
-                            )
-
                         responses_imported += 1
-                    
+
                     percentage = round(
                         (total_score / total_marks) * 100,
                         2,
                     )
 
-                    await db.fetchrow(
-                        """
-                        UPDATE student_exam_result
-                        SET total_score = $1,
-                            percentage = $2
-                        WHERE student_exam_result_id = $3
-                        RETURNING student_exam_result_id
-                        """,
-                        total_score,
-                        percentage,
-                        result["student_exam_result_id"],
-                    )
+                    exam_result_student_ids.append(student["student_id"])
+                    exam_result_variant_ids.append(variant["variant_id"])
+                    exam_result_total_scores.append(total_score)
+                    exam_result_percentages.append(percentage)
+                    per_student_questions.append(question_entries)
 
                     students_imported += 1
+
+                # Batch 1: one insert for every student_exam_result row.
+                exam_result_rows = await db.fetch(
+                    _INSERT_STUDENT_EXAM_RESULTS_SQL,
+                    upload["upload_id"],
+                    exam_result_student_ids,
+                    exam_result_variant_ids,
+                    exam_result_total_scores,
+                    exam_result_percentages,
+                )
+
+                # Matched back by student_id rather than by array position:
+                # Postgres does not guarantee that INSERT ... SELECT ... FROM
+                # UNNEST ... RETURNING preserves source-array order (that's
+                # an unspecified detail of the current plan shape, not a
+                # documented contract), so pairing exam_result_rows[i] with
+                # exam_result_student_ids[i] positionally could silently
+                # attach one student's result row to another student's
+                # question responses. student_id is safe to key on instead
+                # because student_exam_result has a UNIQUE
+                # (upload_id, student_id) constraint and every row in this
+                # batch shares the same upload_id, so student_id alone is
+                # guaranteed unique across these rows -- a duplicate would
+                # have failed the INSERT outright rather than silently
+                # colliding.
+                student_exam_result_id_by_student_id = {
+                    row["student_id"]: row["student_exam_result_id"]
+                    for row in exam_result_rows
+                }
+
+                # Batch 2: one insert for every student_question_response row
+                # across every student. exam_result_student_ids and
+                # per_student_questions are both pure-Python lists built
+                # together in the loop above (no DB round trip between
+                # them), so zipping them is safe -- unlike zipping against a
+                # RETURNING result.
+                response_records: list[dict[str, Any]] = []
+                for student_id, question_entries in zip(
+                    exam_result_student_ids, per_student_questions
+                ):
+                    student_exam_result_id = student_exam_result_id_by_student_id[
+                        student_id
+                    ]
+                    for entry in question_entries:
+                        response_records.append(
+                            {
+                                "student_exam_result_id": student_exam_result_id,
+                                "variant_question_id": entry["variant_question_id"],
+                                "is_correct": entry["is_correct"],
+                                "marks_awarded": entry["marks_awarded"],
+                                "selected_option_ids": entry["selected_option_ids"],
+                            }
+                        )
+
+                response_rows = (
+                    await db.fetch(
+                        _INSERT_STUDENT_QUESTION_RESPONSES_SQL,
+                        [r["student_exam_result_id"] for r in response_records],
+                        [r["variant_question_id"] for r in response_records],
+                        [r["is_correct"] for r in response_records],
+                        [r["marks_awarded"] for r in response_records],
+                    )
+                    if response_records
+                    else []
+                )
+
+                # Matched back by (student_exam_result_id, variant_question_id)
+                # rather than by position, for the same reason as batch 1:
+                # student_question_response has a UNIQUE
+                # (student_exam_result_id, variant_question_id) constraint,
+                # so this pair is guaranteed unique across these rows.
+                response_id_by_key = {
+                    (
+                        row["student_exam_result_id"],
+                        row["variant_question_id"],
+                    ): row["student_question_response_id"]
+                    for row in response_rows
+                }
+
+                # Batch 3: one insert for every selected-option row, expanding
+                # each question response's (possibly multiple) selected
+                # options.
+                selected_response_ids: list[int] = []
+                selected_option_ids: list[int] = []
+
+                for record in response_records:
+                    response_id = response_id_by_key[
+                        (
+                            record["student_exam_result_id"],
+                            record["variant_question_id"],
+                        )
+                    ]
+                    for option_id in record["selected_option_ids"]:
+                        selected_response_ids.append(response_id)
+                        selected_option_ids.append(option_id)
+
+                if selected_response_ids:
+                    await db.execute(
+                        _INSERT_STUDENT_RESPONSE_SELECTED_OPTIONS_SQL,
+                        selected_response_ids,
+                        selected_option_ids,
+                    )
         except HTTPException as exc:
             await db.fetchrow(
                 """
@@ -1179,6 +1306,42 @@ async def upload_exam_results(
                 WHERE exam_id = $1 AND status = 'completed'
                 RETURNING exam_id
                 """,
+                exam_id,
+            )
+
+            # Ask the worker's compute_analytics task to refresh this exam's
+            # cached summary (see analysis.py::get_exam_summary) instead of
+            # leaving every dashboard view to recompute it from scratch.
+            #
+            # This touches analytics_refresh_queue before exam_analytics_cache
+            # below, and delete_exam_results does the same. Match that order
+            # here rather than the more narratively obvious cache-then-queue
+            # one: compute_analytics (worker/worker_app/tasks.py) always
+            # claims a queue row before it can know which cache row to touch,
+            # so its lock order is fixed as queue-then-cache. If a request
+            # handler ever locked cache-then-queue for the same exam_id while
+            # the worker held queue-then-cache, a concurrent claim and
+            # request could deadlock (each transaction holding the lock the
+            # other one wants next). Keeping every writer's lock order
+            # consistent (queue, then cache) rules that out.
+            await db.execute(
+                """
+                INSERT INTO analytics_refresh_queue (exam_id)
+                VALUES ($1)
+                ON CONFLICT (exam_id) DO UPDATE SET requested_at = now()
+                """,
+                exam_id,
+            )
+
+            # The just-uploaded results make any existing cached summary
+            # stale. Remove it now rather than waiting on the worker to
+            # overwrite it (mirrors delete_exam_results, which does the same)
+            # so a request that lands before the worker's next poll tick
+            # recomputes live instead of serving pre-upload numbers — if the
+            # worker never runs, this is a lost cache-warm optimization, not
+            # a correctness bug.
+            await db.execute(
+                "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
                 exam_id,
             )
 
@@ -1425,6 +1588,22 @@ async def delete_exam_results(
             DELETE FROM result_upload
             WHERE exam_id = $1
             """,
+            exam_id,
+        )
+
+        # Deleted results invalidate any cached analytics summary — remove
+        # it outright rather than leaving stale statistics for whatever
+        # data used to exist (also drop any pending refresh, since there's
+        # nothing left to compute). Queue before cache, same lock order as
+        # upload_exam_results and compute_analytics — see the comment on
+        # the queue insert in upload_exam_results for why that order
+        # matters for avoiding a lock-order deadlock against the worker.
+        await db.execute(
+            "DELETE FROM analytics_refresh_queue WHERE exam_id = $1",
+            exam_id,
+        )
+        await db.execute(
+            "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
             exam_id,
         )
 

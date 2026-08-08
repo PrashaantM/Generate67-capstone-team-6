@@ -551,11 +551,31 @@ export default function QuestionForm ({
       aria-modal="true"
       aria-labelledby="question-form-title"
     >
-      <h2 id="question-form-title" className={styles.title}>
-        {initial
-          ? `Edit Question${initial.questionId ? ` ${initial.questionId}` : ''}`
-          : 'Create Question'}
-      </h2>
+      <div className={styles.headerRow}>
+        <h2 id="question-form-title" className={styles.title}>
+          {initial
+            ? `Edit Question${initial.questionId ? ` ${initial.questionId}` : ''}`
+            : 'Create Question'}
+        </h2>
+
+        <div className={styles.headerActions}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={handleSave}
+          >
+            Save to Bank
+          </button>
+        </div>
+      </div>
 
       {examCoverageCount > 0 && (
         // status, not alert -- this banner is persistent (not a
@@ -1324,23 +1344,6 @@ export default function QuestionForm ({
         </div>
       </div>
 
-      <div className={styles.footer}>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={onCancel}
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={handleSave}
-        >
-          Save to Bank
-        </button>
-      </div>
     </div>
   )
 }

@@ -104,6 +104,15 @@ jobs:
 
           test -f ../docs/final/ci-cd/backend-coverage.json
 
+      - name: Check backend coverage regression
+        working-directory: backend
+        run: |
+          set -Eeuo pipefail
+
+          python ../scripts/check-coverage-delta.py \
+            ../docs/final/ci-cd/backend-coverage.json \
+            ../docs/final/ci-cd/backend-coverage-baseline.json
+
       - name: Build and publish backend summary
         if: always()
         env:
@@ -248,6 +257,13 @@ jobs:
           console.log(`Vitest tooling aligned at ${vitest}`);
           NODE
 
+      - name: Lint frontend
+        working-directory: frontend
+        run: |
+          set -Eeuo pipefail
+
+          npm run lint
+
       - name: Run frontend tests with coverage
         id: frontend_tests
         working-directory: frontend
@@ -269,6 +285,15 @@ jobs:
           cp \
             coverage/coverage-summary.json \
             ../docs/final/ci-cd/frontend-coverage-summary.json
+
+      - name: Check frontend coverage regression
+        working-directory: frontend
+        run: |
+          set -Eeuo pipefail
+
+          python3 ../scripts/check-coverage-delta.py \
+            ../docs/final/ci-cd/frontend-coverage-summary.json \
+            ../docs/final/ci-cd/frontend-coverage-baseline.json
 
       - name: Build frontend
         id: frontend_build

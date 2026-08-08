@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchExams } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamExportPanel from '../components/exams/ExamExportPanel'
 import styles from './ExportsPage.module.css'
 
@@ -43,7 +44,6 @@ export default function ExportsPage() {
       .catch(() => setError('Failed to load exams.'))
       .finally(() => setExamsLoading(false))
     // Only re-run if the deep-linked exam id itself changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preselectedExamId])
 
   useEffect(() => {
@@ -168,12 +168,17 @@ export default function ExportsPage() {
 
   return (
     <div className={styles.page}>
+      {selectedExamId && (
+        <Breadcrumbs
+          items={[
+            { label: 'Back to Exam Details', to: `/exams/${selectedExamId}` },
+            { label: 'Export' },
+          ]}
+        />
+      )}
+
       <header className={styles.header}>
         <h1 className={styles.title}>Export Exam</h1>
-        <p className={styles.description}>
-          Download a ready-to-print instructor copy of a generated exam variant, with the answer key
-          included at the end of the file.
-        </p>
       </header>
 
       {error && <div className={styles.alertError}>{error}</div>}
@@ -293,7 +298,6 @@ export default function ExportsPage() {
                 generated so students sitting side-by-side don't have matching papers. Pick the variant
                 whose instructor answer key you need, then download it as PDF or DOCX.
               </p>
-
               <ExamExportPanel examId={selectedExamId} />
             </div>
           </li>

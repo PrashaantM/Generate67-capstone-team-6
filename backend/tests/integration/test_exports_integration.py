@@ -10,7 +10,11 @@ Endpoints under test:
 
 import pytest
 
-from tests.integration.conftest import auth_headers, create_exam_via_api
+from tests.integration.conftest import (
+    auth_headers,
+    create_exam_via_api,
+    drain_variant_generation_jobs,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -72,8 +76,19 @@ def _generate_variants(api_client, headers, exam_id: int, count: int = 2):
         headers=headers,
         json={"count": count, "strategy": "both"},
     )
-    assert response.status_code == 201, response.text
-    return response.json()["variants"]
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job_id"]
+
+    drain_variant_generation_jobs()
+
+    job_response = api_client.get(
+        f"/api/v1/exams/{exam_id}/generate-variants/jobs/{job_id}",
+        headers=headers,
+    )
+    assert job_response.status_code == 200, job_response.text
+    job = job_response.json()
+    assert job["status"] == "completed", job
+    return job["result"]["variants"]
 
 
 def _expected_display_label(api_client, headers, exam_id: int, variant_id: int) -> str:
@@ -320,3 +335,80 @@ def test_export_pdf_wrong_exam_id_returns_404(api_client, db_connection, instruc
         headers=headers,
     )
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Original (unshuffled) exam export
+# ---------------------------------------------------------------------------
+
+def test_export_original_pdf_returns_200(api_client, db_connection, instructor_user, offering_id):
+    headers, exam_id, _variants = _seed_export_ready_exam(
+        api_client, db_connection, instructor_user, offering_id
+    )
+
+    response = api_client.get(f"/api/v1/exports/{exam_id}/original/pdf", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/pdf")
+    assert response.content[:4] == b"%PDF"
+
+
+def test_export_original_pdf_content_disposition(api_client, db_connection, instructor_user, offering_id):
+    headers, exam_id, _variants = _seed_export_ready_exam(
+        api_client, db_connection, instructor_user, offering_id
+    )
+
+    response = api_client.get(f"/api/v1/exports/{exam_id}/original/pdf", headers=headers)
+    disposition = response.headers["content-disposition"]
+    assert "attachment" in disposition
+    assert f"exam_{exam_id}_original_instructor_key.pdf" in disposition
+
+
+def test_export_original_docx_returns_200(api_client, db_connection, instructor_user, offering_id):
+    headers, exam_id, _variants = _seed_export_ready_exam(
+        api_client, db_connection, instructor_user, offering_id
+    )
+
+    response = api_client.get(f"/api/v1/exports/{exam_id}/original/docx", headers=headers)
+    assert response.status_code == 200
+    assert "wordprocessingml" in response.headers["content-type"]
+    assert response.content[:2] == b"PK"
+
+
+def test_export_original_does_not_require_generated_variants(
+    api_client, db_connection, instructor_user, offering_id
+):
+    """The original exam is exportable straight from its attached questions,
+    with no dependency on any variant ever having been generated."""
+    headers = auth_headers(instructor_user)
+    exam = create_exam_via_api(api_client, headers, offering_id, "No Variants Yet Exam")
+    exam_id = exam["exam_id"]
+    question_ids = [_create_question_with_options(db_connection, "Only Q1", ["A", "B"])]
+    _attach_questions_to_exam(db_connection, exam_id, question_ids)
+    _finalize_exam(api_client, headers, exam_id)
+
+    response = api_client.get(f"/api/v1/exports/{exam_id}/original/pdf", headers=headers)
+    assert response.status_code == 200
+
+
+def test_export_original_wrong_instructor_returns_404(
+    api_client, db_connection, instructor_user, other_instructor, offering_id
+):
+    headers, exam_id, _variants = _seed_export_ready_exam(
+        api_client, db_connection, instructor_user, offering_id
+    )
+    other_headers = auth_headers(other_instructor)
+
+    response = api_client.get(
+        f"/api/v1/exports/{exam_id}/original/pdf",
+        headers=other_headers,
+    )
+    assert response.status_code == 404
+
+
+def test_export_original_unauthenticated_returns_403(api_client, db_connection, instructor_user, offering_id):
+    headers, exam_id, _variants = _seed_export_ready_exam(
+        api_client, db_connection, instructor_user, offering_id
+    )
+
+    response = api_client.get(f"/api/v1/exports/{exam_id}/original/pdf")
+    assert response.status_code == 403

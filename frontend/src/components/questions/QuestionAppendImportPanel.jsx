@@ -165,6 +165,18 @@ export default function QuestionAppendImportPanel ({
           const [headerRow, ...dataRows] = results.data
           const headers = headerRow || []
           const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
+          // Mirrors the server-side cap in import_questions (questions.py) --
+          // catching an oversized CSV here avoids rendering a multi-thousand
+          // row preview table client-side only to have the backend reject it
+          // anyway once submitted.
+          if (rows.length > MAX_IMPORT_QUESTION_BLOCKS) {
+            setPreviewLoading(false)
+            setSubmitError(
+              `This file has ${rows.length} row(s), which exceeds the ` +
+              `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
+            )
+            return
+          }
           setCsvPreview({ headers, rows, totalRowCount: rows.length })
           setPreviewLoading(false)
         },

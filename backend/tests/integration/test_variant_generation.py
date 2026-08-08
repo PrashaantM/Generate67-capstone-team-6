@@ -1,6 +1,50 @@
 """Integration tests for exam variant generation (Feature 13 — Issue #166)."""
 
-from tests.integration.conftest import auth_headers, create_exam_via_api
+from tests.integration.conftest import (
+  auth_headers,
+  create_exam_via_api,
+  drain_variant_generation_jobs,
+  drain_variant_generation_jobs_async,
+)
+
+
+def _enqueue_generate_variants(api_client, headers, exam_id, payload):
+  response = api_client.post(
+    f"/api/v1/exams/{exam_id}/generate-variants",
+    headers=headers,
+    json=payload,
+  )
+  assert response.status_code == 202, response.text
+  return response.json()["job_id"]
+
+
+def _fetch_generation_job(api_client, headers, exam_id, job_id):
+  job_response = api_client.get(
+    f"/api/v1/exams/{exam_id}/generate-variants/jobs/{job_id}",
+    headers=headers,
+  )
+  assert job_response.status_code == 200, job_response.text
+  return job_response.json()
+
+
+def _generate_variants_and_wait(api_client, headers, exam_id, payload):
+  """Enqueues a generate-variants job, drains the worker queue once (no real
+  worker process runs alongside pytest), then returns the polled job body.
+
+  Only usable from plain `def` tests -- `async def` tests must await
+  _generate_variants_and_wait_async() directly (this calls
+  drain_variant_generation_jobs(), which uses asyncio.run() and so cannot
+  run inside a test that's already executing inside an event loop)."""
+  job_id = _enqueue_generate_variants(api_client, headers, exam_id, payload)
+  drain_variant_generation_jobs()
+  return _fetch_generation_job(api_client, headers, exam_id, job_id)
+
+
+async def _generate_variants_and_wait_async(api_client, headers, exam_id, payload):
+  """Same as _generate_variants_and_wait(), for `async def` tests."""
+  job_id = _enqueue_generate_variants(api_client, headers, exam_id, payload)
+  await drain_variant_generation_jobs_async()
+  return _fetch_generation_job(api_client, headers, exam_id, job_id)
 
 
 def _create_question_with_options(db_connection, question_text: str, labels: list[str]):
@@ -98,14 +142,12 @@ def test_generate_variants_persists_rows(api_client, db_connection, instructor_u
     offering_id,
   )
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2, "strategy": "both"},
+  job = _generate_variants_and_wait(
+    api_client, headers, exam_id, {"count": 2, "strategy": "both"}
   )
 
-  assert response.status_code == 201, response.text
-  body = response.json()
+  assert job["status"] == "completed", job
+  body = job["result"]
   assert body["count"] == 2
   assert [variant["variant_label"] for variant in body["variants"]] == ["1", "2"]
   assert "stub" not in body
@@ -158,19 +200,11 @@ def test_generate_variants_appends_new_generation(api_client, db_connection, ins
     question_count=2,
   )
 
-  first = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2},
-  )
-  assert first.status_code == 201
+  first = _generate_variants_and_wait(api_client, headers, exam_id, {"count": 2})
+  assert first["status"] == "completed", first
 
-  second = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2},
-  )
-  assert second.status_code == 201
+  second = _generate_variants_and_wait(api_client, headers, exam_id, {"count": 2})
+  assert second["status"] == "completed", second
 
   list_response = api_client.get(f"/api/v1/exams/{exam_id}/variants", headers=headers)
   assert list_response.status_code == 200
@@ -186,12 +220,10 @@ def test_generate_variants_unique_question_orders(api_client, db_connection, ins
     question_count=3,
   )
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 3, "strategy": "questions"},
+  job = _generate_variants_and_wait(
+    api_client, headers, exam_id, {"count": 3, "strategy": "questions"}
   )
-  assert response.status_code == 201
+  assert job["status"] == "completed", job
 
   with db_connection.cursor() as cursor:
     cursor.execute(
@@ -237,12 +269,10 @@ def test_generate_variants_preserves_correct_answer_option_id(
     )
     correct_answer_option_id = cursor.fetchone()[0]
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2, "strategy": "answers"},
+  job = _generate_variants_and_wait(
+    api_client, headers, exam_id, {"count": 2, "strategy": "answers"}
   )
-  assert response.status_code == 201, response.text
+  assert job["status"] == "completed", job
 
   with db_connection.cursor() as cursor:
     cursor.execute(
@@ -294,12 +324,10 @@ def test_generate_variants_persists_answer_option_mappings(
     )
     source_option_ids = [row[0] for row in cursor.fetchall()]
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 2, "strategy": "answers"},
+  job = _generate_variants_and_wait(
+    api_client, headers, exam_id, {"count": 2, "strategy": "answers"}
   )
-  assert response.status_code == 201, response.text
+  assert job["status"] == "completed", job
 
   with db_connection.cursor() as cursor:
     cursor.execute(
@@ -347,14 +375,15 @@ def test_generate_variants_rejects_exam_without_questions(
     )
   db_connection.commit()
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam['exam_id']}/generate-variants",
-    headers=headers,
-    json={"count": 1, "strategy": "both"},
+  # Whether there are questions to build permutations from is only known
+  # once the worker fetches exam_questions, so this fails asynchronously
+  # (job status 'failed') rather than synchronously at enqueue time.
+  job = _generate_variants_and_wait(
+    api_client, headers, exam["exam_id"], {"count": 1, "strategy": "both"}
   )
 
-  assert response.status_code == 400
-  assert "no questions" in response.json()["detail"].lower()
+  assert job["status"] == "failed", job
+  assert "no questions" in job["error_message"].lower()
 
 
 def test_generate_variants_rejects_impossible_unique_variant_count(
@@ -371,11 +400,11 @@ def test_generate_variants_rejects_impossible_unique_variant_count(
     question_count=3,
   )
 
-  response = api_client.post(
-    f"/api/v1/exams/{exam_id}/generate-variants",
-    headers=headers,
-    json={"count": 7, "strategy": "questions"},
+  # Whether count unique permutations are even possible is only known once
+  # the worker builds them, so this fails asynchronously too.
+  job = _generate_variants_and_wait(
+    api_client, headers, exam_id, {"count": 7, "strategy": "questions"}
   )
 
-  assert response.status_code == 422
-  assert "unique" in response.json()["detail"].lower()
+  assert job["status"] == "failed", job
+  assert "unique" in job["error_message"].lower()

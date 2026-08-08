@@ -303,9 +303,14 @@ class FakeQuestionListDB:
             ]
 
         if "FROM answer_option" in query:
+            # Batched: args[0] is the list of question_ids from the page
+            # just fetched, not a single id -- return every matching
+            # option across all of them, with question_id on each row so
+            # the caller can group by it (mirrors the real UNNEST/ANY query).
             return [
-                option.copy()
-                for option in self.options.get(args[0], [])
+                {**option, "question_id": question_id}
+                for question_id in args[0]
+                for option in self.options.get(question_id, [])
             ]
 
         return []
@@ -404,6 +409,9 @@ def test_create_question_rejects_multiple_correct_answers_for_mc():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, MC questions require exactly one correct answer"
+    )
 
 
 def test_create_question_rejects_missing_question_text():
@@ -420,6 +428,9 @@ def test_create_question_rejects_missing_question_text():
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "question_text"
+    assert error["type"] == "string_too_short"
 
 
 def test_create_question_rejects_missing_answer_options():
@@ -436,6 +447,9 @@ def test_create_question_rejects_missing_answer_options():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, MC/MA/TF questions require at least 2 answer_options"
+    )
 
 
 def test_create_question_rejects_no_correct_answer():
@@ -452,6 +466,9 @@ def test_create_question_rejects_no_correct_answer():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, MC/MA/TF questions require correct_option_indices"
+    )
 
 
 def test_create_question_rejects_invalid_correct_answer_index():
@@ -468,6 +485,9 @@ def test_create_question_rejects_invalid_correct_answer_index():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, correct_option_indices contains invalid option index"
+    )
 
 
 def test_create_question_returns_404_when_bank_not_found_or_not_owned():
@@ -507,6 +527,7 @@ def test_create_question_requires_instructor_authentication():
     )
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_create_question_rejects_blank_question_text():
@@ -517,6 +538,9 @@ def test_create_question_rejects_blank_question_text():
         json={**VALID_PAYLOAD, "question_text": "   "},
     )
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, question_text must not be blank"
+    )
 
 
 def test_create_question_rejects_blank_option_text():
@@ -534,6 +558,9 @@ def test_create_question_rejects_blank_option_text():
         json=payload,
     )
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, option_text must not be blank"
+    )
 
 
 def test_create_question_rejects_duplicate_correct_indices():
@@ -544,6 +571,9 @@ def test_create_question_rejects_duplicate_correct_indices():
         json={**VALID_PAYLOAD, "correct_option_indices": [0, 0]},
     )
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, correct_option_indices must not contain duplicates"
+    )
 
 
 def test_create_question_rejects_duplicate_answer_option_text():
@@ -562,6 +592,9 @@ def test_create_question_rejects_duplicate_answer_option_text():
         json=payload,
     )
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, Answer options must not contain duplicate text"
+    )
 
 
 def test_create_question_rejects_invalid_difficulty():
@@ -574,6 +607,9 @@ def test_create_question_rejects_invalid_difficulty():
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "difficulty"
+    assert error["type"] == "literal_error"
 
 
 def test_update_question_updates_text_and_metadata():
@@ -670,6 +706,7 @@ def test_update_question_rejects_duplicate_answer_option_text():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"] == "Answer options must not contain duplicate text"
 
 
 def test_update_question_rejects_option_changes_when_used():
@@ -689,6 +726,10 @@ def test_update_question_rejects_option_changes_when_used():
     )
 
     assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Question text and answer options cannot be changed "
+        "after a question is used in an exam"
+    )
     assert mock_db.options_deleted is False
 
 
@@ -703,6 +744,10 @@ def test_update_question_rejects_text_changes_when_used():
     )
 
     assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Question text and answer options cannot be changed "
+        "after a question is used in an exam"
+    )
     assert mock_db.question["question_text"] == "What is 2 + 2?"
 
 
@@ -764,6 +809,9 @@ def test_update_question_requires_options_and_answers_together():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, answer_options and correct_option_indices must be updated together"
+    )
 
 
 def test_archive_question_updates_status_without_deleting():
@@ -790,6 +838,7 @@ def test_archive_question_returns_404_when_missing_or_not_owned():
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
     assert mock_db.archived is False
 
 
@@ -807,7 +856,9 @@ def test_question_routes_reject_invalid_question_id():
     )
 
     assert update_response.status_code == 422
+    assert update_response.json()["detail"][0]["loc"] == ["path", "question_id"]
     assert archive_response.status_code == 422
+    assert archive_response.json()["detail"][0]["loc"] == ["path", "question_id"]
 
 
 def test_update_question_requires_authentication():
@@ -819,6 +870,7 @@ def test_update_question_requires_authentication():
     )
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_archive_question_requires_authentication():
@@ -827,6 +879,7 @@ def test_archive_question_requires_authentication():
     response = client.delete("/api/v1/banks/1/questions/10")
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_used_question_allows_metadata_update():
@@ -852,6 +905,7 @@ def test_update_question_rejects_null_question_text():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "Value error, question_text must not be null"
 
 
 def test_update_question_rejects_null_difficulty():
@@ -864,6 +918,7 @@ def test_update_question_rejects_null_difficulty():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "Value error, difficulty must not be null"
 
 
 def test_update_question_rejects_null_option_replacement():
@@ -879,6 +934,9 @@ def test_update_question_rejects_null_option_replacement():
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == (
+        "Value error, answer_options and correct_option_indices must not be null"
+    )
 
 
 def test_update_question_rejects_invalid_and_duplicate_indices():
@@ -903,7 +961,13 @@ def test_update_question_rejects_invalid_and_duplicate_indices():
     )
 
     assert invalid_response.status_code == 422
+    assert invalid_response.json()["detail"][0]["msg"] == (
+        "Value error, correct_option_indices contains invalid option index"
+    )
     assert duplicate_response.status_code == 422
+    assert duplicate_response.json()["detail"][0]["msg"] == (
+        "Value error, correct_option_indices must not contain duplicates"
+    )
 
 
 def test_archive_question_is_idempotent():
@@ -986,6 +1050,7 @@ def test_list_questions_requires_authentication():
     response = client.get("/api/v1/banks/1/questions")
 
     assert response.status_code == 403
+    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_update_question_updates_status():
@@ -1011,6 +1076,9 @@ def test_update_question_rejects_invalid_status():
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "status"
+    assert error["type"] == "literal_error"
 
 
 def test_create_question_triggers_stats_recalculation():
@@ -1286,6 +1354,7 @@ def test_view_or_copy_share_holder_cannot_create_question(permission):
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question bank not found"
 
 
 @pytest.mark.parametrize("permission", ["view"])
@@ -1300,6 +1369,7 @@ def test_view_or_copy_share_holder_cannot_update_question(permission):
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
 
 
 @pytest.mark.parametrize("permission", ["view"])
@@ -1313,6 +1383,7 @@ def test_view_or_copy_share_holder_cannot_archive_question(permission):
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
 
 
 @pytest.mark.parametrize("permission", ["view"])
@@ -1327,6 +1398,7 @@ def test_view_or_copy_share_holder_cannot_tag_question(permission):
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
 
 
 def test_share_holder_with_no_permission_row_is_denied():
@@ -1340,6 +1412,7 @@ def test_share_holder_with_no_permission_row_is_denied():
     )
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question not found"
 
 
 def test_edit_access_is_revoked_immediately_on_the_same_db_state():
@@ -1363,3 +1436,4 @@ def test_edit_access_is_revoked_immediately_on_the_same_db_state():
         json={"question_text": "After revocation"},
     )
     assert revoked.status_code == 404
+    assert revoked.json()["detail"] == "Question not found"

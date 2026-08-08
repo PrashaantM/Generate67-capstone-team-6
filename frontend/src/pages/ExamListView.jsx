@@ -200,7 +200,6 @@ export default function ExamListView () {
 
   useEffect(() => {
     loadExams()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -445,7 +444,6 @@ export default function ExamListView () {
         }))
       })
       setOfferingOptions(ownedOfferings)
-      if (ownedOfferings[0]) setSelectedOfferingId(String(ownedOfferings[0].offering_id))
     } catch (requestError) {
       setOfferingsError(getErrorMessage(requestError, 'Unable to load course offerings.'))
     } finally {
@@ -627,18 +625,16 @@ export default function ExamListView () {
             onClick={openCreateMenu}
             disabled={saving}
           >
-            + Create New Exam
+            Create New Exam
           </button>
           <PopoverCard
             open={createMenuOpen}
             onClose={() => setCreateMenuOpen(false)}
             anchorEl={createButtonRef.current}
+            className={styles.createExamPopoverCard}
           >
             <div className={styles.createExamPopover}>
               <h3>Create a New Exam</h3>
-              <p className={styles.muted}>
-                Choose a course offering, then fill in the exam details on the next page. Nothing is saved until you save those details.
-              </p>
               {offeringsError && (
                 <p className={styles.error} role="alert">{offeringsError}</p>
               )}
@@ -653,6 +649,7 @@ export default function ExamListView () {
                   value={selectedOfferingId}
                   onChange={event => setSelectedOfferingId(event.target.value)}
                 >
+                  <option value="">Select your Course * Course Offering * Year * Section</option>
                   {offeringOptions.map(offering => (
                     <option key={offering.offering_id} value={String(offering.offering_id)}>
                       {formatOfferingLabel(offering)}
@@ -952,8 +949,7 @@ export default function ExamListView () {
                                 <IconButton
                                   icon="export"
                                   label="Export Exam"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                  to={`/exports?examId=${exam.exam_id}`}
                                 />
                                 <IconButton
                                   icon="finalize"
@@ -981,8 +977,7 @@ export default function ExamListView () {
                                 <IconButton
                                   icon="export"
                                   label="Export Exam"
-                                  disabled={saving}
-                                  onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                  to={`/exports?examId=${exam.exam_id}`}
                                 />
                                 <IconButton
                                   icon="duplicate"
@@ -1010,8 +1005,7 @@ export default function ExamListView () {
                               <IconButton
                                 icon="export"
                                 label="Export Exam"
-                                disabled={saving}
-                                onClick={() => navigate(`/exports?examId=${exam.exam_id}`)}
+                                to={`/exports?examId=${exam.exam_id}`}
                               />
                               <IconButton
                                 icon="duplicate"
@@ -1022,8 +1016,7 @@ export default function ExamListView () {
                               <IconButton
                                 icon="analytics"
                                 label="View Analysis"
-                                disabled={saving}
-                                onClick={() => navigate(`/exams/${exam.exam_id}/analysis`)}
+                                to={`/exams/${exam.exam_id}/analysis`}
                               />
                               <IconButton
                                 icon="remove"

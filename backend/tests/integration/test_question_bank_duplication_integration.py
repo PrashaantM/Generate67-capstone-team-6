@@ -200,6 +200,109 @@ def test_duplicate_creates_independent_bank_with_default_name(
         assert cursor.fetchone() == ("A1", "some notes")
 
 
+def test_duplicate_keeps_identical_content_questions_correctly_separated(
+    api_client, db_connection, duplication_fixture
+):
+    """
+    Regression test for a blocking review finding: duplicate_question_bank
+    used to batch-insert every duplicated `question` row in one
+    INSERT ... SELECT ... FROM UNNEST statement and pair the RETURNING rows
+    back to their source question by array position -- unsafe because
+    Postgres does not guarantee that order, and because question_text/
+    difficulty/topic/etc. are not unique, so there's no natural key to fall
+    back on either. Two source questions with identical content (but
+    different answer options and tags) is exactly the scenario where a
+    position mix-up would silently swap which options/tags land on which
+    duplicated question. The fix inserts `question` rows one at a time
+    instead.
+    """
+    ids = duplication_fixture
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO question (question_text, difficulty, topic, learning_outcome, status) "
+            "VALUES (%s, 'medium', 'Topic Z', 'Outcome Z', 'active') RETURNING question_id",
+            ("Identical question text",),
+        )
+        first_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO question (question_text, difficulty, topic, learning_outcome, status) "
+            "VALUES (%s, 'medium', 'Topic Z', 'Outcome Z', 'active') RETURNING question_id",
+            ("Identical question text",),
+        )
+        second_id = cursor.fetchone()[0]
+
+        cursor.execute(
+            "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) "
+            "VALUES (%s, 'first-option', 'A', TRUE)",
+            (first_id,),
+        )
+        cursor.execute(
+            "INSERT INTO answer_option (question_id, option_text, default_label, is_correct) "
+            "VALUES (%s, 'second-option', 'A', TRUE)",
+            (second_id,),
+        )
+        cursor.execute(
+            "INSERT INTO question_tag (question_id, tag) VALUES (%s, %s)",
+            (first_id, "first-tag"),
+        )
+        cursor.execute(
+            "INSERT INTO question_tag (question_id, tag) VALUES (%s, %s)",
+            (second_id, "second-tag"),
+        )
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id, source_label) "
+            "VALUES (%s, %s, %s)",
+            (ids["source_bank_id"], first_id, "FIRST"),
+        )
+        cursor.execute(
+            "INSERT INTO question_bank_question (bank_id, question_id, source_label) "
+            "VALUES (%s, %s, %s)",
+            (ids["source_bank_id"], second_id, "SECOND"),
+        )
+    db_connection.commit()
+
+    try:
+        response = api_client.post(
+            f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
+            headers=auth_headers(ids["instructor_user"]),
+            json={"target_course_id": ids["target_course_id"]},
+        )
+        assert response.status_code == 201, response.text
+        new_bank_id = response.json()["bank_id"]
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT qbq.source_label, ao.option_text, qt.tag
+                FROM question_bank_question qbq
+                JOIN question q ON q.question_id = qbq.question_id
+                JOIN answer_option ao ON ao.question_id = q.question_id
+                JOIN question_tag qt ON qt.question_id = q.question_id
+                WHERE qbq.bank_id = %s
+                  AND qbq.source_label IN ('FIRST', 'SECOND')
+                """,
+                (new_bank_id,),
+            )
+            rows = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
+
+        # Each duplicated question must keep its own option/tag, not the
+        # other identical-content question's.
+        assert rows["FIRST"] == ("first-option", "first-tag")
+        assert rows["SECOND"] == ("second-option", "second-tag")
+    finally:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM answer_option WHERE question_id IN (%s, %s)",
+                (first_id, second_id),
+            )
+            cursor.execute(
+                "DELETE FROM question WHERE question_id IN (%s, %s)",
+                (first_id, second_id),
+            )
+        db_connection.commit()
+
+
 def test_duplicate_does_not_mutate_the_source_bank(api_client, db_connection, duplication_fixture):
     ids = duplication_fixture
 
@@ -474,73 +577,6 @@ def test_duplicate_rejects_missing_bank(api_client, duplication_fixture):
     )
 
     assert response.status_code == 404
-
-
-def test_duplicate_assigns_the_copy_to_an_offering_when_requested(
-    api_client, db_connection, duplication_fixture
-):
-    ids = duplication_fixture
-
-    with db_connection.cursor() as cursor:
-        cursor.execute(
-            "INSERT INTO course_offering (course_id, section, term, year) "
-            "VALUES (%s, %s, %s, %s) RETURNING offering_id",
-            (ids["target_course_id"], "001", "Winter", 2026),
-        )
-        offering_id = cursor.fetchone()[0]
-    db_connection.commit()
-
-    response = api_client.post(
-        f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
-        headers=auth_headers(ids["instructor_user"]),
-        json={
-            "target_course_id": ids["target_course_id"],
-            "target_offering_id": offering_id,
-        },
-    )
-
-    assert response.status_code == 201, response.text
-    new_bank_id = response.json()["bank_id"]
-
-    with db_connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT 1 FROM offering_question_bank WHERE offering_id = %s AND bank_id = %s",
-            (offering_id, new_bank_id),
-        )
-        assert cursor.fetchone() is not None
-
-        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
-    db_connection.commit()
-
-
-def test_duplicate_rejects_offering_that_does_not_belong_to_the_target_course(
-    api_client, db_connection, duplication_fixture
-):
-    ids = duplication_fixture
-
-    with db_connection.cursor() as cursor:
-        cursor.execute(
-            "INSERT INTO course_offering (course_id, section, term, year) "
-            "VALUES (%s, %s, %s, %s) RETURNING offering_id",
-            (ids["source_course_id"], "001", "Winter", 2026),
-        )
-        offering_id = cursor.fetchone()[0]
-    db_connection.commit()
-
-    response = api_client.post(
-        f"/api/v1/banks/{ids['source_bank_id']}/duplicate",
-        headers=auth_headers(ids["instructor_user"]),
-        json={
-            "target_course_id": ids["target_course_id"],
-            "target_offering_id": offering_id,
-        },
-    )
-
-    assert response.status_code == 404
-
-    with db_connection.cursor() as cursor:
-        cursor.execute("DELETE FROM course_offering WHERE offering_id = %s", (offering_id,))
-    db_connection.commit()
 
 
 # --- UR2.27: duplicate gated by question_bank_share permission -------------

@@ -335,8 +335,6 @@ class ImportFakePool:
 
     async def fetchrow(self, query, *args):
         self.fetchrow_calls.append((query, args))
-        if "FROM course_offering" in query:
-            return {"offering_id": args[0], "status": "active"}
         if "FROM course" in query:
             return {"course_id": args[0], "created_by_user_id": args[1], "status": "active"}
         if "LOWER(TRIM(bank_name))" in query:
@@ -403,7 +401,6 @@ class TestImportQuestionBankEndpoint:
         assert body["bank_id"] == 1
         assert body["question_count"] == 2
         assert body["skipped"] == []
-        assert body["offering_id"] is None
 
     def test_partial_file_creates_bank_with_only_the_valid_questions(self):
         content = VALID_AIKEN + "\nBroken question with no answer line\nA. only one option\n"
@@ -449,18 +446,6 @@ class TestImportQuestionBankEndpoint:
         body = response.json()
         assert body["question_count"] == 2
         assert [s["question_number"] for s in body["skipped"]] == [2, 4]
-
-    def test_assigns_to_offering_when_offering_id_given(self):
-        pool = ImportFakePool()
-        client = _build_app(pool)
-
-        response = _upload(client, course_id=1, bank_name="Midterm Bank", offering_id=7)
-
-        assert response.status_code == 201
-        assert response.json()["offering_id"] == 7
-        assert any(
-            "INSERT INTO offering_question_bank" in query for query, _ in pool.execute_calls
-        )
 
     def test_format_is_detected_from_content_not_filename(self):
         # The filename/extension no longer decides the format — a file named

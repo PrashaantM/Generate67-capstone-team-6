@@ -224,19 +224,15 @@ export default client
 
 // --- EXAM MANAGEMENT API ---
 export async function fetchExams(filters = null) {
-  try {
-    const params = typeof filters === 'string'
-      ? { status: filters }
-      : Object.fromEntries(
-          Object.entries(filters || {}).filter(
-            ([, value]) => value !== null && value !== undefined && value !== ''
-          )
+  const params = typeof filters === 'string'
+    ? { status: filters }
+    : Object.fromEntries(
+        Object.entries(filters || {}).filter(
+          ([, value]) => value !== null && value !== undefined && value !== ''
         )
+      )
 
-    return await client.get('/exams', { params })
-  } catch (error) {
-    throw error
-  }
+  return client.get('/exams', { params })
 }
 
 export function fetchExamById (examId) {
@@ -271,20 +267,37 @@ export function fetchUpcomingExams () {
   return client.get('/instructor/exams/upcoming')
 }
 
+function mimeTypeForExportFormat (format) {
+  return format === 'pdf'
+    ? 'application/pdf'
+    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+}
+
 export async function downloadExport (examId, variantId, format) {
   const response = await client.get(
     `/exports/${examId}/variants/${variantId}/${format}`,
     { responseType: 'blob' }
   )
-  const mimeType = format === 'pdf'
-    ? 'application/pdf'
-    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  const url = URL.createObjectURL(new Blob([response.data], { type: mimeType }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `exam_${examId}_variant_${variantId}_instructor_key.${format}`
-  a.click()
-  URL.revokeObjectURL(url)
+  triggerBlobDownload(
+    response.data,
+    mimeTypeForExportFormat(format),
+    `exam_${examId}_variant_${variantId}_instructor_key.${format}`
+  )
+}
+
+// Downloads the original (unshuffled) exam -- no variant involved -- as an
+// instructor copy with the answer key included, same file shape as
+// downloadExport but sourced from the exam's own attached questions.
+export async function downloadOriginalExport (examId, format) {
+  const response = await client.get(
+    `/exports/${examId}/original/${format}`,
+    { responseType: 'blob' }
+  )
+  triggerBlobDownload(
+    response.data,
+    mimeTypeForExportFormat(format),
+    `exam_${examId}_original_instructor_key.${format}`
+  )
 }
 
 const QUESTION_BANK_EXPORT_MIME_TYPES = {

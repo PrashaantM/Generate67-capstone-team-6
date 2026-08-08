@@ -83,3 +83,23 @@ class GenerateVariantsResponse(BaseModel):
     count: int
     strategy: VariantStrategy
     variants: list[VariantResponse]
+
+
+VariantGenerationJobStatusValue = Literal["queued", "processing", "completed", "failed"]
+
+
+class VariantGenerationJobQueued(BaseModel):
+    """Returned immediately when a generate/regenerate request is enqueued."""
+
+    job_id: int
+    status: VariantGenerationJobStatusValue
+
+
+class VariantGenerationJobStatus(BaseModel):
+    """Polled by the frontend until the worker finishes (or fails) the job."""
+
+    job_id: int
+    exam_id: int
+    status: VariantGenerationJobStatusValue
+    result: GenerateVariantsResponse | None = None
+    error_message: str | None = None

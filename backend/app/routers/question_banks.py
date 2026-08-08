@@ -44,10 +44,12 @@ from app.services.question_bank_history import get_actor_email, record_field_dif
 
 router = APIRouter(prefix="/banks", tags=["questions"])
 
-# Mirrors MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS in
-# frontend/src/utils/aikenParser.js — keep both in sync.
-MAX_IMPORT_FILE_SIZE_BYTES = 2 * 1024 * 1024
-MAX_IMPORT_QUESTION_BLOCKS = 500
+# MAX_IMPORT_FILE_SIZE_BYTES / MAX_IMPORT_QUESTION_BLOCKS come from the
+# question_import_dispatch import above — question_import_dispatch.py is
+# the single backend source of truth (mirrored in
+# frontend/src/utils/aikenParser.js). Do not redefine them locally here;
+# that used to shadow the import with an identical-but-separate copy,
+# which is exactly the kind of drift a single source of truth prevents.
 
 # Mirrors question_bank.bank_name VARCHAR(200) in
 # infrastructure/database/init/04_question_bank.sql.
@@ -149,40 +151,6 @@ async def ensure_question_bank_name_is_unique(
         )
 
 
-async def _verify_offering_for_course(
-    db,
-    offering_id: int,
-    course_id: int,
-    *,
-    for_update: bool = False,
-) -> None:
-    """
-    Confirm the offering belongs to this course and can accept new assignments.
-
-    Callers already verified course ownership, so this only needs to check
-    the course_id match and offering activity status.
-    """
-    offering = await db.fetchrow(
-        f"""
-        SELECT offering_id, status
-        FROM course_offering
-        WHERE offering_id = $1 AND course_id = $2
-        {"FOR UPDATE" if for_update else ""}
-        """,
-        offering_id,
-        course_id,
-    )
-
-    if not offering:
-        raise HTTPException(status_code=404, detail="Course offering not found")
-
-    if offering["status"] == "archived":
-        raise HTTPException(
-            status_code=409,
-            detail="Archived course offering rosters are read-only",
-        )
-
-
 # Create question bank with Course_id
 @router.post("", response_model=QuestionBankResponse, status_code=201)
 async def create_question_bank(
@@ -205,16 +173,6 @@ async def create_question_bank(
         question_bank.bank_name,
     )
 
-    if question_bank.offering_id is not None:
-        if question_bank.status == "archived":
-            raise HTTPException(
-                status_code=409,
-                detail="Archived question banks cannot be assigned",
-            )
-        await _verify_offering_for_course(
-            db, question_bank.offering_id, question_bank.course_id
-        )
-
     async with db.transaction():
         row = await db.fetchrow(
             """
@@ -229,16 +187,6 @@ async def create_question_bank(
             question_bank.description,
             question_bank.status,
         )
-
-        if question_bank.offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                question_bank.offering_id,
-                row["bank_id"],
-            )
 
         actor_email = await get_actor_email(db, user_id)
         await record_history(
@@ -341,6 +289,41 @@ async def _unique_copy_name(db, course_id: int, base_name: str) -> str:
         suffix += 1
 
 
+_INSERT_DUPLICATED_QUESTION_SQL = """
+    INSERT INTO question (
+        question_text, difficulty, topic, learning_outcome, status, question_type
+    )
+    VALUES ($1, $2, $3, $4, $5, $6)
+    RETURNING question_id
+"""
+
+_INSERT_DUPLICATED_ANSWER_OPTIONS_SQL = """
+    INSERT INTO answer_option (
+        question_id, option_text, default_label, is_correct, is_displayed, blank_key
+    )
+    SELECT question_id, option_text, default_label, is_correct, is_displayed, blank_key
+    FROM UNNEST(
+        $1::int[], $2::text[], $3::varchar[], $4::bool[], $5::bool[], $6::varchar[]
+    ) AS t(question_id, option_text, default_label, is_correct, is_displayed, blank_key)
+"""
+
+_INSERT_DUPLICATED_QUESTION_BANK_QUESTIONS_SQL = """
+    INSERT INTO question_bank_question (
+        bank_id, question_id, source_label, source_exam_name, source_year, notes
+    )
+    SELECT $1, question_id, source_label, source_exam_name, source_year, notes
+    FROM UNNEST(
+        $2::int[], $3::varchar[], $4::varchar[], $5::int[], $6::text[]
+    ) AS t(question_id, source_label, source_exam_name, source_year, notes)
+"""
+
+_INSERT_DUPLICATED_QUESTION_TAGS_SQL = """
+    INSERT INTO question_tag (question_id, tag)
+    SELECT question_id, tag
+    FROM UNNEST($1::int[], $2::varchar[]) AS t(question_id, tag)
+"""
+
+
 @router.post("/{bank_id}/duplicate", response_model=QuestionBankResponse, status_code=201)
 async def duplicate_question_bank(
     bank_id: int,
@@ -384,11 +367,6 @@ async def duplicate_question_bank(
             detail="Choose a different course to copy this bank into",
         )
 
-    if payload.target_offering_id is not None:
-        await _verify_offering_for_course(
-            db, payload.target_offering_id, payload.target_course_id
-        )
-
     question_count = await db.fetchval(
         "SELECT COUNT(*) FROM question_bank_question WHERE bank_id = $1",
         bank_id,
@@ -427,16 +405,6 @@ async def duplicate_question_bank(
             source_bank["description"],
         )
 
-        if payload.target_offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                payload.target_offering_id,
-                new_bank["bank_id"],
-            )
-
         source_questions = await db.fetch(
             """
             SELECT
@@ -451,15 +419,59 @@ async def duplicate_question_bank(
             bank_id,
         )
 
+        # Fetch all options/tags for the whole bank up front with two
+        # ANY($1)-scoped queries instead of one per source question, then
+        # batch-insert answer_option/question_bank_question/question_tag in
+        # three UNNEST statements once old_to_new_question_id is known.
+        #
+        # The `question` table itself is inserted one row at a time (not
+        # batched via UNNEST) because there is no column, or combination of
+        # columns, guaranteed unique per source question within one batch
+        # (question_text/difficulty/topic/etc. can legitimately repeat, e.g.
+        # a bank with two near-identical questions) to correlate RETURNING
+        # rows back to the source row that produced them: PostgreSQL does
+        # not guarantee INSERT ... SELECT ... FROM UNNEST ... RETURNING
+        # preserves source-array order, so pairing new_question_rows[i] with
+        # source_question_ids[i] by position could silently attach the
+        # wrong answer options/tags/source metadata to a duplicated
+        # question. A single-row INSERT ... RETURNING makes that row's
+        # identity unambiguous.
+        # source_questions is non-empty here — question_count was already
+        # checked above before the transaction started.
+        source_question_ids = [
+            source_question["question_id"] for source_question in source_questions
+        ]
+
+        source_options = await db.fetch(
+            """
+            SELECT
+                question_id,
+                option_text,
+                default_label,
+                is_correct,
+                COALESCE(is_displayed, TRUE) AS is_displayed,
+                blank_key
+            FROM answer_option
+            WHERE question_id = ANY($1::int[])
+            ORDER BY question_id, answer_option_id
+            """,
+            source_question_ids,
+        )
+
+        source_tags = await db.fetch(
+            """
+            SELECT question_id, tag
+            FROM question_tag
+            WHERE question_id = ANY($1::int[])
+            ORDER BY question_id, question_tag_id
+            """,
+            source_question_ids,
+        )
+
+        old_to_new_question_id: dict[int, int] = {}
         for source_question in source_questions:
-            new_question_id = await db.fetchval(
-                """
-                INSERT INTO question (
-                    question_text, difficulty, topic, learning_outcome, status, question_type
-                )
-                VALUES ($1, $2, $3, $4, $5, $6)
-                RETURNING question_id
-                """,
+            new_question_row = await db.fetchrow(
+                _INSERT_DUPLICATED_QUESTION_SQL,
                 source_question["question_text"],
                 source_question["difficulty"],
                 source_question["topic"],
@@ -467,69 +479,37 @@ async def duplicate_question_bank(
                 source_question["status"],
                 source_question["question_type"] or "mc",
             )
-
-            answer_options = await db.fetch(
-                """
-                SELECT
-                    option_text,
-                    default_label,
-                    is_correct,
-                    COALESCE(is_displayed, TRUE) AS is_displayed,
-                    blank_key
-                FROM answer_option
-                WHERE question_id = $1
-                ORDER BY answer_option_id
-                """,
-                source_question["question_id"],
+            old_to_new_question_id[source_question["question_id"]] = (
+                new_question_row["question_id"]
             )
 
-            for option in answer_options:
-                await db.execute(
-                    """
-                    INSERT INTO answer_option (
-                        question_id,
-                        option_text,
-                        default_label,
-                        is_correct,
-                        is_displayed,
-                        blank_key
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6)
-                    """,
-                    new_question_id,
-                    option["option_text"],
-                    option["default_label"],
-                    option["is_correct"],
-                    option["is_displayed"],
-                    option["blank_key"],
-                )
-
+        if source_options:
             await db.execute(
-                """
-                INSERT INTO question_bank_question (
-                    bank_id, question_id, source_label, source_exam_name, source_year, notes
-                )
-                VALUES ($1, $2, $3, $4, $5, $6)
-                """,
-                new_bank["bank_id"],
-                new_question_id,
-                source_question["source_label"],
-                source_question["source_exam_name"],
-                source_question["source_year"],
-                source_question["notes"],
+                _INSERT_DUPLICATED_ANSWER_OPTIONS_SQL,
+                [old_to_new_question_id[o["question_id"]] for o in source_options],
+                [o["option_text"] for o in source_options],
+                [o["default_label"] for o in source_options],
+                [o["is_correct"] for o in source_options],
+                [o["is_displayed"] for o in source_options],
+                [o["blank_key"] for o in source_options],
             )
 
-            tags = await db.fetch(
-                "SELECT tag FROM question_tag WHERE question_id = $1",
-                source_question["question_id"],
-            )
+        await db.execute(
+            _INSERT_DUPLICATED_QUESTION_BANK_QUESTIONS_SQL,
+            new_bank["bank_id"],
+            [old_to_new_question_id[sq["question_id"]] for sq in source_questions],
+            [sq["source_label"] for sq in source_questions],
+            [sq["source_exam_name"] for sq in source_questions],
+            [sq["source_year"] for sq in source_questions],
+            [sq["notes"] for sq in source_questions],
+        )
 
-            for tag_row in tags:
-                await db.execute(
-                    "INSERT INTO question_tag (question_id, tag) VALUES ($1, $2)",
-                    new_question_id,
-                    tag_row["tag"],
-                )
+        if source_tags:
+            await db.execute(
+                _INSERT_DUPLICATED_QUESTION_TAGS_SQL,
+                [old_to_new_question_id[t["question_id"]] for t in source_tags],
+                [t["tag"] for t in source_tags],
+            )
 
         actor_email = await get_actor_email(db, user_id)
         await record_history(
@@ -575,7 +555,6 @@ async def list_question_banks(
     difficulty: Optional[Literal["easy", "medium", "hard"]] = None,
     topic: Optional[str] = None,
     learning_outcome: Optional[str] = None,
-    offering_id: Optional[int] = None,
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
@@ -592,13 +571,6 @@ async def list_question_banks(
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
                ) AS question_count,
-               CASE
-                   WHEN $7::int IS NULL THEN NULL
-                   ELSE EXISTS (
-                       SELECT 1 FROM offering_question_bank oqb
-                       WHERE oqb.bank_id = qb.bank_id AND oqb.offering_id = $7::int
-                   )
-               END AS is_assigned,
                (SELECT COUNT(*) FROM question_bank_share qbs WHERE qbs.bank_id = qb.bank_id) AS share_count
         FROM course c
             INNER JOIN question_bank qb ON c.course_id = qb.course_id
@@ -619,7 +591,6 @@ async def list_question_banks(
         difficulty,
         normalized_topic,
         normalized_lo,
-        offering_id,
     )
 
     results = []
@@ -1047,7 +1018,6 @@ async def import_question_bank(
     course_id: int = Form(...),
     bank_name: str = Form(...),
     difficulties: str = Form(...),
-    offering_id: Optional[int] = Form(default=None),
     manual_format: Optional[str] = Form(default=None, alias="format"),
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
@@ -1063,9 +1033,6 @@ async def import_question_bank(
 
     await verify_course_owner(db, course_id, user_id, require_active=True)
     await ensure_question_bank_name_is_unique(db, course_id, user_id, trimmed_name)
-
-    if offering_id is not None:
-        await _verify_offering_for_course(db, offering_id, course_id)
 
     # Cap the read itself so an oversized upload isn't fully buffered in memory
     # just to be rejected afterward. Applies regardless of format (AIKEN or
@@ -1130,8 +1097,6 @@ async def import_question_bank(
         # was read/parsed, so a concurrent archive could otherwise slip in
         # between that check and this write.
         await verify_course_owner(db, course_id, user_id, require_active=True, for_update=True)
-        if offering_id is not None:
-            await _verify_offering_for_course(db, offering_id, course_id, for_update=True)
 
         # Re-check uniqueness under the lock: two concurrent imports of the
         # same name could both pass the earlier pre-parse check before either
@@ -1158,16 +1123,6 @@ async def import_question_bank(
                 block.payload,
                 source_meta=block.source_meta,
                 instructor_id=user_id,
-            )
-
-        if offering_id is not None:
-            await db.execute(
-                """
-                INSERT INTO offering_question_bank (offering_id, bank_id)
-                VALUES ($1, $2)
-                """,
-                offering_id,
-                bank_id,
             )
 
         # Recalculated inside the same transaction: a failure here must roll
@@ -1203,7 +1158,6 @@ async def import_question_bank(
     return QuestionBankImportResponse(
         bank_id=bank_id,
         course_id=course_id,
-        offering_id=offering_id,
         bank_name=trimmed_name,
         question_count=len(valid_blocks),
         skipped=[

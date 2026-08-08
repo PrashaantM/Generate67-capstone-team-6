@@ -676,6 +676,19 @@ describe('QuestionForm', () => {
     expect(onCancel).toHaveBeenCalledOnce()
   })
 
+  it('renders Save and Cancel in the same header row as the title, not at the bottom', () => {
+    renderForm()
+
+    const title = screen.getByRole('heading', { name: 'Create Question' })
+    const cancelButton = screen.getByRole('button', { name: 'Cancel' })
+    const saveButton = screen.getByRole('button', { name: 'Save to Bank' })
+
+    // Cancel/Save sit in their own wrapper div, which is a sibling of the
+    // title inside one shared header row -- not a bottom-of-form footer.
+    expect(cancelButton.parentElement).toBe(saveButton.parentElement)
+    expect(cancelButton.parentElement.parentElement).toBe(title.parentElement)
+  })
+
   it('saves a short_answer payload with lettered accepted answers and no MC options', () => {
     const { onSave } = renderForm({ courseId: '5' })
 

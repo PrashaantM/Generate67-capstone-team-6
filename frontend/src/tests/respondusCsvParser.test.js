@@ -240,7 +240,9 @@ describe('parseRespondusCsvText', () => {
 
   it('still parses correctly when the text starts with a UTF-8 BOM', () => {
     // PapaParse strips a leading U+FEFF on its own, matching the backend's
-    // utf-8-sig decode -- the Type column comes out as "MC", not "﻿MC".
+    // utf-8-sig decode -- the Type column below comes out as "MC", not with
+    // the BOM prefix still attached (U+FEFF is the real BOM character under
+    // test here, not a stray paste).
     const bom = '﻿'
     const { questions } = parseRespondusCsvText(`${bom}MC,,,"What is 2+2?",B,3,4\n`)
 

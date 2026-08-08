@@ -142,7 +142,12 @@ class FakePool:
         self.calls.append((query, args))
 
         if "INSERT INTO student_response_selected_option" in query:
-            self.selected_option_inserts.append(args)
+            # Batched: args are (response_ids[], option_ids[]) from a single
+            # UNNEST-based INSERT. Unzip into the same list-of-pairs shape
+            # the per-row INSERT used to produce, one pair per call.
+            response_ids, option_ids = args
+            for response_id, option_id in zip(response_ids, option_ids):
+                self.selected_option_inserts.append((response_id, option_id))
 
         return "INSERT 0 1"
 
@@ -282,25 +287,6 @@ class FakePool:
                 return {"student_exam_result_id": 77}
             return None
 
-        if "INSERT INTO student_exam_result" in query:
-            self.result_inserts.append(args)
-            return {
-                "student_exam_result_id": len(self.result_inserts),
-            }
-
-
-        if "INSERT INTO student_question_response" in query:
-            self.response_inserts.append(args)
-            return {
-                "student_question_response_id": len(
-                    self.response_inserts
-                )
-            }
-
-        if "UPDATE student_exam_result" in query:
-            self.result_updates.append(args)
-            return {"student_exam_result_id": args[2]}
-
         if "UPDATE result_upload" in query:
             if "'failed'" in query:
                 return {"upload_id": args[0]}
@@ -320,7 +306,79 @@ class FakePool:
         ):
             return self._answer_rows(args[0], args[1])
 
+        if "INSERT INTO student_exam_result" in query:
+            # Batched: one UNNEST-based INSERT covers every student row.
+            # Unzip back into the same per-row args tuple
+            # (upload_id, student_id, variant_id, total_score, percentage)
+            # the old single-row INSERT used to record, so existing
+            # assertions against result_inserts/result_updates still hold.
+            upload_id, student_ids, variant_ids, total_scores, percentages = args
+            rows = []
+            for student_id, variant_id, total_score, percentage in zip(
+                student_ids, variant_ids, total_scores, percentages
+            ):
+                self.result_inserts.append(
+                    (upload_id, student_id, variant_id, total_score, percentage)
+                )
+                student_exam_result_id = len(self.result_inserts)
+                # total_score/percentage are now written as part of this
+                # INSERT instead of a later UPDATE — result_updates keeps
+                # recording the final persisted (total_score, percentage,
+                # student_exam_result_id) so tests can assert on it either way.
+                self.result_updates.append(
+                    (total_score, percentage, student_exam_result_id)
+                )
+                rows.append(
+                    {
+                        "student_exam_result_id": student_exam_result_id,
+                        "student_id": student_id,
+                    }
+                )
+            return self._order_returned_rows(rows)
+
+        if "INSERT INTO student_question_response" in query:
+            # Batched equivalent of the old per-row
+            # (student_exam_result_id, variant_question_id, is_correct,
+            # marks_awarded) INSERT.
+            (
+                exam_result_ids,
+                variant_question_ids,
+                is_corrects,
+                marks_awarded_list,
+            ) = args
+            rows = []
+            for exam_result_id, variant_question_id, is_correct, marks_awarded in zip(
+                exam_result_ids, variant_question_ids, is_corrects, marks_awarded_list
+            ):
+                self.response_inserts.append(
+                    (exam_result_id, variant_question_id, is_correct, marks_awarded)
+                )
+                rows.append(
+                    {
+                        "student_question_response_id": len(
+                            self.response_inserts
+                        ),
+                        "student_exam_result_id": exam_result_id,
+                        "variant_question_id": variant_question_id,
+                    }
+                )
+            return self._order_returned_rows(rows)
+
         return []
+
+    def _order_returned_rows(self, rows):
+        """
+        Hook for RETURNING-order tests: the base FakePool preserves
+        insertion order (matching real Postgres's typical, but NOT
+        guaranteed, behavior for this query shape) so unrelated tests keep
+        their straightforward assertions. Subclasses override this to
+        return rows in some other order, proving the router's correlation
+        logic reads RETURNING by key (student_id;
+        (student_exam_result_id, variant_question_id)) rather than by
+        position -- see test_upload_results_is_correct_when_returning_rows_
+        are_reordered below.
+        """
+        return rows
 
 def get_test_app(fake_pool=None):
     app = FastAPI()
@@ -424,6 +482,54 @@ class TestResultUpload:
         query, args = status_update
         assert "SET status = 'analytics_available'" in query
         assert "status = 'completed'" in query
+        assert args == (1,)
+
+    def test_upload_results_invalidates_stale_analytics_cache(self):
+        """A successful upload must delete any existing exam_analytics_cache
+        row (not just enqueue a refresh) so a request landing before the
+        worker's next poll tick recomputes live instead of serving
+        pre-upload numbers -- see delete_exam_results, which does the same
+        on the deletion path.
+
+        The queue insert must happen before the cache delete: the worker's
+        compute_analytics claims a queue row before it can touch the cache
+        row (it has to know the exam_id first), so its lock order is fixed
+        as queue-then-cache. Matching that order here (instead of the more
+        narratively obvious cache-then-queue) avoids a lock-order deadlock
+        against a concurrent worker claim for the same exam."""
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+        )
+
+        response = self.client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+
+        queries = [query for query, _args in self.pool.calls]
+
+        queue_insert_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "INSERT INTO analytics_refresh_queue" in query
+        )
+        cache_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        assert queue_insert_index < cache_delete_index
+
+        cache_delete_call = next(
+            (query, args)
+            for query, args in self.pool.calls
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        _, args = cache_delete_call
         assert args == (1,)
 
     def test_upload_results_accepts_upload_for_analytics_available_exam(self):
@@ -925,6 +1031,73 @@ class TestResultUpload:
 
 
         assert pool.result_updates == [(1.0, 50.0, 1)]
+
+    def test_upload_results_is_correct_when_returning_rows_are_reordered(self):
+        """
+        Regression test for the blocking review finding that INSERT ...
+        SELECT ... FROM UNNEST ... RETURNING order is not guaranteed to
+        match source-array order. This pool reverses every batched
+        RETURNING result to simulate a Postgres that returns rows in some
+        other order than input order, proving the router correlates rows
+        by student_id / (student_exam_result_id, variant_question_id)
+        rather than by array position -- a positional zip() would silently
+        swap these two students' graded answers.
+        """
+
+        class ReversedReturningPool(FakePool):
+            def _order_returned_rows(self, rows):
+                return list(reversed(rows))
+
+        pool = ReversedReturningPool()
+        client = TestClient(get_test_app(pool))
+
+        csv_data = (
+            "student_number,first_name,last_name,email,"
+            "variant_label,q1,q2\n"
+            "100001,Asha,Patel,asha@example.com,1,A,B\n"
+            "100002,Noah,Lee,noah@example.com,2,B,C\n"
+        )
+
+        response = client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["students_imported"] == 2
+        assert body["responses_imported"] == 4
+
+        # (upload_id, student_id, variant_id, total_score, percentage).
+        # Asha (student_id=1) is variant 1, Noah (student_id=2) is variant 2
+        # -- if the two students' result rows got swapped, these would be
+        # reversed too.
+        assert pool.result_inserts[0][1:3] == (1, 1)
+        assert pool.result_inserts[1][1:3] == (2, 2)
+
+        # (student_exam_result_id, variant_question_id, is_correct, marks_awarded).
+        # Asha selected A (correct) for q1 and B (incorrect) for q2 on
+        # variant 1 (variant_question_ids 101/102); Noah selected B and C
+        # (both correct) for q1/q2 on variant 2 (variant_question_ids
+        # 201/202). Getting the wrong exam_result_id here would attach
+        # one student's answers to the other student's record.
+        assert pool.response_inserts == [
+            (1, 101, True, 1.0),
+            (1, 102, False, 0.0),
+            (2, 201, True, 1.0),
+            (2, 202, True, 1.0),
+        ]
+
+        # (student_question_response_id, variant_answer_option_id). Getting
+        # the wrong response_id here would attach one answer's selected
+        # option to a different question's response.
+        assert pool.selected_option_inserts == [
+            (1, 1001),
+            (2, 1004),
+            (3, 2001),
+            (4, 2003),
+        ]
 
     def test_upload_results_grades_shuffled_variant_two_perfectly(self):
         pool = FakePool()
@@ -1942,6 +2115,23 @@ class TestDeleteExamResults:
             and "SET status = 'completed'" in query
             for query in queries
         )
+
+        # Deleting results must also drop the cached analytics summary and
+        # any pending refresh -- there's nothing left to compute. The queue
+        # delete must come before the cache delete (same lock order as
+        # upload_exam_results and compute_analytics -- see the comment on
+        # the queue delete in delete_exam_results for why).
+        queue_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM analytics_refresh_queue" in query
+        )
+        cache_delete_index = next(
+            index
+            for index, query in enumerate(queries)
+            if "DELETE FROM exam_analytics_cache" in query
+        )
+        assert queue_delete_index < cache_delete_index
 
     def test_delete_exam_results_rejects_exam_without_processed_results(self):
         pool = FakePool(exam_status="completed")
