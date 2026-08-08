@@ -82,7 +82,7 @@ export default function QuestionImportPreviewTable ({
               <th><div className={styles.thResizer}>Points</div></th>
               <th><div className={styles.thResizer}>Feedback</div></th>
               <th><div className={styles.thResizer}>Difficulty</div></th>
-              <th><div className={styles.thResizer}>Issues</div></th>
+              <th className={styles.stickyIssues}><div className={styles.thResizer}>Issues</div></th>
             </tr>
           </thead>
           <tbody>
@@ -170,10 +170,10 @@ export default function QuestionImportPreviewTable ({
                   <td
                     className={
                       isInvalid
-                        ? styles.issueCell
+                        ? `${styles.stickyIssues} ${styles.issueCell}`
                         : hasWarning
-                          ? styles.warningCell
-                          : undefined
+                          ? `${styles.stickyIssues} ${styles.warningCell}`
+                          : styles.stickyIssues
                     }
                   >
                     {isInvalid
