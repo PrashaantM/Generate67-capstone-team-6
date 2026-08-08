@@ -345,6 +345,9 @@ def test_create_exam_rejects_empty_title(client):
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "exam_title"
+    assert error["type"] == "string_too_short"
 
 
 def test_create_exam_rejects_negative_total_marks(client):
@@ -359,6 +362,9 @@ def test_create_exam_rejects_negative_total_marks(client):
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "total_marks"
+    assert error["type"] == "greater_than_equal"
 
 
 def test_update_exam_rejects_offering_change(client):
@@ -534,6 +540,7 @@ def test_update_exam_rejects_null_title(client):
     )
 
     assert response.status_code == 422
+    assert "exam_title cannot be null" in response.json()["detail"][0]["msg"]
 
 
 def test_update_exam_rejects_invalid_status(client):
@@ -546,6 +553,9 @@ def test_update_exam_rejects_invalid_status(client):
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "status"
+    assert error["type"] == "literal_error"
 
 
 def test_draft_exam_cannot_be_finalized_without_questions(client):
@@ -1133,6 +1143,9 @@ def test_list_exams_rejects_limit_above_maximum(client):
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "limit"
+    assert error["type"] == "less_than_equal"
 
 
 def test_list_exams_rejects_negative_offset(client):
@@ -1142,6 +1155,9 @@ def test_list_exams_rejects_negative_offset(client):
     )
 
     assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"][-1] == "offset"
+    assert error["type"] == "greater_than_equal"
 
 
 class _DuplicateFakeDb:

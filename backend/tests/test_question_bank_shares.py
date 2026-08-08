@@ -251,6 +251,10 @@ def test_add_share_rejects_unknown_email(app_and_db):
 
     response = client.post("/banks/5/shares", json={"email": "nobody@example.com", "permission": "view"})
     assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "No active instructor was found with this email. "
+        "Check the spelling and use their registered login email."
+    )
 
 
 def test_add_share_rejects_inactive_instructor(app_and_db):
@@ -259,6 +263,10 @@ def test_add_share_rejects_inactive_instructor(app_and_db):
 
     response = client.post("/banks/5/shares", json={"email": "inactive@example.com", "permission": "view"})
     assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "No active instructor was found with this email. "
+        "Check the spelling and use their registered login email."
+    )
 
 
 def test_add_share_rejects_self_share(app_and_db):
@@ -267,6 +275,7 @@ def test_add_share_rejects_self_share(app_and_db):
 
     response = client.post("/banks/5/shares", json={"email": "owner@example.com", "permission": "edit"})
     assert response.status_code == 400
+    assert response.json()["detail"] == "You already own this question bank"
 
 
 def test_add_share_rejects_duplicate(app_and_db):
@@ -276,6 +285,7 @@ def test_add_share_rejects_duplicate(app_and_db):
     client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"})
     response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "edit"})
     assert response.status_code == 409
+    assert response.json()["detail"] == "This instructor already has access to this question bank"
 
 
 def test_add_share_rejects_conflict_from_a_concurrent_insert(app_and_db):
@@ -305,6 +315,7 @@ def test_edit_share_holder_cannot_manage_shares(app_and_db):
 
     response = client.post("/banks/5/shares", json={"email": "viewer@example.com", "permission": "view"})
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question bank not found"
 
 
 @pytest.mark.parametrize("permission", ["view", "edit"])
@@ -317,6 +328,7 @@ def test_non_creator_share_holder_cannot_manage_shares(app_and_db, permission):
 
     response = client.post("/banks/5/shares", json={"email": "manager@example.com", "permission": "view"})
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question bank not found"
 
 
 def test_stranger_cannot_manage_shares(app_and_db):
@@ -326,6 +338,7 @@ def test_stranger_cannot_manage_shares(app_and_db):
 
     response = client.get("/banks/5/shares")
     assert response.status_code == 404
+    assert response.json()["detail"] == "Question bank not found"
 
 
 def test_creator_can_grant_manage_shares_when_adding(app_and_db):
@@ -355,6 +368,9 @@ def test_non_creator_cannot_grant_manage_shares_when_adding(app_and_db):
         json={"email": "viewer@example.com", "permission": "view", "can_manage_shares": True},
     )
     assert response.status_code == 403
+    assert response.json()["detail"] == (
+        "Only the bank creator can grant another instructor manage-shares access"
+    )
 
 
 def test_delegated_share_manager_can_add_and_remove_other_shares(app_and_db):
@@ -396,6 +412,9 @@ def test_non_creator_cannot_toggle_can_manage_shares_on_update(app_and_db):
         "/banks/5/shares/2", json={"permission": "view", "can_manage_shares": True}
     )
     assert response.status_code == 403
+    assert response.json()["detail"] == (
+        "Only the bank creator can change this instructor's manage-shares access"
+    )
 
 
 def test_non_creator_share_manager_can_update_permission_without_touching_flag(app_and_db):
@@ -419,6 +438,7 @@ def test_delegated_share_manager_cannot_self_promote_permission(app_and_db):
 
     response = client.patch("/banks/5/shares/3", json={"permission": "edit"})
     assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change your own share permissions"
     assert db.shares[0]["permission"] == "view"
 
 
@@ -449,6 +469,7 @@ def test_update_share_rejects_unknown_share(app_and_db):
 
     response = client.patch("/banks/5/shares/2", json={"permission": "edit"})
     assert response.status_code == 404
+    assert response.json()["detail"] == "This instructor does not have access to this question bank"
 
 
 def test_remove_share(app_and_db):
