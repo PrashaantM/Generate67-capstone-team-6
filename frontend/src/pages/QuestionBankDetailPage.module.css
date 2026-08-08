@@ -1,5 +1,13 @@
+/* Same containment contract as the Exams and Courses pages: the page fills the
+   content area exactly and never grows it, so scrolling happens inside the
+   question table rather than turning .contentArea into a second scroller. */
 .page {
   padding: 2rem;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .questionIdentity {
@@ -447,9 +455,9 @@
   border: 1px solid var(--primary);
   border-radius: var(--radius-sm);
   background: var(--primary-light);
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  /* No sticky needed: this bar now sits above the scrolling table instead of
+     inside it, so it stays put on its own. */
+  flex-shrink: 0;
 }
 
 .selectionToolbarLeft {
@@ -485,8 +493,13 @@
    one mostly-empty wide card each), expanding inline on click to reveal
    options, the learning outcome, and the label editor. Mirrors the same
    table language used on the Question Banks overview for consistency. */
+/* Takes the height left over below the header and the bulk-actions bar, and is
+   the page's scroller. Vertical overflow here is also what finally makes the
+   sticky table header do its job. */
 .questionTableWrap {
-  overflow-x: auto;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);

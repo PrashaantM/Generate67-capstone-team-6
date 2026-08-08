@@ -314,6 +314,15 @@
   .contentArea { padding: 18px; }
 }
 
+/* Placement of the shared SiteFooter, which renders after .shell. Because
+   .shell is exactly 100vh this always starts one screen down, so it costs the
+   app no space and is reached by scrolling the document. */
+.appFooter {
+  padding: 32px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
 /* ==================== PROFILE POPUP ==================== */
 .overlay {
   position: fixed;

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import { PASSWORD_RULES_MESSAGE, validateNewPassword } from '../utils/passwordRules'
+import SiteFooter from '../components/common/SiteFooter'
 import styles from './LoginPage.module.css'
 
 export default function ActivateAccountPage() {
@@ -156,6 +157,7 @@ export default function ActivateAccountPage() {
           <Link to="/login">Back to sign in</Link>
         </p>
       </div>
+      <SiteFooter className={styles.authFooter} />
     </div>
   )
 }

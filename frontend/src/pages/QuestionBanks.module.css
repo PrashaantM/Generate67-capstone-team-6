@@ -1,5 +1,15 @@
+/* Same containment contract as the Exams and Courses pages: the page fills the
+   content area exactly and never grows it, so scrolling happens inside the list
+   panel below rather than turning .contentArea into a second scroller. */
 .page {
-  padding: 2rem;
+  /* No bottom padding: the scrolling list below already sits on .contentArea's
+     own bottom padding, and doubling it just shortens the visible list. */
+  padding: 2rem 2rem 0;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .header {
@@ -387,15 +397,22 @@
 
 /* ── overview page: courses + vertically-wrapping bank grids, collapsible index ── */
 
+/* Absorbs whatever height the header, toolbar and filters above leave over.
+   align-items is stretch (not flex-start) so the index panel runs the full
+   height and scrolls on its own instead of being pinned with sticky. */
 .overviewLayout {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 1.5rem;
+  flex: 1;
+  min-height: 0;
 }
 
 .overviewMain {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .courseSection {
