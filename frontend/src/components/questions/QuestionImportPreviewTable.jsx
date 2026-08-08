@@ -45,21 +45,14 @@ function describeFeedback (question) {
 // it. Every format's parser returns the same row shape (row, questionText,
 // options, correctLabels, issues, ...), so this component is format-agnostic.
 //
-// difficultyMode controls the Difficulty column: 'editable' renders the same
-// DifficultySelector used elsewhere (AIKEN/Blackboard/Respondus carry no
-// in-file difficulty, so the user sets it here); 'readonly' renders the
-// row's own `difficulty` field as plain text (the labels-column CSV format
-// already carries a difficulty per row, so it isn't editable here).
-// showLabelsColumn adds a Labels column (CSV-only, since only that format
-// has a `labels` column).
+// No supported format carries an in-file difficulty, so the Difficulty column
+// is always the editable DifficultySelector used elsewhere.
 export default function QuestionImportPreviewTable ({
   questions,
   positionIsLine,
-  difficultyMode,
   difficultyForRow,
   onRowDifficultyChange,
   submitting = false,
-  showLabelsColumn = false,
 }) {
   const totalCount = questions.length
   const invalidCount = questions.filter((question) => question.issues.length > 0).length
@@ -74,7 +67,6 @@ export default function QuestionImportPreviewTable ({
             <col className={styles.colQuestion} />
             <col className={styles.colOptions} />
             <col className={styles.colAnswer} />
-            {showLabelsColumn && <col className={styles.colLabels} />}
             <col className={styles.colPoints} />
             <col className={styles.colFeedback} />
             <col className={styles.colDifficulty} />
@@ -87,7 +79,6 @@ export default function QuestionImportPreviewTable ({
               <th><div className={styles.thResizer}>Question</div></th>
               <th><div className={styles.thResizer}>Options</div></th>
               <th><div className={styles.thResizer}>Answer</div></th>
-              {showLabelsColumn && <th><div className={styles.thResizer}>Labels</div></th>}
               <th><div className={styles.thResizer}>Points</div></th>
               <th><div className={styles.thResizer}>Feedback</div></th>
               <th><div className={styles.thResizer}>Difficulty</div></th>
@@ -157,11 +148,6 @@ export default function QuestionImportPreviewTable ({
                         ? question.correctLabels.join(', ')
                         : '—'}
                   </td>
-                  {showLabelsColumn && (
-                    <td>
-                      {question.labels?.length > 0 ? question.labels.join('; ') : '—'}
-                    </td>
-                  )}
                   <td>{question.points ?? '—'}</td>
                   <td>
                     {feedbackSummary
@@ -173,21 +159,13 @@ export default function QuestionImportPreviewTable ({
                       : '—'}
                   </td>
                   <td>
-                    {difficultyMode === 'editable' ? (
-                      <DifficultySelector
-                        value={difficultyForRow(questionNumber)}
-                        onChange={(value) => onRowDifficultyChange(questionNumber, value)}
-                        disabled={submitting || isInvalid}
-                        ariaLabel={`Difficulty for question ${questionNumber}`}
-                        compact
-                      />
-                    ) : (
-                      <span className={styles.readonlyDifficulty}>
-                        {question.difficulty
-                          ? question.difficulty[0].toUpperCase() + question.difficulty.slice(1)
-                          : '—'}
-                      </span>
-                    )}
+                    <DifficultySelector
+                      value={difficultyForRow(questionNumber)}
+                      onChange={(value) => onRowDifficultyChange(questionNumber, value)}
+                      disabled={submitting || isInvalid}
+                      ariaLabel={`Difficulty for question ${questionNumber}`}
+                      compact
+                    />
                   </td>
                   <td
                     className={

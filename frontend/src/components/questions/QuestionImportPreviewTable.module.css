@@ -35,7 +35,6 @@
 .colQuestion { width: 22%; }
 .colOptions { width: 22%; }
 .colAnswer { width: 7rem; }
-.colLabels { width: 10rem; }
 .colPoints { width: 5rem; }
 .colFeedback { width: 4.5rem; }
 
@@ -122,8 +121,4 @@
   color: var(--text-2);
   font-size: 0.8rem;
   background: var(--surface);
-}
-
-.readonlyDifficulty {
-  color: var(--text-2);
 }

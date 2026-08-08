@@ -534,7 +534,6 @@ export default function QuestionBankImportPanel ({
               <QuestionImportPreviewTable
                 questions={preview.questions}
                 positionIsLine={preview.positionIsLine}
-                difficultyMode="editable"
                 difficultyForRow={difficultyForRow}
                 onRowDifficultyChange={handleRowDifficultyChange}
                 submitting={submitting}
