@@ -287,7 +287,7 @@ class TestGenerateVariantsQueuing:
 
         async def fetchrow_side_effect(query, *args):
             if "job_id, status" in query and "variant_generation_job" in query:
-                return {"job_id": 42, "status": "processing"}
+                return {"job_id": 42, "status": "processing", "replace_existing": False}
             return await _owner_side_effect(2)(query, *args)
 
         mock_db.fetchrow.side_effect = fetchrow_side_effect
@@ -301,6 +301,34 @@ class TestGenerateVariantsQueuing:
 
         assert response.status_code == 202
         assert response.json() == {"job_id": 42, "status": "processing"}
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_active_regenerate_job_is_incompatible_and_returns_409(self, client):
+        """
+        A queued/processing job with a *different* replace_existing isn't a
+        safe dedup target: reusing it would tell the caller their generate
+        request is queued when the running job is actually a wipe-and-replace
+        (see worker/worker_app/tasks.py:generate_exam_variants). It must be
+        reported as a conflict, not silently handed back.
+        """
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 42, "status": "processing", "replace_existing": True}
+            return await _owner_side_effect(2)(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        assert "42" in response.json()["detail"]
         mock_db.fetchval.assert_not_awaited()
 
     def test_rejects_non_finalized_exam_without_queuing(self, client):
@@ -384,7 +412,7 @@ class TestRegenerateVariantsQueuing:
 
         async def fetchrow_side_effect(query, *args):
             if "job_id, status" in query and "variant_generation_job" in query:
-                return {"job_id": 43, "status": "queued"}
+                return {"job_id": 43, "status": "queued", "replace_existing": True}
             return await self._side_effect()(query, *args)
 
         mock_db.fetchrow.side_effect = fetchrow_side_effect
@@ -398,6 +426,30 @@ class TestRegenerateVariantsQueuing:
 
         assert response.status_code == 202
         assert response.json() == {"job_id": 43, "status": "queued"}
+        mock_db.fetchval.assert_not_awaited()
+
+    def test_active_generate_job_is_incompatible_and_returns_409(self, client):
+        """Mirror of the generate-side test: an in-flight generate job
+        (replace_existing=False) must not be handed back as the result of a
+        regenerate (replace_existing=True) request."""
+        mock_db = _mock_transaction(AsyncMock())
+
+        async def fetchrow_side_effect(query, *args):
+            if "job_id, status" in query and "variant_generation_job" in query:
+                return {"job_id": 43, "status": "queued", "replace_existing": False}
+            return await self._side_effect()(query, *args)
+
+        mock_db.fetchrow.side_effect = fetchrow_side_effect
+
+        with db_override(mock_db):
+            response = client.patch(
+                "/api/v1/exams/10/variants",
+                headers=INSTRUCTOR_HEADERS,
+                json=VALID_PAYLOAD,
+            )
+
+        assert response.status_code == 409
+        assert "43" in response.json()["detail"]
         mock_db.fetchval.assert_not_awaited()
 
     def test_blocked_regeneration_returns_409_without_queuing(self, client):

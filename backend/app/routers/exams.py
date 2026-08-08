@@ -1412,7 +1412,7 @@ async def _enqueue_variant_generation_job(
 
         existing_job = await db.fetchrow(
             """
-            SELECT job_id, status
+            SELECT job_id, status, replace_existing
             FROM variant_generation_job
             WHERE exam_id = $1
               AND status = ANY($2::text[])
@@ -1423,9 +1423,34 @@ async def _enqueue_variant_generation_job(
             _ACTIVE_VARIANT_GENERATION_JOB_STATUSES,
         )
         if existing_job is not None:
-            return VariantGenerationJobQueued(
-                job_id=existing_job["job_id"],
-                status=existing_job["status"],
+            # A queued/processing job is only safe to hand back as "your
+            # request" if it's doing the same kind of work. `replace_existing`
+            # isn't just another payload field -- it changes what the worker
+            # does (wipe-and-replace vs. first-time generate; see
+            # worker/worker_app/tasks.py:generate_exam_variants). Reusing a
+            # generate job for a regenerate request (or vice versa) would
+            # report success for an operation that was never actually queued.
+            if existing_job["replace_existing"] == replace_existing:
+                return VariantGenerationJobQueued(
+                    job_id=existing_job["job_id"],
+                    status=existing_job["status"],
+                )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "An active variant-generation job for this exam is "
+                    "already "
+                    + (
+                        "replacing existing variants"
+                        if existing_job["replace_existing"]
+                        else "generating variants"
+                    )
+                    + " (job_id="
+                    + str(existing_job["job_id"])
+                    + "). Wait for it to finish before requesting a "
+                    + ("replace" if replace_existing else "generate")
+                    + "."
+                ),
             )
 
         job_id = await db.fetchval(
