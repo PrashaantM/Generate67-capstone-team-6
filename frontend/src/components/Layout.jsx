@@ -262,14 +262,18 @@ function ProfilePopup({ user, roleLabel, showHelp, onHelp, onClose }) {
  */
 const PageMetaContext = createContext(null)
 
-export function useSetPageMeta(meta) {
+export function useSetPageMeta(meta, enabled = true) {
   const setPageMeta = useContext(PageMetaContext)
   const metaKey = JSON.stringify(meta)
+
   useEffect(() => {
+    if (!enabled) return undefined
+
     setPageMeta?.(meta)
+
     return () => setPageMeta?.(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metaKey])
+  }, [metaKey, enabled])
 }
 
 /* ------------------------------------------------------------------ */

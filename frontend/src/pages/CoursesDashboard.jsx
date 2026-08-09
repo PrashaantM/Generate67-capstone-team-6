@@ -194,6 +194,7 @@ export default function CoursesDashboard() {
   const [statusFilter, setStatusFilter] = useState('active')
 
   const selectedCourseId = searchParams.get('course')
+  const requestedView = searchParams.get('view')
 
   const sidebarRef = useRef(null)
   const {
@@ -561,12 +562,16 @@ export default function CoursesDashboard() {
     setMemberHistory([])
     setShowAddForm(false)
     setActiveView(
-      preserveReportsOnCourseChangeRef.current ? 'reports' : 'exams'
+      preserveReportsOnCourseChangeRef.current
+        ? 'reports'
+        : requestedView === 'analytics'
+          ? 'analytics'
+          : 'exams'
     )
     preserveReportsOnCourseChangeRef.current = false
     setCourseActionError('')
     setOfferingActionError('')
-  }, [loadMembers])
+  }, [loadMembers, requestedView])
 
   useEffect(() => {
     if (!showMemberHistory) return
@@ -694,6 +699,7 @@ export default function CoursesDashboard() {
     setPendingReportContext(null)
     const next = new URLSearchParams(searchParams)
     next.set('course', courseId)
+    next.delete('view')
     setSearchParams(next, { replace: true })
   }
 
@@ -1039,6 +1045,10 @@ export default function CoursesDashboard() {
     navigate(`/exams/${exam.exam_id}`)
   }
 
+  function handleOpenExamAnalysis(exam) {
+    navigate(`/exams/${exam.exam_id}/analysis`)
+  }
+
   function handleReorderExams(nextExamIds) {
     if (!selectedCourseId) return
     setExamOrder((current) => {
@@ -1053,12 +1063,27 @@ export default function CoursesDashboard() {
     [courseExams]
   )
 
+  function openAnalyticsWorkspace() {
+    setSelectedReportStudent(null)
+    setActiveView('analytics')
+
+    const next = new URLSearchParams(searchParams)
+    next.set('view', 'analytics')
+    setSearchParams(next, { replace: true })
+  }
+
   // Roster/Reports/Analytics are embedded panels within this page (local
   // state, not routes), so their back-nav reuses the shared Breadcrumbs
   // component with onClick items instead of `to` links.
   function leaveReportWorkspace(nextView) {
     setSelectedReportStudent(null)
     setActiveView(nextView)
+
+    if (nextView !== 'analytics' && searchParams.get('view') === 'analytics') {
+      const next = new URLSearchParams(searchParams)
+      next.delete('view')
+      setSearchParams(next, { replace: true })
+    }
   }
 
   const backToCourseCrumb = {
@@ -1573,7 +1598,7 @@ export default function CoursesDashboard() {
                   type="button"
                   className={`${styles.featureCard} ${styles.featureCardAnalytics}`}
                   aria-label="Analytics"
-                  onClick={() => setActiveView('analytics')}
+                  onClick={openAnalyticsWorkspace}
                 >
                   <span className={`${styles.featureIcon} ${styles.featureIconAnalytics}`} aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1658,10 +1683,6 @@ export default function CoursesDashboard() {
           ) : activeView === 'analytics' ? (
             <div className={styles.analyticsView}>
               <h2 className={styles.sectionTitle}>Analytics</h2>
-              <p className={styles.analyticsBanner} role="status">
-                Not Implemented Feature. Will show collective analytics of exams in the course i.e. the
-                trends on all quizzes, midterms, and final.
-              </p>
               <CourseExamCards
                 exams={analyticsExams}
                 loading={examsLoading}
@@ -1669,7 +1690,7 @@ export default function CoursesDashboard() {
                 performanceMap={performanceMap}
                 pinnedIds={examPinned}
                 onPinExam={handlePinExam}
-                onOpenExam={handleOpenExam}
+                onOpenExam={handleOpenExamAnalysis}
                 showOverrideControls={false}
                 emptyTitle="No analytics available yet"
                 emptyDescription="Exams with processed results and analytics will appear here."

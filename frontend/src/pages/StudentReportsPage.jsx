@@ -19,29 +19,25 @@ import Breadcrumbs from "../components/common/Breadcrumbs";
 import ReportExportPreviewModal from "../components/reports/ReportExportPreviewModal";
 import StudentReportPage from "./StudentReportPage";
 import styles from "./StudentReportsPage.module.css";
-
+import analysisStyles from "./ExamAnalysisPage.module.css";
 
 function formatPercentage(value) {
   if (value === null || value === undefined) return "Unavailable";
   return `${Number(value).toFixed(2)}%`;
 }
 
-
 function formatMetric(value) {
   if (value === null || value === undefined) return "Unavailable";
   return Number(value).toFixed(2);
 }
 
-
 function fullName(student) {
   return `${student.first_name} ${student.last_name}`.trim();
 }
 
-
 function clampPercentage(value) {
   return Math.min(100, Math.max(0, Number(value) || 0));
 }
-
 
 function getDistributionAxis(largestBand) {
   const safeMaximum = Math.max(1, Number(largestBand) || 0);
@@ -49,9 +45,19 @@ function getDistributionAxis(largestBand) {
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
   const normalizedStep = roughStep / magnitude;
   const stepMultiplier =
-    normalizedStep > 5 ? 10 : normalizedStep > 2 ? 5 : normalizedStep > 1 ? 2 : 1;
+    normalizedStep > 5
+      ? 10
+      : normalizedStep > 2
+        ? 5
+        : normalizedStep > 1
+          ? 2
+          : 1;
+
   const step = Math.max(1, stepMultiplier * magnitude);
-  const axisMaximum = Math.max(step, Math.ceil(safeMaximum / step) * step);
+  const axisMaximum = Math.max(
+    step,
+    Math.ceil(safeMaximum / step) * step
+  );
   const ticks = [];
 
   for (let value = 0; value <= axisMaximum; value += step) {
@@ -61,66 +67,81 @@ function getDistributionAxis(largestBand) {
   return { axisMaximum, ticks };
 }
 
-
 function HelpPopover({ label, children }) {
   return (
-    <details className={styles.helpPopover}>
-      <summary aria-label={label} title={label}>
+    <span className={styles.helpPopover}>
+      <button
+        type="button"
+        className={styles.helpButton}
+        aria-label={label}
+      >
         ?
-      </summary>
-      <div className={styles.helpPopoverPanel} role="note">
+      </button>
+
+      <span className={styles.helpContent}>
         {children || label}
-      </div>
-    </details>
+      </span>
+    </span>
   );
 }
 
-
 function isPercentageInScoreBand(value, band) {
   const percentage = clampPercentage(value);
+
   return (
     percentage >= band.lower &&
     percentage < band.upperExclusive
   );
 }
 
-
 function buildScoreDistribution(students) {
-  const bands = Array.from({ length: 10 }, (_, index) => ({
-    lower: index * 10,
-    upper: index === 9 ? 100 : index * 10 + 9,
-    upperExclusive: index === 9 ? 101 : (index + 1) * 10,
-    count: 0,
-  }));
+  const bands = Array.from(
+    { length: 10 },
+    (_, index) => ({
+      lower: index * 10,
+      upper: index === 9 ? 100 : index * 10 + 9,
+      upperExclusive: index === 9 ? 101 : (index + 1) * 10,
+      count: 0,
+    })
+  );
 
   students.forEach((student) => {
     const band = bands.find((candidate) =>
       isPercentageInScoreBand(student.percentage, candidate)
     );
-    if (band) band.count += 1;
+
+    if (band) {
+      band.count += 1;
+    }
   });
 
   return bands;
 }
 
-
 function compareText(left, right) {
-  return String(left ?? "").localeCompare(String(right ?? ""), undefined, {
-    numeric: true,
-    sensitivity: "base",
-  });
+  return String(left ?? "").localeCompare(
+    String(right ?? ""),
+    undefined,
+    {
+      numeric: true,
+      sensitivity: "base",
+    }
+  );
 }
-
 
 function compareNumber(left, right) {
   const leftNumber = Number(left);
   const rightNumber = Number(right);
-  if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+
+  if (
+    Number.isFinite(leftNumber) &&
+    Number.isFinite(rightNumber)
+  ) {
     return leftNumber - rightNumber;
   }
+
   return compareText(left, right);
 }
-
 
 function SortableHeader({
   label,
@@ -130,9 +151,17 @@ function SortableHeader({
   onSort,
 }) {
   const isActive = activeSortKey === sortKey;
+
   const nextDirection =
-    isActive && direction === "asc" ? "descending" : "ascending";
-  const indicator = isActive ? (direction === "asc" ? "↑" : "↓") : "↕";
+    isActive && direction === "asc"
+      ? "descending"
+      : "ascending";
+
+  const indicator = isActive
+    ? direction === "asc"
+      ? "↑"
+      : "↓"
+    : "↕";
 
   return (
     <th
@@ -150,15 +179,12 @@ function SortableHeader({
         onClick={() => onSort(sortKey)}
         aria-label={`Sort by ${label} ${nextDirection}`}
       >
-        <span>{label}</span>
-        <span className={styles.sortIndicator} aria-hidden="true">
-          {indicator}
-        </span>
+        {label}
+        <span aria-hidden="true">{indicator}</span>
       </button>
     </th>
   );
 }
-
 
 // `offeringId`/`courseId` props let this page be embedded directly inside
 // the Courses Dashboard workspace (Section 2), where it isn't mounted at
@@ -168,6 +194,7 @@ function SortableHeader({
 export default function StudentReportsPage({
   offeringId: offeringIdProp,
   courseId: courseIdProp,
+  examId: examIdProp,
   embedded = false,
   onContextChange,
   selectedStudent = null,
@@ -175,11 +202,20 @@ export default function StudentReportsPage({
   onCloseStudent,
 } = {}) {
   const params = useParams();
-  const offeringId = offeringIdProp ?? params.offeringId;
+
+  const offeringId =
+    offeringIdProp ?? params.offeringId;
+
   const navigate = useNavigate();
+
   const [searchParams, setSearchParams] = useSearchParams();
-  const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
-  const requestedExamId = embedded ? null : searchParams.get("examId");
+
+  const courseIdFromUrl =
+    courseIdProp ?? searchParams.get("courseId");
+
+  const requestedExamId =
+    examIdProp ??
+    (embedded ? null : searchParams.get("examId"));
 
   const [availability, setAvailability] = useState(null);
   const [filterOptions, setFilterOptions] = useState(null);
@@ -203,7 +239,10 @@ export default function StudentReportsPage({
   const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
-  useSetPageMeta({ hideSidebar: true });
+  useSetPageMeta(
+    { hideSidebar: true },
+    !embedded
+  );
 
   useEffect(() => {
     let active = true;
@@ -211,19 +250,24 @@ export default function StudentReportsPage({
     async function loadAvailability() {
       setLoadingAvailability(true);
       setError("");
+
       try {
         const [data, filters] = await Promise.all([
           getOfferingReportAvailability(offeringId),
           getReportFilterOptions(),
         ]);
+
         if (!active) return;
+
         setAvailability(data);
         setFilterOptions(filters);
       } catch (err) {
         if (!active) return;
+
         setAvailability(null);
         setFilterOptions(null);
         setSelectedExamId("");
+
         setError(
           getBackendErrorMessage(
             err,
@@ -231,11 +275,14 @@ export default function StudentReportsPage({
           )
         );
       } finally {
-        if (active) setLoadingAvailability(false);
+        if (active) {
+          setLoadingAvailability(false);
+        }
       }
     }
 
     loadAvailability();
+
     return () => {
       active = false;
     };
@@ -245,8 +292,11 @@ export default function StudentReportsPage({
     if (!availability) return;
 
     const requestedExists = availability.exams.some(
-      (exam) => String(exam.exam_id) === String(requestedExamId)
+      (exam) =>
+        String(exam.exam_id) ===
+        String(requestedExamId)
     );
+
     const nextExamId = requestedExists
       ? String(requestedExamId)
       : availability.exams[0]
@@ -263,10 +313,19 @@ export default function StudentReportsPage({
       String(requestedExamId) !== nextExamId
     ) {
       const next = new URLSearchParams(searchParams);
+
       next.set("examId", nextExamId);
-      if (!next.get("courseId") && availability.course_id) {
-        next.set("courseId", String(availability.course_id));
+
+      if (
+        !next.get("courseId") &&
+        availability.course_id
+      ) {
+        next.set(
+          "courseId",
+          String(availability.course_id)
+        );
       }
+
       setSearchParams(next, { replace: true });
     }
   }, [
@@ -279,8 +338,10 @@ export default function StudentReportsPage({
 
   useEffect(() => {
     let active = true;
+
     if (!selectedExamId) {
       setOverview(null);
+
       return () => {
         active = false;
       };
@@ -292,22 +353,40 @@ export default function StudentReportsPage({
       setSelectedStudentIds(new Set());
       setStudentGroupMode("all");
       setSelectedScoreBand(null);
-      setSortConfig({ key: null, direction: "asc" });
+
+      setSortConfig({
+        key: null,
+        direction: "asc",
+      });
+
       try {
-        const data = await getExamReportOverview(selectedExamId);
-        if (active) setOverview(data);
+        const data = await getExamReportOverview(
+          selectedExamId
+        );
+
+        if (active) {
+          setOverview(data);
+        }
       } catch (err) {
         if (!active) return;
+
         setOverview(null);
+
         setError(
-          getBackendErrorMessage(err, "Unable to load the exam report.")
+          getBackendErrorMessage(
+            err,
+            "Unable to load the exam report."
+          )
         );
       } finally {
-        if (active) setLoadingOverview(false);
+        if (active) {
+          setLoadingOverview(false);
+        }
       }
     }
 
     loadOverview();
+
     return () => {
       active = false;
     };
@@ -321,12 +400,16 @@ export default function StudentReportsPage({
   );
 
   const reportableOfferings = useMemo(() => {
-    const options = [...(filterOptions?.offerings ?? [])];
+    const options = [
+      ...(filterOptions?.offerings ?? []),
+    ];
+
     if (
       availability &&
       !options.some(
         (offering) =>
-          String(offering.offering_id) === String(availability.offering_id)
+          String(offering.offering_id) ===
+          String(availability.offering_id)
       )
     ) {
       options.unshift({
@@ -340,22 +423,34 @@ export default function StudentReportsPage({
         exams: availability.exams ?? [],
       });
     }
+
     return options;
-  }, [availability, filterOptions]);
+  }, [
+    availability,
+    filterOptions,
+  ]);
 
   const courseOptions = useMemo(() => {
     const unique = new Map();
+
     reportableOfferings.forEach((offering) => {
-      unique.set(String(offering.course_id), {
-        course_id: offering.course_id,
-        course_code: offering.course_code,
-        course_name: offering.course_name,
-      });
+      unique.set(
+        String(offering.course_id),
+        {
+          course_id: offering.course_id,
+          course_code: offering.course_code,
+          course_name: offering.course_name,
+        }
+      );
     });
+
     return [...unique.values()];
   }, [reportableOfferings]);
 
-  const selectedCourseId = String(availability?.course_id ?? "");
+  const selectedCourseId = String(
+    availability?.course_id ?? ""
+  );
+
   const yearOptions = useMemo(
     () =>
       [
@@ -363,22 +458,37 @@ export default function StudentReportsPage({
           reportableOfferings
             .filter(
               (offering) =>
-                String(offering.course_id) === selectedCourseId
+                String(offering.course_id) ===
+                selectedCourseId
             )
-            .map((offering) => Number(offering.year))
+            .map((offering) =>
+              Number(offering.year)
+            )
         ),
       ].sort((left, right) => right - left),
-    [reportableOfferings, selectedCourseId]
+    [
+      reportableOfferings,
+      selectedCourseId,
+    ]
   );
-  const selectedYear = String(availability?.year ?? "");
+
+  const selectedYear = String(
+    availability?.year ?? ""
+  );
+
   const offeringOptions = useMemo(
     () =>
       reportableOfferings.filter(
         (offering) =>
-          String(offering.course_id) === selectedCourseId &&
+          String(offering.course_id) ===
+            selectedCourseId &&
           String(offering.year) === selectedYear
       ),
-    [reportableOfferings, selectedCourseId, selectedYear]
+    [
+      reportableOfferings,
+      selectedCourseId,
+      selectedYear,
+    ]
   );
 
   const groupedStudents = useMemo(
@@ -388,74 +498,121 @@ export default function StudentReportsPage({
             selectedStudentIds.has(student.student_id)
           )
         : students,
-    [studentGroupMode, students, selectedStudentIds]
+    [
+      studentGroupMode,
+      students,
+      selectedStudentIds,
+    ]
   );
 
   const visibleStudents = useMemo(
     () =>
       selectedScoreBand
-        ? groupedStudents.filter((student) => {
-            return isPercentageInScoreBand(
+        ? groupedStudents.filter((student) =>
+            isPercentageInScoreBand(
               student.percentage,
               selectedScoreBand
-            );
-          })
+            )
+          )
         : groupedStudents,
-    [groupedStudents, selectedScoreBand]
+    [
+      groupedStudents,
+      selectedScoreBand,
+    ]
   );
 
   const sortedVisibleStudents = useMemo(() => {
     const next = [...visibleStudents];
-    if (!sortConfig.key) return next;
 
-    const direction = sortConfig.direction === "asc" ? 1 : -1;
+    if (!sortConfig.key) {
+      return next;
+    }
+
+    const direction =
+      sortConfig.direction === "asc" ? 1 : -1;
+
     next.sort((left, right) => {
       let comparison = 0;
+
       switch (sortConfig.key) {
         case "student":
-          comparison = compareText(fullName(left), fullName(right));
+          comparison = compareText(
+            fullName(left),
+            fullName(right)
+          );
           break;
+
         case "student_number":
           comparison = compareNumber(
             left.student_number,
             right.student_number
           );
           break;
+
         case "score":
-          comparison = compareNumber(left.total_score, right.total_score);
+          comparison = compareNumber(
+            left.total_score,
+            right.total_score
+          );
           break;
+
         case "percentage":
-          comparison = compareNumber(left.percentage, right.percentage);
+          comparison = compareNumber(
+            left.percentage,
+            right.percentage
+          );
           break;
+
         case "percentile":
-          comparison = compareNumber(left.percentile, right.percentile);
+          comparison = compareNumber(
+            left.percentile,
+            right.percentile
+          );
           break;
+
         case "variant":
-          comparison = compareText(left.variant_label, right.variant_label);
+          comparison = compareText(
+            left.variant_label,
+            right.variant_label
+          );
+
           if (comparison === 0) {
             comparison = compareNumber(
               left.generation_id,
               right.generation_id
             );
           }
+
           break;
+
         default:
           comparison = 0;
       }
 
       if (comparison === 0) {
-        comparison = compareNumber(left.student_id, right.student_id);
+        comparison = compareNumber(
+          left.student_id,
+          right.student_id
+        );
       }
+
       return comparison * direction;
     });
 
     return next;
-  }, [sortConfig, visibleStudents]);
+  }, [
+    sortConfig,
+    visibleStudents,
+  ]);
 
   const visibleStudentIds = useMemo(
-    () => visibleStudents.map((student) => student.student_id),
+    () =>
+      visibleStudents.map(
+        (student) => student.student_id
+      ),
     [visibleStudents]
   );
+
   const allSelected =
     visibleStudentIds.length > 0 &&
     visibleStudentIds.every((studentId) =>
@@ -466,36 +623,53 @@ export default function StudentReportsPage({
     () => buildScoreDistribution(students),
     [students]
   );
+
   const distributionSummary = useMemo(() => {
     const largestBand = Math.max(
       1,
       ...scoreDistribution.map((band) => band.count)
     );
-    const meanValue = overview?.cohort?.mean_percentage;
-    const medianValue = overview?.cohort?.median_percentage;
+
+    const meanValue =
+      overview?.cohort?.mean_percentage;
+
+    const medianValue =
+      overview?.cohort?.median_percentage;
+
     const hasMean =
       meanValue !== null &&
       meanValue !== undefined &&
       Number.isFinite(Number(meanValue));
+
     const hasMedian =
       medianValue !== null &&
       medianValue !== undefined &&
       Number.isFinite(Number(medianValue));
+
     const atOrAboveMean = hasMean
       ? students.filter(
-          (student) => Number(student.percentage) >= Number(meanValue)
+          (student) =>
+            Number(student.percentage) >=
+            Number(meanValue)
         ).length
       : null;
 
     return {
       largestBand,
-      meanPosition: hasMean ? clampPercentage(meanValue) : null,
-      medianPosition: hasMedian ? clampPercentage(medianValue) : null,
+      meanPosition: hasMean
+        ? clampPercentage(meanValue)
+        : null,
+      medianPosition: hasMedian
+        ? clampPercentage(medianValue)
+        : null,
       atOrAboveMean,
       belowMean:
-        atOrAboveMean === null ? null : students.length - atOrAboveMean,
+        atOrAboveMean === null
+          ? null
+          : students.length - atOrAboveMean,
       mostPopulatedBand: scoreDistribution.reduce(
-        (current, band) => (band.count > current.count ? band : current),
+        (current, band) =>
+          band.count > current.count ? band : current,
         scoreDistribution[0]
       ),
     };
@@ -505,6 +679,7 @@ export default function StudentReportsPage({
     scoreDistribution,
     students,
   ]);
+
   const {
     largestBand: largestDistributionBand,
     meanPosition,
@@ -513,6 +688,7 @@ export default function StudentReportsPage({
     belowMean: belowMeanCount,
     mostPopulatedBand,
   } = distributionSummary;
+
   const distributionChart = {
     width: 1600,
     height: 420,
@@ -521,49 +697,83 @@ export default function StudentReportsPage({
     plotTop: 54,
     plotBottom: 94,
   };
+
   const distributionPlotWidth =
     distributionChart.width -
     distributionChart.plotLeft -
     distributionChart.plotRight;
+
   const distributionPlotHeight =
     distributionChart.height -
     distributionChart.plotTop -
     distributionChart.plotBottom;
+
   const {
     axisMaximum: distributionAxisMaximum,
     ticks: distributionTicks,
-  } = getDistributionAxis(largestDistributionBand);
+  } = getDistributionAxis(
+    largestDistributionBand
+  );
 
   const courseId =
-    courseIdFromUrl || availability?.course_id || overview?.context?.course_id;
-  const courseReturnUrl = courseId ? `/?course=${courseId}` : "/";
+    courseIdFromUrl ||
+    availability?.course_id ||
+    overview?.context?.course_id;
+
+  const courseReturnUrl =
+    courseId
+      ? `/?course=${courseId}`
+      : "/";
 
   useEffect(() => {
-    if (studentGroupMode === "selected" && selectedIds.length === 0) {
+    if (
+      studentGroupMode === "selected" &&
+      selectedIds.length === 0
+    ) {
       setStudentGroupMode("all");
     }
-  }, [selectedIds.length, studentGroupMode]);
+  }, [
+    selectedIds.length,
+    studentGroupMode,
+  ]);
 
   function activateOffering(nextOffering) {
     if (!nextOffering) return;
 
-    const nextExamId = nextOffering.exams?.[0]?.exam_id ?? null;
+    const nextExamId =
+      nextOffering.exams?.[0]?.exam_id ?? null;
 
-    if (embedded && onContextChange) {
+    if (
+      embedded &&
+      onContextChange
+    ) {
       setAvailability(null);
       setOverview(null);
       setSelectedExamId("");
+
       onContextChange({
         courseId: nextOffering.course_id,
         offeringId: nextOffering.offering_id,
         examId: nextExamId,
       });
+
       return;
     }
 
     const next = new URLSearchParams();
-    next.set("courseId", String(nextOffering.course_id));
-    if (nextExamId) next.set("examId", String(nextExamId));
+
+    next.set(
+      "courseId",
+      String(nextOffering.course_id)
+    );
+
+    if (nextExamId) {
+      next.set(
+        "examId",
+        String(nextExamId)
+      );
+    }
+
     navigate(
       `/offerings/${nextOffering.offering_id}/reports?${next.toString()}`
     );
@@ -571,53 +781,79 @@ export default function StudentReportsPage({
 
   function handleCourseChange(event) {
     const nextCourseId = event.target.value;
+
     const candidates = reportableOfferings.filter(
       (offering) =>
         String(offering.course_id) === nextCourseId &&
         (offering.exams?.length ?? 0) > 0
     );
+
     const preferred =
       candidates.find(
-        (offering) => String(offering.year) === selectedYear
+        (offering) =>
+          String(offering.year) === selectedYear
       ) ?? candidates[0];
+
     activateOffering(preferred);
   }
 
   function handleYearChange(event) {
     const nextYear = event.target.value;
+
     const preferred = reportableOfferings.find(
       (offering) =>
         String(offering.course_id) === selectedCourseId &&
         String(offering.year) === nextYear &&
         (offering.exams?.length ?? 0) > 0
     );
+
     activateOffering(preferred);
   }
 
   function handleOfferingChange(event) {
     const preferred = reportableOfferings.find(
       (offering) =>
-        String(offering.offering_id) === event.target.value
+        String(offering.offering_id) ===
+        event.target.value
     );
+
     activateOffering(preferred);
   }
 
   function handleExamChange(event) {
     const examId = event.target.value;
+
     setSelectedExamId(examId);
+
     if (!embedded) {
       const next = new URLSearchParams(searchParams);
-      if (examId) next.set("examId", examId);
-      else next.delete("examId");
-      if (courseId) next.set("courseId", String(courseId));
+
+      if (examId) {
+        next.set("examId", examId);
+      } else {
+        next.delete("examId");
+      }
+
+      if (courseId) {
+        next.set(
+          "courseId",
+          String(courseId)
+        );
+      }
+
       setSearchParams(next);
     }
   }
 
   function handleScoreBandClick(band) {
-    if (band.count === 0) return;
+    if (band.count === 0) {
+      return;
+    }
+
     setSelectedScoreBand((current) =>
-      current?.lower === band.lower ? null : band
+      current?.lower === band.lower
+        ? null
+        : band
     );
   }
 
@@ -625,7 +861,8 @@ export default function StudentReportsPage({
     setSortConfig((current) => ({
       key: sortKey,
       direction:
-        current.key === sortKey && current.direction === "asc"
+        current.key === sortKey &&
+        current.direction === "asc"
           ? "desc"
           : "asc",
     }));
@@ -634,8 +871,13 @@ export default function StudentReportsPage({
   function toggleStudent(studentId) {
     setSelectedStudentIds((previous) => {
       const next = new Set(previous);
-      if (next.has(studentId)) next.delete(studentId);
-      else next.add(studentId);
+
+      if (next.has(studentId)) {
+        next.delete(studentId);
+      } else {
+        next.add(studentId);
+      }
+
       return next;
     });
   }
@@ -643,19 +885,28 @@ export default function StudentReportsPage({
   function toggleAll() {
     setSelectedStudentIds((previous) => {
       const next = new Set(previous);
+
       if (allSelected) {
-        visibleStudentIds.forEach((studentId) => next.delete(studentId));
+        visibleStudentIds.forEach((studentId) =>
+          next.delete(studentId)
+        );
       } else {
-        visibleStudentIds.forEach((studentId) => next.add(studentId));
+        visibleStudentIds.forEach((studentId) =>
+          next.add(studentId)
+        );
       }
+
       return next;
     });
   }
 
   async function exportOne(student, format) {
-    const key = `${student.student_id}-${format}`;
+    const key =
+      `${student.student_id}-${format}`;
+
     setExportingKey(key);
     setError("");
+
     try {
       const file = await fetchStudentReportExport({
         examId: selectedExamId,
@@ -664,14 +915,34 @@ export default function StudentReportsPage({
         anonymize,
         includeAnswerKey,
       });
+
       setExportPreview({
         ...file,
         details: [
-          { label: "Scope", value: "Individual report" },
-          { label: "Student", value: fullName(student) },
-          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
-          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
-          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+          {
+            label: "Scope",
+            value: "Individual report",
+          },
+          {
+            label: "Student",
+            value: fullName(student),
+          },
+          {
+            label: "Exam",
+            value:
+              overview?.context?.exam_title ||
+              selectedExamId,
+          },
+          {
+            label: "Anonymized",
+            value: anonymize ? "Yes" : "No",
+          },
+          {
+            label: "Answer key",
+            value: includeAnswerKey
+              ? "Included"
+              : "Excluded",
+          },
         ],
       });
     } catch (err) {
@@ -688,40 +959,67 @@ export default function StudentReportsPage({
 
   async function exportBulk(format) {
     const key = `bulk-${format}`;
+
     setExportingKey(key);
     setError("");
+
     try {
       const studentIds =
         selectedIds.length > 0
           ? selectedIds
-          : visibleStudents.map((student) => student.student_id);
-      const file = await fetchBulkStudentReportsExport({
-        examId: selectedExamId,
-        studentIds,
-        format,
-        anonymize,
-        includeAnswerKey,
-      });
+          : visibleStudents.map(
+              (student) => student.student_id
+            );
+
+      const file =
+        await fetchBulkStudentReportsExport({
+          examId: selectedExamId,
+          studentIds,
+          format,
+          anonymize,
+          includeAnswerKey,
+        });
+
       setExportPreview({
         ...file,
         details: [
           {
             label: "Scope",
-            value: selectedIds.length > 0
-              ? "Selected students"
-              : selectedScoreBand
-                ? "Filtered students"
-                : "All students",
+            value:
+              selectedIds.length > 0
+                ? "Selected students"
+                : selectedScoreBand
+                  ? "Filtered students"
+                  : "All students",
           },
-          { label: "Students", value: studentIds.length },
-          { label: "Exam", value: overview?.context?.exam_title || selectedExamId },
-          { label: "Anonymized", value: anonymize ? "Yes" : "No" },
-          { label: "Answer key", value: includeAnswerKey ? "Included" : "Excluded" },
+          {
+            label: "Students",
+            value: studentIds.length,
+          },
+          {
+            label: "Exam",
+            value:
+              overview?.context?.exam_title ||
+              selectedExamId,
+          },
+          {
+            label: "Anonymized",
+            value: anonymize ? "Yes" : "No",
+          },
+          {
+            label: "Answer key",
+            value: includeAnswerKey
+              ? "Included"
+              : "Excluded",
+          },
         ],
       });
     } catch (err) {
       setError(
-        getBackendErrorMessage(err, "Unable to export student reports.")
+        getBackendErrorMessage(
+          err,
+          "Unable to export student reports."
+        )
       );
     } finally {
       setExportingKey("");
@@ -729,18 +1027,31 @@ export default function StudentReportsPage({
   }
 
   if (loadingAvailability) {
-    return <p className={styles.loading}>Loading student reports…</p>;
+    return (
+      <p className={styles.loading}>
+        Loading student reports…
+      </p>
+    );
   }
 
-  if (embedded && selectedStudent?.studentId) {
+  if (
+    embedded &&
+    selectedStudent?.studentId
+  ) {
     return (
       <StudentReportPage
         embedded
         offeringId={offeringId}
         studentId={selectedStudent.studentId}
         courseId={courseId}
-        examId={selectedExamId}
-        onExamChange={setSelectedExamId}
+        examId={
+          examIdProp ?? selectedExamId
+        }
+        onExamChange={
+          examIdProp == null
+            ? setSelectedExamId
+            : undefined
+        }
         onReturn={onCloseStudent}
       />
     );
@@ -751,174 +1062,230 @@ export default function StudentReportsPage({
       {!embedded && (
         <Breadcrumbs
           items={[
-            { label: 'Courses', to: '/' },
+            {
+              label: "Courses",
+              to: "/",
+            },
             {
               label: availability
                 ? `${availability.term} ${availability.year} · Section ${availability.section}`
-                : 'Course offering',
+                : "Course offering",
               to: courseReturnUrl,
             },
-            { label: 'Student Reports' },
+            {
+              label: "Student Reports",
+            },
           ]}
         />
       )}
 
-      <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Student-level reporting</p>
-          <h1>Student Reports & Export</h1>
-        </div>
-      </header>
+      {!embedded && (
+        <header className={styles.header}>
+          <div>
+            <p className={styles.eyebrow}>
+              Student-level reporting
+            </p>
 
-      {availability && (
-        <section
-          className={styles.contextToolbar}
-          aria-label="Report filters"
-        >
-          <label className={styles.contextField}>
-            <span>Course</span>
-            <select
-              aria-label="Course"
-              value={selectedCourseId}
-              onChange={handleCourseChange}
-            >
-              {courseOptions.map((course) => (
-                <option
-                  key={course.course_id}
-                  value={course.course_id}
-                  title={`${course.course_code} · ${course.course_name}`}
-                >
-                  {course.course_code}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.contextField}>
-            <span>Year</span>
-            <select
-              aria-label="Year"
-              value={selectedYear}
-              onChange={handleYearChange}
-            >
-              {yearOptions.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.contextField}>
-            <span>Offering</span>
-            <select
-              aria-label="Offering"
-              value={String(availability.offering_id)}
-              onChange={handleOfferingChange}
-            >
-              {offeringOptions.map((offering) => (
-                <option
-                  key={offering.offering_id}
-                  value={offering.offering_id}
-                >
-                  {offering.term} · {offering.section}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.contextField}>
-            <span>Exam</span>
-            <select
-              aria-label="Exam"
-              value={selectedExamId}
-              onChange={handleExamChange}
-              disabled={!availability.exams?.length}
-            >
-              {!availability.exams?.length && (
-                <option value="">No processed exams</option>
-              )}
-              {availability.exams.map((exam) => (
-                <option key={exam.exam_id} value={exam.exam_id}>
-                  {exam.exam_title} · {exam.result_count}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.contextField}>
-            <span>Student group</span>
-            <select
-              aria-label="Student group"
-              value={studentGroupMode}
-              onChange={(event) =>
-                setStudentGroupMode(event.target.value)
-              }
-            >
-              <option value="all">All processed</option>
-              <option
-                value="selected"
-                disabled={selectedIds.length === 0}
-              >
-                Selected ({selectedIds.length})
-              </option>
-            </select>
-          </label>
-        </section>
+            <h1>
+              Student Reports & Export
+            </h1>
+          </div>
+        </header>
       )}
 
+      {availability &&
+        !(
+          embedded &&
+          examIdProp != null
+        ) && (
+          <section
+            className={styles.contextToolbar}
+            aria-label="Report filters"
+          >
+            <label className={styles.contextField}>
+              <span>Course</span>
+
+              <select
+                aria-label="Course"
+                value={selectedCourseId}
+                onChange={handleCourseChange}
+              >
+                {courseOptions.map((course) => (
+                  <option
+                    key={course.course_id}
+                    value={course.course_id}
+                    title={`${course.course_code} · ${course.course_name}`}
+                  >
+                    {course.course_code}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.contextField}>
+              <span>Year</span>
+
+              <select
+                aria-label="Year"
+                value={selectedYear}
+                onChange={handleYearChange}
+              >
+                {yearOptions.map((year) => (
+                  <option
+                    key={year}
+                    value={year}
+                  >
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.contextField}>
+              <span>Offering</span>
+
+              <select
+                aria-label="Offering"
+                value={String(
+                  availability.offering_id
+                )}
+                onChange={handleOfferingChange}
+              >
+                {offeringOptions.map((offering) => (
+                  <option
+                    key={offering.offering_id}
+                    value={offering.offering_id}
+                  >
+                    {offering.term} · {offering.section}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.contextField}>
+              <span>Exam</span>
+
+              <select
+                aria-label="Exam"
+                value={selectedExamId}
+                onChange={handleExamChange}
+                disabled={
+                  !availability.exams?.length
+                }
+              >
+                {!availability.exams?.length && (
+                  <option value="">
+                    No processed exams
+                  </option>
+                )}
+
+                {availability.exams.map((exam) => (
+                  <option
+                    key={exam.exam_id}
+                    value={exam.exam_id}
+                  >
+                    {exam.exam_title} · {exam.result_count}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className={styles.contextField}>
+              <span>Student group</span>
+
+              <select
+                aria-label="Student group"
+                value={studentGroupMode}
+                onChange={(event) =>
+                  setStudentGroupMode(
+                    event.target.value
+                  )
+                }
+              >
+                <option value="all">
+                  All processed
+                </option>
+
+                <option
+                  value="selected"
+                  disabled={
+                    selectedIds.length === 0
+                  }
+                >
+                  Selected ({selectedIds.length})
+                </option>
+              </select>
+            </label>
+          </section>
+        )}
 
       {error && (
-        <p className={styles.error} role="alert">
+        <p
+          className={styles.error}
+          role="alert"
+        >
           {error}
         </p>
       )}
 
       {!availability?.exams?.length ? (
         <section className={styles.emptyCard}>
-          <h2>No processed results yet</h2>
+          <h2>
+            No processed results yet
+          </h2>
+
           <p>
             Upload and process results for an exam in this offering before
             opening student reports.
           </p>
         </section>
       ) : loadingOverview ? (
-        <p className={styles.loading}>Loading report preview…</p>
+        <p className={styles.loading}>
+          Loading report preview…
+        </p>
       ) : overview ? (
         <>
-          <section className={styles.summaryGrid} aria-label="Cohort summary">
+          <section
+            className={styles.summaryGrid}
+            aria-label="Cohort summary"
+          >
             <article className={styles.summaryCard}>
-              <div className={styles.metricLabel}>
-                <span>Students</span>
-              </div>
-              <strong>{overview.cohort.student_count}</strong>
-            </article>
-            <article className={styles.summaryCard}>
-              <div className={styles.metricLabel}>
-                <span>Mean</span>
-              </div>
               <strong>
-                {formatPercentage(overview.cohort.mean_percentage)}
+                {overview.cohort.student_count}
               </strong>
+              <span>Students</span>
             </article>
+
             <article className={styles.summaryCard}>
-              <div className={styles.metricLabel}>
-                <span>Median</span>
-              </div>
               <strong>
-                {formatPercentage(overview.cohort.median_percentage)}
+                {formatPercentage(
+                  overview.cohort.mean_percentage
+                )}
               </strong>
+              <span>Mean</span>
             </article>
+
             <article className={styles.summaryCard}>
-              <div className={styles.metricLabel}>
-                <span>Population SD</span>
-              </div>
-              <strong>{formatMetric(overview.cohort.population_sd)}</strong>
+              <strong>
+                {formatPercentage(
+                  overview.cohort.median_percentage
+                )}
+              </strong>
+              <span>Median</span>
             </article>
+
             <article className={styles.summaryCard}>
-              <div className={styles.metricLabel}>
-                <span>Range</span>
-              </div>
+              <strong>
+                {formatMetric(
+                  overview.cohort.population_sd
+                )}
+              </strong>
+              <span>Population SD</span>
+            </article>
+
+            <article
+              className={`${styles.summaryCard} ${styles.rangeSummaryCard}`}
+            >
               <strong>
                 {overview.cohort.min_percentage === null
                   ? "Unavailable"
@@ -928,20 +1295,25 @@ export default function StudentReportsPage({
                       overview.cohort.max_percentage
                     )}`}
               </strong>
+              <span>Range</span>
             </article>
           </section>
 
           <section
-            className={styles.visualCard}
+            className={
+              embedded
+                ? `${styles.visualCard} ${analysisStyles.analyticsQuadrant} ${analysisStyles.analyticsQuadrantWide}`
+                : styles.visualCard
+            }
             aria-labelledby="cohort-distribution-title"
           >
             <div className={styles.visualHeader}>
               <div>
-                <p className={styles.visualEyebrow}>All processed results</p>
                 <div className={styles.headingWithHelp}>
                   <h2 id="cohort-distribution-title">
                     Cohort Score Distribution
                   </h2>
+
                   <HelpPopover label="About the cohort score distribution">
                     The vertical axis shows the number of students in each
                     ten-point percentage band. Select a bar to filter the
@@ -950,11 +1322,13 @@ export default function StudentReportsPage({
                     median always use the complete processed cohort.
                   </HelpPopover>
                 </div>
+
                 <p className={styles.visualDescription}>
                   Select a score band to focus the roster while cohort
                   statistics remain based on all processed results.
                 </p>
               </div>
+
               <div className={styles.visualActions}>
                 {selectedScoreBand && (
                   <>
@@ -962,15 +1336,19 @@ export default function StudentReportsPage({
                       Showing {selectedScoreBand.lower}–
                       {selectedScoreBand.upper}%
                     </span>
+
                     <button
                       type="button"
                       className={styles.clearScoreFilter}
-                      onClick={() => setSelectedScoreBand(null)}
+                      onClick={() =>
+                        setSelectedScoreBand(null)
+                      }
                     >
                       ← Show all scores
                     </button>
                   </>
                 )}
+
                 <span className={styles.cohortSize}>
                   {overview.cohort.student_count} students
                 </span>
@@ -982,6 +1360,7 @@ export default function StudentReportsPage({
                 <span className={styles.chartMetaLabel}>
                   Student count by score band
                 </span>
+
                 <div
                   className={styles.chartLegend}
                   aria-label="Cohort reference values"
@@ -992,9 +1371,13 @@ export default function StudentReportsPage({
                         className={`${styles.legendLine} ${styles.legendMean}`}
                         aria-hidden="true"
                       />
-                      Mean {formatPercentage(overview.cohort.mean_percentage)}
+                      Mean{" "}
+                      {formatPercentage(
+                        overview.cohort.mean_percentage
+                      )}
                     </span>
                   )}
+
                   {medianPosition !== null && (
                     <span className={styles.legendItem}>
                       <span
@@ -1002,7 +1385,9 @@ export default function StudentReportsPage({
                         aria-hidden="true"
                       />
                       Median{" "}
-                      {formatPercentage(overview.cohort.median_percentage)}
+                      {formatPercentage(
+                        overview.cohort.median_percentage
+                      )}
                     </span>
                   )}
                 </div>
@@ -1033,18 +1418,27 @@ export default function StudentReportsPage({
 
                   {scoreDistribution.map((band, index) => {
                     const bandWidth =
-                      distributionPlotWidth / scoreDistribution.length;
-                    const isActive =
-                      selectedScoreBand?.lower === band.lower;
-                    const isHovered =
-                      hoveredScoreBand === band.lower;
-                    const highlightState = isActive
-                      ? "active"
-                      : isHovered
-                        ? "hover"
-                        : null;
+                      distributionPlotWidth /
+                      scoreDistribution.length;
 
-                    if (!highlightState) return null;
+                    const isActive =
+                      selectedScoreBand?.lower ===
+                      band.lower;
+
+                    const isHovered =
+                      hoveredScoreBand ===
+                      band.lower;
+
+                    const highlightState =
+                      isActive
+                        ? "active"
+                        : isHovered
+                          ? "hover"
+                          : null;
+
+                    if (!highlightState) {
+                      return null;
+                    }
 
                     return (
                       <rect
@@ -1074,7 +1468,8 @@ export default function StudentReportsPage({
                     const y =
                       distributionChart.plotTop +
                       distributionPlotHeight -
-                      (tick / distributionAxisMaximum) *
+                      (tick /
+                        distributionAxisMaximum) *
                         distributionPlotHeight;
 
                     return (
@@ -1089,9 +1484,13 @@ export default function StudentReportsPage({
                           y1={y}
                           y2={y}
                         />
+
                         <text
                           className={styles.svgYAxisTick}
-                          x={distributionChart.plotLeft - 22}
+                          x={
+                            distributionChart.plotLeft -
+                            22
+                          }
                           y={y + 6}
                           textAnchor="end"
                         >
@@ -1102,10 +1501,13 @@ export default function StudentReportsPage({
                   })}
 
                   {Array.from({
-                    length: scoreDistribution.length + 1,
+                    length:
+                      scoreDistribution.length + 1,
                   }).map((_, boundaryIndex) => {
                     const bandWidth =
-                      distributionPlotWidth / scoreDistribution.length;
+                      distributionPlotWidth /
+                      scoreDistribution.length;
+
                     const x =
                       distributionChart.plotLeft +
                       boundaryIndex * bandWidth;
@@ -1113,7 +1515,9 @@ export default function StudentReportsPage({
                     return (
                       <line
                         key={`vertical-grid-${boundaryIndex}`}
-                        className={styles.svgVerticalGridLine}
+                        className={
+                          styles.svgVerticalGridLine
+                        }
                         x1={x}
                         x2={x}
                         y1={distributionChart.plotTop}
@@ -1143,33 +1547,50 @@ export default function StudentReportsPage({
                   />
 
                   {scoreDistribution.map((band, index) => {
-                    const label = `${band.lower}–${band.upper}%`;
+                    const label =
+                      `${band.lower}–${band.upper}%`;
+
                     const bandWidth =
-                      distributionPlotWidth / scoreDistribution.length;
+                      distributionPlotWidth /
+                      scoreDistribution.length;
+
                     const isActive =
-                      selectedScoreBand?.lower === band.lower;
+                      selectedScoreBand?.lower ===
+                      band.lower;
+
                     const selectedBandInset = 6;
-                    const barWidth = isActive
-                      ? bandWidth - selectedBandInset * 2
-                      : Math.max(42, bandWidth - 48);
+
+                    const barWidth =
+                      isActive
+                        ? bandWidth -
+                          selectedBandInset * 2
+                        : Math.max(
+                            42,
+                            bandWidth - 48
+                          );
+
                     const barX =
                       distributionChart.plotLeft +
                       index * bandWidth +
                       (isActive
                         ? selectedBandInset
                         : (bandWidth - barWidth) / 2);
+
                     const barHeight =
                       band.count === 0
                         ? 0
                         : Math.max(
                             14,
-                            (band.count / distributionAxisMaximum) *
+                            (band.count /
+                              distributionAxisMaximum) *
                               distributionPlotHeight
                           );
+
                     const barY =
                       distributionChart.plotTop +
                       distributionPlotHeight -
                       barHeight;
+
                     const labelX =
                       distributionChart.plotLeft +
                       index * bandWidth +
@@ -1181,7 +1602,9 @@ export default function StudentReportsPage({
                           <>
                             <rect
                               className={`${styles.svgBar} ${
-                                isActive ? styles.svgBarActive : ""
+                                isActive
+                                  ? styles.svgBarActive
+                                  : ""
                               }`}
                               x={barX}
                               y={barY}
@@ -1194,6 +1617,7 @@ export default function StudentReportsPage({
                                   : undefined
                               }
                             />
+
                             <text
                               className={styles.svgBarValue}
                               x={labelX}
@@ -1204,6 +1628,7 @@ export default function StudentReportsPage({
                             </text>
                           </>
                         )}
+
                         <text
                           className={`${styles.svgXAxisLabel} ${
                             isActive
@@ -1211,7 +1636,10 @@ export default function StudentReportsPage({
                               : ""
                           }`}
                           x={labelX}
-                          y={distributionChart.height - 48}
+                          y={
+                            distributionChart.height -
+                            48
+                          }
                           textAnchor="middle"
                         >
                           {label}
@@ -1223,14 +1651,18 @@ export default function StudentReportsPage({
                   {meanPosition !== null && (
                     <>
                       <line
-                        className={styles.svgReferenceHalo}
+                        className={
+                          styles.svgReferenceHalo
+                        }
                         x1={
                           distributionChart.plotLeft +
-                          (meanPosition / 100) * distributionPlotWidth
+                          (meanPosition / 100) *
+                            distributionPlotWidth
                         }
                         x2={
                           distributionChart.plotLeft +
-                          (meanPosition / 100) * distributionPlotWidth
+                          (meanPosition / 100) *
+                            distributionPlotWidth
                         }
                         y1={distributionChart.plotTop}
                         y2={
@@ -1239,15 +1671,18 @@ export default function StudentReportsPage({
                         }
                         aria-hidden="true"
                       />
+
                       <line
                         className={`${styles.svgReferenceLine} ${styles.svgMeanLine}`}
                         x1={
                           distributionChart.plotLeft +
-                          (meanPosition / 100) * distributionPlotWidth
+                          (meanPosition / 100) *
+                            distributionPlotWidth
                         }
                         x2={
                           distributionChart.plotLeft +
-                          (meanPosition / 100) * distributionPlotWidth
+                          (meanPosition / 100) *
+                            distributionPlotWidth
                         }
                         y1={distributionChart.plotTop}
                         y2={
@@ -1266,11 +1701,13 @@ export default function StudentReportsPage({
                         className={`${styles.svgReferenceHalo} ${styles.svgMedianHalo}`}
                         x1={
                           distributionChart.plotLeft +
-                          (medianPosition / 100) * distributionPlotWidth
+                          (medianPosition / 100) *
+                            distributionPlotWidth
                         }
                         x2={
                           distributionChart.plotLeft +
-                          (medianPosition / 100) * distributionPlotWidth
+                          (medianPosition / 100) *
+                            distributionPlotWidth
                         }
                         y1={distributionChart.plotTop}
                         y2={
@@ -1279,15 +1716,18 @@ export default function StudentReportsPage({
                         }
                         aria-hidden="true"
                       />
+
                       <line
                         className={`${styles.svgReferenceLine} ${styles.svgMedianLine}`}
                         x1={
                           distributionChart.plotLeft +
-                          (medianPosition / 100) * distributionPlotWidth
+                          (medianPosition / 100) *
+                            distributionPlotWidth
                         }
                         x2={
                           distributionChart.plotLeft +
-                          (medianPosition / 100) * distributionPlotWidth
+                          (medianPosition / 100) *
+                            distributionPlotWidth
                         }
                         y1={distributionChart.plotTop}
                         y2={
@@ -1338,30 +1778,44 @@ export default function StudentReportsPage({
                   }}
                 >
                   {scoreDistribution.map((band) => {
-                    const label = `${band.lower}–${band.upper}%`;
+                    const label =
+                      `${band.lower}–${band.upper}%`;
+
                     const studentLabel =
                       band.count === 1
                         ? "1 student"
                         : `${band.count} students`;
+
                     const isActive =
-                      selectedScoreBand?.lower === band.lower;
+                      selectedScoreBand?.lower ===
+                      band.lower;
 
                     return (
                       <button
                         type="button"
-                        className={styles.histogramHitButton}
+                        className={
+                          styles.histogramHitButton
+                        }
                         key={band.lower}
-                        onClick={() => handleScoreBandClick(band)}
+                        onClick={() =>
+                          handleScoreBandClick(band)
+                        }
                         onMouseEnter={() =>
-                          setHoveredScoreBand(band.lower)
+                          setHoveredScoreBand(
+                            band.lower
+                          )
                         }
                         onMouseLeave={() =>
                           setHoveredScoreBand(null)
                         }
                         onFocus={() =>
-                          setHoveredScoreBand(band.lower)
+                          setHoveredScoreBand(
+                            band.lower
+                          )
                         }
-                        onBlur={() => setHoveredScoreBand(null)}
+                        onBlur={() =>
+                          setHoveredScoreBand(null)
+                        }
                         disabled={band.count === 0}
                         aria-pressed={isActive}
                         aria-label={`${label}: ${studentLabel}. ${
@@ -1379,31 +1833,54 @@ export default function StudentReportsPage({
             <div className={styles.distributionInsights}>
               {atOrAboveMeanCount !== null && (
                 <div>
-                  <span>At or above mean</span>
-                  <strong>{atOrAboveMeanCount}</strong>
+                  <span>
+                    At or above mean
+                  </span>
+                  <strong>
+                    {atOrAboveMeanCount}
+                  </strong>
                 </div>
               )}
+
               {belowMeanCount !== null && (
                 <div>
-                  <span>Below mean</span>
-                  <strong>{belowMeanCount}</strong>
+                  <span>
+                    Below mean
+                  </span>
+                  <strong>
+                    {belowMeanCount}
+                  </strong>
                 </div>
               )}
+
               <div>
-                <span>Most populated band</span>
+                <span>
+                  Most populated band
+                </span>
                 <strong>
-                  {mostPopulatedBand.lower}–{mostPopulatedBand.upper}%
+                  {mostPopulatedBand.lower}–
+                  {mostPopulatedBand.upper}%
                 </strong>
               </div>
             </div>
           </section>
 
-          <section className={styles.reportCard}>
+          <section
+            className={
+              embedded
+                ? `${styles.reportCard} ${analysisStyles.analyticsQuadrant} ${analysisStyles.analyticsQuadrantWide}`
+                : styles.reportCard
+            }
+          >
             <div className={styles.cardHeader}>
               <div>
-                <h2>Student Roster</h2>
+                <h2>
+                  Student Roster
+                </h2>
+
                 <p>
-                  {overview.context.course_code} · {overview.context.term}{" "}
+                  {overview.context.course_code} ·{" "}
+                  {overview.context.term}{" "}
                   {overview.context.year} · Section{" "}
                   {overview.context.section}
                 </p>
@@ -1415,17 +1892,22 @@ export default function StudentReportsPage({
                     type="checkbox"
                     checked={anonymize}
                     onChange={(event) =>
-                      setAnonymize(event.target.checked)
+                      setAnonymize(
+                        event.target.checked
+                      )
                     }
                   />
                   Anonymize exports
                 </label>
+
                 <label>
                   <input
                     type="checkbox"
                     checked={includeAnswerKey}
                     onChange={(event) =>
-                      setIncludeAnswerKey(event.target.checked)
+                      setIncludeAnswerKey(
+                        event.target.checked
+                      )
                     }
                   />
                   Include answer key
@@ -1441,13 +1923,17 @@ export default function StudentReportsPage({
                     ? `${visibleStudents.length} students in the selected score band`
                     : "No selection — export buttons include all students"}
               </span>
+
               <div className={styles.bulkButtons}>
                 <button
                   type="button"
                   className={styles.secondaryButton}
-                  onClick={() => exportBulk("csv")}
+                  onClick={() =>
+                    exportBulk("csv")
+                  }
                   disabled={
-                    students.length === 0 || Boolean(exportingKey)
+                    students.length === 0 ||
+                    Boolean(exportingKey)
                   }
                 >
                   {exportingKey === "bulk-csv"
@@ -1458,12 +1944,16 @@ export default function StudentReportsPage({
                         ? "Export filtered CSV"
                         : "Export all CSV"}
                 </button>
+
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  onClick={() => exportBulk("pdf")}
+                  onClick={() =>
+                    exportBulk("pdf")
+                  }
                   disabled={
-                    students.length === 0 || Boolean(exportingKey)
+                    students.length === 0 ||
+                    Boolean(exportingKey)
                   }
                 >
                   {exportingKey === "bulk-pdf"
@@ -1477,7 +1967,6 @@ export default function StudentReportsPage({
               </div>
             </div>
 
-
             <div className={styles.tableScroll}>
               <table className={styles.table}>
                 <thead>
@@ -1490,12 +1979,15 @@ export default function StudentReportsPage({
                         ref={(element) => {
                           if (element) {
                             element.indeterminate =
-                              selectedStudentIds.size > 0 && !allSelected;
+                              selectedStudentIds.size >
+                                0 &&
+                              !allSelected;
                           }
                         }}
                         onChange={toggleAll}
                       />
                     </th>
+
                     <SortableHeader
                       label="Student"
                       sortKey="student"
@@ -1503,6 +1995,7 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
+
                     <SortableHeader
                       label="Student #"
                       sortKey="student_number"
@@ -1510,6 +2003,7 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
+
                     <SortableHeader
                       label="Score"
                       sortKey="score"
@@ -1517,6 +2011,7 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
+
                     <SortableHeader
                       label="Percentage"
                       sortKey="percentage"
@@ -1524,6 +2019,7 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
+
                     <SortableHeader
                       label="Percentile"
                       sortKey="percentile"
@@ -1531,6 +2027,7 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
+
                     <SortableHeader
                       label="Exam version"
                       sortKey="variant"
@@ -1538,12 +2035,20 @@ export default function StudentReportsPage({
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
-                    <th className={styles.actionsHeader}>Actions</th>
+
+                    <th className={styles.actionsHeader}>
+                      Actions
+                    </th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {sortedVisibleStudents.map((student) => (
-                    <tr key={student.student_exam_result_id}>
+                    <tr
+                      key={
+                        student.student_exam_result_id
+                      }
+                    >
                       <td className={styles.checkboxCell}>
                         <input
                           type="checkbox"
@@ -1552,29 +2057,56 @@ export default function StudentReportsPage({
                             student.student_id
                           )}
                           onChange={() =>
-                            toggleStudent(student.student_id)
+                            toggleStudent(
+                              student.student_id
+                            )
                           }
                         />
                       </td>
+
                       <td>
-                        <strong>{fullName(student)}</strong>
+                        <strong>
+                          {fullName(student)}
+                        </strong>
+
                         <span className={styles.studentEmail}>
                           {student.email || "No email"}
                         </span>
                       </td>
-                      <td>{student.student_number}</td>
+
                       <td>
-                        {Number(student.total_score).toFixed(2)} /{" "}
-                        {Number(overview.context.total_marks).toFixed(2)}
+                        {student.student_number}
                       </td>
-                      <td>{formatPercentage(student.percentage)}</td>
-                      <td>{formatPercentage(student.percentile)}</td>
+
+                      <td>
+                        {Number(
+                          student.total_score
+                        ).toFixed(2)}{" "}
+                        /{" "}
+                        {Number(
+                          overview.context.total_marks
+                        ).toFixed(2)}
+                      </td>
+
+                      <td>
+                        {formatPercentage(
+                          student.percentage
+                        )}
+                      </td>
+
+                      <td>
+                        {formatPercentage(
+                          student.percentile
+                        )}
+                      </td>
+
                       <td>
                         Version {student.variant_label}
                         {student.generation_id
                           ? ` · Batch ${student.generation_id}`
                           : ""}
                       </td>
+
                       <td>
                         <div className={styles.rowActions}>
                           {embedded ? (
@@ -1583,7 +2115,8 @@ export default function StudentReportsPage({
                               className={styles.viewButton}
                               onClick={() =>
                                 onOpenStudent?.({
-                                  studentId: student.student_id,
+                                  studentId:
+                                    student.student_id,
                                   name: fullName(student),
                                 })
                               }
@@ -1598,11 +2131,19 @@ export default function StudentReportsPage({
                               View report
                             </NavLink>
                           )}
+
                           <button
                             type="button"
                             className={styles.exportButton}
-                            onClick={() => exportOne(student, "pdf")}
-                            disabled={Boolean(exportingKey)}
+                            onClick={() =>
+                              exportOne(
+                                student,
+                                "pdf"
+                              )
+                            }
+                            disabled={Boolean(
+                              exportingKey
+                            )}
                           >
                             {exportingKey ===
                             `${student.student_id}-pdf`
@@ -1632,7 +2173,9 @@ export default function StudentReportsPage({
 
       <ReportExportPreviewModal
         preview={exportPreview}
-        onClose={() => setExportPreview(null)}
+        onClose={() =>
+          setExportPreview(null)
+        }
       />
     </main>
   );

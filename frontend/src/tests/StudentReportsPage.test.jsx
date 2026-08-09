@@ -19,7 +19,6 @@ import {
   getReportFilterOptions,
 } from "../api/reports";
 
-
 vi.mock("../components/Layout", () => ({
   useSetPageMeta: vi.fn(),
 }));
@@ -41,7 +40,9 @@ vi.mock("../components/reports/ReportExportPreviewModal", () => ({
     preview ? (
       <section role="dialog" aria-label="Export preview">
         <span>{preview.filename}</span>
-        <button type="button" onClick={onClose}>Close preview</button>
+        <button type="button" onClick={onClose}>
+          Close preview
+        </button>
       </section>
     ) : null,
 }));
@@ -56,7 +57,6 @@ vi.mock("../pages/StudentReportPage", () => ({
     </section>
   ),
 }));
-
 
 const AVAILABILITY = {
   offering_id: 10,
@@ -132,7 +132,6 @@ const FILTER_OPTIONS = {
   ],
 };
 
-
 const SECOND_AVAILABILITY = {
   offering_id: 20,
   course_id: 2,
@@ -147,7 +146,6 @@ const SECOND_AVAILABILITY = {
     { student_id: 6, exam_ids: [88] },
   ],
 };
-
 
 const OVERVIEW = {
   context: {
@@ -205,9 +203,9 @@ const OVERVIEW = {
   ],
 };
 
-
 function LocationProbe() {
   const location = useLocation();
+
   return (
     <div data-testid="location-probe">
       {location.pathname}
@@ -215,7 +213,6 @@ function LocationProbe() {
     </div>
   );
 }
-
 
 function renderPage() {
   return render(
@@ -232,6 +229,7 @@ function renderPage() {
             </>
           }
         />
+
         <Route
           path="/offerings/:offeringId/reports/students/:studentId"
           element={<LocationProbe />}
@@ -256,6 +254,7 @@ function renderEmbeddedPage(onContextChange = vi.fn()) {
           onOpenStudent={setSelectedStudent}
           onCloseStudent={() => setSelectedStudent(null)}
         />
+
         <LocationProbe />
       </>
     );
@@ -268,21 +267,27 @@ function renderEmbeddedPage(onContextChange = vi.fn()) {
   );
 }
 
-
 beforeEach(() => {
   vi.clearAllMocks();
+
   getOfferingReportAvailability.mockImplementation((offeringId) =>
     Promise.resolve(
-      String(offeringId) === "20" ? SECOND_AVAILABILITY : AVAILABILITY
+      String(offeringId) === "20"
+        ? SECOND_AVAILABILITY
+        : AVAILABILITY
     )
   );
+
   getReportFilterOptions.mockResolvedValue(FILTER_OPTIONS);
+
   getExamReportOverview.mockResolvedValue(OVERVIEW);
+
   fetchStudentReportExport.mockResolvedValue({
     blob: {},
     filename: "fatima-ali-report.pdf",
     format: "pdf",
   });
+
   fetchBulkStudentReportsExport.mockResolvedValue({
     blob: {},
     filename: "selected-student-reports.csv",
@@ -290,124 +295,195 @@ beforeEach(() => {
   });
 });
 
-
 describe("StudentReportsPage", () => {
   it("shows the selected exam summary and report actions for each student", async () => {
     renderPage();
 
     expect(await screen.findByText("Fatima Ali")).toBeInTheDocument();
+
     expect(
       screen.getByRole("heading", {
         name: "Student Reports & Export",
       })
     ).toBeInTheDocument();
+
     expect(screen.getByText("80.00%")).toBeInTheDocument();
-    expect(screen.getAllByText("75.00%").length).toBeGreaterThanOrEqual(2);
+
+    expect(
+      screen.getAllByText("75.00%").length
+    ).toBeGreaterThanOrEqual(2);
+
     expect(
       screen.getByRole("group", {
         name: /Cohort score distribution for 2 students/,
       })
     ).toBeInTheDocument();
-    expect(screen.getByText("Mean 75.00%")).toBeInTheDocument();
-    expect(screen.getByText("Median 75.00%")).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Mean 75.00%")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Median 75.00%")
+    ).toBeInTheDocument();
+
     const distributionSection = screen.getByRole("region", {
       name: "Cohort Score Distribution",
     });
+
     expect(
       within(distributionSection).getByText("Students")
     ).toBeInTheDocument();
+
     expect(
       within(distributionSection).getByText("Score band (%)")
     ).toBeInTheDocument();
+
     expect(
       screen.getByTestId("mean-reference-marker")
     ).toHaveAttribute("data-position", "75");
+
     expect(
       screen.getByTestId("median-reference-marker")
     ).toHaveAttribute("data-position", "75");
+
     expect(
       screen.getByRole("img", {
         name: "Cohort score distribution chart for 2 students",
       })
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Report filters")).toBeInTheDocument();
 
-    const filters = screen.getByLabelText("Report filters");
-    const headline = screen.getByRole("heading", {
-      name: "Student Reports & Export",
-    });
-    const pageChildren = [...filters.closest("main").children];
-    expect(pageChildren.indexOf(filters)).toBeGreaterThan(
-      pageChildren.indexOf(headline.closest("header"))
+    expect(
+      screen.getByLabelText("Report filters")
+    ).toBeInTheDocument();
+
+    const filters =
+      screen.getByLabelText("Report filters");
+
+    const headline =
+      screen.getByRole("heading", {
+        name: "Student Reports & Export",
+      });
+
+    const pageChildren = [
+      ...filters.closest("main").children,
+    ];
+
+    expect(
+      pageChildren.indexOf(filters)
+    ).toBeGreaterThan(
+      pageChildren.indexOf(
+        headline.closest("header")
+      )
     );
 
-    const reportLink = screen.getAllByRole("link", {
-      name: "View report",
-    })[0];
+    const reportLink =
+      screen.getAllByRole("link", {
+        name: "View report",
+      })[0];
+
     expect(reportLink).toHaveAttribute(
       "href",
       "/offerings/10/reports/students/5?courseId=1&examId=99"
     );
+
     expect(
-      screen.getAllByRole("button", { name: "Export PDF" })
+      screen.getAllByRole("button", {
+        name: "Export PDF",
+      })
     ).toHaveLength(2);
   });
 
   it("opens an individual report internally and restores the same roster state", async () => {
     const user = userEvent.setup();
+
     renderEmbeddedPage();
 
     await screen.findByText("Fatima Ali");
-    const originalLocation = screen.getByTestId("location-probe").textContent;
+
+    const originalLocation =
+      screen.getByTestId("location-probe").textContent;
 
     await user.click(
-      screen.getByRole("button", { name: "Sort by Student ascending" })
-    );
-    expect(
-      screen.getByRole("button", { name: "Sort by Student descending" })
-    ).toBeInTheDocument();
-
-    await user.click(
-      screen.getAllByRole("button", { name: "View report" })[0]
+      screen.getByRole("button", {
+        name: "Sort by Student ascending",
+      })
     );
 
     expect(
-      screen.getByRole("region", { name: "Individual student report" })
+      screen.getByRole("button", {
+        name: "Sort by Student descending",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByText("Internal report for student 6")).toBeInTheDocument();
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View report",
+      })[0]
+    );
+
     expect(
-      screen.queryByRole("heading", { name: "Student Reports & Export" })
+      screen.getByRole("region", {
+        name: "Individual student report",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(
+        "Internal report for student 6"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("heading", {
+        name: "Student Reports & Export",
+      })
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId("location-probe")).toHaveTextContent(
-      originalLocation
-    );
+
+    expect(
+      screen.getByTestId("location-probe")
+    ).toHaveTextContent(originalLocation);
 
     await user.click(
-      screen.getByRole("button", { name: "Return to all reports" })
+      screen.getByRole("button", {
+        name: "Return to all reports",
+      })
     );
 
     expect(
-      screen.getByRole("heading", { name: "Student Reports & Export" })
+      screen.getByRole("heading", {
+        name: "Student Roster",
+      })
     ).toBeInTheDocument();
+
     expect(
-      screen.getByRole("button", { name: "Sort by Student descending" })
+      screen.getByRole("button", {
+        name: "Sort by Student descending",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByTestId("location-probe")).toHaveTextContent(
-      originalLocation
-    );
+
+    expect(
+      screen.getByTestId("location-probe")
+    ).toHaveTextContent(originalLocation);
   });
 
   it("exports one report and selected reports with current options", async () => {
     const user = userEvent.setup();
+
     renderPage();
 
     await screen.findByText("Fatima Ali");
 
     await user.click(
-      screen.getAllByRole("button", { name: "Export PDF" })[0]
+      screen.getAllByRole("button", {
+        name: "Export PDF",
+      })[0]
     );
+
     await waitFor(() => {
-      expect(fetchStudentReportExport).toHaveBeenCalledWith({
+      expect(
+        fetchStudentReportExport
+      ).toHaveBeenCalledWith({
         examId: "99",
         studentId: 5,
         format: "pdf",
@@ -415,26 +491,45 @@ describe("StudentReportsPage", () => {
         includeAnswerKey: true,
       });
     });
+
     expect(
-      screen.getByRole("dialog", { name: "Export preview" })
+      screen.getByRole("dialog", {
+        name: "Export preview",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByText("fatima-ali-report.pdf")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Close preview" }));
+
+    expect(
+      screen.getByText("fatima-ali-report.pdf")
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Close preview",
+      })
+    );
 
     await user.click(
       screen.getByRole("checkbox", {
         name: "Select report for Fatima Ali",
       })
     );
+
     await user.click(
-      screen.getByRole("checkbox", { name: "Anonymize exports" })
+      screen.getByRole("checkbox", {
+        name: "Anonymize exports",
+      })
     );
+
     await user.click(
-      screen.getByRole("button", { name: "Export selected CSV" })
+      screen.getByRole("button", {
+        name: "Export selected CSV",
+      })
     );
 
     await waitFor(() => {
-      expect(fetchBulkStudentReportsExport).toHaveBeenCalledWith({
+      expect(
+        fetchBulkStudentReportsExport
+      ).toHaveBeenCalledWith({
         examId: "99",
         studentIds: [5],
         format: "csv",
@@ -442,24 +537,47 @@ describe("StudentReportsPage", () => {
         includeAnswerKey: true,
       });
     });
+
     expect(
-      screen.getByRole("dialog", { name: "Export preview" })
+      screen.getByRole("dialog", {
+        name: "Export preview",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByText("selected-student-reports.csv")).toBeInTheDocument();
+
+    expect(
+      screen.getByText(
+        "selected-student-reports.csv"
+      )
+    ).toBeInTheDocument();
   });
 
   it("supports course, year, offering, exam, and selected-student filters", async () => {
     const user = userEvent.setup();
+
     renderPage();
 
     await screen.findByText("Fatima Ali");
 
-    expect(screen.getByLabelText("Course")).toHaveValue("1");
-    expect(screen.getByLabelText("Year")).toHaveValue("2026");
-    expect(screen.getByLabelText("Offering")).toHaveValue("10");
-    expect(screen.getByLabelText("Exam")).toHaveValue("99");
     expect(
-      screen.getByRole("combobox", { name: "Student group" })
+      screen.getByLabelText("Course")
+    ).toHaveValue("1");
+
+    expect(
+      screen.getByLabelText("Year")
+    ).toHaveValue("2026");
+
+    expect(
+      screen.getByLabelText("Offering")
+    ).toHaveValue("10");
+
+    expect(
+      screen.getByLabelText("Exam")
+    ).toHaveValue("99");
+
+    expect(
+      screen.getByRole("combobox", {
+        name: "Student group",
+      })
     ).toHaveValue("all");
 
     await user.click(
@@ -467,18 +585,31 @@ describe("StudentReportsPage", () => {
         name: "Select report for Fatima Ali",
       })
     );
+
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Student group" }),
+      screen.getByRole("combobox", {
+        name: "Student group",
+      }),
       "selected"
     );
 
-    expect(screen.getByText("Fatima Ali")).toBeInTheDocument();
-    expect(screen.queryByText("Emma Brown")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Fatima Ali")
+    ).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    expect(
+      screen.queryByText("Emma Brown")
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByLabelText("Course"),
+      "2"
+    );
 
     await waitFor(() => {
-      expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      expect(
+        screen.getByTestId("location-probe")
+      ).toHaveTextContent(
         "/offerings/20/reports?courseId=2&examId=88"
       );
     });
@@ -486,95 +617,149 @@ describe("StudentReportsPage", () => {
 
   it("keeps course filter changes inside the embedded Courses workspace", async () => {
     const user = userEvent.setup();
+
     const onContextChange = vi.fn();
+
     renderEmbeddedPage(onContextChange);
 
     await screen.findByText("Fatima Ali");
-    const originalLocation = screen.getByTestId("location-probe").textContent;
 
-    await user.selectOptions(screen.getByLabelText("Course"), "2");
+    const originalLocation =
+      screen.getByTestId("location-probe").textContent;
 
-    expect(onContextChange).toHaveBeenCalledWith({
+    await user.selectOptions(
+      screen.getByLabelText("Course"),
+      "2"
+    );
+
+    expect(
+      onContextChange
+    ).toHaveBeenCalledWith({
       courseId: 2,
       offeringId: 20,
       examId: 88,
     });
-    expect(screen.getByTestId("location-probe")).toHaveTextContent(
-      originalLocation
-    );
+
+    expect(
+      screen.getByTestId("location-probe")
+    ).toHaveTextContent(originalLocation);
   });
 
   it("keeps year and exam changes inside the embedded Courses workspace", async () => {
     const user = userEvent.setup();
+
     const onContextChange = vi.fn();
+
     renderEmbeddedPage(onContextChange);
 
     await screen.findByText("Fatima Ali");
-    const originalLocation = screen.getByTestId("location-probe").textContent;
 
-    await user.selectOptions(screen.getByLabelText("Year"), "2025");
+    const originalLocation =
+      screen.getByTestId("location-probe").textContent;
 
-    expect(onContextChange).toHaveBeenCalledWith({
+    await user.selectOptions(
+      screen.getByLabelText("Year"),
+      "2025"
+    );
+
+    expect(
+      onContextChange
+    ).toHaveBeenCalledWith({
       courseId: 1,
       offeringId: 11,
       examId: 77,
     });
-    expect(screen.getByTestId("location-probe")).toHaveTextContent(
-      originalLocation
-    );
+
+    expect(
+      screen.getByTestId("location-probe")
+    ).toHaveTextContent(originalLocation);
   });
 
   it("filters the roster by a selected score band and clears the filter", async () => {
     const user = userEvent.setup();
+
     renderPage();
 
     await screen.findByText("Fatima Ali");
 
-    const scoreBandButton = screen.getByRole("button", {
-      name: /70–79%: 1 student\. Filter roster to this score band/,
-    });
+    const scoreBandButton =
+      screen.getByRole("button", {
+        name: /70–79%: 1 student\. Filter roster to this score band/,
+      });
 
     await user.hover(scoreBandButton);
+
     expect(
-      screen.getByTestId("score-band-highlight-70")
+      screen.getByTestId(
+        "score-band-highlight-70"
+      )
     ).toHaveAttribute("data-state", "hover");
 
     await user.click(scoreBandButton);
-    const activeBandHighlight = screen.getByTestId(
-      "score-band-highlight-70"
-    );
-    const activeBandBar = screen.getByTestId(
-      "active-score-band-bar"
-    );
-    expect(activeBandHighlight).toHaveAttribute(
+
+    const activeBandHighlight =
+      screen.getByTestId(
+        "score-band-highlight-70"
+      );
+
+    const activeBandBar =
+      screen.getByTestId(
+        "active-score-band-bar"
+      );
+
+    expect(
+      activeBandHighlight
+    ).toHaveAttribute(
       "data-state",
       "active"
     );
-    expect(activeBandBar).toHaveAttribute(
+
+    expect(
+      activeBandBar
+    ).toHaveAttribute(
       "x",
       activeBandHighlight.getAttribute("x")
     );
-    expect(activeBandBar).toHaveAttribute(
+
+    expect(
+      activeBandBar
+    ).toHaveAttribute(
       "width",
       activeBandHighlight.getAttribute("width")
     );
 
-    expect(screen.getByText("Emma Brown")).toBeInTheDocument();
-    expect(screen.queryByText("Fatima Ali")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "← Show all scores" })
+      screen.getByText("Emma Brown")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Fatima Ali")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", {
+        name: "← Show all scores",
+      })
     ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "← Show all scores" })
+      screen.getByRole("button", {
+        name: "← Show all scores",
+      })
     );
 
-    expect(screen.getByText("Emma Brown")).toBeInTheDocument();
-    expect(screen.getByText("Fatima Ali")).toBeInTheDocument();
+    expect(
+      screen.getByText("Emma Brown")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Fatima Ali")
+    ).toBeInTheDocument();
   });
 
   it("uses identical fractional score-band boundaries for the chart and roster", async () => {
     const user = userEvent.setup();
+
     getExamReportOverview.mockResolvedValue({
       ...OVERVIEW,
       cohort: {
@@ -597,6 +782,7 @@ describe("StudentReportsPage", () => {
     });
 
     renderPage();
+
     await screen.findByText("Fatima Ali");
 
     await user.click(
@@ -605,12 +791,18 @@ describe("StudentReportsPage", () => {
       })
     );
 
-    expect(screen.getByText("Fatima Ali")).toBeInTheDocument();
-    expect(screen.queryByText("Emma Brown")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Fatima Ali")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Emma Brown")
+    ).not.toBeInTheDocument();
   });
 
   it("changes exams without refetching availability or replacing the page shell", async () => {
     const user = userEvent.setup();
+
     const secondExam = {
       exam_id: 100,
       exam_title: "Midterm Exam",
@@ -618,42 +810,72 @@ describe("StudentReportsPage", () => {
       status: "analytics_available",
       result_count: 2,
     };
+
     getOfferingReportAvailability.mockResolvedValue({
       ...AVAILABILITY,
-      exams: [...AVAILABILITY.exams, secondExam],
-      student_results: AVAILABILITY.student_results.map((entry) => ({
-        ...entry,
-        exam_ids: [99, 100],
-      })),
+      exams: [
+        ...AVAILABILITY.exams,
+        secondExam,
+      ],
+      student_results:
+        AVAILABILITY.student_results.map(
+          (entry) => ({
+            ...entry,
+            exam_ids: [99, 100],
+          })
+        ),
     });
-    getExamReportOverview.mockImplementation((examId) =>
-      Promise.resolve({
-        ...OVERVIEW,
-        context: {
-          ...OVERVIEW.context,
-          exam_id: Number(examId),
-          exam_title:
-            String(examId) === "100" ? "Midterm Exam" : "Final Exam",
-        },
-      })
+
+    getExamReportOverview.mockImplementation(
+      (examId) =>
+        Promise.resolve({
+          ...OVERVIEW,
+          context: {
+            ...OVERVIEW.context,
+            exam_id: Number(examId),
+            exam_title:
+              String(examId) === "100"
+                ? "Midterm Exam"
+                : "Final Exam",
+          },
+        })
     );
 
     renderPage();
+
     await screen.findByText("Fatima Ali");
+
     getOfferingReportAvailability.mockClear();
     getReportFilterOptions.mockClear();
 
-    await user.selectOptions(screen.getByLabelText("Exam"), "100");
+    await user.selectOptions(
+      screen.getByLabelText("Exam"),
+      "100"
+    );
 
     await waitFor(() => {
-      expect(getExamReportOverview).toHaveBeenLastCalledWith("100");
+      expect(
+        getExamReportOverview
+      ).toHaveBeenLastCalledWith("100");
     });
-    expect(getOfferingReportAvailability).not.toHaveBeenCalled();
-    expect(getReportFilterOptions).not.toHaveBeenCalled();
+
     expect(
-      screen.getByRole("heading", { name: "Student Reports & Export" })
+      getOfferingReportAvailability
+    ).not.toHaveBeenCalled();
+
+    expect(
+      getReportFilterOptions
+    ).not.toHaveBeenCalled();
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Student Reports & Export",
+      })
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Report filters")).toBeInTheDocument();
+
+    expect(
+      screen.getByLabelText("Report filters")
+    ).toBeInTheDocument();
   });
 
   it("hides mean and median chart annotations when statistics are unavailable", async () => {
@@ -668,17 +890,33 @@ describe("StudentReportsPage", () => {
     });
 
     renderPage();
+
     await screen.findByText("Fatima Ali");
 
-    expect(screen.queryByText("Mean Unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("Median Unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("At or above mean")).not.toBeInTheDocument();
-    expect(screen.queryByText("Below mean")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(3);
+    expect(
+      screen.queryByText("Mean Unavailable")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Median Unavailable")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByText("At or above mean")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Below mean")
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getAllByText("Unavailable").length
+    ).toBeGreaterThanOrEqual(3);
   });
 
   it("sorts student rows by text and numeric columns", async () => {
     const user = userEvent.setup();
+
     renderPage();
 
     await screen.findByText("Fatima Ali");
@@ -687,59 +925,89 @@ describe("StudentReportsPage", () => {
       screen
         .getAllByRole("row")
         .slice(1)
-        .filter((row) => within(row).queryByRole("link", { name: "View report" }));
+        .filter((row) =>
+          within(row).queryByRole("link", {
+            name: "View report",
+          })
+        );
 
-    expect(studentRows()[0]).toHaveTextContent("Fatima Ali");
+    expect(
+      studentRows()[0]
+    ).toHaveTextContent("Fatima Ali");
 
     await user.click(
       screen.getByRole("button", {
         name: "Sort by Student ascending",
       })
     );
-    expect(studentRows()[0]).toHaveTextContent("Emma Brown");
+
+    expect(
+      studentRows()[0]
+    ).toHaveTextContent("Emma Brown");
 
     await user.click(
       screen.getByRole("button", {
         name: "Sort by Student descending",
       })
     );
-    expect(studentRows()[0]).toHaveTextContent("Fatima Ali");
+
+    expect(
+      studentRows()[0]
+    ).toHaveTextContent("Fatima Ali");
 
     await user.click(
       screen.getByRole("button", {
         name: "Sort by Student # ascending",
       })
     );
-    expect(studentRows()[0]).toHaveTextContent("10010006");
+
+    expect(
+      studentRows()[0]
+    ).toHaveTextContent("10010006");
 
     await user.click(
       screen.getByRole("button", {
         name: "Sort by Student # descending",
       })
     );
-    expect(studentRows()[0]).toHaveTextContent("10010020");
+
+    expect(
+      studentRows()[0]
+    ).toHaveTextContent("10010020");
   });
 
   it("keeps cohort statistics based on all processed results for a selected group", async () => {
     const user = userEvent.setup();
+
     renderPage();
 
     await screen.findByText("Fatima Ali");
+
     await user.click(
       screen.getByRole("checkbox", {
         name: "Select report for Fatima Ali",
       })
     );
+
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Student group" }),
+      screen.getByRole("combobox", {
+        name: "Student group",
+      }),
       "selected"
     );
 
-    const cohortSummary = screen.getByLabelText("Cohort summary");
-    const studentCountCard = within(cohortSummary)
-      .getByText("Students")
-      .closest("article");
-    expect(studentCountCard).toHaveTextContent("2");
+    const cohortSummary =
+      screen.getByLabelText("Cohort summary");
+
+    const studentCountCard =
+      within(cohortSummary)
+        .getByText("Students")
+        .closest("article");
+
+    expect(
+      studentCountCard
+    ).toHaveTextContent("2");
+
     expect(
       screen.getByRole("group", {
         name: /Cohort score distribution for 2 students/,
@@ -761,6 +1029,9 @@ describe("StudentReportsPage", () => {
         name: "No processed results yet",
       })
     ).toBeInTheDocument();
-    expect(getExamReportOverview).not.toHaveBeenCalled();
+
+    expect(
+      getExamReportOverview
+    ).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,9 @@
-import React, { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
+import React, {
+  useEffect,
+  useState,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   getCoursePerformance,
@@ -10,7 +15,6 @@ import { fetchExam } from "../api/exams";
 import { removeExamResults } from "../api/results";
 import { formatVariantDisplayLabel } from "../api/variants";
 import {
-  AnalysisInsights,
   CoursePerformanceTrend,
   DifficultyDiscriminationScatter,
   ScoreHistogram,
@@ -24,32 +28,32 @@ import styles from "./ExamAnalysisPage.module.css";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import Modal from "../components/common/Modal";
+import StudentReportsPage from "./StudentReportsPage";
 
 const ANALYSIS_SECTIONS = [
   {
     id: "overview",
     label: "Overview",
-    description: "Overall exam performance",
   },
   {
     id: "scores",
-    label: "Scores",
-    description: "Score distribution",
+    label: "Score Distribution",
   },
   {
     id: "questions",
-    label: "Questions",
-    description: "Item quality",
+    label: "Question Analysis",
   },
   {
     id: "variants",
-    label: "Variants",
-    description: "Variant performance",
+    label: "Variant Performance",
   },
   {
     id: "similarity",
-    label: "Similarity",
-    description: "Cross-variant consistency",
+    label: "Question Similarity",
+  },
+  {
+    id: "course-performance",
+    label: "Course Performance Trend",
   },
 ];
 
@@ -68,7 +72,6 @@ function getSafeFilename(value) {
     .replace(/^-+|-+$/g, "")
     .toLowerCase();
 }
-
 
 function formatPercent(value) {
   const numericValue = Number(value);
@@ -100,31 +103,19 @@ function formatStatistic(value) {
   return numericValue.toFixed(3);
 }
 
-function getLowestSimilarityQuestion(questions) {
-  if (!questions.length) {
-    return null;
-  }
-
-  return questions.reduce((lowest, question) =>
-    Number(question.similarity_score) <
-    Number(lowest.similarity_score)
-      ? question
-      : lowest
-  );
-}
-
-// Reference-only summary of a question's configured feedback text (no
-// per-option/distractor detail, just the general correct/incorrect
-// feedback), shown as a tooltip badge. Returns null when the question has
-// neither, so the cell can fall back to a plain dash.
 function describeQuestionFeedback(question) {
   const parts = [];
+
   if (question.general_feedback_correct) {
     parts.push(`Correct: ${question.general_feedback_correct}`);
   }
+
   if (question.general_feedback_incorrect) {
-    parts.push(`Incorrect: ${question.general_feedback_incorrect}`);
+    parts.push(
+      `Incorrect: ${question.general_feedback_incorrect}`
+    );
   }
+
   return parts.length > 0 ? parts.join("\n") : null;
 }
 
@@ -220,56 +211,43 @@ function getPointBiserialClass(value) {
   return styles.statusWarning;
 }
 
-function DashboardCard({
-  title,
-  subtitle,
-  tone = "blue",
-  children,
-  className = "",
-}) {
-  return (
-    <section
-      className={`${styles.dashboardCard} ${
-        styles[`cardTone${tone}`] ?? ""
-      } ${className}`}
-    >
-      <div className={styles.cardHeader}>
-        <div>
-          <h2>{title}</h2>
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-      </div>
-
-      <div className={styles.cardContent}>{children}</div>
-    </section>
-  );
-}
-
 export default function ExamAnalysisPage() {
   const { examId } = useParams();
   const navigate = useNavigate();
 
   const [exam, setExam] = useState(null);
-  const [isRemovingAnalytics, setIsRemovingAnalytics] = useState(false);
+  const [isRemovingAnalytics, setIsRemovingAnalytics] =
+    useState(false);
   const [similarity, setSimilarity] = useState(null);
   const [summary, setSummary] = useState(null);
-  const [coursePerformance, setCoursePerformance] = useState(null);
+  const [coursePerformance, setCoursePerformance] =
+    useState(null);
   const [
     coursePerformanceErrorMessage,
     setCoursePerformanceErrorMessage,
   ] = useState("");
-  const [selectedVariantId, setSelectedVariantId] = useState("");
+
+  const [selectedVariantId, setSelectedVariantId] =
+    useState("");
   const [variantOptions, setVariantOptions] = useState([]);
-  const [activeSection, setActiveSection] = useState("overview");
+
+  const [activeWorkspace, setActiveWorkspace] =
+    useState("overview");
+  const [
+    selectedReportStudent,
+    setSelectedReportStudent,
+  ] = useState(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isFiltering, setIsFiltering] = useState(false);
 
   const [errorMessage, setErrorMessage] = useState("");
-  const [filterErrorMessage, setFilterErrorMessage] = useState("");
+  const [filterErrorMessage, setFilterErrorMessage] =
+    useState("");
 
   const [refreshToken, setRefreshToken] = useState(0);
+
   const analysisContentRef = useRef(null);
   const variantRequestTokenRef = useRef(0);
   const exportRequestTokenRef = useRef(0);
@@ -278,10 +256,14 @@ export default function ExamAnalysisPage() {
   currentExamIdRef.current = examId;
 
   const [isExporting, setIsExporting] = useState(false);
-  const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
+  const [isPdfPreviewOpen, setIsPdfPreviewOpen] =
+    useState(false);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
   const [pdfBlob, setPdfBlob] = useState(null);
-  const [exportErrorMessage, setExportErrorMessage] = useState("");
+  const [
+    exportErrorMessage,
+    setExportErrorMessage,
+  ] = useState("");
 
   useSetPageMeta({ hideSidebar: true });
 
@@ -297,7 +279,8 @@ export default function ExamAnalysisPage() {
 
     setSelectedVariantId("");
     setVariantOptions([]);
-    setActiveSection("overview");
+    setActiveWorkspace("overview");
+    setSelectedReportStudent(null);
 
     setIsLoading(true);
     setIsRefreshing(false);
@@ -323,76 +306,79 @@ export default function ExamAnalysisPage() {
 
   useEffect(() => {
     let ignore = false;
+
     variantRequestTokenRef.current += 1;
     setIsFiltering(false);
 
     async function loadAnalysis() {
-      try {
-        if (!exam) {
-          setIsLoading(true);
-        } else {
-          setIsRefreshing(true);
-        }
+  try {
+    if (!exam) {
+      setIsLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
 
-        setErrorMessage("");
-        setFilterErrorMessage("");
-        setCoursePerformanceErrorMessage("");
+    setErrorMessage("");
+    setFilterErrorMessage("");
+    setCoursePerformanceErrorMessage("");
 
-        const numericExamId = Number(examId);
+    const numericExamId = Number(examId);
 
-        const [examData, similarityData, summaryData] =
-          await Promise.all([
-            fetchExam(examId),
-            getExamSimilarity(numericExamId),
-            getExamSummary(numericExamId),
-          ]);
+    const [examData, similarityData, summaryData] =
+      await Promise.all([
+        fetchExam(examId),
+        getExamSimilarity(numericExamId),
+        getExamSummary(numericExamId),
+      ]);
 
-        if (ignore) {
-          return;
-        }
+    if (ignore) {
+      return;
+    }
 
-        setExam(examData);
-        setSimilarity(similarityData);
-        setSummary(summaryData);
-        setVariantOptions(summaryData.variants ?? []);
-        setSelectedVariantId("");
+    setExam(examData);
+    setSimilarity(similarityData);
+    setSummary(summaryData);
+    setVariantOptions(summaryData.variants ?? []);
+    setSelectedVariantId("");
 
-        try {
-          const coursePerformanceData =
-            await getCoursePerformance(examData.course_id, {
-              examTitle: examData.exam_title,
-            });
+    try {
+      const coursePerformanceData =
+        await getCoursePerformance(
+          examData.course_id
+        );
 
-          if (!ignore) {
-            setCoursePerformance(coursePerformanceData);
-          }
-        } catch (error) {
-          if (!ignore) {
-            setCoursePerformance(null);
-            setCoursePerformanceErrorMessage(
-              getBackendErrorMessage(
-                error,
-                "Unable to load course performance."
-              )
-            );
-          }
-        }
-      } catch (error) {
-        if (!ignore) {
-          setErrorMessage(
-            getBackendErrorMessage(
-              error,
-              "Unable to load exam analysis."
-            )
-          );
-        }
-      } finally {
-        if (!ignore) {
-          setIsLoading(false);
-          setIsRefreshing(false);
-        }
+      if (!ignore) {
+        setCoursePerformance(
+          coursePerformanceData
+        );
+      }
+    } catch (error) {
+      if (!ignore) {
+        setCoursePerformance(null);
+        setCoursePerformanceErrorMessage(
+          getBackendErrorMessage(
+            error,
+            "Unable to load course performance."
+          )
+        );
       }
     }
+  } catch (error) {
+    if (!ignore) {
+      setErrorMessage(
+        getBackendErrorMessage(
+          error,
+          "Unable to load exam analysis."
+        )
+      );
+    }
+  } finally {
+    if (!ignore) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }
+}
 
     loadAnalysis();
 
@@ -402,27 +388,29 @@ export default function ExamAnalysisPage() {
   }, [examId, refreshToken]);
 
   const variants = summary?.variants ?? [];
-  const similarityQuestions = similarity?.questions ?? [];
+  const similarityQuestions =
+    similarity?.questions ?? [];
   const questions = summary?.questions ?? [];
-  const scoreDistribution = summary?.score_distribution ?? [];
+  const scoreDistribution =
+    summary?.score_distribution ?? [];
 
-  const lowestSimilarityQuestion = useMemo(
-    () => getLowestSimilarityQuestion(similarityQuestions),
-    [similarityQuestions]
-  );
+  const questionsToReview = questions.filter(
+    (question) =>
+      Number(question.point_biserial) < 0.1 ||
+      Number(question.discrimination_index) < 0.2
+  ).length;
 
-  const hasResults = (summary?.student_count ?? 0) > 0;
+  const hasResults =
+    (summary?.student_count ?? 0) > 0;
+
   const examTitle = exam?.exam_title ?? "Exam";
 
   function handleRetry() {
-    setRefreshToken((currentToken) => currentToken + 1);
+    setRefreshToken(
+      (currentToken) => currentToken + 1
+    );
   }
 
-  // Same backend action and confirm copy as Manage Exams' "Remove Results"
-  // (handleRemoveResults in ExamListView) so the two entry points can't
-  // drift. Once removed, this exam is no longer analytics_available, so
-  // there's nothing left to show here -- send the instructor back to Exam
-  // Details rather than leaving them on a page whose data just vanished.
   async function handleRemoveAnalytics() {
     if (isRemovingAnalytics) return;
 
@@ -431,12 +419,17 @@ export default function ExamAnalysisPage() {
         "This will delete student responses, scores, upload history, and the " +
         "current analysis. You will be able to import a new results CSV afterward."
     );
+
     if (!confirmed) return;
 
     setIsRemovingAnalytics(true);
+
     try {
       await removeExamResults(examId);
-      navigate(`/exams/${examId}`);
+
+      navigate(
+        `/?course=${exam.course_id}&view=analytics`
+      );
     } catch (err) {
       setErrorMessage(
         getBackendErrorMessage(
@@ -444,6 +437,7 @@ export default function ExamAnalysisPage() {
           "Unable to remove the uploaded results. Please try again."
         )
       );
+
       setIsRemovingAnalytics(false);
     }
   }
@@ -451,7 +445,8 @@ export default function ExamAnalysisPage() {
   async function handleVariantChange(event) {
     const nextVariantId = event.target.value;
     const requestExamId = examId;
-    const requestToken = variantRequestTokenRef.current + 1;
+    const requestToken =
+      variantRequestTokenRef.current + 1;
 
     variantRequestTokenRef.current = requestToken;
 
@@ -465,7 +460,8 @@ export default function ExamAnalysisPage() {
       );
 
       const isCurrentRequest =
-        variantRequestTokenRef.current === requestToken &&
+        variantRequestTokenRef.current ===
+          requestToken &&
         currentExamIdRef.current === requestExamId;
 
       if (!isCurrentRequest) {
@@ -476,7 +472,8 @@ export default function ExamAnalysisPage() {
       setSelectedVariantId(nextVariantId);
     } catch {
       const isCurrentRequest =
-        variantRequestTokenRef.current === requestToken &&
+        variantRequestTokenRef.current ===
+          requestToken &&
         currentExamIdRef.current === requestExamId;
 
       if (!isCurrentRequest) {
@@ -488,7 +485,8 @@ export default function ExamAnalysisPage() {
       );
     } finally {
       const isCurrentRequest =
-        variantRequestTokenRef.current === requestToken &&
+        variantRequestTokenRef.current ===
+          requestToken &&
         currentExamIdRef.current === requestExamId;
 
       if (isCurrentRequest) {
@@ -497,182 +495,217 @@ export default function ExamAnalysisPage() {
     }
   }
 
-async function handleExport() {
-  if (isExporting || !hasResults) {
-    return;
-  }
+  async function handleExport() {
+    if (isExporting || !hasResults) {
+      return;
+    }
 
-  const requestExamId = examId;
-  const requestToken = exportRequestTokenRef.current + 1;
-  const originalSection = activeSection;
+    const requestExamId = examId;
+    const requestToken =
+      exportRequestTokenRef.current + 1;
+    const originalWorkspace = activeWorkspace;
 
-  exportRequestTokenRef.current = requestToken;
+    exportRequestTokenRef.current = requestToken;
 
-  const isCurrentExport = () =>
-    exportRequestTokenRef.current === requestToken &&
-    currentExamIdRef.current === requestExamId;
+    const isCurrentExport = () =>
+      exportRequestTokenRef.current ===
+        requestToken &&
+      currentExamIdRef.current === requestExamId;
 
-  setIsExporting(true);
-  setExportErrorMessage("");
+    setIsExporting(true);
+    setExportErrorMessage("");
 
-  try {
-    const pdf = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-      compress: true,
-    });
-
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 10;
-    const headerHeight = 13;
-    const availableWidth = pageWidth - margin * 2;
-    const availableHeight =
-      pageHeight - margin * 2 - headerHeight;
-
-    for (
-      let index = 0;
-      index < ANALYSIS_SECTIONS.length;
-      index += 1
-    ) {
-      if (!isCurrentExport()) {
-        return;
+    try {
+      if (activeWorkspace !== "overview") {
+        setActiveWorkspace("overview");
+        await waitForRender();
       }
-
-      const section = ANALYSIS_SECTIONS[index];
-
-      setActiveSection(section.id);
-      await waitForRender();
 
       if (!isCurrentExport()) {
         return;
       }
 
-      const sectionElement =
-        analysisContentRef.current?.querySelector(
-          `.${styles.sectionPanel}`
-        );
-
-      if (!sectionElement) {
-        throw new Error(
-          `Unable to render the ${section.label} dashboard.`
-        );
-      }
-
-      const canvas = await html2canvas(sectionElement, {
-        scale: 1.5,
-        useCORS: true,
-        backgroundColor: "#f8fafc",
-        logging: false,
-        windowWidth: sectionElement.scrollWidth,
-        windowHeight: sectionElement.scrollHeight,
+      const pdf = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+        compress: true,
       });
 
+      const pageWidth =
+        pdf.internal.pageSize.getWidth();
+      const pageHeight =
+        pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const headerHeight = 13;
+      const availableWidth =
+        pageWidth - margin * 2;
+      const availableHeight =
+        pageHeight -
+        margin * 2 -
+        headerHeight;
+
+      for (
+        let index = 0;
+        index < ANALYSIS_SECTIONS.length;
+        index += 1
+      ) {
+        if (!isCurrentExport()) {
+          return;
+        }
+
+        const section =
+          ANALYSIS_SECTIONS[index];
+
+        const sectionElement =
+          analysisContentRef.current?.querySelector(
+            `[data-analysis-section="${section.id}"]`
+          );
+
+        if (!sectionElement) {
+          throw new Error(
+            `Unable to render the ${section.label} dashboard.`
+          );
+        }
+
+        const canvas = await html2canvas(
+          sectionElement,
+          {
+            scale: 1.5,
+            useCORS: true,
+            backgroundColor: "#f8fafc",
+            logging: false,
+            windowWidth:
+              sectionElement.scrollWidth,
+            windowHeight:
+              sectionElement.scrollHeight,
+          }
+        );
+
+        if (!isCurrentExport()) {
+          return;
+        }
+
+        if (index > 0) {
+          pdf.addPage();
+        }
+
+        pdf.setFont(
+          "helvetica",
+          "bold"
+        );
+        pdf.setFontSize(15);
+        pdf.setTextColor(15, 23, 42);
+
+        pdf.text(
+          `${examTitle} Analysis - ${section.label}`,
+          margin,
+          margin + 5
+        );
+
+        pdf.setFont(
+          "helvetica",
+          "normal"
+        );
+        pdf.setFontSize(8);
+        pdf.setTextColor(100, 116, 139);
+
+        pdf.text(
+          selectedVariantId
+            ? "Filtered by selected exam variant"
+            : "All exam variants",
+          margin,
+          margin + 10
+        );
+
+        const imageData = canvas.toDataURL(
+          "image/png",
+          0.95
+        );
+
+        const imageRatio = Math.min(
+          availableWidth / canvas.width,
+          availableHeight / canvas.height
+        );
+
+        const renderedWidth =
+          canvas.width * imageRatio;
+        const renderedHeight =
+          canvas.height * imageRatio;
+
+        const imageX =
+          margin +
+          (availableWidth - renderedWidth) /
+            2;
+
+        const imageY =
+          margin + headerHeight;
+
+        pdf.addImage(
+          imageData,
+          "PNG",
+          imageX,
+          imageY,
+          renderedWidth,
+          renderedHeight,
+          undefined,
+          "FAST"
+        );
+      }
+
       if (!isCurrentExport()) {
         return;
       }
 
-      if (index > 0) {
-        pdf.addPage();
+      const nextPdfBlob =
+        pdf.output("blob");
+
+      const nextPreviewUrl =
+        URL.createObjectURL(nextPdfBlob);
+
+      if (!isCurrentExport()) {
+        URL.revokeObjectURL(
+          nextPreviewUrl
+        );
+        return;
       }
 
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(15);
-      pdf.setTextColor(15, 23, 42);
-      pdf.text(
-        `${examTitle} Analysis - ${section.label}`,
-        margin,
-        margin + 5
+      if (pdfPreviewUrl) {
+        URL.revokeObjectURL(pdfPreviewUrl);
+      }
+
+      setPdfBlob(nextPdfBlob);
+      setPdfPreviewUrl(nextPreviewUrl);
+      setIsPdfPreviewOpen(true);
+    } catch (error) {
+      if (!isCurrentExport()) {
+        return;
+      }
+
+      setExportErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to create the analysis PDF."
       );
-
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(8);
-      pdf.setTextColor(100, 116, 139);
-      pdf.text(
-        selectedVariantId
-          ? "Filtered by selected exam variant"
-          : "All exam variants",
-        margin,
-        margin + 10
-      );
-
-      const imageData = canvas.toDataURL("image/png", 0.95);
-
-      const imageRatio = Math.min(
-        availableWidth / canvas.width,
-        availableHeight / canvas.height
-      );
-
-      const renderedWidth = canvas.width * imageRatio;
-      const renderedHeight = canvas.height * imageRatio;
-      const imageX =
-        margin + (availableWidth - renderedWidth) / 2;
-      const imageY = margin + headerHeight;
-
-      pdf.addImage(
-        imageData,
-        "PNG",
-        imageX,
-        imageY,
-        renderedWidth,
-        renderedHeight,
-        undefined,
-        "FAST"
-      );
-    }
-
-    if (!isCurrentExport()) {
-      return;
-    }
-
-    setActiveSection(originalSection);
-    await waitForRender();
-
-    if (!isCurrentExport()) {
-      return;
-    }
-
-    const nextPdfBlob = pdf.output("blob");
-    const nextPreviewUrl = URL.createObjectURL(nextPdfBlob);
-
-    if (!isCurrentExport()) {
-      URL.revokeObjectURL(nextPreviewUrl);
-      return;
-    }
-
-    if (pdfPreviewUrl) {
-      URL.revokeObjectURL(pdfPreviewUrl);
-    }
-
-    setPdfBlob(nextPdfBlob);
-    setPdfPreviewUrl(nextPreviewUrl);
-    setIsPdfPreviewOpen(true);
-  } catch (error) {
-    if (!isCurrentExport()) {
-      return;
-    }
-
-    setActiveSection(originalSection);
-    setExportErrorMessage(
-      error instanceof Error
-        ? error.message
-        : "Unable to create the analysis PDF."
-    );
-  } finally {
-    if (isCurrentExport()) {
-      setIsExporting(false);
+    } finally {
+      if (isCurrentExport()) {
+        setActiveWorkspace(
+          originalWorkspace
+        );
+        setIsExporting(false);
+      }
     }
   }
-}
 
   function handleDownloadPdf() {
     if (!pdfBlob) {
       return;
     }
 
-    const downloadUrl = URL.createObjectURL(pdfBlob);
-    const downloadLink = document.createElement("a");
+    const downloadUrl =
+      URL.createObjectURL(pdfBlob);
+    const downloadLink =
+      document.createElement("a");
 
     downloadLink.href = downloadUrl;
     downloadLink.download =
@@ -692,9 +725,12 @@ async function handleExport() {
   if (isLoading) {
     return (
       <main className={styles.page}>
-        <div className={styles.loadingState} aria-live="polite">
-          <span className={styles.spinner} aria-hidden="true" />
-          <p>Loading exam analysis...</p>
+        <div className={styles.loadingState}>
+          <span
+            className={styles.spinner}
+            aria-hidden="true"
+          />
+          Loading exam analysis...
         </div>
       </main>
     );
@@ -703,188 +739,341 @@ async function handleExport() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        {exam && (
-          <Breadcrumbs
-            items={[
-              { label: 'Back to Exam Details', to: `/exams/${examId}` },
-              { label: 'Analysis' },
-            ]}
-          />
-        )}
+        <div className={styles.topNavigationRow}>
+          {exam && (
+            <Breadcrumbs
+              items={[
+                {
+                  label:
+                    "Back to Course Details",
+                  to: `/?course=${exam.course_id}`,
+                },
+                {
+                  label: "Analytics",
+                  to: `/?course=${exam.course_id}&view=analytics`,
+                },
+                {
+                  label: `${examTitle} Analysis`,
+                },
+              ]}
+            />
+          )}
 
-        <div className={styles.headerRow}>
-          <div>
-            <h1>{examTitle} Analysis</h1>
-          </div>
-
-          <div className={styles.headerActionsColumn}>
+          <div
+            className={
+              styles.headerActionsCluster
+            }
+          >
             <button
               type="button"
-              className={styles.removeAnalyticsButton}
-              onClick={handleRemoveAnalytics}
-              disabled={isRemovingAnalytics}
+              className={
+                styles.headerActionButton
+              }
+              onClick={handleExport}
+              disabled={
+                isExporting || !hasResults
+              }
             >
-              {isRemovingAnalytics ? "Removing..." : "Remove Analytics"}
+              <svg
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <path
+                  d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M4 11v5h12v-5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+
+              {isExporting
+                ? "Preparing PDF..."
+                : "Export Analysis"}
             </button>
 
             <button
               type="button"
-              className={styles.exportButton}
-              onClick={handleExport}
-              disabled={isExporting || !hasResults}
+              className={
+                styles.headerDangerButton
+              }
+              onClick={
+                handleRemoveAnalytics
+              }
+              disabled={
+                isRemovingAnalytics
+              }
             >
-              {isExporting ? "Preparing PDF..." : "Export"}
+              {isRemovingAnalytics
+                ? "Deleting..."
+                : "Delete Analysis"}
             </button>
           </div>
         </div>
       </header>
 
+      <nav
+        className={styles.workspaceTabs}
+        aria-label="Analysis workspace"
+      >
+        <button
+          type="button"
+          className={
+            activeWorkspace === "overview"
+              ? `${styles.workspaceTab} ${styles.workspaceTabActive}`
+              : styles.workspaceTab
+          }
+          aria-pressed={
+            activeWorkspace === "overview"
+          }
+          onClick={() => {
+            setSelectedReportStudent(null);
+            setActiveWorkspace("overview");
+          }}
+        >
+          Overview
+        </button>
+
+        <button
+          type="button"
+          className={
+            activeWorkspace ===
+            "student-report"
+              ? `${styles.workspaceTab} ${styles.workspaceTabActive}`
+              : styles.workspaceTab
+          }
+          aria-pressed={
+            activeWorkspace ===
+            "student-report"
+          }
+          onClick={() => {
+            setSelectedReportStudent(null);
+            setActiveWorkspace(
+              "student-report"
+            );
+          }}
+        >
+          Student Report
+        </button>
+      </nav>
+
+      {activeWorkspace ===
+        "student-report" &&
+        exam && (
+          <div
+            className={
+              styles.studentReportWorkspace
+            }
+          >
+            <StudentReportsPage
+              embedded
+              offeringId={exam.offering_id}
+              courseId={exam.course_id}
+              examId={examId}
+              selectedStudent={
+                selectedReportStudent
+              }
+              onOpenStudent={
+                setSelectedReportStudent
+              }
+              onCloseStudent={() =>
+                setSelectedReportStudent(
+                  null
+                )
+              }
+            />
+          </div>
+        )}
+
       {errorMessage && (
-        <div className={styles.error} role="alert">
+        <div
+          className={styles.error}
+          role="alert"
+        >
           <div>
-            <strong>Analysis could not be loaded</strong>
+            <strong>
+              Analysis could not be loaded
+            </strong>
             <p>{errorMessage}</p>
           </div>
 
-          <button type="button" onClick={handleRetry}>
+          <button
+            type="button"
+            onClick={handleRetry}
+          >
             Try Again
           </button>
         </div>
       )}
 
-      {!errorMessage && (
-        <>
-          <section
-            className={styles.filterBar}
-            aria-label="Analysis filters"
-          >
-            <div className={styles.filterControl}>
-              <label htmlFor="analysis-variant-filter">
-                Variant
-              </label>
+      {!errorMessage &&
+        activeWorkspace === "overview" && (
+          <>
+            <div
+              className={
+                styles.analysisTitleRow
+              }
+            >
+              <h1>{examTitle} Analysis</h1>
 
-              <select
-                id="analysis-variant-filter"
-                value={selectedVariantId}
-                onChange={handleVariantChange}
-                disabled={
-                  isFiltering || variantOptions.length === 0
+              <div
+                className={
+                  styles.variantFilter
                 }
               >
-                <option value="">All variants</option>
+                <label htmlFor="analysis-variant-filter">
+                  Variant
+                </label>
 
-                {variantOptions.map((variant) => (
-                  <option
-                    key={variant.variant_id}
-                    value={String(variant.variant_id)}
-                  >
-                    {formatVariantDisplayLabel(variant)}
+                <select
+                  id="analysis-variant-filter"
+                  value={selectedVariantId}
+                  onChange={
+                    handleVariantChange
+                  }
+                  disabled={
+                    isFiltering ||
+                    variantOptions.length === 0
+                  }
+                >
+                  <option value="">
+                    All variants
                   </option>
-                ))}
-              </select>
-            </div>
 
-            <p
-              className={styles.filterStatus}
-              aria-live="polite"
-            >
-              {isFiltering
-                ? "Updating analysis..."
-                : selectedVariantId
-                  ? "Selected variant"
-                  : "All variants"}
-            </p>
-          </section>
-
-          {filterErrorMessage && (
-            <div className={styles.error} role="alert">
-              <div>
-                <strong>Filter could not be applied</strong>
-                <p>{filterErrorMessage}</p>
+                  {variantOptions.map(
+                    (variant) => (
+                      <option
+                        key={
+                          variant.variant_id
+                        }
+                        value={String(
+                          variant.variant_id
+                        )}
+                      >
+                        {formatVariantDisplayLabel(
+                          variant
+                        )}
+                      </option>
+                    )
+                  )}
+                </select>
               </div>
             </div>
-          )}
 
-          {exportErrorMessage && (
-            <div className={styles.error} role="alert">
-              <div>
-                <strong>PDF could not be created</strong>
-                <p>{exportErrorMessage}</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setExportErrorMessage("")}
+            {filterErrorMessage && (
+              <div
+                className={styles.error}
+                role="alert"
               >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {!hasResults ? (
-            <section className={styles.empty}>
-              <div className={styles.emptyIcon} aria-hidden="true">
-                ↗
+                <div>
+                  <strong>
+                    Filter could not be
+                    applied
+                  </strong>
+                  <p>
+                    {filterErrorMessage}
+                  </p>
+                </div>
               </div>
+            )}
 
-              <div>
-                <h2>No results available yet</h2>
-                <p>
-                  Import processed exam results to generate this
-                  dashboard.
-                </p>
-              </div>
-            </section>
-          ) : (
-            <div
-              ref={analysisContentRef}
-              className={
-                isRefreshing || isFiltering
-                  ? `${styles.analysisContent} ${styles.refreshing}`
-                  : styles.analysisContent
-              }
-              aria-busy={isRefreshing || isFiltering}
-            >
-              <nav
-                className={styles.sectionNavigation}
-                aria-label="Analysis sections"
+            {exportErrorMessage && (
+              <div
+                className={styles.error}
+                role="alert"
               >
-                {ANALYSIS_SECTIONS.map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
+                <div>
+                  <strong>
+                    PDF could not be created
+                  </strong>
+                  <p>
+                    {exportErrorMessage}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExportErrorMessage(
+                      ""
+                    )
+                  }
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {!hasResults ? (
+              <section
+                className={styles.empty}
+              >
+                <div
+                  className={
+                    styles.emptyIcon
+                  }
+                  aria-hidden="true"
+                >
+                  ↗
+                </div>
+
+                <div>
+                  <h2>
+                    No results available yet
+                  </h2>
+                  <p>
+                    Import processed exam
+                    results to generate this
+                    dashboard.
+                  </p>
+                </div>
+              </section>
+            ) : (
+              <div
+                ref={analysisContentRef}
+                className={
+                  isRefreshing ||
+                  isFiltering
+                    ? `${styles.analysisContent} ${styles.refreshing}`
+                    : styles.analysisContent
+                }
+                aria-busy={
+                  isRefreshing ||
+                  isFiltering
+                }
+              >
+                {/* SUMMARY */}
+                <section
+                  className={
+                    styles.analysisOverview
+                  }
+                  data-analysis-section="overview"
+                >
+                  <div
                     className={
-                      activeSection === section.id
-                        ? `${styles.sectionTab} ${styles.sectionTabActive}`
-                        : styles.sectionTab
+                      styles.sectionHeading
                     }
-                    onClick={() => setActiveSection(section.id)}
-                    aria-pressed={activeSection === section.id}
                   >
-                    <strong>{section.label}</strong>
-                    <span>{section.description}</span>
-                  </button>
-                ))}
-              </nav>
-
-              {activeSection === "overview" && (
-                <div className={styles.sectionPanel}>
-                  <div className={styles.sectionHeading}>
                     <div>
-                      <h2>Performance Overview</h2>
                     </div>
                   </div>
 
                   <section
-                    className={styles.summaryGrid}
+                    className={
+                      styles.summaryGrid
+                    }
                     aria-label="Overall exam statistics"
                   >
                     <article
                       className={`${styles.summaryCard} ${styles.metricBlue}`}
                     >
                       <span>Students</span>
-                      <strong>{summary.student_count}</strong>
-                      <small>Processed results</small>
+                      <strong>
+                        {
+                          summary.student_count
+                        }
+                      </strong>
                     </article>
 
                     <article
@@ -892,9 +1081,10 @@ async function handleExport() {
                     >
                       <span>Average</span>
                       <strong>
-                        {formatScore(summary.average_percentage)}
+                        {formatScore(
+                          summary.average_percentage
+                        )}
                       </strong>
-                      <small>Class mean</small>
                     </article>
 
                     <article
@@ -902,19 +1092,23 @@ async function handleExport() {
                     >
                       <span>Median</span>
                       <strong>
-                        {formatScore(summary.median_percentage)}
+                        {formatScore(
+                          summary.median_percentage
+                        )}
                       </strong>
-                      <small>Middle score</small>
                     </article>
 
                     <article
                       className={`${styles.summaryCard} ${styles.metricOrange}`}
                     >
-                      <span>Score Spread</span>
+                      <span>
+                        Standard Deviation
+                      </span>
                       <strong>
-                        {formatScore(summary.standard_deviation)}
+                        {formatScore(
+                          summary.standard_deviation
+                        )}
                       </strong>
-                      <small>Standard deviation</small>
                     </article>
 
                     <article
@@ -922,9 +1116,10 @@ async function handleExport() {
                     >
                       <span>Lowest</span>
                       <strong>
-                        {formatScore(summary.min_percentage)}
+                        {formatScore(
+                          summary.min_percentage
+                        )}
                       </strong>
-                      <small>Minimum score</small>
                     </article>
 
                     <article
@@ -932,516 +1127,779 @@ async function handleExport() {
                     >
                       <span>Highest</span>
                       <strong>
-                        {formatScore(summary.max_percentage)}
+                        {formatScore(
+                          summary.max_percentage
+                        )}
                       </strong>
-                      <small>Maximum score</small>
+                    </article>
+
+                    <article
+                      className={`${styles.summaryCard} ${styles.metricReview}`}
+                    >
+                      <span>
+                        Questions to Review
+                      </span>
+                      <strong>
+                        {questionsToReview}
+                      </strong>
                     </article>
                   </section>
+                </section>
 
-                  <AnalysisInsights
-                    questions={questions}
-                    similarityQuestions={similarityQuestions}
-                  />
-
-                  <section className={styles.insightGrid}>
-                    <article
-                      className={`${styles.insightCard} ${styles.insightSimilarity}`}
+                {/* QUADRANTS */}
+                <div
+                  className={
+                    styles.analyticsQuadrantGrid
+                  }
+                >
+                  {/* SCORE DISTRIBUTION */}
+                  <section
+                    className={
+                      styles.analyticsQuadrant
+                    }
+                    data-analysis-section="scores"
+                  >
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
                     >
-                      <div
-                        className={styles.insightIcon}
-                        aria-hidden="true"
-                      >
-                        ≋
-                      </div>
-
                       <div>
-                        <span>Overall Similarity</span>
-                        <strong>
-                          {similarityQuestions.length > 0
-                            ? formatPercent(
-                                similarity?.overall_similarity_score
-                              )
-                            : "N/A"}
-                        </strong>
-                        <p>Consistency across exam variants</p>
-                      </div>
-                    </article>
-
-                    <article
-                      className={`${styles.insightCard} ${styles.insightReview}`}
-                    >
-                      <div
-                        className={styles.insightIcon}
-                        aria-hidden="true"
-                      >
-                        !
-                      </div>
-
-                      <div>
-                        <span>Question to Review</span>
-                        <strong>
-                          {lowestSimilarityQuestion
-                            ? `Q${lowestSimilarityQuestion.question_number}`
-                            : "N/A"}
-                        </strong>
-
+                        <h2>
+                          Score Distribution
+                        </h2>
                         <p>
-                          {lowestSimilarityQuestion
-                            ? `${formatPercent(
-                                lowestSimilarityQuestion.similarity_score
-                              )} cross-variant similarity`
-                            : "No comparison available"}
+                          Overall score spread
+                          across processed
+                          students
                         </p>
                       </div>
-                    </article>
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantFixed
+                      }
+                    >
+                      {scoreDistribution.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No
+                          score-distribution
+                          data is available.
+                        </p>
+                      ) : (
+                        <ScoreHistogram
+                          buckets={
+                            scoreDistribution
+                          }
+                        />
+                      )}
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantScrollable
+                      }
+                    >
+                      <div
+                        className={
+                          styles.quadrantMetricList
+                        }
+                      >
+                        <div>
+                          <span>
+                            Class Average
+                          </span>
+                          <strong>
+                            {formatScore(
+                              summary.average_percentage
+                            )}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>
+                            Median
+                          </span>
+                          <strong>
+                            {formatScore(
+                              summary.median_percentage
+                            )}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>
+                            Lowest
+                          </span>
+                          <strong>
+                            {formatScore(
+                              summary.min_percentage
+                            )}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>
+                            Highest
+                          </span>
+                          <strong>
+                            {formatScore(
+                              summary.max_percentage
+                            )}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>
+                            Standard
+                            Deviation
+                          </span>
+                          <strong>
+                            {formatScore(
+                              summary.standard_deviation
+                            )}
+                          </strong>
+                        </div>
+
+                        <div>
+                          <span>
+                            Students
+                          </span>
+                          <strong>
+                            {
+                              summary.student_count
+                            }
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
                   </section>
 
-                  <DashboardCard
-                    title="Course Performance Trend"
-                    subtitle="Compare this exam across course offerings and years"
-                    tone="Blue"
+                  {/* QUESTION ANALYSIS */}
+                  <section
+                    className={
+                      styles.analyticsQuadrant
+                    }
+                    data-analysis-section="questions"
                   >
-                    {coursePerformanceErrorMessage ? (
-                      <p className={styles.sectionEmpty}>
-                        {coursePerformanceErrorMessage}
-                      </p>
-                    ) : (
-                      <CoursePerformanceTrend
-                        exams={coursePerformance?.exams ?? []}
-                      />
-                    )}
-                  </DashboardCard>
-                </div>
-              )}
-
-              {activeSection === "scores" && (
-                <div className={styles.sectionPanel}>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <h2>Score Distribution</h2>
-                    </div>
-                  </div>
-
-                  <DashboardCard
-                    title="Student Score Ranges"
-                    subtitle="Number of students in each percentage range"
-                    tone="Blue"
-                  >
-                    {scoreDistribution.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No score-distribution data is available.
-                      </p>
-                    ) : (
-                      <ScoreHistogram buckets={scoreDistribution} />
-                    )}
-                  </DashboardCard>
-
-                  <section className={styles.compactMetricGrid}>
-                    <article className={styles.compactMetric}>
-                      <span>Class Average</span>
-                      <strong>
-                        {formatScore(summary.average_percentage)}
-                      </strong>
-                    </article>
-
-                    <article className={styles.compactMetric}>
-                      <span>Middle Score</span>
-                      <strong>
-                        {formatScore(summary.median_percentage)}
-                      </strong>
-                    </article>
-
-                    <article className={styles.compactMetric}>
-                      <span>Score Range</span>
-                      <strong>
-                        {formatScore(summary.min_percentage)}
-                        {" – "}
-                        {formatScore(summary.max_percentage)}
-                      </strong>
-                    </article>
-
-                    <article className={styles.compactMetric}>
-                      <span>Score Spread</span>
-                      <strong>
-                        {formatScore(summary.standard_deviation)}
-                      </strong>
-                    </article>
-                  </section>
-                </div>
-              )}
-
-              {activeSection === "questions" && (
-                <div className={styles.sectionPanel}>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <h2>Question Analysis</h2>
-                    </div>
-                  </div>
-
-                  <DashboardCard
-                    title="Difficulty and Discrimination"
-                    subtitle="Each point represents one exam question"
-                    tone="Teal"
-                  >
-                    {questions.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No question-level responses were found.
-                      </p>
-                    ) : (
-                      <DifficultyDiscriminationScatter
-                        questions={questions}
-                      />
-                    )}
-                  </DashboardCard>
-
-                  <DashboardCard
-                    title="Item Statistics"
-                    subtitle="Detailed question-level performance"
-                    tone="Purple"
-                  >
-                    {questions.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No question-level responses were found.
-                      </p>
-                    ) : (
-                      <div className={styles.tableWrapper}>
-                        <table className={styles.table}>
-                          <thead>
-                            <tr>
-                              <th>Question</th>
-                              <th>Difficulty</th>
-                              <th>Point Biserial</th>
-                              <th>Discrimination</th>
-                              <th>Fully Correct</th>
-                              <th>Responses</th>
-                              <th>Feedback</th>
-                            </tr>
-                          </thead>
-
-                          <tbody>
-                            {questions.map((question) => {
-                              const feedbackSummary =
-                                describeQuestionFeedback(question);
-                              return (
-                              <tr
-                                key={
-                                  question.exam_question_id ??
-                                  question.question_number
-                                }
-                              >
-                                <td>
-                                  <strong>
-                                    Q{question.question_number}
-                                  </strong>
-                                </td>
-
-                                <td>
-                                  <div
-                                    className={styles.statisticCell}
-                                  >
-                                    <strong>
-                                      {formatPercent(
-                                        question.difficulty
-                                      )}
-                                    </strong>
-
-                                    <span
-                                      className={`${styles.statusBadge} ${getDifficultyClass(
-                                        question.difficulty
-                                      )}`}
-                                    >
-                                      {getDifficultyLabel(
-                                        question.difficulty
-                                      )}
-                                    </span>
-                                  </div>
-                                </td>
-
-                                <td>
-                                  <div
-                                    className={styles.statisticCell}
-                                  >
-                                    <strong>
-                                      {formatStatistic(
-                                        question.point_biserial
-                                      )}
-                                    </strong>
-
-                                    <span
-                                      className={`${styles.statusBadge} ${getPointBiserialClass(
-                                        question.point_biserial
-                                      )}`}
-                                    >
-                                      {getPointBiserialLabel(
-                                        question.point_biserial
-                                      )}
-                                    </span>
-                                  </div>
-                                </td>
-
-                                <td>
-                                  <div
-                                    className={styles.statisticCell}
-                                  >
-                                    <strong>
-                                      {formatStatistic(
-                                        question.discrimination_index
-                                      )}
-                                    </strong>
-
-                                    <span
-                                      className={`${styles.statusBadge} ${getDiscriminationClass(
-                                        question.discrimination_index
-                                      )}`}
-                                    >
-                                      {getDiscriminationLabel(
-                                        question.discrimination_index
-                                      )}
-                                    </span>
-                                  </div>
-                                </td>
-
-                                <td>{question.correct_count}</td>
-                                <td>{question.response_count}</td>
-                                <td>
-                                  {feedbackSummary ? (
-                                    <Tooltip content={feedbackSummary}>
-                                      <span
-                                        className={styles.feedbackBadge}
-                                        aria-label="Has feedback"
-                                      >
-                                        💬
-                                      </span>
-                                    </Tooltip>
-                                  ) : (
-                                    "—"
-                                  )}
-                                </td>
-                              </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
+                    >
+                      <div>
+                        <h2>
+                          Question Analysis
+                        </h2>
+                        <p>
+                          Difficulty,
+                          discrimination, and
+                          item-level
+                          performance
+                        </p>
                       </div>
-                    )}
-                  </DashboardCard>
-                </div>
-              )}
-
-              {activeSection === "variants" && (
-                <div className={styles.sectionPanel}>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <h2>Variant Performance</h2>
                     </div>
-                  </div>
 
-                  <DashboardCard
-                    title="Average Score by Variant"
-                    subtitle="Compare overall performance between versions"
-                    tone="Purple"
-                  >
-                    {variants.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No variant performance data is available.
-                      </p>
-                    ) : (
-                      <VariantPerformanceChart variants={variants} />
-                    )}
-                  </DashboardCard>
+                    <div
+                      className={
+                        styles.quadrantFixed
+                      }
+                    >
+                      {questions.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No question-level
+                          responses were found.
+                        </p>
+                      ) : (
+                        <DifficultyDiscriminationScatter
+                          questions={
+                            questions
+                          }
+                        />
+                      )}
+                    </div>
 
-                  <DashboardCard
-                    title="Variant Statistics"
-                    subtitle="Exact performance values for each version"
-                    tone="Blue"
-                  >
-                    {variants.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No variant performance data is available.
-                      </p>
-                    ) : (
-                      <div className={styles.tableWrapper}>
-                        <table className={styles.table}>
+                    <div
+                      className={
+                        styles.quadrantScrollable
+                      }
+                    >
+                      {questions.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No question-level
+                          responses were found.
+                        </p>
+                      ) : (
+                        <table
+                          className={
+                            styles.quadrantTable
+                          }
+                        >
                           <thead>
                             <tr>
-                              <th>Variant</th>
-                              <th>Students</th>
-                              <th>Average</th>
-                              <th>Median</th>
-                              <th>Std. Dev.</th>
-                              <th>Range</th>
+                              <th>
+                                Question
+                              </th>
+                              <th>
+                                Difficulty
+                              </th>
+                              <th>
+                                Point Biserial
+                              </th>
+                              <th>
+                                Discrimination
+                              </th>
+                              <th>
+                                Fully Correct
+                              </th>
+                              <th>
+                                Responses
+                              </th>
+                              <th>
+                                Feedback
+                              </th>
                             </tr>
                           </thead>
 
                           <tbody>
-                            {variants.map((variant) => (
-                              <tr key={variant.variant_id}>
-                                <td>
-                                  <strong>
-                                    {formatVariantDisplayLabel(
-                                      variant
-                                    )}
-                                  </strong>
-                                </td>
+                            {questions.map(
+                              (
+                                question
+                              ) => {
+                                const feedbackSummary =
+                                  describeQuestionFeedback(
+                                    question
+                                  );
 
-                                <td>{variant.student_count}</td>
-
-                                <td>
-                                  {formatScore(
-                                    variant.average_percentage
-                                  )}
-                                </td>
-
-                                <td>
-                                  {formatScore(
-                                    variant.median_percentage
-                                  )}
-                                </td>
-
-                                <td>
-                                  {formatScore(
-                                    variant.standard_deviation
-                                  )}
-                                </td>
-
-                                <td>
-                                  {formatScore(
-                                    variant.min_percentage
-                                  )}
-                                  {" – "}
-                                  {formatScore(
-                                    variant.max_percentage
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </DashboardCard>
-                </div>
-              )}
-
-              {activeSection === "similarity" && (
-                <div className={styles.sectionPanel}>
-                  <div className={styles.sectionHeading}>
-                    <div>
-                      <h2>Question Similarity</h2>
-                    </div>
-                  </div>
-
-                  <DashboardCard
-                    title="Similarity Overview"
-                    subtitle="Lower values may indicate a variant-specific issue"
-                    tone="Orange"
-                  >
-                    {similarityQuestions.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No cross-variant similarity data is available.
-                      </p>
-                    ) : (
-                      <SimilarityOverview
-                        questions={similarityQuestions}
-                      />
-                    )}
-                  </DashboardCard>
-
-                  <DashboardCard
-                    title="Question Details"
-                    subtitle="Awarded credit across each exam variant"
-                    tone="Orange"
-                  >
-                    {similarityQuestions.length === 0 ? (
-                      <p className={styles.sectionEmpty}>
-                        No cross-variant similarity data is available.
-                      </p>
-                    ) : (
-                      <div className={styles.tableWrapper}>
-                        <table className={styles.table}>
-                          <thead>
-                            <tr>
-                              <th>Question</th>
-                              <th>Similarity</th>
-                              <th>Variant Performance</th>
-                            </tr>
-                          </thead>
-
-                          <tbody>
-                            {similarityQuestions.map((question) => (
-                              <tr
-                                key={
-                                  question.exam_question_id ??
-                                  question.question_number
-                                }
-                              >
-                                <td>
-                                  <strong>
-                                    Q{question.question_number}
-                                  </strong>
-                                </td>
-
-                                <td>
-                                  <span
-                                    className={
-                                      Number(
-                                        question.similarity_score
-                                      ) >= 0.8
-                                        ? `${styles.similarityValue} ${styles.similarityHigh}`
-                                        : `${styles.similarityValue} ${styles.similarityLow}`
+                                return (
+                                  <tr
+                                    key={
+                                      question.exam_question_id ??
+                                      question.question_number
                                     }
                                   >
-                                    {formatPercent(
-                                      question.similarity_score
-                                    )}
-                                  </span>
-                                </td>
+                                    <td>
+                                      <strong>
+                                        Q
+                                        {
+                                          question.question_number
+                                        }
+                                      </strong>
+                                    </td>
 
-                                <td>
-                                  <div
-                                    className={styles.variantList}
-                                  >
-                                    {(
-                                      question.variant_stats ?? []
-                                    ).map((variant) => (
-                                      <span
-                                        key={variant.variant_id}
+                                    <td>
+                                      <div
+                                        className={
+                                          styles.statisticCell
+                                        }
                                       >
                                         <strong>
-                                          {formatVariantDisplayLabel(
-                                            variant
+                                          {formatPercent(
+                                            question.difficulty
                                           )}
                                         </strong>
 
-                                        <span>
-                                          {formatPercent(
-                                            variant.correct_rate
-                                          )}{" "}
-                                          awarded credit
+                                        <span
+                                          className={`${styles.statusBadge} ${getDifficultyClass(
+                                            question.difficulty
+                                          )}`}
+                                        >
+                                          {getDifficultyLabel(
+                                            question.difficulty
+                                          )}
                                         </span>
+                                      </div>
+                                    </td>
 
-                                        <small>
-                                          {variant.correct_count}/
-                                          {variant.response_count} fully
-                                          correct
-                                        </small>
-                                      </span>
-                                    ))}
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
+                                    <td>
+                                      <div
+                                        className={
+                                          styles.statisticCell
+                                        }
+                                      >
+                                        <strong>
+                                          {formatStatistic(
+                                            question.point_biserial
+                                          )}
+                                        </strong>
+
+                                        <span
+                                          className={`${styles.statusBadge} ${getPointBiserialClass(
+                                            question.point_biserial
+                                          )}`}
+                                        >
+                                          {getPointBiserialLabel(
+                                            question.point_biserial
+                                          )}
+                                        </span>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      <div
+                                        className={
+                                          styles.statisticCell
+                                        }
+                                      >
+                                        <strong>
+                                          {formatStatistic(
+                                            question.discrimination_index
+                                          )}
+                                        </strong>
+
+                                        <span
+                                          className={`${styles.statusBadge} ${getDiscriminationClass(
+                                            question.discrimination_index
+                                          )}`}
+                                        >
+                                          {getDiscriminationLabel(
+                                            question.discrimination_index
+                                          )}
+                                        </span>
+                                      </div>
+                                    </td>
+
+                                    <td>
+                                      {
+                                        question.correct_count
+                                      }
+                                    </td>
+
+                                    <td>
+                                      {
+                                        question.response_count
+                                      }
+                                    </td>
+
+                                    <td>
+                                      {feedbackSummary ? (
+                                        <Tooltip
+                                          content={
+                                            feedbackSummary
+                                          }
+                                        >
+                                          <span
+                                            className={
+                                              styles.feedbackBadge
+                                            }
+                                            aria-label="Has feedback"
+                                          >
+                                            💬
+                                          </span>
+                                        </Tooltip>
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              }
+                            )}
                           </tbody>
                         </table>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* VARIANT PERFORMANCE */}
+                  <section
+                    className={
+                      styles.analyticsQuadrant
+                    }
+                    data-analysis-section="variants"
+                  >
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
+                    >
+                      <div>
+                        <h2>
+                          Variant Performance
+                        </h2>
+                        <p>
+                          Compare performance
+                          across generated exam
+                          versions
+                        </p>
                       </div>
-                    )}
-                  </DashboardCard>
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantFixed
+                      }
+                    >
+                      {variants.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No variant
+                          performance data is
+                          available.
+                        </p>
+                      ) : (
+                        <VariantPerformanceChart
+                          variants={variants}
+                        />
+                      )}
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantScrollable
+                      }
+                    >
+                      {variants.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No variant
+                          performance data is
+                          available.
+                        </p>
+                      ) : (
+                        <table
+                          className={
+                            styles.quadrantTable
+                          }
+                        >
+                          <thead>
+                            <tr>
+                              <th>
+                                Variant
+                              </th>
+                              <th>
+                                Students
+                              </th>
+                              <th>
+                                Average
+                              </th>
+                              <th>
+                                Median
+                              </th>
+                              <th>
+                                Std. Dev.
+                              </th>
+                              <th>
+                                Range
+                              </th>
+                            </tr>
+                          </thead>
+
+                          <tbody>
+                            {variants.map(
+                              (variant) => (
+                                <tr
+                                  key={
+                                    variant.variant_id
+                                  }
+                                >
+                                  <td>
+                                    <strong>
+                                      {formatVariantDisplayLabel(
+                                        variant
+                                      )}
+                                    </strong>
+                                  </td>
+
+                                  <td>
+                                    {
+                                      variant.student_count
+                                    }
+                                  </td>
+
+                                  <td>
+                                    {formatScore(
+                                      variant.average_percentage
+                                    )}
+                                  </td>
+
+                                  <td>
+                                    {formatScore(
+                                      variant.median_percentage
+                                    )}
+                                  </td>
+
+                                  <td>
+                                    {formatScore(
+                                      variant.standard_deviation
+                                    )}
+                                  </td>
+
+                                  <td>
+                                    {formatScore(
+                                      variant.min_percentage
+                                    )}
+                                    {" – "}
+                                    {formatScore(
+                                      variant.max_percentage
+                                    )}
+                                  </td>
+                                </tr>
+                              )
+                            )}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* QUESTION SIMILARITY */}
+                  <section
+                    className={
+                      styles.analyticsQuadrant
+                    }
+                    data-analysis-section="similarity"
+                  >
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
+                    >
+                      <div>
+                        <h2>
+                          Question Similarity
+                        </h2>
+                        <p>
+                          Cross-variant
+                          consistency by
+                          question
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantFixed
+                      }
+                    >
+                      {similarityQuestions.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No cross-variant
+                          similarity data is
+                          available.
+                        </p>
+                      ) : (
+                        <SimilarityOverview
+                          questions={
+                            similarityQuestions
+                          }
+                        />
+                      )}
+                    </div>
+
+                    <div
+                      className={
+                        styles.quadrantScrollable
+                      }
+                    >
+                      {similarityQuestions.length ===
+                      0 ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          No cross-variant
+                          similarity data is
+                          available.
+                        </p>
+                      ) : (
+                        <table
+                          className={
+                            styles.quadrantTable
+                          }
+                        >
+                          <thead>
+                            <tr>
+                              <th>
+                                Question
+                              </th>
+                              <th>
+                                Similarity
+                              </th>
+                              <th>
+                                Variant
+                                Performance
+                              </th>
+                            </tr>
+                          </thead>
+
+                          <tbody>
+                            {similarityQuestions.map(
+                              (
+                                question
+                              ) => (
+                                <tr
+                                  key={
+                                    question.exam_question_id ??
+                                    question.question_number
+                                  }
+                                >
+                                  <td>
+                                    <strong>
+                                      Q
+                                      {
+                                        question.question_number
+                                      }
+                                    </strong>
+                                  </td>
+
+                                  <td>
+                                    <span
+                                      className={
+                                        Number(
+                                          question.similarity_score
+                                        ) >=
+                                        0.8
+                                          ? `${styles.similarityValue} ${styles.similarityHigh}`
+                                          : `${styles.similarityValue} ${styles.similarityLow}`
+                                      }
+                                    >
+                                      {formatPercent(
+                                        question.similarity_score
+                                      )}
+                                    </span>
+                                  </td>
+
+                                  <td>
+                                    <div
+                                      className={
+                                        styles.variantList
+                                      }
+                                    >
+                                      {(
+                                        question.variant_stats ??
+                                        []
+                                      ).map(
+                                        (
+                                          variant
+                                        ) => (
+                                          <span
+                                            key={
+                                              variant.variant_id
+                                            }
+                                          >
+                                            <strong>
+                                              {formatVariantDisplayLabel(
+                                                variant
+                                              )}
+                                            </strong>
+
+                                            <span>
+                                              {formatPercent(
+                                                variant.correct_rate
+                                              )}{" "}
+                                              awarded
+                                              credit
+                                            </span>
+
+                                            <small>
+                                              {
+                                                variant.correct_count
+                                              }
+                                              /
+                                              {
+                                                variant.response_count
+                                              }{" "}
+                                              fully
+                                              correct
+                                            </small>
+                                          </span>
+                                        )
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              )
+                            )}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* COURSE PERFORMANCE TREND */}
+                  <section
+                    className={`${styles.analyticsQuadrant} ${styles.analyticsQuadrantWide}`}
+                    data-analysis-section="course-performance"
+                  >
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
+                    >
+                      <div>
+                        <h2>
+                          Course Performance
+                          Trend
+                        </h2>
+                        <p>
+                          Compare this exam
+                          across course
+                          offerings and years
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className={
+                        styles.courseTrendContent
+                      }
+                    >
+                      {coursePerformanceErrorMessage ? (
+                        <p
+                          className={
+                            styles.sectionEmpty
+                          }
+                        >
+                          {
+                            coursePerformanceErrorMessage
+                          }
+                        </p>
+                      ) : (
+                        <CoursePerformanceTrend
+                          exams={
+                            coursePerformance?.exams ??
+                            []
+                          }
+                        />
+                      )}
+                    </div>
+                  </section>
                 </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
+              </div>
+            )}
+          </>
+        )}
 
       {isExporting && (
         <div
@@ -1449,10 +1907,21 @@ async function handleExport() {
           role="status"
           aria-live="polite"
         >
-          <div className={styles.exportProgress}>
-            <span className={styles.spinner} aria-hidden="true" />
-            <strong>Preparing all five dashboards...</strong>
-            <p>This may take a few seconds.</p>
+          <div
+            className={
+              styles.exportProgress
+            }
+          >
+            <span
+              className={styles.spinner}
+              aria-hidden="true"
+            />
+            <strong>
+              Preparing analysis export...
+            </strong>
+            <p>
+              This may take a few seconds.
+            </p>
           </div>
         </div>
       )}
@@ -1466,15 +1935,21 @@ async function handleExport() {
           <>
             <button
               type="button"
-              className={styles.secondaryButton}
-              onClick={handleClosePdfPreview}
+              className={
+                styles.secondaryButton
+              }
+              onClick={
+                handleClosePdfPreview
+              }
             >
               Close
             </button>
 
             <button
               type="button"
-              className={styles.downloadButton}
+              className={
+                styles.downloadButton
+              }
               onClick={handleDownloadPdf}
             >
               Download
@@ -1482,12 +1957,23 @@ async function handleExport() {
           </>
         }
       >
-        <div className={styles.pdfModalContent}>
-          <p className={styles.pdfPreviewDescription}>
-            Review all five dashboards before downloading.
+        <div
+          className={
+            styles.pdfModalContent
+          }
+        >
+          <p
+            className={
+              styles.pdfPreviewDescription
+            }
+          >
+            Review the complete analysis
+            before downloading.
           </p>
 
-          <div className={styles.pdfPreview}>
+          <div
+            className={styles.pdfPreview}
+          >
             <iframe
               src={pdfPreviewUrl}
               title={`${examTitle} analysis PDF preview`}

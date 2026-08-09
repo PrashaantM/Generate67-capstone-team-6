@@ -103,44 +103,47 @@ vi.mock("../components/Layout", () => ({
   useSetPageMeta: vi.fn(),
 }));
 
-vi.mock("../components/analysis/AnalysisCharts", () => ({
-  AnalysisInsights: ({
-    questions,
-    similarityQuestions,
-  }) => (
-    <div data-testid="analysis-insights">
-      Insights: {questions.length} questions,{" "}
-      {similarityQuestions.length} similarity questions
-    </div>
-  ),
+vi.mock(
+  "../components/analysis/AnalysisCharts",
+  () => ({
+    CoursePerformanceTrend: ({ exams }) => (
+      <div data-testid="course-performance-trend">
+        Course performance exams: {exams.length}
+      </div>
+    ),
 
-  CoursePerformanceTrend: ({ exams }) => (
-    <div data-testid="course-performance-trend">
-      Course performance exams: {exams.length}
-    </div>
-  ),
+    DifficultyDiscriminationScatter: ({
+      questions,
+    }) => (
+      <div data-testid="difficulty-discrimination-scatter">
+        Scatter questions: {questions.length}
+      </div>
+    ),
 
-  DifficultyDiscriminationScatter: ({ questions }) => (
-    <div data-testid="difficulty-discrimination-scatter">
-      Scatter questions: {questions.length}
-    </div>
-  ),
+    ScoreHistogram: ({ buckets }) => (
+      <div data-testid="score-histogram">
+        Histogram buckets: {buckets.length}
+      </div>
+    ),
 
-  ScoreHistogram: ({ buckets }) => (
-    <div data-testid="score-histogram">
-      Histogram buckets: {buckets.length}
-    </div>
-  ),
+    SimilarityOverview: ({ questions }) => (
+      <div data-testid="similarity-overview">
+        Similarity questions: {questions.length}
+      </div>
+    ),
 
-  SimilarityOverview: ({ questions }) => (
-    <div data-testid="similarity-overview">
-      Similarity questions: {questions.length}
-    </div>
-  ),
+    VariantPerformanceChart: ({ variants }) => (
+      <div data-testid="variant-performance-chart">
+        Variant results: {variants.length}
+      </div>
+    ),
+  })
+);
 
-  VariantPerformanceChart: ({ variants }) => (
-    <div data-testid="variant-performance-chart">
-      Variant results: {variants.length}
+vi.mock("../pages/StudentReportsPage", () => ({
+  default: () => (
+    <div data-testid="student-reports-page">
+      Student Reports
     </div>
   ),
 }));
@@ -347,16 +350,22 @@ function AnalysisNavigationControls() {
   return (
     <button
       type="button"
-      onClick={() => navigate("/exams/99/analysis")}
+      onClick={() =>
+        navigate("/exams/99/analysis")
+      }
     >
       Open second exam
     </button>
   );
 }
 
-function renderPage(initialEntry = "/exams/42/analysis") {
+function renderPage(
+  initialEntry = "/exams/42/analysis"
+) {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <MemoryRouter
+      initialEntries={[initialEntry]}
+    >
       <AnalysisNavigationControls />
 
       <Routes>
@@ -368,6 +377,11 @@ function renderPage(initialEntry = "/exams/42/analysis") {
         <Route
           path="/exams/:examId"
           element={<div>Exam Details Page</div>}
+        />
+
+        <Route
+          path="/"
+          element={<div>Course Analytics Page</div>}
         />
 
         <Route
@@ -391,9 +405,18 @@ function mockSuccessfulAnalysis({
   coursePerformance = coursePerformanceFixture,
 } = {}) {
   fetchExam.mockResolvedValue(exam);
-  getExamSimilarity.mockResolvedValue(similarity);
-  getExamSummary.mockResolvedValue(summary);
-  getCoursePerformance.mockResolvedValue(coursePerformance);
+
+  getExamSimilarity.mockResolvedValue(
+    similarity
+  );
+
+  getExamSummary.mockResolvedValue(
+    summary
+  );
+
+  getCoursePerformance.mockResolvedValue(
+    coursePerformance
+  );
 }
 
 async function waitForAnalysisToLoad() {
@@ -402,25 +425,25 @@ async function waitForAnalysisToLoad() {
   });
 }
 
-function selectAnalysisSection(name) {
-  fireEvent.click(
-    screen.getByRole("button", {
-      name,
-    })
-  );
-}
+Object.defineProperty(
+  URL,
+  "createObjectURL",
+  {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => "about:blank"),
+  }
+);
 
-Object.defineProperty(URL, "createObjectURL", {
-  configurable: true,
-  writable: true,
-  value: vi.fn(() => "about:blank"),
-});
-
-Object.defineProperty(URL, "revokeObjectURL", {
-  configurable: true,
-  writable: true,
-  value: vi.fn(),
-});
+Object.defineProperty(
+  URL,
+  "revokeObjectURL",
+  {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  }
+);
 
 describe("ExamAnalysisPage", () => {
   beforeEach(() => {
@@ -432,15 +455,20 @@ describe("ExamAnalysisPage", () => {
     removeExamResults.mockReset();
 
     getBackendErrorMessage.mockImplementation(
-      (_error, fallbackMessage) => fallbackMessage
+      (_error, fallbackMessage) =>
+        fallbackMessage
     );
   });
 
   it("shows a loading state while the analysis requests are pending", () => {
-    fetchExam.mockReturnValue(new Promise(() => {}));
+    fetchExam.mockReturnValue(
+      new Promise(() => {})
+    );
+
     getExamSimilarity.mockReturnValue(
       new Promise(() => {})
     );
+
     getExamSummary.mockReturnValue(
       new Promise(() => {})
     );
@@ -448,7 +476,9 @@ describe("ExamAnalysisPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Loading exam analysis...")
+      screen.getByText(
+        "Loading exam analysis..."
+      )
     ).toBeInTheDocument();
   });
 
@@ -459,94 +489,160 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    expect(fetchExam).toHaveBeenCalledWith("42");
-    expect(getExamSimilarity).toHaveBeenCalledWith(42);
-    expect(getExamSummary).toHaveBeenCalledWith(42);
+    expect(fetchExam).toHaveBeenCalledWith(
+      "42"
+    );
+
+    expect(
+      getExamSimilarity
+    ).toHaveBeenCalledWith(42);
+
+    expect(
+      getExamSummary
+    ).toHaveBeenCalledWith(42);
 
     await waitFor(() => {
-      expect(getCoursePerformance).toHaveBeenCalledWith(
-        7,
-        {
-          examTitle: "Midterm Exam",
-        }
-      );
+      expect(
+        getCoursePerformance
+      ).toHaveBeenCalledWith(7);
     });
   });
 
-  it("renders the exam header and breadcrumb links", async () => {
+  it("renders the exam header and course analytics breadcrumb links", async () => {
     mockSuccessfulAnalysis();
 
     renderPage();
 
     await waitForAnalysisToLoad();
 
-    const breadcrumb = screen.getByRole("navigation", {
-      name: "Breadcrumb",
-    });
+    const breadcrumb =
+      screen.getByRole(
+        "navigation",
+        {
+          name: "Breadcrumb",
+        }
+      );
 
-    const backLink = within(breadcrumb).getByRole("link", {
-      name: "Back to Exam Details",
-    });
-    expect(backLink).toBeInTheDocument();
-    expect(backLink).toHaveAttribute("href", "/exams/42");
-
-    expect(
-      within(breadcrumb).queryByRole("link", { name: "Courses" })
-    ).not.toBeInTheDocument();
-    expect(
-      within(breadcrumb).queryByRole("link", {
-        name: "Fall 2026 · Section 001",
-      })
-    ).not.toBeInTheDocument();
+    const courseDetailsLink =
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Back to Course Details",
+        }
+      );
 
     expect(
-      within(breadcrumb).getByText("Analysis")
-    ).toHaveAttribute("aria-current", "page");
+      courseDetailsLink
+    ).toBeInTheDocument();
 
     expect(
-      within(breadcrumb).queryByRole("link", {
-        name: "Midterm Exam",
+      courseDetailsLink
+    ).toHaveAttribute(
+      "href",
+      "/?course=7"
+    );
+
+    const analyticsLink =
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Analytics",
+        }
+      );
+
+    expect(
+      analyticsLink
+    ).toBeInTheDocument();
+
+    expect(
+      analyticsLink
+    ).toHaveAttribute(
+      "href",
+      "/?course=7&view=analytics"
+    );
+
+    expect(
+      within(breadcrumb).getByText(
+        "Midterm Exam Analysis"
+      )
+    ).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    expect(
+      within(
+        breadcrumb
+      ).queryByRole("link", {
+        name: "Back to Exam Details",
       })
     ).not.toBeInTheDocument();
   });
 
-  it("removes analytics after confirmation and returns to Exam Details", async () => {
+  it("removes analytics after confirmation and returns to course Analytics", async () => {
     mockSuccessfulAnalysis();
-    removeExamResults.mockResolvedValue({ message: "Removed." });
-    vi.stubGlobal("confirm", vi.fn(() => true));
+
+    removeExamResults.mockResolvedValue({
+      message: "Removed.",
+    });
+
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true)
+    );
 
     renderPage();
+
     await waitForAnalysisToLoad();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove Analytics" })
+      screen.getByRole("button", {
+        name: "Delete Analysis",
+      })
     );
 
-    expect(window.confirm).toHaveBeenCalledWith(
+    expect(
+      window.confirm
+    ).toHaveBeenCalledWith(
       'Remove all uploaded results for "Midterm Exam"?\n\n' +
         "This will delete student responses, scores, upload history, and the " +
         "current analysis. You will be able to import a new results CSV afterward."
     );
+
     await waitFor(() => {
-      expect(removeExamResults).toHaveBeenCalledWith("42");
+      expect(
+        removeExamResults
+      ).toHaveBeenCalledWith("42");
     });
+
     expect(
-      await screen.findByText("Exam Details Page")
+      await screen.findByText(
+        "Course Analytics Page"
+      )
     ).toBeInTheDocument();
   });
 
   it("does not remove analytics when confirmation is declined", async () => {
     mockSuccessfulAnalysis();
-    vi.stubGlobal("confirm", vi.fn(() => false));
+
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => false)
+    );
 
     renderPage();
+
     await waitForAnalysisToLoad();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove Analytics" })
+      screen.getByRole("button", {
+        name: "Delete Analysis",
+      })
     );
 
-    expect(removeExamResults).not.toHaveBeenCalled();
+    expect(
+      removeExamResults
+    ).not.toHaveBeenCalled();
   });
 
   it("renders the overall exam summary statistics", async () => {
@@ -556,40 +652,101 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const summarySection = screen.getByRole("region", {
-      name: "Overall exam statistics",
-    });
+    const summarySection =
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      });
 
     expect(
-      within(summarySection).getByText("Students")
+      within(
+        summarySection
+      ).getByText("Students")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("20")
+      within(
+        summarySection
+      ).getByText("20")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("75.3%")
+      within(
+        summarySection
+      ).getByText("Average")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("77.5%")
+      within(
+        summarySection
+      ).getByText("75.3%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("8.4%")
+      within(
+        summarySection
+      ).getByText("Median")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("50.0%")
+      within(
+        summarySection
+      ).getByText("77.5%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("95.0%")
+      within(
+        summarySection
+      ).getByText(
+        "Standard Deviation"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("8.4%")
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("Lowest")
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("50.0%")
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("Highest")
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("95.0%")
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText(
+        "Questions to Review"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(
+        summarySection
+      ).getByText("1")
     ).toBeInTheDocument();
   });
 
-  it("renders the dashboard charts and automatic insights", async () => {
+  it("renders all analysis quadrants", async () => {
     mockSuccessfulAnalysis();
 
     renderPage();
@@ -597,50 +754,60 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     expect(
-      screen.getByTestId("analysis-insights")
+      screen.getByRole("heading", {
+        name: "Score Distribution",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByTestId(
+        "score-histogram"
+      )
     ).toHaveTextContent(
-      "Insights: 3 questions, 2 similarity questions"
-    );
-
-    selectAnalysisSection(
-      /Scores Score distribution/i
+      "Histogram buckets: 6"
     );
 
     expect(
-      screen.getByTestId("score-histogram")
-    ).toHaveTextContent("Histogram buckets: 6");
-
-    selectAnalysisSection(
-      /Variants Variant performance/i
-    );
-
-    expect(
-      screen.getByTestId("variant-performance-chart")
-    ).toHaveTextContent("Variant results: 2");
-
-    selectAnalysisSection(
-      /Questions Item quality/i
-    );
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      })
+    ).toBeInTheDocument();
 
     expect(
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
-
-    expect(
-      screen.getByRole("heading", {
-        name: "Difficulty and Discrimination",
-      })
-    ).toBeInTheDocument();
-
-    selectAnalysisSection(
-      /Similarity Cross-variant consistency/i
+    ).toHaveTextContent(
+      "Scatter questions: 3"
     );
 
     expect(
-      screen.getByTestId("similarity-overview")
-    ).toHaveTextContent("Similarity questions: 2");
+      screen.getByRole("heading", {
+        name: "Variant Performance",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByTestId(
+        "variant-performance-chart"
+      )
+    ).toHaveTextContent(
+      "Variant results: 2"
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Question Similarity",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByTestId(
+        "similarity-overview"
+      )
+    ).toHaveTextContent(
+      "Similarity questions: 2"
+    );
   });
 
   it("renders the course performance trend", async () => {
@@ -658,17 +825,22 @@ describe("ExamAnalysisPage", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByTestId("course-performance-trend")
-      ).toHaveTextContent("Course performance exams: 2");
+        screen.getByTestId(
+          "course-performance-trend"
+        )
+      ).toHaveTextContent(
+        "Course performance exams: 2"
+      );
     });
   });
 
   it("keeps the exam dashboard available when course performance loading fails", async () => {
     mockSuccessfulAnalysis();
 
-    const coursePerformanceError = new Error(
-      "Course performance request failed"
-    );
+    const coursePerformanceError =
+      new Error(
+        "Course performance request failed"
+      );
 
     getCoursePerformance.mockRejectedValue(
       coursePerformanceError
@@ -676,7 +848,8 @@ describe("ExamAnalysisPage", () => {
 
     getBackendErrorMessage.mockImplementation(
       (error, fallbackMessage) =>
-        error === coursePerformanceError
+        error ===
+        coursePerformanceError
           ? "Course performance is unavailable."
           : fallbackMessage
     );
@@ -711,7 +884,9 @@ describe("ExamAnalysisPage", () => {
     ).not.toBeInTheDocument();
 
     expect(
-      screen.queryByTestId("course-performance-trend")
+      screen.queryByTestId(
+        "course-performance-trend"
+      )
     ).not.toBeInTheDocument();
   });
 
@@ -722,64 +897,61 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    selectAnalysisSection(
-      /Questions Item quality/i
-    );
-
     expect(
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
+    ).toHaveTextContent(
+      "Scatter questions: 3"
+    );
 
-    const heading = screen.getByRole("heading", {
-      name: "Difficulty and Discrimination",
-    });
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      });
 
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
     expect(
       within(section).getByText(
-        "Each point represents one exam question"
+        /Difficulty,\s*discrimination,\s*and\s*item-level\s*performance/i
       )
     ).toBeInTheDocument();
   });
 
-  it("renders the overall and lowest question similarity", async () => {
+  it("renders the questions-to-review summary", async () => {
     mockSuccessfulAnalysis();
 
     renderPage();
 
     await waitForAnalysisToLoad();
 
-    expect(
-      screen.getByText("Overall Similarity")
-    ).toBeInTheDocument();
+    const summarySection =
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      });
+
+    const reviewLabel =
+      within(
+        summarySection
+      ).getByText(
+        "Questions to Review"
+      );
+
+    const reviewCard =
+      reviewLabel.closest("article");
 
     expect(
-      screen.getByText("80%")
-    ).toBeInTheDocument();
+      reviewCard
+    ).not.toBeNull();
 
     expect(
-      screen.getByText("Question to Review")
-    ).toBeInTheDocument();
-
-    const questionToReviewCard = screen
-      .getByText("Question to Review")
-      .closest("article");
-
-    expect(questionToReviewCard).not.toBeNull();
-
-    expect(
-      within(questionToReviewCard).getByText("Q2")
-    ).toBeInTheDocument();
-
-    expect(
-      within(questionToReviewCard).getByText(
-        "60% cross-variant similarity"
-      )
+      within(
+        reviewCard
+      ).getByText("1")
     ).toBeInTheDocument();
   });
 
@@ -790,49 +962,68 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    selectAnalysisSection(
-      /Variants Variant performance/i
-    );
+    const heading =
+      screen.getByRole("heading", {
+        name: "Variant Performance",
+      });
 
-    const heading = screen.getByRole("heading", {
-      name: "Variant Statistics",
-    });
-
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
-    const table = within(section).getByRole("table");
-    const rows = within(table).getAllByRole("row");
+    const table =
+      within(section).getByRole(
+        "table"
+      );
+
+    const rows =
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(3);
 
     expect(
-      within(rows[1]).getByText("Variant A")
+      within(
+        rows[1]
+      ).getByText("Variant A")
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("10")
+      within(rows[1]).getByText(
+        "10"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("78.0%")
+      within(rows[1]).getByText(
+        "78.0%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("80.0%")
+      within(rows[1]).getByText(
+        "80.0%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("7.5%")
+      within(rows[1]).getByText(
+        "7.5%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText(/60\.0%/)
+      within(rows[1]).getByText(
+        /60\.0%/
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText(/95\.0%/)
+      within(rows[1]).getByText(
+        /95\.0%/
+      )
     ).toBeInTheDocument();
   });
 
@@ -843,66 +1034,101 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    selectAnalysisSection(
-      /Questions Item quality/i
-    );
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      });
 
-    const heading = screen.getByRole("heading", {
-      name: "Item Statistics",
-    });
-
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
-    const table = within(section).getByRole("table");
-    const rows = within(table).getAllByRole("row");
+    const table =
+      within(section).getByRole(
+        "table"
+      );
+
+    const rows =
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(4);
 
     expect(
-      within(rows[1]).getByText("Q1")
+      within(rows[1]).getByText(
+        "Q1"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("85%")
+      within(rows[1]).getByText(
+        "85%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("Easy")
+      within(rows[1]).getByText(
+        "Easy"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("0.350")
+      within(rows[1]).getByText(
+        "0.350"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getAllByText("Strong")
+      within(rows[1]).getAllByText(
+        "Strong"
+      )
     ).toHaveLength(2);
 
     expect(
-      within(rows[2]).getAllByText("Moderate")
+      within(rows[2]).getAllByText(
+        "Moderate"
+      )
     ).toHaveLength(2);
 
     expect(
-      within(rows[2]).getAllByText("Acceptable")
+      within(rows[2]).getAllByText(
+        "Acceptable"
+      )
     ).toHaveLength(1);
 
     expect(
-      within(rows[3]).getByText("Difficult")
+      within(rows[3]).getByText(
+        "Difficult"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[3]).getAllByText("Review")
+      within(rows[3]).getAllByText(
+        "Review"
+      )
     ).toHaveLength(2);
 
     expect(
-      within(rows[1]).getByLabelText("Has feedback")
+      within(rows[1]).getByLabelText(
+        "Has feedback"
+      )
     ).toBeInTheDocument();
+
     expect(
-      within(rows[2]).queryByLabelText("Has feedback")
+      within(
+        rows[2]
+      ).queryByLabelText(
+        "Has feedback"
+      )
     ).not.toBeInTheDocument();
-    expect(within(rows[2]).getByText("—")).toBeInTheDocument();
+
+    expect(
+      within(rows[2]).getByText(
+        "—"
+      )
+    ).toBeInTheDocument();
   });
 
   it("renders question-level variant performance", async () => {
@@ -912,60 +1138,73 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    selectAnalysisSection(
-      /Similarity Cross-variant consistency/i
-    );
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Similarity",
+      });
 
-    const heading = screen.getByRole("heading", {
-      name: "Question Details",
-    });
-
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
-    const table = within(section).getByRole("table");
-    const rows = within(table).getAllByRole("row");
+    const table =
+      within(section).getByRole(
+        "table"
+      );
+
+    const rows =
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(3);
 
     expect(
-      within(rows[1]).getByText("Q1")
-    ).toBeInTheDocument();
-
-    expect(
-      within(rows[1]).getByText("90%")
-    ).toBeInTheDocument();
-
-    expect(
-      within(rows[1]).getByText("Variant A")
-    ).toBeInTheDocument();
-
-    expect(
       within(rows[1]).getByText(
-        /80%\s*awarded credit/
+        "Q1"
       )
     ).toBeInTheDocument();
 
     expect(
       within(rows[1]).getByText(
-        /8\s*\/\s*10\s*fully correct/
+        "90%"
       )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[2]).getByText("Variant B")
+      within(rows[1]).getByText(
+        "Variant A"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[2]).getByText(
-        /40%\s*awarded credit/
+      within(rows[1]).getByText(
+        /80%\s*awarded\s*credit/
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        /8\s*\/\s*10\s*fully\s*correct/
       )
     ).toBeInTheDocument();
 
     expect(
       within(rows[2]).getByText(
-        /4\s*\/\s*10\s*fully correct/
+        "Variant B"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[2]).getByText(
+        /40%\s*awarded\s*credit/
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[2]).getByText(
+        /4\s*\/\s*10\s*fully\s*correct/
       )
     ).toBeInTheDocument();
   });
@@ -987,13 +1226,22 @@ describe("ExamAnalysisPage", () => {
       ],
     };
 
-    fetchExam.mockResolvedValue(examFixture);
+    fetchExam.mockResolvedValue(
+      examFixture
+    );
+
     getExamSimilarity.mockResolvedValue(
       similarityFixture
     );
+
     getExamSummary
-      .mockResolvedValueOnce(summaryFixture)
-      .mockResolvedValueOnce(filteredSummary);
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        filteredSummary
+      );
+
     getCoursePerformance.mockResolvedValue(
       coursePerformanceFixture
     );
@@ -1003,35 +1251,44 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     const variantFilter =
-      screen.getByLabelText("Variant");
+      screen.getByLabelText(
+        "Variant"
+      );
 
-    expect(variantFilter).toHaveValue("");
-
-    selectAnalysisSection(
-      /Questions Item quality/i
-    );
+    expect(
+      variantFilter
+    ).toHaveValue("");
 
     expect(
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
+    ).toHaveTextContent(
+      "Scatter questions: 3"
+    );
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "202",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "202",
+        },
+      }
+    );
 
     await waitFor(() => {
-      expect(getExamSummary).toHaveBeenLastCalledWith(
+      expect(
+        getExamSummary
+      ).toHaveBeenLastCalledWith(
         42,
         "202"
       );
     });
 
     await waitFor(() => {
-      expect(variantFilter).toHaveValue("202");
+      expect(
+        variantFilter
+      ).toHaveValue("202");
     });
 
     await waitFor(() => {
@@ -1039,12 +1296,16 @@ describe("ExamAnalysisPage", () => {
         screen.getByTestId(
           "difficulty-discrimination-scatter"
         )
-      ).toHaveTextContent("Scatter questions: 1");
+      ).toHaveTextContent(
+        "Scatter questions: 1"
+      );
     });
 
     expect(
-      screen.getByText("Selected variant")
-    ).toBeInTheDocument();
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      })
+    ).toHaveTextContent("10");
   });
 
   it("keeps the previous variant and summary when a new variant request fails", async () => {
@@ -1054,16 +1315,27 @@ describe("ExamAnalysisPage", () => {
       average_percentage: 81,
     };
 
-    fetchExam.mockResolvedValue(examFixture);
+    fetchExam.mockResolvedValue(
+      examFixture
+    );
+
     getExamSimilarity.mockResolvedValue(
       similarityFixture
     );
+
     getExamSummary
-      .mockResolvedValueOnce(summaryFixture)
-      .mockResolvedValueOnce(variantASummary)
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        variantASummary
+      )
       .mockRejectedValueOnce(
-        new Error("Variant B request failed")
+        new Error(
+          "Variant B request failed"
+        )
       );
+
     getCoursePerformance.mockResolvedValue(
       coursePerformanceFixture
     );
@@ -1073,27 +1345,39 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     const variantFilter =
-      screen.getByLabelText("Variant");
+      screen.getByLabelText(
+        "Variant"
+      );
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "201",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "201",
+        },
+      }
+    );
 
     await waitFor(() => {
-      expect(variantFilter).toHaveValue("201");
+      expect(
+        variantFilter
+      ).toHaveValue("201");
     });
 
     expect(
-      screen.getByText("81.0%")
-    ).toBeInTheDocument();
+      screen.getAllByText(
+        "81.0%"
+      ).length
+    ).toBeGreaterThan(0);
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "202",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "202",
+        },
+      }
+    );
 
     expect(
       await screen.findByText(
@@ -1101,17 +1385,19 @@ describe("ExamAnalysisPage", () => {
       )
     ).toBeInTheDocument();
 
-    expect(variantFilter).toHaveValue("201");
+    expect(
+      variantFilter
+    ).toHaveValue("201");
 
     expect(
-      screen.getByText("81.0%")
-    ).toBeInTheDocument();
+      screen.getAllByText(
+        "81.0%"
+      ).length
+    ).toBeGreaterThan(0);
 
     expect(
-      screen.getByText("Selected variant")
-    ).toBeInTheDocument();
-
-    expect(getExamSummary).toHaveBeenLastCalledWith(
+      getExamSummary
+    ).toHaveBeenLastCalledWith(
       42,
       "202"
     );
@@ -1119,8 +1405,10 @@ describe("ExamAnalysisPage", () => {
 
   it("shows the no-results state and disables variant filtering", async () => {
     mockSuccessfulAnalysis({
-      similarity: emptySimilarityFixture,
-      summary: emptySummaryFixture,
+      similarity:
+        emptySimilarityFixture,
+      summary:
+        emptySummaryFixture,
       coursePerformance: {
         exams: [],
       },
@@ -1143,25 +1431,28 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByLabelText("Variant")
+      screen.getByLabelText(
+        "Variant"
+      )
     ).toBeDisabled();
 
     expect(
       screen.getByRole("button", {
-        name: "Export",
+        name: "Export Analysis",
       })
     ).toBeDisabled();
 
     expect(
       screen.queryByRole("heading", {
-        name: "Item Statistics",
+        name: "Question Analysis",
       })
     ).not.toBeInTheDocument();
   });
 
   it("shows section-level empty states when results exist but chart data is missing", async () => {
     mockSuccessfulAnalysis({
-      similarity: emptySimilarityFixture,
+      similarity:
+        emptySimilarityFixture,
       summary: {
         ...summaryFixture,
         student_count: 1,
@@ -1179,15 +1470,11 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     expect(
-      screen.getAllByText("N/A").length
-    ).toBeGreaterThanOrEqual(2);
-
-    expect(
-      screen.getByTestId("course-performance-trend")
-    ).toHaveTextContent("Course performance exams: 0");
-
-    selectAnalysisSection(
-      /Scores Score distribution/i
+      screen.getByTestId(
+        "course-performance-trend"
+      )
+    ).toHaveTextContent(
+      "Course performance exams: 0"
     );
 
     expect(
@@ -1197,12 +1484,10 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.queryByTestId("score-histogram")
+      screen.queryByTestId(
+        "score-histogram"
+      )
     ).not.toBeInTheDocument();
-
-    selectAnalysisSection(
-      /Questions Item quality/i
-    );
 
     expect(
       screen.queryByTestId(
@@ -1216,10 +1501,6 @@ describe("ExamAnalysisPage", () => {
       )
     ).toHaveLength(2);
 
-    selectAnalysisSection(
-      /Variants Variant performance/i
-    );
-
     expect(
       screen.getAllByText(
         "No variant performance data is available."
@@ -1232,10 +1513,6 @@ describe("ExamAnalysisPage", () => {
       )
     ).not.toBeInTheDocument();
 
-    selectAnalysisSection(
-      /Similarity Cross-variant consistency/i
-    );
-
     expect(
       screen.getAllByText(
         "No cross-variant similarity data is available."
@@ -1243,17 +1520,49 @@ describe("ExamAnalysisPage", () => {
     ).toHaveLength(2);
 
     expect(
-      screen.queryByTestId("similarity-overview")
+      screen.queryByTestId(
+        "similarity-overview"
+      )
     ).not.toBeInTheDocument();
+
+    const summarySection =
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      });
+
+    const reviewLabel =
+      within(
+        summarySection
+      ).getByText(
+        "Questions to Review"
+      );
+
+    const reviewCard =
+      reviewLabel.closest("article");
+
+    expect(
+      reviewCard
+    ).not.toBeNull();
+
+    expect(
+      within(
+        reviewCard
+      ).getByText("0")
+    ).toBeInTheDocument();
   });
 
   it("displays a backend error message when loading fails", async () => {
-    const requestError = new Error("Request failed");
+    const requestError =
+      new Error("Request failed");
 
-    fetchExam.mockRejectedValue(requestError);
+    fetchExam.mockRejectedValue(
+      requestError
+    );
+
     getExamSimilarity.mockResolvedValue(
       emptySimilarityFixture
     );
+
     getExamSummary.mockResolvedValue(
       emptySummaryFixture
     );
@@ -1284,7 +1593,9 @@ describe("ExamAnalysisPage", () => {
     );
 
     expect(
-      screen.queryByLabelText("Analysis filters")
+      screen.queryByLabelText(
+        "Variant"
+      )
     ).not.toBeInTheDocument();
 
     expect(
@@ -1295,16 +1606,22 @@ describe("ExamAnalysisPage", () => {
   it("retries all analysis requests after a loading error", async () => {
     fetchExam
       .mockRejectedValueOnce(
-        new Error("Temporary error")
+        new Error(
+          "Temporary error"
+        )
       )
-      .mockResolvedValueOnce(examFixture);
+      .mockResolvedValueOnce(
+        examFixture
+      );
 
     getExamSimilarity.mockResolvedValue(
       similarityFixture
     );
+
     getExamSummary.mockResolvedValue(
       summaryFixture
     );
+
     getCoursePerformance.mockResolvedValue(
       coursePerformanceFixture
     );
@@ -1327,10 +1644,14 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    expect(fetchExam).toHaveBeenCalledTimes(2);
+    expect(
+      fetchExam
+    ).toHaveBeenCalledTimes(2);
+
     expect(
       getExamSimilarity
     ).toHaveBeenCalledTimes(2);
+
     expect(
       getExamSummary
     ).toHaveBeenCalledTimes(2);
@@ -1345,24 +1666,40 @@ describe("ExamAnalysisPage", () => {
   it("clears the previous exam state when navigating to another exam", async () => {
     let rejectSecondExam;
 
-    const secondExamRequest = new Promise((_resolve, reject) => {
-        rejectSecondExam = reject;
-    });
+    const secondExamRequest =
+      new Promise(
+        (_resolve, reject) => {
+          rejectSecondExam =
+            reject;
+        }
+      );
 
     fetchExam
-        .mockResolvedValueOnce(examFixture)
-        .mockReturnValueOnce(secondExamRequest);
+      .mockResolvedValueOnce(
+        examFixture
+      )
+      .mockReturnValueOnce(
+        secondExamRequest
+      );
 
     getExamSimilarity
-        .mockResolvedValueOnce(similarityFixture)
-        .mockResolvedValueOnce(emptySimilarityFixture);
+      .mockResolvedValueOnce(
+        similarityFixture
+      )
+      .mockResolvedValueOnce(
+        emptySimilarityFixture
+      );
 
     getExamSummary
-        .mockResolvedValueOnce(summaryFixture)
-        .mockResolvedValueOnce(emptySummaryFixture);
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        emptySummaryFixture
+      );
 
     getCoursePerformance.mockResolvedValue(
-        coursePerformanceFixture
+      coursePerformanceFixture
     );
 
     renderPage();
@@ -1370,47 +1707,153 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     expect(
-        screen.getByRole("heading", {
-        name: "Midterm Exam Analysis",
-        })
+      screen.getByRole("heading", {
+        name:
+          "Midterm Exam Analysis",
+      })
     ).toBeInTheDocument();
 
     fireEvent.click(
-        screen.getByRole("button", {
+      screen.getByRole("button", {
         name: "Open second exam",
-        })
+      })
     );
 
     expect(
-        screen.getByText("Loading exam analysis...")
+      screen.getByText(
+        "Loading exam analysis..."
+      )
     ).toBeInTheDocument();
 
     expect(
-        screen.queryByRole("heading", {
-        name: "Midterm Exam Analysis",
-        })
+      screen.queryByRole("heading", {
+        name:
+          "Midterm Exam Analysis",
+      })
     ).not.toBeInTheDocument();
 
     expect(
-        screen.queryByRole("region", {
-        name: "Overall exam statistics",
-        })
+      screen.queryByRole("region", {
+        name:
+          "Overall exam statistics",
+      })
     ).not.toBeInTheDocument();
 
-    rejectSecondExam(new Error("Second exam failed"));
+    rejectSecondExam(
+      new Error(
+        "Second exam failed"
+      )
+    );
 
     expect(
-        await screen.findByText("Analysis could not be loaded")
+      await screen.findByText(
+        "Analysis could not be loaded"
+      )
     ).toBeInTheDocument();
 
     expect(
-        screen.queryByText("Midterm Exam Analysis")
+      screen.queryByText(
+        "Midterm Exam Analysis"
+      )
     ).not.toBeInTheDocument();
 
-    expect(fetchExam).toHaveBeenLastCalledWith("99");
-    expect(getExamSimilarity).toHaveBeenLastCalledWith(99);
-    expect(getExamSummary).toHaveBeenLastCalledWith(99);
-    });
+    expect(
+      fetchExam
+    ).toHaveBeenLastCalledWith(
+      "99"
+    );
+
+    expect(
+      getExamSimilarity
+    ).toHaveBeenLastCalledWith(
+      99
+    );
+
+    expect(
+      getExamSummary
+    ).toHaveBeenLastCalledWith(
+      99
+    );
+  });
+
+  it("switches between Overview and Student Report without navigating away", async () => {
+    mockSuccessfulAnalysis();
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    const overviewButton =
+      screen.getByRole(
+        "button",
+        {
+          name: "Overview",
+        }
+      );
+
+    const studentReportButton =
+      screen.getByRole(
+        "button",
+        {
+          name: "Student Report",
+        }
+      );
+
+    expect(
+      overviewButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    expect(
+      studentReportButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+
+    fireEvent.click(
+      studentReportButton
+    );
+
+    expect(
+      screen.getByTestId(
+        "student-reports-page"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      studentReportButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    expect(
+      overviewButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+
+    fireEvent.click(
+      overviewButton
+    );
+
+    expect(
+      screen.queryByTestId(
+        "student-reports-page"
+      )
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("heading", {
+        name:
+          "Midterm Exam Analysis",
+      })
+    ).toBeInTheDocument();
+  });
 
   it("gives the PDF preview an accessible dialog name", async () => {
     mockSuccessfulAnalysis();
@@ -1421,15 +1864,22 @@ describe("ExamAnalysisPage", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Export",
+        name: "Export Analysis",
       })
     );
 
-    const dialog = await screen.findByRole("dialog", {
-      name: "Analysis PDF Preview",
-    });
+    const dialog =
+      await screen.findByRole(
+        "dialog",
+        {
+          name:
+            "Analysis PDF Preview",
+        }
+      );
 
-    expect(dialog).toBeInTheDocument();
+    expect(
+      dialog
+    ).toBeInTheDocument();
 
     expect(
       within(dialog).getByTitle(
@@ -1438,9 +1888,21 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-    within(dialog).getByText("Close", {
-        selector: "button",
-    })
+      within(dialog).getByText(
+        "Close",
+        {
+          selector: "button",
+        }
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(dialog).getByText(
+        "Download",
+        {
+          selector: "button",
+        }
+      )
     ).toBeInTheDocument();
   });
 });

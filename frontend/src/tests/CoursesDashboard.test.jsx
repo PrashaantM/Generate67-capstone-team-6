@@ -939,8 +939,10 @@ it('keeps Student Reports on the explicitly requested archived offering when rep
   )
   expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
 })
-it('shows the not-implemented Analytics placeholder plus only the exams with analytics available', async () => {
+
+it('shows only exams with analytics available and opens their analysis directly', async () => {
   const user = userEvent.setup()
+
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
@@ -949,13 +951,40 @@ it('shows the not-implemented Analytics placeholder plus only the exams with ana
   await user.click(analyticsBtn)
 
   const workspace = screen.getByLabelText('Course workspace')
+
   expect(
-    await within(workspace).findByText(/Not Implemented Feature/)
+    await within(workspace).findByRole('heading', { name: 'Analytics' })
   ).toBeInTheDocument()
-  expect(within(workspace).getByRole('heading', { name: 'Analytics' })).toBeInTheDocument()
+
   expect(within(workspace).getByText('Midterm 2')).toBeInTheDocument()
   expect(within(workspace).queryByText('Midterm 1')).not.toBeInTheDocument()
   expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
+
+  await user.click(
+    within(workspace).getByText('Midterm 2').closest('button')
+  )
+
+  expect(mockNavigate).toHaveBeenCalledWith('/exams/503/analysis')
+})
+
+it('opens the Analytics workspace from the course analytics URL', async () => {
+  renderDashboard(['/?course=1&view=analytics'])
+
+  const workspace = screen.getByLabelText('Course workspace')
+
+  expect(
+    await within(workspace).findByRole('heading', { name: 'Analytics' })
+  ).toBeInTheDocument()
+
+  expect(within(workspace).getByText('Midterm 2')).toBeInTheDocument()
+  expect(within(workspace).queryByText('Midterm 1')).not.toBeInTheDocument()
+  expect(within(workspace).queryByText('Quiz 3')).not.toBeInTheDocument()
+
+  expect(
+    within(workspace).getByRole('button', {
+      name: 'Back to Course Details',
+    })
+  ).toBeInTheDocument()
 })
 
 it('creates a course offering from the offering row and selects it', async () => {
