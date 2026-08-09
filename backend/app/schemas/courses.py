@@ -68,10 +68,10 @@ class CourseUpdate(BaseModel):
 
     @field_validator("course_code")
     @classmethod
-    def course_code_not_blank(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip() if value is not None else value
+    def course_code_format(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return normalize_course_code(value)
 
     @field_validator("course_description")
     @classmethod
