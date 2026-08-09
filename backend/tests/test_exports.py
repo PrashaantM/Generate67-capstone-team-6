@@ -611,7 +611,14 @@ class TestBuildPDF:
         """A Spacer does not merge with the next paragraph's spaceBefore, so
         leaving one between the header and the questions stacks the two and
         drops question 1 noticeably lower than every question after it. The
-        header break should read as a section break, not as its own gap."""
+        header now legitimately contains more content than a single
+        instructions line (Standard Rules and the Academic Integrity
+        Statement always render, even uncustomized -- see
+        DEFAULT_STANDARD_RULES_HTML/DEFAULT_INTEGRITY_STATEMENT_HTML), so the
+        gap is compared against a multiple of the header's own trailing
+        section spacing rather than a plain question-to-question gap -- a
+        reintroduced stray Spacer would stack on top of that and blow well
+        past it, which is the regression this guards against."""
         pdf = _build_pdf(_make_meta(), _many_questions(5))
         lines = _text_baselines(pdf, page_index=0)
 
@@ -625,7 +632,7 @@ class TestBuildPDF:
         ]
 
         assert later_gaps
-        assert header_gap < max(later_gaps) * 1.5
+        assert header_gap < max(later_gaps) * 2.5
 
 
 # ---------------------------------------------------------------------------
@@ -705,3 +712,104 @@ class TestBuildDOCX:
         assert paragraphs[break_index - 1].text.strip(), (
             "an empty paragraph sits directly before the answer key page break"
         )
+
+
+# ---------------------------------------------------------------------------
+# Rich-text rendering: Instructions / Standard Rules / Academic Integrity
+# Statement, in both the PDF and DOCX builders.
+# ---------------------------------------------------------------------------
+
+def _pdf_text(pdf_bytes: bytes) -> str:
+    return "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
+
+
+def _docx_paragraphs(docx_bytes: bytes):
+    return Document(io.BytesIO(docx_bytes)).paragraphs
+
+
+class TestRichTextRenderingPDF:
+    def test_default_standard_rules_and_integrity_statement_render_when_uncustomized(self):
+        meta = _make_meta(standard_rules=None, integrity_statement=None)
+        text = _pdf_text(_build_pdf(meta, _make_questions()))
+
+        assert "Standard Rules" in text
+        assert "This exam paper must not be removed from the examination room." in text
+        assert "Academic Integrity Statement" in text
+        assert "Academic Integrity Policy" in text
+
+    def test_custom_standard_rules_and_integrity_statement_override_the_defaults(self):
+        meta = _make_meta(
+            standard_rules="<ul><li>Bring your student ID.</li></ul>",
+            integrity_statement="<p>Custom pledge text.</p>",
+        )
+        text = _pdf_text(_build_pdf(meta, _make_questions()))
+
+        assert "Bring your student ID." in text
+        assert "Custom pledge text." in text
+        assert "This exam paper must not be removed" not in text
+        assert "Academic Integrity Policy" not in text
+
+    def test_rich_instructions_content_renders(self):
+        meta = _make_meta(instructions="<p>Bring a <b>calculator</b>.</p><ul><li>No talking</li></ul>")
+        text = _pdf_text(_build_pdf(meta, _make_questions()))
+
+        assert "Bring a calculator." in text
+        assert "No talking" in text
+
+    def test_no_instructions_section_label_when_instructions_is_none(self):
+        meta = _make_meta(instructions=None)
+        text = _pdf_text(_build_pdf(meta, _make_questions()))
+
+        assert "Instructions" not in text
+        # Standard Rules/Integrity Statement still render regardless.
+        assert "Standard Rules" in text
+
+    def test_does_not_crash_on_a_numbered_list(self):
+        meta = _make_meta(instructions="<ol><li>Step one</li><li>Step two</li></ol>")
+        text = _pdf_text(_build_pdf(meta, _make_questions()))
+
+        assert "Step one" in text
+        assert "Step two" in text
+
+
+class TestRichTextRenderingDOCX:
+    def test_bold_and_italic_runs_are_preserved(self):
+        meta = _make_meta(instructions="<p>Bring a <b>calculator</b> and <i>a pen</i>.</p>")
+        paragraphs = _docx_paragraphs(_build_docx(meta, _make_questions()))
+
+        instructions_para = next(p for p in paragraphs if "calculator" in p.text)
+        bold_run = next(r for r in instructions_para.runs if r.text == "calculator")
+        italic_run = next(r for r in instructions_para.runs if r.text == "a pen")
+        assert bold_run.bold is True
+        assert italic_run.italic is True
+
+    def test_bullet_list_items_use_the_list_bullet_style(self):
+        meta = _make_meta(standard_rules="<ul><li>Rule one</li><li>Rule two</li></ul>")
+        paragraphs = _docx_paragraphs(_build_docx(meta, _make_questions()))
+
+        rule_paragraphs = [p for p in paragraphs if p.text in ("Rule one", "Rule two")]
+        assert len(rule_paragraphs) == 2
+        assert all(p.style.name == "List Bullet" for p in rule_paragraphs)
+
+    def test_numbered_list_items_use_the_list_number_style(self):
+        meta = _make_meta(instructions="<ol><li>Step one</li><li>Step two</li></ol>")
+        paragraphs = _docx_paragraphs(_build_docx(meta, _make_questions()))
+
+        step_paragraphs = [p for p in paragraphs if p.text in ("Step one", "Step two")]
+        assert len(step_paragraphs) == 2
+        assert all(p.style.name == "List Number" for p in step_paragraphs)
+
+    def test_font_face_maps_to_a_real_docx_font_name(self):
+        meta = _make_meta(instructions='<p><font face="mono">code</font></p>')
+        paragraphs = _docx_paragraphs(_build_docx(meta, _make_questions()))
+
+        code_para = next(p for p in paragraphs if p.text == "code")
+        assert code_para.runs[0].font.name == "Courier New"
+
+    def test_default_standard_rules_and_integrity_statement_render_when_uncustomized(self):
+        meta = _make_meta(standard_rules=None, integrity_statement=None)
+        paragraphs = _docx_paragraphs(_build_docx(meta, _make_questions()))
+        text = "\n".join(p.text for p in paragraphs)
+
+        assert "This exam paper must not be removed from the examination room." in text
+        assert "Academic Integrity Policy" in text

@@ -301,8 +301,9 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
-  it('edits instructions on a draft exam through the same front-page modal used on ready/analytics-available exams', async () => {
-    updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: 'Answer every question.' } })
+  it('edits the front page on a draft exam through the same modal used on ready/analytics-available exams', async () => {
+    fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
+    updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
@@ -311,13 +312,21 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Preview Exam' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
-    const textarea = await screen.findByLabelText('Instructions to Students')
-    fireEvent.change(textarea, { target: { value: 'Answer every question.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam front page' }))
+    // Typing into the rich-text editor isn't reliably simulatable under
+    // jsdom (see RichTextEditor.test.jsx) -- this covers the modal opening
+    // pre-filled with the exam's saved content and the save round trip,
+    // not new keystrokes.
+    const editor = await screen.findByLabelText('Instructions to Students')
+    expect(editor).toHaveTextContent('Answer every question.')
+    fireEvent.click(screen.getByRole('button', { name: 'Save Front Page' }))
 
     await waitFor(() => {
-      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Answer every question.' })
+      expect(updateExam).toHaveBeenCalledWith('5', {
+        instructions: '<p>Answer every question.</p>',
+        standard_rules: null,
+        integrity_statement: null,
+      })
     })
   })
 
@@ -370,20 +379,25 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Delete Draft & Exit' })).not.toBeInTheDocument()
   })
 
-  it('edits instructions from the front-page modal on a ready exam', async () => {
-    fetchExamById.mockResolvedValue({ data: READY_EXAM })
-    updateExam.mockResolvedValueOnce({ data: { ...READY_EXAM, instructions: 'Updated instructions.' } })
+  it('edits the front page from its modal on a ready exam', async () => {
+    const readyExamWithInstructions = { ...READY_EXAM, instructions: '<p>Updated instructions.</p>' }
+    fetchExamById.mockResolvedValue({ data: readyExamWithInstructions })
+    updateExam.mockResolvedValueOnce({ data: readyExamWithInstructions })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
-    fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit exam front page' }))
 
-    const textarea = await screen.findByLabelText('Instructions to Students')
-    fireEvent.change(textarea, { target: { value: 'Updated instructions.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }))
+    const editor = await screen.findByLabelText('Instructions to Students')
+    expect(editor).toHaveTextContent('Updated instructions.')
+    fireEvent.click(screen.getByRole('button', { name: 'Save Front Page' }))
 
     await waitFor(() => {
-      expect(updateExam).toHaveBeenCalledWith('5', { instructions: 'Updated instructions.' })
+      expect(updateExam).toHaveBeenCalledWith('5', {
+        instructions: '<p>Updated instructions.</p>',
+        standard_rules: null,
+        integrity_statement: null,
+      })
     })
   })
 

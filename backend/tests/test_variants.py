@@ -1022,3 +1022,153 @@ class TestVariantAnswerKey:
             )
 
         assert response.status_code == 404
+
+
+def _exam_row_side_effect(owner_id=2):
+    async def side(query, *args):
+        if len(args) > 1 and int(args[1]) != int(owner_id):
+            return None
+        return {**READY_EXAM, "created_by_user_id": owner_id, "course_id": 1}
+
+    return side
+
+
+class TestOriginalExamDetail:
+    def test_returns_ordered_questions_for_owned_exam(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is a loop?",
+             "answer_option_id": 701, "option_label": "A", "option_text": "A control structure"},
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is a loop?",
+             "answer_option_id": 702, "option_label": "B", "option_text": "A variable"},
+            {"exam_question_id": 56, "question_number": 2, "question_text": "What is a list?",
+             "answer_option_id": 703, "option_label": "A", "option_text": "An ordered collection"},
+        ]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["exam_id"] == 10
+        assert body["exam_title"] == "Midterm"
+        assert "variant_id" not in body
+        assert len(body["questions"]) == 2
+        assert body["questions"][0]["question_number"] == 1
+        assert len(body["questions"][0]["answer_options"]) == 2
+        assert body["questions"][0]["answer_options"][0]["option_label"] == "A"
+
+    def test_ta_with_exam_access_can_open_original_detail(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = {**READY_EXAM, "course_id": 1}
+        mock_db.fetch.return_value = []
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=TA_HEADERS)
+
+        assert response.status_code == 200
+        assert response.json()["exam_id"] == 10
+
+    def test_missing_exam_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 404
+
+    def test_other_instructor_gets_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=OTHER_INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 404
+
+
+class TestOriginalExamAnswerKey:
+    def test_returns_valid_answer_key_for_owned_exam(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "answer_option_id": 701, "option_label": "A", "option_text": "1", "is_correct": False},
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "answer_option_id": 702, "option_label": "B", "option_text": "2", "is_correct": True},
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["exam_id"] == 10
+        assert body["exam_title"] == "Midterm"
+        assert "variant_id" not in body
+        assert body["is_valid"] is True
+        assert body["issue_count"] == 0
+        assert body["questions"][0]["correct_labels"] == ["B"]
+        assert body["questions"][0]["correct_options"][0]["option_text"] == "2"
+        assert body["questions"][0]["exam_question_id"] == 55
+
+    def test_ta_with_exam_access_cannot_open_original_answer_key(self, client):
+        mock_db = AsyncMock()
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=TA_HEADERS
+            )
+
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Invalid role"
+        mock_db.fetchrow.assert_not_awaited()
+        mock_db.fetch.assert_not_awaited()
+
+    def test_reports_missing_correct_answer_mapping(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "answer_option_id": 701, "option_label": "A", "option_text": "1", "is_correct": False},
+            {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "answer_option_id": 702, "option_label": "B", "option_text": "2", "is_correct": False},
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_valid"] is False
+        assert body["issue_count"] == 1
+        assert body["questions"][0]["is_valid"] is False
+        assert "No correct answer" in body["issues"][0]["issue"]
+
+    def test_missing_exam_returns_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.return_value = None
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 404
+
+    def test_other_instructor_gets_404(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=OTHER_INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 404

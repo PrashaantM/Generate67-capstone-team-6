@@ -3,6 +3,7 @@ from typing import Optional, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from app.name_validation import validate_display_name
+from app.services.rich_text import sanitize_rich_text
 
 
 class ExamCreate(BaseModel):
@@ -10,6 +11,12 @@ class ExamCreate(BaseModel):
     exam_title: str = Field(..., min_length=1, max_length=100)
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
+    # Rich-text overrides for the front page's Standard Rules / Academic
+    # Integrity Statement sections -- NULL means "use the default
+    # boilerplate text" (see app/services/rich_text.py and
+    # app/routers/exports.py's DEFAULT_STANDARD_RULES/DEFAULT_INTEGRITY_STATEMENT).
+    standard_rules: Optional[str] = None
+    integrity_statement: Optional[str] = None
     total_marks: float = Field(default=0, ge=0)
 
     @field_validator("exam_title")
@@ -17,12 +24,10 @@ class ExamCreate(BaseModel):
     def not_blank(cls, value: str) -> str:
         return validate_display_name(value, "Exam title")
 
-    @field_validator("instructions")
+    @field_validator("instructions", "standard_rules", "integrity_statement")
     @classmethod
-    def clean_instructions(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and not value.strip():
-            return None
-        return value.strip() if value is not None else value
+    def clean_rich_text(cls, value: Optional[str]) -> Optional[str]:
+        return sanitize_rich_text(value)
 
 
 class ExamDuplicateQuestionEdit(BaseModel):
@@ -42,7 +47,14 @@ class ExamDuplicateRequest(BaseModel):
     def validate_exam_title(cls, value: Optional[str]) -> Optional[str]:
         return validate_display_name(value, "Exam title") if value is not None else value
     instructions: Optional[str] = None
+    standard_rules: Optional[str] = None
+    integrity_statement: Optional[str] = None
     edited_questions: dict[int, ExamDuplicateQuestionEdit] = Field(default_factory=dict)
+
+    @field_validator("instructions", "standard_rules", "integrity_statement")
+    @classmethod
+    def clean_rich_text(cls, value: Optional[str]) -> Optional[str]:
+        return sanitize_rich_text(value)
 
 
 class ExamResponse(BaseModel):
@@ -52,6 +64,8 @@ class ExamResponse(BaseModel):
     exam_title: str
     exam_date: Optional[date] = None
     instructions: Optional[str] = None
+    standard_rules: Optional[str] = None
+    integrity_statement: Optional[str] = None
     total_marks: float
     status: Literal["draft", "ready", "analytics_available", "archived"]
     created_at: datetime
@@ -105,6 +119,8 @@ class ExamUpdate(BaseModel):
     exam_date: Optional[date] = None
     total_marks: Optional[float] = Field(default=None, ge=0)
     instructions: Optional[str] = None
+    standard_rules: Optional[str] = None
+    integrity_statement: Optional[str] = None
     status: Optional[Literal["draft", "ready", "analytics_available", "archived"]] = None
 
     @model_validator(mode="before")
@@ -121,9 +137,7 @@ class ExamUpdate(BaseModel):
     def not_blank(cls, value: Optional[str]) -> Optional[str]:
         return validate_display_name(value, "Exam title") if value is not None else value
 
-    @field_validator("instructions")
+    @field_validator("instructions", "standard_rules", "integrity_statement")
     @classmethod
-    def clean_instructions(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and not value.strip():
-            return None
-        return value.strip() if value is not None else value
+    def clean_rich_text(cls, value: Optional[str]) -> Optional[str]:
+        return sanitize_rich_text(value)

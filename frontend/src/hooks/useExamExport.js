@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { downloadExport, fetchVariants } from '../api/client'
+import { downloadExport, downloadOriginalExport, fetchVariants } from '../api/client'
 
 function wait (ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -18,6 +18,10 @@ export default function useExamExport (examId) {
   const [downloadingVariant, setDownloadingVariant] = useState(null)
   const [downloadingSelected, setDownloadingSelected] = useState(null)
   const [downloadingAll, setDownloadingAll] = useState(null)
+  // Format string ('pdf' | 'docx') while an Export Original download is in
+  // flight, null otherwise -- the original exam isn't a row in `variants`,
+  // so it needs its own busy flag rather than reusing downloadingVariant.
+  const [downloadingOriginal, setDownloadingOriginal] = useState(null)
   const [error, setError] = useState('')
   const [lastDownloadedFormat, setLastDownloadedFormat] = useState(null)
 
@@ -59,6 +63,7 @@ export default function useExamExport (examId) {
     setDownloadingVariant(null)
     setDownloadingSelected(null)
     setDownloadingAll(null)
+    setDownloadingOriginal(null)
     loadVariants()
   }, [loadVariants])
 
@@ -75,8 +80,38 @@ export default function useExamExport (examId) {
     setSelectedVariantIds(new Set(variants.map(variant => variant.variant_id)))
   }
 
+  // Adds every id in `variantIds` to the selection (union, not toggle) --
+  // backs shift-click range-select on the variant table, where every row
+  // between the last click and this one should end up selected regardless
+  // of whether it already was.
+  function selectVariantRange (variantIds) {
+    setSelectedVariantIds(current => new Set([...current, ...variantIds]))
+  }
+
   function clearVariantSelection () {
     setSelectedVariantIds(new Set())
+  }
+
+  async function handleDownloadOriginal (format) {
+    const requestId = requestIdRef.current
+
+    setDownloadingOriginal(format)
+    setError('')
+    setLastDownloadedFormat(null)
+
+    try {
+      await downloadOriginalExport(examId, format)
+      if (requestId !== requestIdRef.current) return
+      setLastDownloadedFormat(format)
+    } catch (requestError) {
+      if (requestId !== requestIdRef.current) return
+      const detail = requestError.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : `Failed to download the original exam as ${format.toUpperCase()}.`)
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setDownloadingOriginal(null)
+      }
+    }
   }
 
   async function handleDownloadVariant (variantId, format) {
@@ -156,13 +191,16 @@ export default function useExamExport (examId) {
     selectedVariantIds,
     toggleVariantSelected,
     selectAllVariants,
+    selectVariantRange,
     clearVariantSelection,
     downloadingVariant,
     downloadingSelected,
     downloadingAll,
+    downloadingOriginal,
     handleDownloadVariant,
     handleDownloadSelected,
     handleDownloadAllVariants,
+    handleDownloadOriginal,
     error,
     lastDownloadedFormat,
     reloadVariants: loadVariants,

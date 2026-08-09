@@ -12,7 +12,19 @@ vi.mock('../api/client', () => ({
   fetchExamById: vi.fn(),
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
+  downloadOriginalExport: vi.fn(),
 }))
+
+vi.mock('../api/variants', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    fetchVariantDetail: vi.fn(),
+    fetchVariantAnswerKey: vi.fn(),
+    fetchOriginalExamDetail: vi.fn(),
+    fetchOriginalExamAnswerKey: vi.fn(),
+  }
+})
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
@@ -89,6 +101,7 @@ beforeEach(() => {
   api.fetchExamById.mockResolvedValue({ data: EXAM_DETAIL })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
+  api.downloadOriginalExport.mockResolvedValue(undefined)
   coursesApi.fetchCourses.mockResolvedValue({ data: [] })
   coursesApi.fetchCourseOfferings.mockResolvedValue({ data: [] })
 })
@@ -137,14 +150,14 @@ describe('ExportsPage — filter pills', () => {
     expect(screen.getByRole('button', { name: 'Archived' })).toBeInTheDocument()
   })
 
-  it('shows all exams when "All" filter is active', async () => {
+  it('shows all non-archived exams when "All" filter is active, but not the archived one', async () => {
     renderPage()
     await screen.findByRole('button', { name: 'All' })
     const listbox = await openExamDropdown()
     expect(within(listbox).getByText('Midterm')).toBeInTheDocument()
     expect(within(listbox).getByText('Draft Quiz')).toBeInTheDocument()
-    expect(within(listbox).getByText('Old Final')).toBeInTheDocument()
     expect(within(listbox).getByText('Published Final')).toBeInTheDocument()
+    expect(within(listbox).queryByText('Old Final')).not.toBeInTheDocument()
   })
 
   it('filters to published exams when "Exported" is clicked', async () => {
@@ -161,6 +174,15 @@ describe('ExportsPage — filter pills', () => {
     const listbox = await openExamDropdown()
     expect(within(listbox).getByText('Draft Quiz')).toBeInTheDocument()
     expect(within(listbox).queryByText('Midterm')).not.toBeInTheDocument()
+  })
+
+  it('only shows the archived exam once "Archived" is explicitly clicked', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Archived' }))
+    const listbox = await openExamDropdown()
+    expect(within(listbox).getByText('Old Final')).toBeInTheDocument()
+    expect(within(listbox).queryByText('Midterm')).not.toBeInTheDocument()
+    expect(within(listbox).queryByText('Draft Quiz')).not.toBeInTheDocument()
   })
 
   it('resets exam selection when a filter hides the selected exam', async () => {
@@ -218,14 +240,17 @@ describe('ExportsPage — variant list', () => {
     renderPage('/exports?examId=10')
     expect(await screen.findByText('V1')).toBeInTheDocument()
     expect(screen.getByText('V2')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Preview' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Answer Key' })).toHaveLength(2)
+    // One extra Preview/Answer Key pair belongs to the always-shown
+    // Original Exam (V0) row above the table.
+    expect(screen.getAllByRole('button', { name: 'Preview' })).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: 'Answer Key' })).toHaveLength(3)
   })
 
-  it('shows a message when the exam has no generated variants', async () => {
+  it('shows a message when the exam has no generated variants, but still offers Export Original', async () => {
     api.fetchVariants.mockResolvedValueOnce({ data: [] })
     renderPage('/exports?examId=10')
     expect(await screen.findByText(/no generated variants/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export Original' })).toBeInTheDocument()
   })
 })
 
@@ -234,21 +259,35 @@ describe('ExportsPage — variant list', () => {
 // ---------------------------------------------------------------------------
 
 describe('ExportsPage — bottom export buttons', () => {
-  it('renders the four bulk export buttons', async () => {
+  it('renders exactly two bulk export buttons plus a PDF/Docx toggle, defaulting to PDF', async () => {
     renderPage('/exports?examId=10')
     await screen.findByText('V1')
     expect(screen.getByRole('button', { name: /export selected \(pdf\)/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export all \(pdf\)/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /export selected \(docx\)/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /export all \(docx\)/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /export selected \(docx\)/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /export all \(docx\)/i })).not.toBeInTheDocument()
+
+    const toggle = within(screen.getByRole('radiogroup', { name: 'Bulk export format' }))
+    expect(toggle.getByRole('radio', { name: 'PDF' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('disables the "selected" buttons until at least one row is checked', async () => {
+  it('switching the format toggle relabels both bulk buttons to Docx', async () => {
+    renderPage('/exports?examId=10')
+    await screen.findByText('V1')
+
+    const toggle = within(screen.getByRole('radiogroup', { name: 'Bulk export format' }))
+    fireEvent.click(toggle.getByRole('radio', { name: 'DOCX' }))
+
+    expect(screen.getByRole('button', { name: /export selected \(docx\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /export all \(docx\)/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /export selected \(pdf\)/i })).not.toBeInTheDocument()
+  })
+
+  it('disables the "selected" button until at least one row is checked', async () => {
     renderPage('/exports?examId=10')
     await screen.findByText('V1')
 
     expect(screen.getByRole('button', { name: /export selected \(pdf\)/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /export selected \(docx\)/i })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select V1' }))
 
@@ -271,13 +310,15 @@ describe('ExportsPage — bottom export buttons', () => {
     }
   })
 
-  it('"Export selected (Docx)" downloads only the checked variants', async () => {
+  it('"Export Selected (Docx)" downloads only the checked variants', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] })
     try {
       renderPage('/exports?examId=10')
       await vi.waitFor(() => expect(screen.getByText('V1')).toBeInTheDocument())
 
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select V2' }))
+      const toggle = within(screen.getByRole('radiogroup', { name: 'Bulk export format' }))
+      fireEvent.click(toggle.getByRole('radio', { name: 'DOCX' }))
       fireEvent.click(screen.getByRole('button', { name: /export selected \(docx\)/i }))
       await vi.runAllTimersAsync()
 
@@ -295,6 +336,33 @@ describe('ExportsPage — bottom export buttons', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'PDF' })[1])
 
     await waitFor(() => expect(api.downloadExport).toHaveBeenCalledWith('10', 2, 'pdf'))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Export Original
+// ---------------------------------------------------------------------------
+
+describe('ExportsPage — Export Original', () => {
+  it('is available even when the exam has no generated variants', async () => {
+    api.fetchVariants.mockResolvedValueOnce({ data: [] })
+    renderPage('/exports?examId=10')
+    await screen.findByText(/no generated variants/i)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export Original' }))
+
+    await waitFor(() => expect(api.downloadOriginalExport).toHaveBeenCalledWith('10', 'pdf'))
+  })
+
+  it('downloads in the format picked by its own PDF/Docx toggle', async () => {
+    renderPage('/exports?examId=10')
+    await screen.findByText('V1')
+
+    const toggle = within(screen.getByRole('radiogroup', { name: 'Original exam export format' }))
+    fireEvent.click(toggle.getByRole('radio', { name: 'DOCX' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export Original' }))
+
+    await waitFor(() => expect(api.downloadOriginalExport).toHaveBeenCalledWith('10', 'docx'))
   })
 })
 

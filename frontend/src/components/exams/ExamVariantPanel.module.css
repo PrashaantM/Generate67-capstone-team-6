@@ -193,7 +193,6 @@
   overflow-y: auto;
 }
 
-.editInput,
 .editText {
   width: 100%;
   box-sizing: border-box;
@@ -203,9 +202,9 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  min-height: 64px;
+  resize: vertical;
 }
-
-.editText { min-height: 64px; resize: vertical; }
 
 .modalTitle {
   font-size: 16px;

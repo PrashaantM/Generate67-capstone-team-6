@@ -52,3 +52,16 @@ export function fetchVariantDetail(examId, variantId) {
 export function fetchVariantAnswerKey(examId, variantId) {
   return client.get(`/exams/${examId}/variants/${variantId}/answer-key`).then((res) => res.data)
 }
+
+// The original (unshuffled) exam, shown as the V0 row alongside generated
+// variants -- same response shape as fetchVariantDetail/fetchVariantAnswerKey
+// (minus variant_id/version_number, since it isn't a exam_variant row), so
+// callers that already render a variant's preview/answer key can reuse that
+// rendering here too.
+export function fetchOriginalExamDetail(examId) {
+  return client.get(`/exams/${examId}/original`).then((res) => res.data)
+}
+
+export function fetchOriginalExamAnswerKey(examId) {
+  return client.get(`/exams/${examId}/original/answer-key`).then((res) => res.data)
+}

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import useExamExport from '../hooks/useExamExport'
-import { fetchVariants, downloadExport } from '../api/client'
+import { fetchVariants, downloadExport, downloadOriginalExport } from '../api/client'
 
 vi.mock('../api/client', () => ({
   fetchVariants: vi.fn(),
   downloadExport: vi.fn(),
+  downloadOriginalExport: vi.fn(),
 }))
 
 beforeEach(() => {
@@ -282,5 +283,87 @@ describe('useExamExport', () => {
     })
 
     expect(downloadExport).not.toHaveBeenCalled()
+  })
+
+  it('unions a range of ids into the selection via selectVariantRange without dropping an existing selection', async () => {
+    fetchVariants.mockResolvedValue({
+      data: [
+        { variant_id: 1, variant_label: 'A', status: 'finalized' },
+        { variant_id: 2, variant_label: 'B', status: 'finalized' },
+        { variant_id: 3, variant_label: 'C', status: 'finalized' },
+      ],
+    })
+
+    const { result } = renderHook(({ examId }) => useExamExport(examId), {
+      initialProps: { examId: 'exam-a' },
+    })
+
+    await waitFor(() => expect(result.current.variants).toHaveLength(3))
+
+    act(() => result.current.toggleVariantSelected(3))
+    act(() => result.current.selectVariantRange([1, 2]))
+
+    expect(result.current.selectedVariantIds).toEqual(new Set([1, 2, 3]))
+  })
+
+  it('downloads the original exam via handleDownloadOriginal', async () => {
+    fetchVariants.mockResolvedValue({ data: [] })
+    downloadOriginalExport.mockResolvedValue(undefined)
+
+    const { result } = renderHook(({ examId }) => useExamExport(examId), {
+      initialProps: { examId: 'exam-a' },
+    })
+
+    await waitFor(() => expect(result.current.variantsLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.handleDownloadOriginal('docx')
+    })
+
+    expect(downloadOriginalExport).toHaveBeenCalledWith('exam-a', 'docx')
+    expect(result.current.lastDownloadedFormat).toBe('docx')
+    expect(result.current.downloadingOriginal).toBeNull()
+  })
+
+  it('reports an error when the original exam download fails', async () => {
+    fetchVariants.mockResolvedValue({ data: [] })
+    downloadOriginalExport.mockRejectedValueOnce({
+      response: { data: { detail: 'Exam has no questions to export' } },
+    })
+
+    const { result } = renderHook(({ examId }) => useExamExport(examId), {
+      initialProps: { examId: 'exam-a' },
+    })
+
+    await waitFor(() => expect(result.current.variantsLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.handleDownloadOriginal('pdf')
+    })
+
+    expect(result.current.error).toBe('Exam has no questions to export')
+    expect(result.current.downloadingOriginal).toBeNull()
+  })
+
+  it('resets downloadingOriginal when the exam changes', async () => {
+    fetchVariants.mockResolvedValue({ data: [] })
+
+    const { result, rerender } = renderHook(({ examId }) => useExamExport(examId), {
+      initialProps: { examId: 'exam-a' },
+    })
+
+    await waitFor(() => expect(result.current.variantsLoading).toBe(false))
+
+    let resolveDownload
+    downloadOriginalExport.mockImplementation(
+      () => new Promise((resolve) => { resolveDownload = resolve })
+    )
+    act(() => { result.current.handleDownloadOriginal('pdf') })
+    await waitFor(() => expect(result.current.downloadingOriginal).toBe('pdf'))
+
+    rerender({ examId: 'exam-b' })
+
+    expect(result.current.downloadingOriginal).toBeNull()
+    resolveDownload()
   })
 })

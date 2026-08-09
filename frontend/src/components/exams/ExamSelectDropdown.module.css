@@ -108,8 +108,9 @@
 
 .examRow {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   border: none;
   border-radius: var(--radius-sm);
@@ -130,11 +131,12 @@ li[aria-selected='true'] .examRow {
   background: var(--primary-light);
 }
 
-.examRowHeader {
+.examRowMain {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .examRowTitle {
@@ -148,7 +150,9 @@ li[aria-selected='true'] .examRow {
 
 .examRowMeta {
   display: flex;
+  flex-shrink: 0;
   gap: 14px;
   font-size: 0.76rem;
   color: var(--text-2);
+  white-space: nowrap;
 }

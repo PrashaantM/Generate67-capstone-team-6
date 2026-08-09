@@ -29,15 +29,15 @@ export default function ExamMetadataForm ({
   onSave,
   onCancel,
   onRetryTotalMarksSync,
-  onSaveInstructions,
+  onSaveFrontPageText,
   saveLabel = 'Save & Exit',
   cancelLabel = 'Delete Draft & Exit',
   showActions = true,
 }) {
   const [frontPageOpen, setFrontPageOpen] = useState(false)
-  const [editingInstructions, setEditingInstructions] = useState(false)
-  const [instructionsDraft, setInstructionsDraft] = useState('')
-  const [instructionsError, setInstructionsError] = useState('')
+  const [editingFrontPage, setEditingFrontPage] = useState(false)
+  const [frontPageDraft, setFrontPageDraft] = useState({ instructions: '', standard_rules: '', integrity_statement: '' })
+  const [frontPageError, setFrontPageError] = useState('')
 
   // `exam` (the full record) reflects the real lifecycle status; the
   // `isDraft` prop is permission-gated (false for a TA even on an actual
@@ -47,29 +47,33 @@ export default function ExamMetadataForm ({
   const frontPageLabel = isDraftExam ? 'Preview Exam' : 'Preview Original Exam'
 
   function openFrontPage () {
-    setInstructionsError('')
-    setEditingInstructions(false)
+    setFrontPageError('')
+    setEditingFrontPage(false)
     setFrontPageOpen(true)
   }
 
   function closeFrontPage () {
     if (savingInstructions) return
     setFrontPageOpen(false)
-    setEditingInstructions(false)
+    setEditingFrontPage(false)
   }
 
-  function startEditingInstructions () {
-    setInstructionsDraft(form.instructions || '')
-    setInstructionsError('')
-    setEditingInstructions(true)
+  function startEditingFrontPage () {
+    setFrontPageDraft({
+      instructions: form.instructions || '',
+      standard_rules: exam?.standard_rules || '',
+      integrity_statement: exam?.integrity_statement || '',
+    })
+    setFrontPageError('')
+    setEditingFrontPage(true)
   }
 
-  async function handleSaveInstructionsClick () {
-    const ok = await onSaveInstructions(instructionsDraft)
+  async function handleSaveFrontPageClick () {
+    const ok = await onSaveFrontPageText(frontPageDraft)
     if (ok) {
-      setEditingInstructions(false)
+      setEditingFrontPage(false)
     } else {
-      setInstructionsError('Unable to save instructions. Please try again.')
+      setFrontPageError('Unable to save. Please try again.')
     }
   }
 
@@ -149,7 +153,7 @@ export default function ExamMetadataForm ({
           <span className={styles.fieldLabelRow}>
             <span>Instructions</span>
             {canEditInstructions && (
-              <IconButton icon="edit" label="Edit exam instructions" onClick={() => { openFrontPage(); startEditingInstructions() }} />
+              <IconButton icon="edit" label="Edit exam front page" onClick={() => { openFrontPage(); startEditingFrontPage() }} />
             )}
           </span>
           <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
@@ -186,18 +190,18 @@ export default function ExamMetadataForm ({
         xwide
         footer={(
           <>
-            {canEditInstructions && !editingInstructions && (
-              <button type="button" className={styles.secondary} onClick={startEditingInstructions}>
-                Edit Instructions
+            {canEditInstructions && !editingFrontPage && (
+              <button type="button" className={styles.secondary} onClick={startEditingFrontPage}>
+                Edit Front Page
               </button>
             )}
-            {editingInstructions && (
+            {editingFrontPage && (
               <>
-                <button type="button" className={styles.secondary} onClick={() => setEditingInstructions(false)} disabled={savingInstructions}>
+                <button type="button" className={styles.secondary} onClick={() => setEditingFrontPage(false)} disabled={savingInstructions}>
                   Cancel
                 </button>
-                <button type="button" className={styles.primary} onClick={handleSaveInstructionsClick} disabled={savingInstructions}>
-                  {savingInstructions ? 'Saving...' : 'Save Instructions'}
+                <button type="button" className={styles.primary} onClick={handleSaveFrontPageClick} disabled={savingInstructions}>
+                  {savingInstructions ? 'Saving...' : 'Save Front Page'}
                 </button>
               </>
             )}
@@ -210,20 +214,22 @@ export default function ExamMetadataForm ({
             offeringSection={exam?.offering_section}
             offeringTerm={exam?.offering_term}
             offeringYear={exam?.offering_year}
-            examTitle={exam?.exam_title}
+            examTitle={form.exam_title}
             examDate={exam?.exam_date}
             totalMarks={targetTotalMarks}
-            instructions={editingInstructions ? instructionsDraft : form.instructions}
-            editableInstructions={editingInstructions}
-            onInstructionsChange={setInstructionsDraft}
-            instructionsInputProps={{
-              id: 'front-page-instructions-input',
-              'aria-label': 'Instructions to Students',
-              disabled: savingInstructions,
-              autoFocus: true,
-            }}
+            instructions={editingFrontPage ? frontPageDraft.instructions : form.instructions}
+            standardRules={editingFrontPage ? frontPageDraft.standard_rules : exam?.standard_rules}
+            integrityStatement={editingFrontPage ? frontPageDraft.integrity_statement : exam?.integrity_statement}
+            editable={editingFrontPage}
+            titleEditable={editingFrontPage && isDraftExam}
+            onExamTitleChange={value => onFieldChange('exam_title', value)}
+            onInstructionsChange={value => setFrontPageDraft(current => ({ ...current, instructions: value }))}
+            onStandardRulesChange={value => setFrontPageDraft(current => ({ ...current, standard_rules: value }))}
+            onIntegrityStatementChange={value => setFrontPageDraft(current => ({ ...current, integrity_statement: value }))}
+            disabled={savingInstructions}
+            autoFocusField={editingFrontPage ? 'instructions' : null}
           />
-          {editingInstructions && instructionsError && <p className={styles.error}>{instructionsError}</p>}
+          {editingFrontPage && frontPageError && <p className={styles.error}>{frontPageError}</p>}
 
           {/* This preview always shows the full document (front page +
               questions), not just the cover -- on a draft it's the only

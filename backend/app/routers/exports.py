@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 from typing import Any
+from xml.sax.saxutils import escape as _xml_escape
 
 from docx import Document
 from docx.shared import Pt
@@ -25,6 +26,8 @@ from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
+    ListFlowable,
+    ListItem,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -35,9 +38,104 @@ from reportlab.lib import colors
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.services.rich_text import (
+    DEFAULT_INTEGRITY_STATEMENT_HTML,
+    DEFAULT_STANDARD_RULES_HTML,
+    Block,
+    parse_rich_text,
+)
 from app.services.variant_labels import fetch_variant_version_map, format_variant_display_label
 
 router = APIRouter(prefix="/exports", tags=["exports"])
+
+# ---------------------------------------------------------------------------
+# Rich-text rendering shared by the PDF and DOCX builders below
+# ---------------------------------------------------------------------------
+
+_REPORTLAB_FONT_MAP = {"serif": "Times-Roman", "sans": "Helvetica", "mono": "Courier"}
+_DOCX_FONT_MAP = {"serif": "Times New Roman", "sans": "Arial", "mono": "Courier New"}
+
+
+def _group_list_blocks(blocks: list[Block]) -> list[tuple[str, Any]]:
+    """Groups consecutive bullet/number blocks of the same kind so they
+    render as one continuous list instead of one list per item; a lone
+    paragraph block passes through as ("paragraph", block)."""
+    groups: list[tuple[str, Any]] = []
+    current_kind: str | None = None
+    current_group: list[Block] = []
+
+    def flush():
+        if current_group:
+            groups.append((current_kind, list(current_group)))
+            current_group.clear()
+
+    for block in blocks:
+        if block.kind in ("bullet", "number"):
+            if block.kind != current_kind:
+                flush()
+                current_kind = block.kind
+            current_group.append(block)
+        else:
+            flush()
+            current_kind = None
+            groups.append(("paragraph", block))
+    flush()
+    return groups
+
+
+def _reportlab_markup(block: Block) -> str:
+    """Renders one block's runs as reportlab Paragraph mini-XML (<b>/<i>/
+    <font face="...">), with each run's raw text XML-escaped first."""
+    parts = []
+    for run in block.runs:
+        text = _xml_escape(run.text)
+        face = _REPORTLAB_FONT_MAP.get(run.font) if run.font else None
+        if face:
+            text = f'<font face="{face}">{text}</font>'
+        if run.italic:
+            text = f"<i>{text}</i>"
+        if run.bold:
+            text = f"<b>{text}</b>"
+        parts.append(text)
+    return "".join(parts) or "&nbsp;"
+
+
+def _rich_text_to_pdf_flowables(
+    html: str, paragraph_style: ParagraphStyle, list_item_style: ParagraphStyle
+) -> list[Any]:
+    flowables: list[Any] = []
+    for kind, payload in _group_list_blocks(parse_rich_text(html)):
+        if kind == "paragraph":
+            flowables.append(Paragraph(_reportlab_markup(payload), paragraph_style))
+        else:
+            items = [ListItem(Paragraph(_reportlab_markup(block), list_item_style)) for block in payload]
+            flowables.append(
+                ListFlowable(items, bulletType="bullet" if kind == "bullet" else "1", start=None if kind == "bullet" else "1")
+            )
+    return flowables
+
+
+def _apply_docx_run(run, run_data, font_size_pt: float) -> None:
+    run.bold = run_data.bold
+    run.italic = run_data.italic
+    run.font.size = Pt(font_size_pt)
+    face = _DOCX_FONT_MAP.get(run_data.font) if run_data.font else None
+    if face:
+        run.font.name = face
+
+
+def _rich_text_to_docx_paragraphs(document: Document, html: str, font_size_pt: float) -> None:
+    for kind, payload in _group_list_blocks(parse_rich_text(html)):
+        if kind == "paragraph":
+            para = document.add_paragraph()
+            for run_data in payload.runs:
+                _apply_docx_run(para.add_run(run_data.text), run_data, font_size_pt)
+        else:
+            style = "List Bullet" if kind == "bullet" else "List Number"
+            for block in payload:
+                para = document.add_paragraph(style=style)
+                for run_data in block.runs:
+                    _apply_docx_run(para.add_run(run_data.text), run_data, font_size_pt)
 
 # ---------------------------------------------------------------------------
 # SQL
@@ -51,6 +149,8 @@ _VARIANT_META_SQL = """
         e.exam_id,
         e.exam_title,
         e.instructions,
+        e.standard_rules,
+        e.integrity_statement,
         e.exam_date,
         e.total_marks
     FROM exam_variant ev
@@ -83,6 +183,8 @@ _ORIGINAL_EXAM_META_SQL = """
         e.exam_id,
         e.exam_title,
         e.instructions,
+        e.standard_rules,
+        e.integrity_statement,
         e.exam_date,
         e.total_marks
     FROM exam e
@@ -231,13 +333,34 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         parent=base["Normal"],
         fontSize=10,
         textColor=colors.HexColor("#333333"),
-        # Carries the whole gap down to the first question. It used to be 12
-        # with a Spacer(1, 6) after it, but a Spacer does not merge with the
-        # following paragraph's spaceBefore the way paragraph spacing does,
-        # so leaving it in place added question_style's spaceBefore on top
-        # and pushed question 1 further down than every later question.
-        spaceAfter=18,
+        spaceAfter=6,
         borderPad=6,
+    )
+    rich_list_item_style = ParagraphStyle(
+        "InstructionsListItem",
+        parent=instructions_style,
+        spaceAfter=2,
+    )
+    # The last section rendered before the questions (Academic Integrity
+    # Statement) needs a bigger spaceAfter than the sections above it, the
+    # same way the single instructions_style paragraph used to: a Paragraph's
+    # spaceAfter merges with the next flowable's spaceBefore (taking the
+    # larger of the two), but a bare Spacer flowable does not participate in
+    # that merge and would just add its height on top -- see the git history
+    # on this function for the bug that produced.
+    trailing_section_style = ParagraphStyle(
+        "TrailingSection",
+        parent=instructions_style,
+        spaceAfter=18,
+    )
+    section_label_style = ParagraphStyle(
+        "SectionLabel",
+        parent=base["Normal"],
+        fontSize=10,
+        fontName="Helvetica-Bold",
+        textColor=colors.HexColor("#333333"),
+        spaceBefore=8,
+        spaceAfter=3,
     )
     question_style = ParagraphStyle(
         "Question",
@@ -286,8 +409,30 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     if meta.get("total_marks"):
         story.append(Paragraph(f"Total Marks: {meta['total_marks']}", subtitle_style))
     story.append(Spacer(1, 10))
+
+    # --- Instructions / Standard Rules / Academic Integrity Statement ---
+    # Standard Rules and the Integrity Statement always render, even when an
+    # instructor never customized them, so the exported document matches
+    # what the on-screen front page preview already shows by default.
     if meta.get("instructions"):
-        story.append(Paragraph(f"<i>Instructions: {meta['instructions']}</i>", instructions_style))
+        story.append(Paragraph("Instructions", section_label_style))
+        story.extend(_rich_text_to_pdf_flowables(meta["instructions"], instructions_style, rich_list_item_style))
+
+    story.append(Paragraph("Standard Rules", section_label_style))
+    story.extend(
+        _rich_text_to_pdf_flowables(
+            meta.get("standard_rules") or DEFAULT_STANDARD_RULES_HTML, instructions_style, rich_list_item_style
+        )
+    )
+
+    story.append(Paragraph("Academic Integrity Statement", section_label_style))
+    story.extend(
+        _rich_text_to_pdf_flowables(
+            meta.get("integrity_statement") or DEFAULT_INTEGRITY_STATEMENT_HTML,
+            trailing_section_style,
+            rich_list_item_style,
+        )
+    )
 
     # --- Questions ---
     for q in questions:
@@ -359,14 +504,30 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     sub_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
     sub_para.runs[0].font.size = Pt(11)
 
+    # --- Instructions / Standard Rules / Academic Integrity Statement ---
+    # Standard Rules and the Integrity Statement always render, even when an
+    # instructor never customized them, so the exported document matches
+    # what the on-screen front page preview already shows by default.
+    def add_section_label(text: str) -> None:
+        label_para = doc.add_paragraph()
+        label_run = label_para.add_run(text)
+        label_run.bold = True
+        label_run.font.size = Pt(10)
+        label_para.paragraph_format.space_before = Pt(8)
+        label_para.paragraph_format.space_after = Pt(3)
+
     if meta.get("instructions"):
-        instr = doc.add_paragraph()
-        run = instr.add_run(f"Instructions: {meta['instructions']}")
-        run.italic = True
-        run.font.size = Pt(10)
-        instr.paragraph_format.space_after = Pt(18)
-    else:
-        sub_para.paragraph_format.space_after = Pt(18)
+        add_section_label("Instructions")
+        _rich_text_to_docx_paragraphs(doc, meta["instructions"], font_size_pt=10)
+
+    add_section_label("Standard Rules")
+    _rich_text_to_docx_paragraphs(doc, meta.get("standard_rules") or DEFAULT_STANDARD_RULES_HTML, font_size_pt=10)
+
+    add_section_label("Academic Integrity Statement")
+    _rich_text_to_docx_paragraphs(doc, meta.get("integrity_statement") or DEFAULT_INTEGRITY_STATEMENT_HTML, font_size_pt=10)
+
+    spacer_para = doc.add_paragraph()
+    spacer_para.paragraph_format.space_after = Pt(12)
 
     # --- Questions ---
     for q in questions:

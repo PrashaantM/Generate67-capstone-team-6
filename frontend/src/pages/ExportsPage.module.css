@@ -81,6 +81,7 @@
 /* Row 4: the four bulk-export buttons. */
 .bottomExportBar {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.75rem;
   padding-top: 1rem;

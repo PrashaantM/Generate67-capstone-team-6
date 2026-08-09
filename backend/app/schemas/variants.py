@@ -46,6 +46,8 @@ class VariantDetailResponse(BaseModel):
     generated_at: datetime
     exam_title: str
     instructions: str | None = None
+    standard_rules: str | None = None
+    integrity_statement: str | None = None
     questions: list[VariantQuestionDetail]
 
 
@@ -71,6 +73,30 @@ class VariantAnswerKeyResponse(BaseModel):
     version_number: int | None = None
     status: VariantStatus
     generated_at: datetime
+    exam_title: str
+    is_valid: bool
+    issue_count: int
+    issues: list[AnswerKeyIssue]
+    questions: list[AnswerKeyQuestion]
+
+
+# The original (unshuffled) exam is not a row in exam_variant -- it has no
+# variant_id/status/generated_at of its own -- so these two responses drop
+# those fields rather than filling them with sentinel values, but otherwise
+# mirror VariantDetailResponse/VariantAnswerKeyResponse exactly (same nested
+# question/option shapes) so the frontend can reuse its variant preview and
+# answer-key rendering for the original exam too.
+class OriginalExamDetailResponse(BaseModel):
+    exam_id: int
+    exam_title: str
+    instructions: str | None = None
+    standard_rules: str | None = None
+    integrity_statement: str | None = None
+    questions: list[VariantQuestionDetail]
+
+
+class OriginalExamAnswerKeyResponse(BaseModel):
+    exam_id: int
     exam_title: str
     is_valid: bool
     issue_count: int

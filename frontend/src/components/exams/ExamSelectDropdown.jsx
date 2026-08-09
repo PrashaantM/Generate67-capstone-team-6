@@ -139,7 +139,7 @@ export default function ExamSelectDropdown ({
                           setOpen(false)
                         }}
                       >
-                        <span className={styles.examRowHeader}>
+                        <span className={styles.examRowMain}>
                           <span className={styles.examRowTitle}>{exam.exam_title}</span>
                           <StatusBadge status={exam.status} />
                         </span>

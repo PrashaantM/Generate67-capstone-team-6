@@ -238,17 +238,21 @@
   cursor: not-allowed;
 }
 
+/* Same box model as .smallSelect (padding/border/font-size/min-width) so it
+   reads as the same size sitting next to the Course/Term dropdowns. */
 .sortToggle {
-  align-self: stretch;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-2);
+  font: inherit;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  min-width: 160px;
+  box-sizing: border-box;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 

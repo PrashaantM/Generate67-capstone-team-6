@@ -5,6 +5,7 @@ import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamSelectDropdown from '../components/exams/ExamSelectDropdown'
 import ExportVariantList from '../components/exams/ExportVariantList'
+import FormatToggle from '../components/exams/FormatToggle'
 import useExamExport from '../hooks/useExamExport'
 import toolStyles from './ExamToolPage.module.css'
 import styles from './ExportsPage.module.css'
@@ -32,6 +33,10 @@ export default function ExportsPage() {
 
   const [selectedExam, setSelectedExam] = useState(null)
   const [selectedExamLoading, setSelectedExamLoading] = useState(false)
+  // Shared by both bulk buttons at the bottom -- "Export Selected"/"Export
+  // All" download whichever format this is set to, instead of each format
+  // getting its own pair of buttons.
+  const [bulkFormat, setBulkFormat] = useState('pdf')
 
   const {
     variants,
@@ -39,13 +44,16 @@ export default function ExportsPage() {
     selectedVariantIds,
     toggleVariantSelected,
     selectAllVariants,
+    selectVariantRange,
     clearVariantSelection,
     downloadingVariant,
     downloadingSelected,
     downloadingAll,
+    downloadingOriginal,
     handleDownloadVariant,
     handleDownloadSelected,
     handleDownloadAllVariants,
+    handleDownloadOriginal,
     error: variantsError,
     lastDownloadedFormat,
   } = useExamExport(selectedExamId)
@@ -136,26 +144,32 @@ export default function ExportsPage() {
     setSelectedExamId(nextExamId)
   }
 
+  // Archived exams only show up once "Archived" is explicitly selected, not
+  // lumped into "All" -- same convention as Manage Exams (ExamListView), so
+  // an archived exam doesn't clutter the default course/exam picker here.
+  function matchesStatusFilter (exam, status) {
+    return exam.status === 'archived'
+      ? status === 'archived'
+      : status === 'all' || exam.status === status
+  }
+
+  function visibleExamsFor ({ status = statusFilter, course = courseFilter, term = termFilter }) {
+    return exams.filter((exam) => {
+      if (!matchesStatusFilter(exam, status)) return false
+      if (course !== 'all' && String(examCourse(exam)?.course_id) !== course) return false
+      if (term !== 'all' && String(exam.offering_id) !== term) return false
+      return true
+    })
+  }
+
   const filteredExams = useMemo(() => {
-    let result = exams
+    const result = visibleExamsFor({})
 
-    if (statusFilter !== 'all') {
-      result = result.filter(e => e.status === statusFilter)
-    }
-    if (courseFilter !== 'all') {
-      result = result.filter(e => String(examCourse(e)?.course_id) === courseFilter)
-    }
-    if (termFilter !== 'all') {
-      result = result.filter(e => String(e.offering_id) === termFilter)
-    }
-
-    result = [...result].sort((a, b) => {
+    return [...result].sort((a, b) => {
       const aTime = a.created_at ? new Date(a.created_at).getTime() : 0
       const bTime = b.created_at ? new Date(b.created_at).getTime() : 0
       return sortOrder === 'newest' ? bTime - aTime : aTime - bTime
     })
-
-    return result
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exams, statusFilter, courseFilter, termFilter, sortOrder, offeringIndex])
 
@@ -180,23 +194,18 @@ export default function ExportsPage() {
 
   function handleFilterChange (value) {
     setStatusFilter(value)
-    const nextFiltered = value === 'all' ? exams : exams.filter(e => e.status === value)
-    resetSelectionIfHidden(nextFiltered)
+    resetSelectionIfHidden(visibleExamsFor({ status: value }))
   }
 
   function handleCourseFilterChange (value) {
     setCourseFilter(value)
     setTermFilter('all')
-    resetSelectionIfHidden(
-      value === 'all' ? exams : exams.filter(e => String(examCourse(e)?.course_id) === value)
-    )
+    resetSelectionIfHidden(visibleExamsFor({ course: value, term: 'all' }))
   }
 
   function handleTermFilterChange (value) {
     setTermFilter(value)
-    resetSelectionIfHidden(
-      value === 'all' ? exams : exams.filter(e => String(e.offering_id) === value)
-    )
+    resetSelectionIfHidden(visibleExamsFor({ term: value }))
   }
 
   function handleToggleSelectAll () {
@@ -204,7 +213,8 @@ export default function ExportsPage() {
     else selectAllVariants()
   }
 
-  const anyExportBusy = Boolean(downloadingVariant) || Boolean(downloadingSelected) || Boolean(downloadingAll)
+  const anyExportBusy = Boolean(downloadingVariant) || Boolean(downloadingSelected) ||
+    Boolean(downloadingAll) || Boolean(downloadingOriginal)
 
   return (
     <div className={toolStyles.page}>
@@ -315,44 +325,32 @@ export default function ExportsPage() {
               selectedVariantIds={selectedVariantIds}
               onToggleSelect={toggleVariantSelected}
               onToggleSelectAll={handleToggleSelectAll}
+              onSelectRange={selectVariantRange}
               downloadingVariant={downloadingVariant}
               onDownloadVariant={handleDownloadVariant}
+              downloadingOriginal={downloadingOriginal}
+              onDownloadOriginal={handleDownloadOriginal}
               disabled={anyExportBusy}
             />
 
             {variants.length > 0 && (
               <div className={styles.bottomExportBar}>
+                <FormatToggle value={bulkFormat} onChange={setBulkFormat} label="Bulk export format" disabled={anyExportBusy} />
                 <button
                   type="button"
-                  className={`${styles.bottomExportButton} ${styles.bottomExportPdf}`}
+                  className={`${styles.bottomExportButton} ${bulkFormat === 'pdf' ? styles.bottomExportPdf : styles.bottomExportDocx}`}
                   disabled={selectedVariantIds.size === 0 || anyExportBusy}
-                  onClick={() => handleDownloadSelected('pdf')}
+                  onClick={() => handleDownloadSelected(bulkFormat)}
                 >
-                  {downloadingSelected === 'pdf' ? 'Exporting selected…' : 'Export selected (PDF)'}
+                  {downloadingSelected === bulkFormat ? 'Exporting selected…' : `Export Selected (${bulkFormat.toUpperCase()})`}
                 </button>
                 <button
                   type="button"
-                  className={`${styles.bottomExportButton} ${styles.bottomExportPdf}`}
+                  className={`${styles.bottomExportButton} ${bulkFormat === 'pdf' ? styles.bottomExportPdf : styles.bottomExportDocx}`}
                   disabled={anyExportBusy}
-                  onClick={() => handleDownloadAllVariants('pdf')}
+                  onClick={() => handleDownloadAllVariants(bulkFormat)}
                 >
-                  {downloadingAll === 'pdf' ? 'Exporting all…' : 'Export All (PDF)'}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.bottomExportButton} ${styles.bottomExportDocx}`}
-                  disabled={selectedVariantIds.size === 0 || anyExportBusy}
-                  onClick={() => handleDownloadSelected('docx')}
-                >
-                  {downloadingSelected === 'docx' ? 'Exporting selected…' : 'Export selected (Docx)'}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.bottomExportButton} ${styles.bottomExportDocx}`}
-                  disabled={anyExportBusy}
-                  onClick={() => handleDownloadAllVariants('docx')}
-                >
-                  {downloadingAll === 'docx' ? 'Exporting all…' : 'Export All (Docx)'}
+                  {downloadingAll === bulkFormat ? 'Exporting all…' : `Export All (${bulkFormat.toUpperCase()})`}
                 </button>
               </div>
             )}
