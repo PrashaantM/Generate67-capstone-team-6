@@ -492,7 +492,7 @@ describe('QuestionBankDetailPage', () => {
     })
   })
 
-  it('shows type badges, Bank only hint, and accepted answers when expanded', async () => {
+  it('shows type badges and accepted answers when expanded', async () => {
     fetchQuestions.mockResolvedValue({
       data: [
         {
@@ -537,7 +537,9 @@ describe('QuestionBankDetailPage', () => {
 
     renderPage()
     expect(await screen.findByText('Short answer')).toBeInTheDocument()
-    expect(screen.getByText('Bank only')).toBeInTheDocument()
+    // No "Bank only" hint any more: these types can go on an exam, where
+    // their marks are entered by hand after results are uploaded.
+    expect(screen.queryByText('Bank only')).not.toBeInTheDocument()
     expect(screen.getByText('True / False')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Capital of France?'))

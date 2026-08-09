@@ -1009,10 +1009,6 @@ export default function QuestionBankDetailPage () {
                             <span className={styles.typeBadge}>
                               {questionTypeLabel(question.question_type || 'mc')}
                             </span>
-                            {(question.question_type === 'short_answer'
-                              || question.question_type === 'cloze') && (
-                              <span className={styles.bankOnlyHint}>Bank only</span>
-                            )}
                           </div>
                           <div>{question.question_text}</div>
                         </td>
