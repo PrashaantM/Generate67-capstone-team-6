@@ -284,7 +284,7 @@ describe('ExamListView Component', () => {
     })
   })
 
-  it('shows Duplicate, View Analysis, Remove Results, and Archive actions once analytics are available', async () => {
+  it('shows Duplicate, View Analysis, and Archive actions once analytics are available', async () => {
     api.fetchExams.mockResolvedValue({
       data: [{ ...EXAM, status: 'analytics_available' }],
     })
@@ -301,8 +301,8 @@ describe('ExamListView Component', () => {
     ).toBeInTheDocument()
 
     expect(
-      screen.getByRole('button', { name: 'Remove Results' })
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: 'Remove Results' })
+    ).not.toBeInTheDocument()
 
     expect(
       screen.getByRole('button', { name: 'Archive' })
