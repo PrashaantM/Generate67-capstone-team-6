@@ -26,6 +26,7 @@ from app.schemas.roster import (
     RosterImportRowError,
 )
 from app.services.course_access import record_ta_access, require_offering_access
+from app.services.student_identity import anonymize_student_record
 from app.services.roster_enrollment import (
     RosterEnrollmentConflictError,
     StudentEnrollmentInput,
@@ -133,24 +134,8 @@ def _row_to_response(row) -> dict:
 
 
 def _anonymize_entry(entry: dict) -> dict:
-    """
-    FR2.1: Replace PII with the student's stable anonymous_id for analysis
-    contexts where instructors should not see identifying roster data.
-    """
-    anonymous_id = entry.get("anonymous_id")
-    if not anonymous_id:
-        student_id = entry.get("student_id")
-        anonymous_id = (
-            f"S{int(student_id):06d}" if student_id is not None else "S000000"
-        )
-    return {
-        **entry,
-        "anonymous_id": anonymous_id,
-        "student_number": anonymous_id,
-        "first_name": "Student",
-        "last_name": str(anonymous_id).removeprefix("S"),
-        "email": "redacted@example.invalid",
-    }
+    """FR2.1: remove direct PII and keep only the canonical anonymous ID."""
+    return anonymize_student_record(entry)
 
 
 def _parse_csv_rows(
@@ -346,10 +331,10 @@ async def list_roster(
     current_user: dict = Depends(require_course_staff),
 ):
     """
-    FR2.1: `anonymize=true` redacts student name/number/email in the response,
-    keeping only `anonymous_id`. The full roster is always fetched — the
-    frontend can also toggle this client-side using the always-present
-    `anonymous_id` field for a snappier UX, without a refetch.
+    FR2.1: `anonymize=true` removes direct student PII from the response and
+    retains the persisted canonical `anonymous_id`. The frontend refetches
+    when the privacy toggle changes so identifying fields are not retained in
+    anonymized-mode application state.
     """
     if current_user.get("role") == "ta":
         await require_offering_access(
