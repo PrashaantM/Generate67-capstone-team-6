@@ -55,9 +55,9 @@ async def login(
         SELECT user_id, first_name, last_name, email, password_hash, role,
                is_active, activated_at
         FROM "user"
-        WHERE email = $1
+        WHERE LOWER(email) = LOWER($1)
         """,
-        payload.email,
+        str(payload.email).strip(),
     )
 
     if user is None:
@@ -295,7 +295,11 @@ async def confirm_password_reset(
         )
         raise invalid
 
-    if verify_password(payload.new_password, row["password_hash"]):
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=PASSWORD_REUSE_MESSAGE,
@@ -392,7 +396,11 @@ async def confirm_account_activation(
     # Invited accounts get a random placeholder hash at create time. Reject
     # reusing that (or any previously set) password so TAs / instructors must
     # choose a new credential on activation.
-    if verify_password(payload.new_password, row["password_hash"]):
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=PASSWORD_REUSE_MESSAGE,

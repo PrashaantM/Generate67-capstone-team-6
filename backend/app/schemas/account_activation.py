@@ -9,8 +9,16 @@ from app.security.password_rules import validate_new_password
 
 class AccountActivationConfirmRequest(BaseModel):
     email: EmailStr
-    otp_code: str = Field(min_length=6, max_length=6)
+    otp_code: str
     new_password: str = Field(min_length=8)
+
+    @field_validator("otp_code", mode="before")
+    @classmethod
+    def otp_digits_only(cls, value: object) -> str:
+        cleaned = str(value or "").strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise ValueError("Activation code must be a 6-digit number")
+        return cleaned
 
     @field_validator("new_password")
     @classmethod
