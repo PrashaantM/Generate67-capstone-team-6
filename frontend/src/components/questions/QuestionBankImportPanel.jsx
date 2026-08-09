@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { importQuestionBank } from '../../api/question_bank'
 import { getBackendErrorMessage } from '../../api/client'
 import {
@@ -14,14 +14,22 @@ import {
   parseNonCsvTextWithFormat,
   readAndParseNonCsvImportFile,
 } from '../../utils/nonCsvQuestionImportParser'
+import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
+import { findDuplicateQuestions } from '../../utils/duplicateQuestions'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
 import ManualFormatPicker from './ManualFormatPicker'
 import QuestionImportPreviewTable from './QuestionImportPreviewTable'
 import QuestionImportResultPanel from './QuestionImportResultPanel'
-import styles from './QuestionBankImportPanel.module.css'
+import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
+const DEFAULT_TEMPLATE_TAB = 'csv'
+const EMPTY_SKIPPED = new Set()
+
+const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
+  'text/csv,application/rtf,application/msword,' +
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 // Shared question bank import flow: choose file -> preview -> confirm & import.
 // An import always creates a brand new question bank.
@@ -41,29 +49,16 @@ const DEFAULT_DIFFICULTY = 'medium'
 // skipped rather than blocking the whole import. The only case with no preview at
 // all is a file with no question found whatsoever.
 //
-// Used from two entry points:
-//   - a course-scoped page, where `courseId` is already known and fixed
-//     (no selector is rendered here)
-//   - the global /question-banks page, where the caller passes `courseId`
-//     as null until the user picks one, and supplies `selectorsSlot` to
-//     render its own Course picker after the preview is shown
+// Rendered inside the /question-banks page's "Import Bank" modal. The
+// caller owns the course choice (courseId is null until one is picked) and
+// passes it in through `selectorsSlot`, since only this flow needs one --
+// the append flow's destination bank is already fixed.
 export default function QuestionBankImportPanel ({
   courseId,
   selectorsSlot,
-  defaultCollapsed = false,
-  // Renders without its own heading/collapse toggle and outer card chrome,
-  // for embedding inside a container (e.g. a tab panel) that already
-  // supplies both. Content is always shown in this mode.
-  bare = false,
-  // Keeps the submit button continuously pulsing instead of just once when
-  // courseId first gets picked -- for pages where courseId is fixed from
-  // the start (e.g. a course-scoped route) and that pick-moment pulse would
-  // otherwise never fire.
-  alwaysHighlightSubmit = false,
   onImported,
+  onCancel,
 }) {
-  const [collapsed, setCollapsed] = useState(defaultCollapsed)
-  const isCollapsed = bare ? false : collapsed
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [bankName, setBankName] = useState('')
@@ -87,31 +82,19 @@ export default function QuestionBankImportPanel ({
   const [manualFormat, setManualFormat] = useState(null)
   const [pendingFileText, setPendingFileText] = useState(null)
 
+  // Which format's reference documentation (template download, structural
+  // rule, sample) is showing before a file is chosen -- purely informational,
+  // independent of the uploaded file's detected format.
+  const [templateTab, setTemplateTab] = useState(DEFAULT_TEMPLATE_TAB)
+  const [dragActive, setDragActive] = useState(false)
+  // Question numbers the user has chosen not to import. An import always
+  // creates a new bank, so there is nothing to compare against except the
+  // file itself -- only in-file duplicates seed this.
+  const [skippedNumbers, setSkippedNumbers] = useState(EMPTY_SKIPPED)
+
   // Bumped on every file selection so an in-flight read from a superseded
   // file can recognize it's stale and skip applying its result.
   const readGenerationRef = useRef(0)
-
-  // Briefly pulses the submit button to draw the eye to what's now
-  // unblocked -- not a persistent state, so it clears itself on a timer
-  // after the same few seconds either way. Normally that's the moment
-  // courseId first becomes set (the user just picked a course); on pages
-  // with no course picker (alwaysHighlightSubmit, courseId fixed from the
-  // start), there's no such transition, so it fires once the file finishes
-  // parsing into a preview instead.
-  const highlightTrigger = alwaysHighlightSubmit
-    ? Boolean(preview) && !preview?.noQuestionsFound
-    : Boolean(courseId)
-  const [highlightPulse, setHighlightPulse] = useState(false)
-  const prevHighlightTriggerRef = useRef(highlightTrigger)
-  useEffect(() => {
-    const had = prevHighlightTriggerRef.current
-    prevHighlightTriggerRef.current = highlightTrigger
-    if (!had && highlightTrigger) {
-      setHighlightPulse(true)
-      const timer = setTimeout(() => setHighlightPulse(false), 2500)
-      return () => clearTimeout(timer)
-    }
-  }, [highlightTrigger])
 
   function resetImportState () {
     readGenerationRef.current += 1
@@ -128,13 +111,44 @@ export default function QuestionBankImportPanel ({
     setFormatUnknown(false)
     setManualFormat(null)
     setPendingFileText(null)
+    setTemplateTab(DEFAULT_TEMPLATE_TAB)
+    setSkippedNumbers(EMPTY_SKIPPED)
   }
 
-  function handleFileSelect (event) {
+  function handleFileInputChange (event) {
     const selected = event.target.files?.[0] ?? null
     event.target.value = ''
-    if (!selected) return
+    if (selected) handleFileSelect(selected)
+  }
 
+  function handleDragOver (event) {
+    event.preventDefault()
+    setDragActive(true)
+  }
+
+  function handleDragLeave (event) {
+    event.preventDefault()
+    setDragActive(false)
+  }
+
+  function handleDrop (event) {
+    event.preventDefault()
+    setDragActive(false)
+    const dropped = event.dataTransfer.files?.[0]
+    if (dropped) handleFileSelect(dropped)
+  }
+
+  function downloadTemplate (formatKey) {
+    const template = QUESTION_IMPORT_TEMPLATES[formatKey]
+    const url = URL.createObjectURL(new Blob([template.downloadContent], { type: template.downloadMimeType }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = template.downloadFilename
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function handleFileSelect (selected) {
     const generation = ++readGenerationRef.current
     const category = getRespondusExtensionCategory(selected.name)
 
@@ -215,6 +229,12 @@ export default function QuestionBankImportPanel ({
     }
     setSubmitError('')
     setPreview(parsed)
+    // Duplicates start excluded. Seeded here rather than derived on every
+    // render so the user's own toggles are not overwritten afterwards.
+    const verdicts = findDuplicateQuestions(parsed.questions)
+    setSkippedNumbers(
+      new Set(verdicts.flatMap((verdict, index) => (verdict ? [index + 1] : [])))
+    )
   }
 
   // The user picked a format manually because client-side detection came
@@ -269,14 +289,32 @@ export default function QuestionBankImportPanel ({
     [preview]
   )
   const invalidCount = totalCount - validQuestions.length
+  const duplicates = useMemo(
+    () => findDuplicateQuestions(preview?.questions ?? []),
+    [preview]
+  )
+  const importableCount = (preview?.questions ?? []).filter(
+    (question, questionIndex) =>
+      question.issues.length === 0 && !skippedNumbers.has(questionIndex + 1)
+  ).length
+  const excludedCount = totalCount - importableCount
   const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const canSubmit =
     Boolean(file) &&
     !previewLoading &&
     hasPreview &&
-    validQuestions.length > 0 &&
+    importableCount > 0 &&
     Boolean(trimmedBankName) &&
     Boolean(courseId)
+
+  function handleToggleSkip (questionNumber) {
+    setSkippedNumbers((current) => {
+      const next = new Set(current)
+      if (next.has(questionNumber)) next.delete(questionNumber)
+      else next.add(questionNumber)
+      return next
+    })
+  }
 
   async function performImport () {
     setSubmitting(true)
@@ -294,6 +332,7 @@ export default function QuestionBankImportPanel ({
         bankName: trimmedBankName,
         difficulties,
         format: formatUnknown ? manualFormat : undefined,
+        skipPositions: [...skippedNumbers].sort((a, b) => a - b),
       })
       setImportResult({
         bankName: result.bank_name,
@@ -316,7 +355,7 @@ export default function QuestionBankImportPanel ({
     event.preventDefault()
     if (!canSubmit || submitting) return
 
-    if (invalidCount > 0) {
+    if (excludedCount > 0) {
       setConfirmSkipOpen(true)
       return
     }
@@ -329,105 +368,101 @@ export default function QuestionBankImportPanel ({
     performImport()
   }
 
-  const submitLabel = invalidCount > 0
-    ? `Import ${validQuestions.length} of ${totalCount} Questions`
+  const submitLabel = excludedCount > 0
+    ? `Import ${importableCount} of ${totalCount} Questions`
     : `Import ${totalCount} Question${totalCount === 1 ? '' : 's'}`
 
-  const submitButtonClassName = highlightPulse
-    ? `${styles.submitButton} ${styles.submitButtonHighlight}`
-    : styles.submitButton
+
+  const activeTemplate = QUESTION_IMPORT_TEMPLATES[templateTab]
 
   return (
-    <div className={bare ? styles.panelBare : styles.panel}>
-      {!bare && (
-        <div className={styles.headingRow}>
-          <div className={styles.headingSide}>
-            <button
-              type="button"
-              className={styles.sectionToggle}
-              onClick={() => setCollapsed((value) => !value)}
-              aria-expanded={!collapsed}
-            >
-              <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-              Create Question Bank
-            </button>
-          </div>
-          <div className={styles.headingCenter}>
-            {!collapsed && preview && !preview.noQuestionsFound && (
-              <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-                {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
-              </p>
-            )}
-            {!collapsed && preview?.noQuestionsFound && (
-              <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-            )}
-          </div>
-          <div className={styles.headingSide} />
-        </div>
-      )}
-
-      {bare && preview && !preview.noQuestionsFound && (
-        <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
-          {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
-        </p>
-      )}
-      {bare && preview?.noQuestionsFound && (
-        <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
-      )}
-
-      {!isCollapsed && (
-        <form onSubmit={handleSubmit} noValidate>
-          <p className={styles.hint}>
-            <Tooltip
-              content={'Plain text (.txt). One question per block: the question text on its ' +
-                'own line, options labelled "A.", "B.", … and a final "ANSWER: X" line ' +
-                'naming the correct option. Blocks are separated by a blank line.'}
-            >
-              <span className={styles.glossaryTerm} tabIndex={0}>
-                AIKEN format
-              </span>
-            </Tooltip>
-            {' · '}
-            <Tooltip
-              content={'Plain text, tab-delimited. One question per line, starting with a type ' +
-                'code: MC or MA followed by the question text and option/correct-incorrect ' +
-                'pairs; TF followed by the question text and true/false; or FIB / Type: F / FB ' +
-                'for short-answer and fill-in-the-blank with accepted answers. The format is ' +
-                'detected automatically — no need to choose it.'}
-            >
-              <span className={styles.glossaryTerm} tabIndex={0}>
-                Blackboard format
-              </span>
-            </Tooltip>
-            {' · '}
-            <Tooltip
-              content={'Plain text (.txt), CSV (.csv), or Word (.rtf/.docx). Each question starts ' +
-                'with a number ("1.") followed by the question text, and options labelled ' +
-                '"A.", "B.", … A correct option is marked with a "*" directly before its ' +
-                'letter (e.g. "*B."), or listed in a trailing "Answers:" section. Type F / ' +
-                'fill-in-the-blank lines are also accepted for short-answer/cloze. The ' +
-                'format is detected automatically — no need to choose it.'}
-            >
-              <span className={styles.glossaryTerm} tabIndex={0}>
-                Respondus format
-              </span>
-            </Tooltip>
+    <div className={styles.panel}>
+      <div className={styles.scrollBody}>
+        {preview && !preview.noQuestionsFound && (
+          <p className={invalidCount > 0 ? styles.structuralErrorMessage : styles.readyMessage}>
+            {invalidCount > 0 ? `✕ ${invalidCount} invalid` : '✓ All valid! Set difficulty per question below if needed.'}
           </p>
+        )}
+        {preview?.noQuestionsFound && (
+          <p className={styles.structuralErrorMessage} role="alert">✕ No question blocks found</p>
+        )}
 
-          <div className={styles.fileStatusRow}>
-            <label htmlFor="bank-import-file" className={styles.chooseButton}>
-              {file ? 'Replace File' : 'Choose File'}
-            </label>
-            <input
-              id="bank-import-file"
-              type="file"
-              accept=".txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,text/csv,application/rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              aria-label="Question bank import file"
-              className={styles.hiddenInput}
-              onChange={handleFileSelect}
-              disabled={submitting || previewLoading}
-            />
-            {file ? (
+        <form id="question-bank-import-form" onSubmit={handleSubmit} noValidate>
+          {/* The hidden file input stays mounted regardless of selection
+              state so its id stays resolvable -- only the visible drop-zone
+              chrome is gated on `!file`, since re-picking goes through the
+              chip's remove button first. */}
+          <input
+            id="bank-import-file"
+            type="file"
+            accept={ACCEPT}
+            aria-label="Question bank import file"
+            className={styles.hiddenInput}
+            onChange={handleFileInputChange}
+            disabled={submitting || previewLoading}
+          />
+
+          {!file && (
+            <>
+              <label
+                htmlFor="bank-import-file"
+                className={`${styles.dropZone}${dragActive ? ` ${styles.dropZoneActive}` : ''}`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                <p className={styles.dropZoneTitle}>
+                  Drag a file here, or <span className={styles.browseLink}>browse</span>
+                </p>
+                <p className={styles.dropZoneSubtitle}>
+                  Up to {MAX_FILE_SIZE_MB}MB · the format is detected automatically
+                </p>
+              </label>
+
+              <div className={styles.templateTabs} role="tablist" aria-label="Import format reference">
+                {QUESTION_IMPORT_TEMPLATE_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={templateTab === key}
+                    className={
+                      templateTab === key
+                        ? `${styles.templateTab} ${styles.templateTabActive}`
+                        : styles.templateTab
+                    }
+                    onClick={() => setTemplateTab(key)}
+                  >
+                    {QUESTION_IMPORT_TEMPLATES[key].label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={styles.templateStrip}>
+                <div>
+                  <p className={styles.templateStripTitle}>
+                    Start from the {activeTemplate.label} template
+                  </p>
+                  <p className={styles.templateStripBlurb}>{activeTemplate.blurb}</p>
+                </div>
+                <button
+                  type="button"
+                  className={styles.templateDownloadButton}
+                  onClick={() => downloadTemplate(templateTab)}
+                >
+                  {activeTemplate.downloadLabel}
+                </button>
+              </div>
+
+              <p className={styles.templateRequired}>{activeTemplate.requiredLine}</p>
+              <p className={styles.templateOptional}>{activeTemplate.optionalLine}</p>
+
+              <pre className={styles.templateSample}>{activeTemplate.sampleLines.join('\n')}</pre>
+            </>
+          )}
+
+          {file && (
+            <div className={styles.selectedFileRow}>
               <span className={styles.fileChip}>
                 <Tooltip content={file.name}>
                   <span className={styles.fileName}>{file.name}</span>
@@ -442,11 +477,9 @@ export default function QuestionBankImportPanel ({
                   ×
                 </button>
               </span>
-            ) : (
-              <span className={styles.noFile}>No file selected</span>
-            )}
-            {previewLoading && <span className={styles.hint}>Reading file…</span>}
-          </div>
+              {previewLoading && <span className={styles.hint}>Reading file…</span>}
+            </div>
+          )}
 
           {(fileFormatCategory === 'rtf' || fileFormatCategory === 'doc' || fileFormatCategory === 'docx') && (
             <p className={styles.hint} role="note">
@@ -488,8 +521,8 @@ export default function QuestionBankImportPanel ({
 
           {hasPreview && (
             <div className={styles.previewSection}>
-              <div className={styles.bankNameGroup}>
-                <label className={styles.bankNameField}>
+              <div className={styles.fieldRow}>
+                <label className={`${styles.bankNameField} ${styles.bankNameSlot}`}>
                   Bank name
                   <input
                     type="text"
@@ -505,77 +538,75 @@ export default function QuestionBankImportPanel ({
                     )}
                   </div>
                 </label>
-                <div className={styles.difficultyAndSubmitRow}>
-                  <label className={styles.bankNameField}>
-                    Difficulty (bulk — overridable per question below)
-                    <select
-                      value={bulkDifficulty}
-                      onChange={handleBulkDifficultyChange}
-                      disabled={submitting}
-                    >
-                      <option value="easy">Easy</option>
-                      <option value="medium">Medium</option>
-                      <option value="hard">Hard</option>
-                    </select>
-                  </label>
 
-                  {!selectorsSlot && (
-                    <button
-                      type="submit"
-                      className={submitButtonClassName}
-                      disabled={submitting || !canSubmit}
-                    >
-                      {submitting ? 'Importing…' : submitLabel}
-                    </button>
-                  )}
-                </div>
+                <div className={styles.courseSlot}>{selectorsSlot}</div>
+
+                <label className={`${styles.bankNameField} ${styles.difficultySlot}`}>
+                  Difficulty (Override per question)
+                  <select
+                    value={bulkDifficulty}
+                    onChange={handleBulkDifficultyChange}
+                    disabled={submitting}
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
               </div>
 
               <QuestionImportPreviewTable
                 questions={preview.questions}
                 positionIsLine={preview.positionIsLine}
-                difficultyMode="editable"
                 difficultyForRow={difficultyForRow}
                 onRowDifficultyChange={handleRowDifficultyChange}
                 submitting={submitting}
+                duplicates={duplicates}
+                skippedNumbers={skippedNumbers}
+                onToggleSkip={handleToggleSkip}
               />
-
-              {selectorsSlot && (
-              <div className={styles.importFooter}>
-                {selectorsSlot}
-
-                <button
-                  type="submit"
-                  className={submitButtonClassName}
-                  disabled={submitting || !canSubmit}
-                >
-                  {submitting ? 'Importing…' : submitLabel}
-                </button>
-              </div>
-              )}
             </div>
           )}
         </form>
-      )}
+      </div>
+
+      <div className={styles.footer}>
+        <button type="button" className={styles.cancelButton} onClick={() => onCancel?.()} disabled={submitting}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          form="question-bank-import-form"
+          className={styles.submitButton}
+          disabled={submitting || !canSubmit}
+        >
+          {submitting ? 'Importing…' : submitLabel}
+        </button>
+      </div>
 
       <Modal
         open={confirmSkipOpen}
         onClose={() => setConfirmSkipOpen(false)}
-        title="Skip invalid questions?"
+        title="Skip some questions?"
         footer={(
           <>
             <button type="button" className={styles.cancelButton} onClick={() => setConfirmSkipOpen(false)}>
               Cancel
             </button>
             <button type="button" className={styles.submitButton} onClick={handleConfirmSkip}>
-              Import {validQuestions.length} Question{validQuestions.length === 1 ? '' : 's'}
+              Import {importableCount} Question{importableCount === 1 ? '' : 's'}
             </button>
           </>
         )}
       >
         <p>
-          {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
-          because of parsing issues. The remaining {validQuestions.length} will be imported.
+          {excludedCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
+          {invalidCount > 0 && excludedCount > invalidCount
+            ? ' — some could not be parsed, the rest you marked to skip'
+            : invalidCount > 0
+              ? ' because of parsing issues'
+              : ' because you marked them to skip'}.
+          The remaining {importableCount} will be imported.
         </p>
       </Modal>
 

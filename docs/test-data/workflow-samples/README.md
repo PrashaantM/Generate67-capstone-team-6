@@ -19,9 +19,9 @@ labels.
 | Results import | `valid-results.csv` | `invalid-results.csv` | Unknown student, ambiguous variant label, and invalid answer are reported by row. |
 
 The `.csv` question-bank samples use the application's Respondus CSV format
-(for example, rows begin with `MC` or `TF`). The generic `prompt,option_a,...`
-layout is not accepted by the CSV importer; use AIKEN or another supported
-format when importing a text file instead.
+(for example, rows begin with `MC` or `TF`). This is what `.csv` means at both
+import entry points -- creating a new bank and appending to an existing one --
+so the same file behaves identically either way.
 
 ## Recommended repeatable workflow
 

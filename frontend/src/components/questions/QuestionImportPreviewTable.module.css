@@ -19,23 +19,27 @@
   width: 100%;
   min-width: 60rem;
   table-layout: fixed;
-  border-collapse: collapse;
+  /* separate, not collapse: collapsed borders are painted by the table and
+     scroll out from under position: sticky cells, leaving the pinned Issues
+     column with no bottom/edge rule as the table scrolls. */
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface);
   font-size: 0.85rem;
 }
 
 /* Q#, Answer, and Difficulty get fixed rem widths sized to their content
    (three difficulty buttons must never wrap or overlap into Issues), so
    they hold their ground under table-layout: fixed. Question/Options
-   share the remaining space by percentage and Issues takes whatever's
-   left; below the table's min-width the wrapper scrolls horizontally
-   instead of squeezing any column further. Still user-resizable via the
-   drag handle on each header. */
+   share the remaining space by percentage; below the table's min-width the
+   wrapper scrolls horizontally instead of squeezing any column further.
+   Still user-resizable via the drag handle on each header. */
+.colSkip { width: 3.5rem; }
 .colQuestionNumber { width: 3rem; }
 .colType { width: 7rem; }
 .colQuestion { width: 22%; }
 .colOptions { width: 22%; }
 .colAnswer { width: 7rem; }
-.colLabels { width: 10rem; }
 .colPoints { width: 5rem; }
 .colFeedback { width: 4.5rem; }
 
@@ -51,7 +55,35 @@
   font-weight: 600;
 }
 .colDifficulty { width: 13rem; }
-.colIssues { width: auto; }
+.colIssues { width: 15rem; }
+
+/* Issues is the whole point of the preview for a bad row, but it sits last
+   in a table wide enough to scroll horizontally inside the modal -- so it
+   was the first thing pushed out of sight. Pin it to the right edge, and
+   restate the row background on the pinned cell so scrolled content can't
+   show through it. */
+.stickyIssues {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.invalidRow .stickyIssues {
+  background: var(--red-light);
+}
+
+.warningRow .stickyIssues {
+  background: var(--amber-light);
+}
+
+.table th.stickyIssues {
+  /* Above the body's pinned cells so the header corner stays on top when
+     the table is scrolled in both directions at once. */
+  z-index: 3;
+  background: var(--surface-2);
+}
 
 .table th,
 .table td {
@@ -71,6 +103,7 @@
   white-space: nowrap;
   position: sticky;
   top: 0;
+  z-index: 2;
   padding: 0;
 }
 
@@ -82,7 +115,7 @@
   max-width: 100%;
 }
 
-.table tr:last-child td {
+.table tbody tr:last-child td {
   border-bottom: none;
 }
 
@@ -98,6 +131,68 @@
 
 .invalidRow td {
   background: var(--red-light);
+}
+
+/* The Skip header is a plain label -- there is nothing to resize, and a
+   drag handle on a 3.5rem column is only ever a misclick. Centred over its
+   toggle, since the column holds one small control rather than text that
+   should line up with the heading's left edge. */
+/* Qualified with .table: the shared `.table th, .table td` rule below sets
+   text-align: left and would otherwise out-rank a bare class here. */
+.table th.skipHeading {
+  padding: 0.6rem 0.35rem;
+  text-align: center;
+}
+
+.table td.skipCell {
+  text-align: center;
+}
+
+/* A toggle, not a delete: the off state stays visible so it reads as
+   something you can switch back, which a bare disappearing row would not. */
+.skipToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--red-h);
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.skipToggle:hover:not(:disabled) {
+  border-color: var(--red);
+}
+
+.skipToggleOn {
+  border-color: var(--red);
+  background: var(--red-light);
+  /* One step past --red-h. Mixed toward --text rather than hard-coded black
+     so it deepens in light mode and lightens in dark mode -- both directions
+     being "more contrast against the page". */
+  color: color-mix(in srgb, var(--red-h) 78%, var(--text));
+}
+
+.skipToggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Excluded rows keep their duplicate colour -- why they are excluded still
+   matters -- and fade instead, so the ones actually being imported stand out. */
+.skippedRow td {
+  opacity: 0.6;
+}
+
+.skippedRow .questionCell {
+  text-decoration: line-through;
 }
 
 .issueCell {
@@ -122,8 +217,4 @@
   color: var(--text-2);
   font-size: 0.8rem;
   background: var(--surface);
-}
-
-.readonlyDifficulty {
-  color: var(--text-2);
 }

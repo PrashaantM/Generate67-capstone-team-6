@@ -100,6 +100,9 @@ function finalizeBlock (blockLines) {
   return {
     row: firstRow,
     questionText,
+    // AIKEN has no type marker: every block is multiple choice, which is
+    // what question_aiken.py stores too.
+    questionType: 'mc',
     options,
     correctLabels: correctLabel === null ? [] : [correctLabel],
     issues,

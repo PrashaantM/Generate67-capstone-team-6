@@ -136,7 +136,7 @@ export function reorderExamQuestions (examId, payload) {
   return client.patch(`/exams/${examId}/questions/reorder`, payload)
 }
 
-export function importQuestionsCsv (bankId, file, { difficulties, format } = {}) {
+export function importQuestionsCsv (bankId, file, { difficulties, format, skipPositions } = {}) {
   const form = new FormData()
   form.append('file', file)
   // Only relevant for non-CSV formats (AIKEN/Blackboard/Respondus/RTF/DOCX),
@@ -144,6 +144,10 @@ export function importQuestionsCsv (bankId, file, { difficulties, format } = {})
   // so the request shape is unchanged from before these existed.
   if (difficulties) form.append('difficulties', JSON.stringify(difficulties))
   if (format) form.append('format', format)
+  // 1-based positions in the file the user chose not to import. The server
+  // re-parses the file, so this is the only way its preview choices carry
+  // over -- see parse_skip_positions_field.
+  if (skipPositions?.length) form.append('skip_positions', JSON.stringify(skipPositions))
   return client
     .post(`/banks/${bankId}/questions/import`, form)
     .then((res) => res.data)

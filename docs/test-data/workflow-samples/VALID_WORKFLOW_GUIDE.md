@@ -56,8 +56,8 @@ Supported counts are 5, 10, 20, and 50. Supported formats are:
 - AIKEN: `.txt`
 - Blackboard: `.txt`
 
-The CSV importer expects Respondus CSV rows beginning with `MC`, `TF`, or
-`MR`; the generic `prompt,option_a,...` layout is not a valid CSV import format.
+The CSV importer expects Respondus CSV rows beginning with `MC`, `TF`, `MR`,
+or `FB`, at both import entry points.
 
 ## 4. Create and configure the exam
 

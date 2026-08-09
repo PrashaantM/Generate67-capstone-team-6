@@ -47,7 +47,7 @@ function capitalize (value) {
 }
 
 function selectBulkDifficulty (value) {
-  fireEvent.change(screen.getByLabelText(/Difficulty \(bulk/i), { target: { value } })
+  fireEvent.change(screen.getByLabelText(/Difficulty \(Override/i), { target: { value } })
 }
 
 function selectRowDifficulty (questionNumber, value) {
@@ -114,7 +114,7 @@ describe('QuestionBankImportPanel', () => {
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
 
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
     expect(screen.getByText(/1 of 2 questions? will be skipped/)).toBeInTheDocument()
     expect(importQuestionBank).not.toHaveBeenCalled()
   })
@@ -131,7 +131,7 @@ describe('QuestionBankImportPanel', () => {
 
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
 
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
@@ -152,7 +152,7 @@ describe('QuestionBankImportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import 2 Questions' }))
 
     await waitFor(() => expect(importQuestionBank).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText('Skip invalid questions?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Skip some questions?')).not.toBeInTheDocument()
   })
 
   it('after a partial import, lists every skipped question by its position in the file (not the bank) and stays visible until dismissed', async () => {
@@ -167,7 +167,7 @@ describe('QuestionBankImportPanel', () => {
 
     await selectFile(ONE_VALID_ONE_INVALID)
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 of 2 Questions' }))
-    await screen.findByText('Skip invalid questions?')
+    await screen.findByText('Skip some questions?')
     fireEvent.click(screen.getByRole('button', { name: /Import 1 Question$/ }))
 
     await screen.findByText('1 question(s) skipped:')
@@ -277,10 +277,11 @@ describe('QuestionBankImportPanel', () => {
     selectBulkDifficulty('hard')
     await screen.findByText('Overwrite individual difficulties?')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // Scoped to the dialog: the panel footer now has its own Cancel too.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('Overwrite individual difficulties?')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/Difficulty \(bulk/i)).toHaveValue('medium')
+    expect(screen.getByLabelText(/Difficulty \(Override/i)).toHaveValue('medium')
     expect(activeRowDifficultyLabel(1)).toBe('Medium')
     expect(activeRowDifficultyLabel(2)).toBe('Easy')
   })
@@ -606,7 +607,7 @@ describe('QuestionBankImportPanel', () => {
 
     expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument()
     // Blackboard FIB maps to cloze in the shared fill-in path.
-    expect(screen.getByText('Fill In The Blank')).toBeInTheDocument()
+    expect(screen.getByText('Fill in the blank')).toBeInTheDocument()
     expect(screen.getByText('Capital of France?')).toBeInTheDocument()
     const row = screen.getByText('Capital of France?').closest('tr')
     expect(within(row).getByText('Paris')).toBeInTheDocument()

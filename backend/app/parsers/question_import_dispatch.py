@@ -77,6 +77,42 @@ def parse_difficulties_field(raw: str) -> dict[int, Literal["easy", "medium", "h
     return result
 
 
+def parse_skip_positions_field(raw: Optional[str]) -> set[int]:
+    """Parses the `skip_positions` form field: a JSON array of 1-based question
+    positions the caller has chosen not to import, e.g. [2, 5].
+
+    Positions are the same ones `difficulties` is keyed by and that
+    QuestionImportSkipped.question_number reports back, so a client can point
+    at a row it saw in its preview. Positions that do not exist in the file
+    are ignored rather than rejected -- the caller asked for that row not to
+    be imported, and it will not be.
+    """
+    if raw is None:
+        return set()
+
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise HTTPException(
+            status_code=400, detail="skip_positions must be a JSON array"
+        ) from exc
+
+    if not isinstance(parsed, list):
+        raise HTTPException(status_code=400, detail="skip_positions must be a JSON array")
+
+    positions: set[int] = set()
+    for value in parsed:
+        # Guard bool first: it is an int subclass, so True would slip through
+        # as position 1 and silently drop a question the caller never named.
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise HTTPException(
+                status_code=400, detail="skip_positions entries must be integers"
+            )
+        positions.add(value)
+
+    return positions
+
+
 def dispatch_non_csv_import(
     content: bytes,
     extension: str,

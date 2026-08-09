@@ -999,8 +999,8 @@ export default function QuestionBanksOverview () {
   const [importCourseOptions, setImportCourseOptions] = useState([])
   const [importCourseId, setImportCourseId] = useState('')
 
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [createMode, setCreateMode] = useState('manual')
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
   const [createCourseId, setCreateCourseId] = useState('')
   // Also from that same deep link -- kept around (unlike the one-time nav
   // state) so a "Back to Course Details" breadcrumb can stay available for
@@ -1051,8 +1051,7 @@ export default function QuestionBanksOverview () {
     if (!state?.openCreateBank || !state?.courseId) return
     setBackToCourseId(String(state.courseId))
     setActiveTab('mine')
-    setShowCreateForm(true)
-    setCreateMode('manual')
+    setCreateModalOpen(true)
     setCreateCourseId(String(state.courseId))
     navigate(location.pathname, { replace: true, state: {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1074,24 +1073,14 @@ export default function QuestionBanksOverview () {
 
   function handleBankImported () {
     setImportCourseId('')
-    setShowCreateForm(false)
-    setCreateMode('manual')
+    setImportModalOpen(false)
     loadBankGroups()
   }
 
   function handleBankCreated () {
-    setShowCreateForm(false)
-    setCreateMode('manual')
+    setCreateModalOpen(false)
     setCreateCourseId('')
     loadBankGroups()
-  }
-
-  function toggleCreateForm () {
-    setShowCreateForm((prev) => {
-      const next = !prev
-      if (next) setCreateMode('manual')
-      return next
-    })
   }
 
   function handleToggleStatus (courseId, bank) {
@@ -1284,26 +1273,33 @@ export default function QuestionBanksOverview () {
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <h1>Question Banks</h1>
-          {activeTab === 'mine' && (
-            <div className={ws.headerActions}>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={toggleCreateForm}
-              >
-                Create Question Bank
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => setExportAllModalOpen(true)}
-                disabled={courseGroups.length === 0}
-              >
-                Export All Banks
-              </button>
-            </div>
-          )}
         </div>
+        {activeTab === 'mine' && (
+          <div className={ws.headerActions}>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => setCreateModalOpen(true)}
+            >
+              New Bank
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setImportModalOpen(true)}
+            >
+              Import Bank
+            </button>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={() => setExportAllModalOpen(true)}
+              disabled={courseGroups.length === 0}
+            >
+              Export All Banks
+            </button>
+          </div>
+        )}
       </div>
 
       <div className={ws.pageTabs} role="tablist" aria-label="Question bank scope">
@@ -1502,117 +1498,81 @@ export default function QuestionBanksOverview () {
         </p>
       )}
 
-      <div className={ws.quickAddArea}>
-        {showCreateForm && (
-          <div className={styles.createPanel}>
-            <div className={ws.createPanelHeader}>
-              <div className={ws.createTabs} role="tablist" aria-label="Create question bank">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={createMode === 'manual'}
-                  className={createMode === 'manual' ? `${ws.createTab} ${ws.createTabActive}` : ws.createTab}
-                  onClick={() => setCreateMode('manual')}
-                >
-                  Create manually
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={createMode === 'import'}
-                  className={createMode === 'import' ? `${ws.createTab} ${ws.createTabActive}` : ws.createTab}
-                  onClick={() => setCreateMode('import')}
-                >
-                  Import from file
-                </button>
-              </div>
-              <button
-                type="button"
-                className={ws.createPanelCloseBtn}
-                aria-label="Close create question bank panel"
-                onClick={() => setShowCreateForm(false)}
+      <Modal
+        open={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        title="New Question Bank"
+      >
+        <div className={styles.filters}>
+          <select
+            aria-label="New bank course"
+            className={styles.filterBtn}
+            value={createCourseId}
+            onChange={e => setCreateCourseId(e.target.value)}
+            required
+          >
+            <option value="">Choose a course…</option>
+            {importCourseOptions.map(course => (
+              <option key={course.course_id} value={course.course_id}>
+                {course.course_name} ({course.course_code})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <QuestionBankCreateForm
+          courseId={createCourseId}
+          onCreated={handleBankCreated}
+          onCancel={() => setCreateModalOpen(false)}
+        />
+      </Modal>
+
+      <Modal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Import Question Bank"
+        xwide
+      >
+        <QuestionBankImportPanel
+          courseId={importCourseId ? Number(importCourseId) : null}
+          onImported={handleBankImported}
+          onCancel={() => setImportModalOpen(false)}
+          selectorsSlot={
+            <>
+              <span className={ws.courseFieldLabel}>
+                Course <span className={ws.requiredAsterisk} aria-hidden="true">*</span>
+              </span>
+              <select
+                aria-label="Course"
+                value={importCourseId}
+                onChange={e => setImportCourseId(e.target.value)}
+                required
               >
-                ×
-              </button>
-            </div>
-
-            {createMode === 'manual' ? (
-              <>
-                <div className={styles.filters}>
-                  <select
-                    aria-label="New bank course"
-                    className={styles.filterBtn}
-                    value={createCourseId}
-                    onChange={e => setCreateCourseId(e.target.value)}
-                    required
-                  >
-                    <option value="">Choose a course…</option>
-                    {importCourseOptions.map(course => (
-                      <option key={course.course_id} value={course.course_id}>
-                        {course.course_name} ({course.course_code})
-                      </option>
-                    ))}
-                  </select>
-
-                </div>
-
-                <QuestionBankCreateForm
-                  courseId={createCourseId}
-                  onCreated={handleBankCreated}
-                  onCancel={() => setShowCreateForm(false)}
-                />
-              </>
-            ) : (
-              <QuestionBankImportPanel
-                courseId={importCourseId ? Number(importCourseId) : null}
-                bare
-                onImported={handleBankImported}
-                selectorsSlot={
-                  <>
-                    <div className={styles.filters}>
-                      <div className={ws.courseFieldGroup}>
-                        <span className={ws.courseFieldLabel}>
-                          Course <span className={ws.requiredAsterisk} aria-hidden="true">*</span>
-                        </span>
-                        <select
-                          aria-label="Course"
-                          className={
-                            importCourseId
-                              ? styles.filterBtn
-                              : `${styles.filterBtn} ${ws.filterBtnRequired}`
-                          }
-                          value={importCourseId}
-                          onChange={e => setImportCourseId(e.target.value)}
-                          required
-                        >
-                          <option value="">Choose a course…</option>
-                          {importCourseOptions.map(course => (
-                            <option key={course.course_id} value={course.course_id}>
-                              {course.course_name} ({course.course_code})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    {!importCourseId && (
-                      <p className={ws.courseRequiredHint} role="alert">Select a course to import</p>
-                    )}
-                  </>
-                }
-              />
-            )}
-          </div>
-        )}
-      </div>
+                <option value="">Choose a course…</option>
+                {importCourseOptions.map(course => (
+                  <option key={course.course_id} value={course.course_id}>
+                    {course.course_name} ({course.course_code})
+                  </option>
+                ))}
+              </select>
+              {!importCourseId && (
+                <p className={ws.courseRequiredHint} role="alert">Select a course to import</p>
+              )}
+            </>
+          }
+        />
+      </Modal>
 
       {courseGroups.length === 0 && (
         <div className={ws.emptyState}>
           <p className={ws.emptyStateTitle}>No question banks yet</p>
           <p>Create one manually or import questions from a file to get started.</p>
           <div className={ws.emptyStateActions}>
-            <button type="button" className={styles.primary} onClick={toggleCreateForm}>
-              Create Question Bank
+            <button type="button" className={styles.primary} onClick={() => setCreateModalOpen(true)}>
+              New Bank
+            </button>
+            <button type="button" className={styles.secondary} onClick={() => setImportModalOpen(true)}>
+              Import Bank
             </button>
           </div>
         </div>

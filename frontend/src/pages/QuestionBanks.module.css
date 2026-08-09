@@ -518,42 +518,6 @@
   color: var(--red);
 }
 
-.createPanel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.25rem;
-  margin-bottom: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.createPanel .form {
-  margin-bottom: 0;
-}
-
-.createPanelHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.createPanelCloseBtn {
-  border: none;
-  background: none;
-  color: var(--text-2);
-  font-size: 1.1rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0.2rem 0.3rem;
-}
-
-.createPanelCloseBtn:hover {
-  color: var(--text);
-}
-
 .showMoreBtn {
   display: block;
   margin: 0.75rem auto 0;

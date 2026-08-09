@@ -1,7 +1,11 @@
 import React from 'react'
 import Tooltip from '../common/Tooltip'
 import DifficultySelector from './DifficultySelector'
+import { isBlockingDuplicate } from '../../utils/duplicateQuestions'
 import styles from './QuestionImportPreviewTable.module.css'
+
+// Module-level so the default prop keeps the same identity between renders.
+const EMPTY_SKIPPED = new Set()
 
 function importQuestionTypeLabel (questionType) {
   switch (questionType) {
@@ -12,7 +16,7 @@ function importQuestionTypeLabel (questionType) {
     case 'short_answer':
       return 'Short answer'
     case 'cloze':
-      return 'Fill In The Blank'
+      return 'Fill in the blank'
     case 'mc':
       return 'Multiple choice'
     default:
@@ -45,21 +49,23 @@ function describeFeedback (question) {
 // it. Every format's parser returns the same row shape (row, questionText,
 // options, correctLabels, issues, ...), so this component is format-agnostic.
 //
-// difficultyMode controls the Difficulty column: 'editable' renders the same
-// DifficultySelector used elsewhere (AIKEN/Blackboard/Respondus carry no
-// in-file difficulty, so the user sets it here); 'readonly' renders the
-// row's own `difficulty` field as plain text (the labels-column CSV format
-// already carries a difficulty per row, so it isn't editable here).
-// showLabelsColumn adds a Labels column (CSV-only, since only that format
-// has a `labels` column).
+// No supported format carries an in-file difficulty, so the Difficulty column
+// is always the editable DifficultySelector used elsewhere.
+//
+// `duplicates` is one verdict per question, positionally (see
+// findDuplicateQuestions). A duplicate is reported in the Issues column
+// alongside parse issues and warnings -- it is an issue with the question --
+// but unlike a parse failure it does not make the row unimportable: it starts
+// excluded and the user can put it back with the Skip toggle.
 export default function QuestionImportPreviewTable ({
   questions,
   positionIsLine,
-  difficultyMode,
   difficultyForRow,
   onRowDifficultyChange,
   submitting = false,
-  showLabelsColumn = false,
+  duplicates = [],
+  skippedNumbers = EMPTY_SKIPPED,
+  onToggleSkip,
 }) {
   const totalCount = questions.length
   const invalidCount = questions.filter((question) => question.issues.length > 0).length
@@ -69,12 +75,12 @@ export default function QuestionImportPreviewTable ({
       <div className={styles.tableScroll}>
         <table className={styles.table}>
           <colgroup>
+            <col className={styles.colSkip} />
             <col className={styles.colQuestionNumber} />
             <col className={styles.colType} />
             <col className={styles.colQuestion} />
             <col className={styles.colOptions} />
             <col className={styles.colAnswer} />
-            {showLabelsColumn && <col className={styles.colLabels} />}
             <col className={styles.colPoints} />
             <col className={styles.colFeedback} />
             <col className={styles.colDifficulty} />
@@ -82,38 +88,52 @@ export default function QuestionImportPreviewTable ({
           </colgroup>
           <thead>
             <tr>
+              <th className={styles.skipHeading}>Skip</th>
               <th><div className={styles.thResizer}>Q#</div></th>
               <th><div className={styles.thResizer}>Type</div></th>
               <th><div className={styles.thResizer}>Question</div></th>
               <th><div className={styles.thResizer}>Options</div></th>
               <th><div className={styles.thResizer}>Answer</div></th>
-              {showLabelsColumn && <th><div className={styles.thResizer}>Labels</div></th>}
               <th><div className={styles.thResizer}>Points</div></th>
               <th><div className={styles.thResizer}>Feedback</div></th>
               <th><div className={styles.thResizer}>Difficulty</div></th>
-              <th><div className={styles.thResizer}>Issues</div></th>
+              <th className={styles.stickyIssues}><div className={styles.thResizer}>Issues</div></th>
             </tr>
           </thead>
           <tbody>
             {questions.map((question, questionIndex) => {
               const isInvalid = question.issues.length > 0
+              const duplicate = duplicates[questionIndex] ?? null
+              const isRedDuplicate = isBlockingDuplicate(duplicate)
               const hasWarning = !isInvalid && question.warnings?.length > 0
               const questionNumber = questionIndex + 1
+              // A row that could not be parsed is skipped whatever the user
+              // does, so its toggle is fixed on rather than interactive.
+              const isSkipped = isInvalid || skippedNumbers.has(questionNumber)
               const feedbackSummary = describeFeedback(question)
               const isFillIn = (question.acceptedAnswers?.length > 0)
                 || question.questionType === 'short_answer'
                 || question.questionType === 'cloze'
+              const rowClassName = [
+                isInvalid || isRedDuplicate
+                  ? styles.invalidRow
+                  : (duplicate || hasWarning) ? styles.warningRow : '',
+                isSkipped ? styles.skippedRow : '',
+              ].filter(Boolean).join(' ') || undefined
               return (
-                <tr
-                  key={question.row}
-                  className={
-                    isInvalid
-                      ? styles.invalidRow
-                      : hasWarning
-                        ? styles.warningRow
-                        : undefined
-                  }
-                >
+                <tr key={question.row} className={rowClassName}>
+                  <td className={styles.skipCell}>
+                    <button
+                      type="button"
+                      className={isSkipped ? `${styles.skipToggle} ${styles.skipToggleOn}` : styles.skipToggle}
+                      aria-pressed={isSkipped}
+                      aria-label={`Skip question ${questionNumber}`}
+                      disabled={submitting || isInvalid || !onToggleSkip}
+                      onClick={() => onToggleSkip?.(questionNumber)}
+                    >
+                      {isSkipped ? '\u2715' : ''}
+                    </button>
+                  </td>
                   <td>{questionNumber}</td>
                   <td className={styles.typeCell}>
                     {importQuestionTypeLabel(question.questionType)}
@@ -157,11 +177,6 @@ export default function QuestionImportPreviewTable ({
                         ? question.correctLabels.join(', ')
                         : '—'}
                   </td>
-                  {showLabelsColumn && (
-                    <td>
-                      {question.labels?.length > 0 ? question.labels.join('; ') : '—'}
-                    </td>
-                  )}
                   <td>{question.points ?? '—'}</td>
                   <td>
                     {feedbackSummary
@@ -173,36 +188,27 @@ export default function QuestionImportPreviewTable ({
                       : '—'}
                   </td>
                   <td>
-                    {difficultyMode === 'editable' ? (
-                      <DifficultySelector
-                        value={difficultyForRow(questionNumber)}
-                        onChange={(value) => onRowDifficultyChange(questionNumber, value)}
-                        disabled={submitting || isInvalid}
-                        ariaLabel={`Difficulty for question ${questionNumber}`}
-                        compact
-                      />
-                    ) : (
-                      <span className={styles.readonlyDifficulty}>
-                        {question.difficulty
-                          ? question.difficulty[0].toUpperCase() + question.difficulty.slice(1)
-                          : '—'}
-                      </span>
-                    )}
+                    <DifficultySelector
+                      value={difficultyForRow(questionNumber)}
+                      onChange={(value) => onRowDifficultyChange(questionNumber, value)}
+                      disabled={submitting || isInvalid}
+                      ariaLabel={`Difficulty for question ${questionNumber}`}
+                      compact
+                    />
                   </td>
                   <td
                     className={
-                      isInvalid
-                        ? styles.issueCell
-                        : hasWarning
-                          ? styles.warningCell
-                          : undefined
+                      isInvalid || isRedDuplicate
+                        ? `${styles.stickyIssues} ${styles.issueCell}`
+                        : (duplicate || hasWarning)
+                          ? `${styles.stickyIssues} ${styles.warningCell}`
+                          : styles.stickyIssues
                     }
                   >
                     {isInvalid
                       ? `${positionIsLine ? `Line ${question.row}: ` : ''}${question.issues.join('; ')}`
-                      : hasWarning
-                        ? question.warnings.join('; ')
-                        : '—'}
+                      : [duplicate?.message, ...(question.warnings ?? [])]
+                        .filter(Boolean).join('; ') || '—'}
                   </td>
                 </tr>
               )

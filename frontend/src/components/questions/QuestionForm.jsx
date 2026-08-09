@@ -790,7 +790,7 @@ export default function QuestionForm ({
                 <option value="ma">Multi-select</option>
                 <option value="tf">True / False</option>
                 <option value="short_answer">Short answer</option>
-                <option value="cloze">Fill In The Blank</option>
+                <option value="cloze">Fill in the blank</option>
               </select>
               {questionType === 'ma' && (
                 <p className={styles.helpText}>

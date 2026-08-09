@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react'
-import Papa from 'papaparse'
 import { getBackendErrorMessage, importQuestionsCsv } from '../../api/client'
 import { MAX_IMPORT_FILE_SIZE_BYTES, MAX_IMPORT_QUESTION_BLOCKS } from '../../utils/aikenParser'
+import { parseRespondusCsvText } from '../../utils/respondusCsvParser'
 import { getRespondusExtensionCategory } from '../../utils/importFormat'
 import {
   DOC_UNSUPPORTED_MESSAGE,
@@ -9,44 +9,38 @@ import {
   parseNonCsvTextWithFormat,
   readAndParseNonCsvImportFile,
 } from '../../utils/nonCsvQuestionImportParser'
-import {
-  buildCsvPreviewQuestions,
-  buildCsvRowFromValues,
-  buildQuestionStructuralChecks,
-  collectCsvLabelNames,
-  validateQuestionRows,
-} from '../../utils/csvQuestionValidation'
 import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
+import {
+  buildExistingQuestionIndex,
+  findDuplicateQuestions,
+} from '../../utils/duplicateQuestions'
 import { useNotify } from '../../context/NotificationContext'
-import CsvValidationSummary from '../common/CsvValidationSummary'
 import Modal from '../common/Modal'
 import Tooltip from '../common/Tooltip'
 import ManualFormatPicker from './ManualFormatPicker'
 import QuestionImportPreviewTable from './QuestionImportPreviewTable'
 import QuestionImportResultPanel from './QuestionImportResultPanel'
-import styles from './QuestionAppendImportPanel.module.css'
+import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
 const DEFAULT_TEMPLATE_TAB = 'csv'
+const EMPTY_SKIPPED = new Set()
 
 const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
   'text/csv,application/rtf,application/msword,' +
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 // Append-questions-into-an-existing-bank import flow: choose file -> preview
-// -> confirm & import. Mirrors QuestionBankImportPanel's format detection
-// and lenient (skip-invalid, import-valid) behavior for AIKEN/Blackboard/
-// Respondus/RTF/DOCX -- CSV (the labels-column format, question_csv.py)
-// stays strict all-or-nothing and keeps its own client-side validation
-// (csvQuestionValidation.js), unchanged from before this component existed.
-// Both render through the same QuestionImportPreviewTable: CSV's Difficulty
-// column is read-only (the CSV already carries one per row) and shows a
-// Labels column; the other formats get an editable difficulty column and no
-// Labels column, since labels stay CSV-only.
+// -> confirm & import. Format detection and lenient (skip-invalid,
+// import-valid) parsing match QuestionBankImportPanel exactly, for every
+// format including .csv (Respondus CSV), so the same file means the same
+// thing whether it is imported into a new bank or an existing one.
 export default function QuestionAppendImportPanel ({
   bankId,
   bankName,
-  courseLabelsForImport = [],
+  // The bank's current questions, so the preview can flag questions it
+  // already holds. The caller has them loaded already.
+  existingQuestions = [],
   onImported,
   onCancel,
 }) {
@@ -67,12 +61,10 @@ export default function QuestionAppendImportPanel ({
   const [templateTab, setTemplateTab] = useState(DEFAULT_TEMPLATE_TAB)
   const [dragActive, setDragActive] = useState(false)
 
-  // CSV-specific preview state (unchanged from the page's former inline
-  // implementation).
-  const [csvPreview, setCsvPreview] = useState(null)
-
-  // Non-CSV-specific preview state, mirroring QuestionBankImportPanel.
   const [preview, setPreview] = useState(null)
+  // Question numbers the user has chosen not to import. Seeded from the
+  // duplicate check, then owned by the user's toggles.
+  const [skippedNumbers, setSkippedNumbers] = useState(EMPTY_SKIPPED)
   const [bulkDifficulty, setBulkDifficulty] = useState(DEFAULT_DIFFICULTY)
   const [pendingBulkDifficulty, setPendingBulkDifficulty] = useState(null)
   const [difficultyOverrides, setDifficultyOverrides] = useState({})
@@ -89,7 +81,6 @@ export default function QuestionAppendImportPanel ({
     setFile(null)
     setCategory(null)
     setPreviewLoading(false)
-    setCsvPreview(null)
     setPreview(null)
     setBulkDifficulty(DEFAULT_DIFFICULTY)
     setPendingBulkDifficulty(null)
@@ -99,6 +90,7 @@ export default function QuestionAppendImportPanel ({
     setManualFormat(null)
     setPendingFileText(null)
     setTemplateTab(DEFAULT_TEMPLATE_TAB)
+    setSkippedNumbers(EMPTY_SKIPPED)
   }
 
   function handleFileInputChange (event) {
@@ -144,7 +136,6 @@ export default function QuestionAppendImportPanel ({
     setFile(selected)
     setCategory(detectedCategory)
     setPreviewLoading(true)
-    setCsvPreview(null)
     setPreview(null)
     setDifficultyOverrides({})
     setFormatUnknown(false)
@@ -157,34 +148,14 @@ export default function QuestionAppendImportPanel ({
         setSubmitError(`File is too large. The maximum import file size is ${MAX_FILE_SIZE_MB}MB.`)
         return
       }
-      Papa.parse(selected, {
-        header: false,
-        skipEmptyLines: true,
-        complete: (results) => {
-          if (readGenerationRef.current !== generation) return // superseded by a later file selection
-          const [headerRow, ...dataRows] = results.data
-          const headers = headerRow || []
-          const rows = dataRows.map((values) => buildCsvRowFromValues(headers, values))
-          // Mirrors the server-side cap in import_questions (questions.py) --
-          // catching an oversized CSV here avoids rendering a multi-thousand
-          // row preview table client-side only to have the backend reject it
-          // anyway once submitted.
-          if (rows.length > MAX_IMPORT_QUESTION_BLOCKS) {
-            setPreviewLoading(false)
-            setSubmitError(
-              `This file has ${rows.length} row(s), which exceeds the ` +
-              `${MAX_IMPORT_QUESTION_BLOCKS} limit per import. Split it into smaller files.`
-            )
-            return
-          }
-          setCsvPreview({ headers, rows, totalRowCount: rows.length })
-          setPreviewLoading(false)
-        },
-        error: () => {
-          if (readGenerationRef.current !== generation) return
-          setPreviewLoading(false)
-          setSubmitError('Could not read the selected file. Please try again.')
-        },
+      selected.text().then((text) => {
+        if (readGenerationRef.current !== generation) return // superseded by a later file selection
+        applyParsedPreview({ ...parseRespondusCsvText(text), positionIsLine: false })
+        setPreviewLoading(false)
+      }).catch(() => {
+        if (readGenerationRef.current !== generation) return // superseded by a later file selection
+        setPreviewLoading(false)
+        setSubmitError('Could not read the selected file. Please try again.')
       })
       return
     }
@@ -232,6 +203,15 @@ export default function QuestionAppendImportPanel ({
     }
     setSubmitError('')
     setPreview(parsed)
+    // Duplicates start excluded. Seeded here rather than derived on every
+    // render so the user's own toggles are not overwritten afterwards.
+    const verdicts = findDuplicateQuestions(
+      parsed.questions,
+      buildExistingQuestionIndex(existingQuestions)
+    )
+    setSkippedNumbers(
+      new Set(verdicts.flatMap((verdict, index) => (verdict ? [index + 1] : [])))
+    )
   }
 
   function handleManualFormatSelect (format) {
@@ -266,77 +246,63 @@ export default function QuestionAppendImportPanel ({
     setPendingBulkDifficulty(null)
   }
 
-  const isCsv = category === 'csv'
+  const previewQuestions = preview?.questions ?? []
 
-  const csvStructuralChecks = useMemo(
-    () => (csvPreview ? buildQuestionStructuralChecks(csvPreview.headers, csvPreview.totalRowCount) : []),
-    [csvPreview]
+  const existingIndex = useMemo(
+    () => buildExistingQuestionIndex(existingQuestions),
+    [existingQuestions]
   )
-  const csvRowResults = useMemo(
-    () => (csvPreview ? validateQuestionRows(csvPreview.rows, csvPreview.headers) : []),
-    [csvPreview]
+  const duplicates = useMemo(
+    () => findDuplicateQuestions(previewQuestions, existingIndex),
+    [previewQuestions, existingIndex]
   )
-  const hasBlockingCsvErrors =
-    csvStructuralChecks.some((check) => !check.ok) ||
-    csvRowResults.some((row) => row.errors.length > 0)
 
-  const csvLabelSummary = useMemo(() => {
-    if (!csvPreview) return null
-    const detectedNames = collectCsvLabelNames(csvPreview.headers, csvPreview.rows)
-    if (detectedNames.length === 0) return null
-
-    const existingNamesLower = new Set(
-      courseLabelsForImport.map((label) => label.name.toLowerCase())
-    )
-
-    return {
-      existing: detectedNames.filter((name) => existingNamesLower.has(name.toLowerCase())),
-      created: detectedNames.filter((name) => !existingNamesLower.has(name.toLowerCase())),
-    }
-  }, [csvPreview, courseLabelsForImport])
-
-  const previewQuestions = useMemo(() => {
-    if (isCsv) {
-      return csvPreview ? buildCsvPreviewQuestions(csvPreview.headers, csvPreview.rows, csvRowResults) : []
-    }
-    return preview?.questions ?? []
-  }, [isCsv, csvPreview, csvRowResults, preview])
-
-  const hasPreview = isCsv ? Boolean(csvPreview) : Boolean(preview) && !preview.noQuestionsFound
+  const hasPreview = Boolean(preview) && !preview.noQuestionsFound
   const totalCount = previewQuestions.length
   const validQuestions = useMemo(
     () => previewQuestions.filter((question) => question.issues.length === 0),
     [previewQuestions]
   )
   const invalidCount = totalCount - validQuestions.length
+  const importableCount = previewQuestions.filter(
+    (question, questionIndex) =>
+      question.issues.length === 0 && !skippedNumbers.has(questionIndex + 1)
+  ).length
+
+  const excludedCount = totalCount - importableCount
 
   const canSubmit =
     Boolean(file) &&
     !previewLoading &&
     hasPreview &&
-    (isCsv ? !hasBlockingCsvErrors : validQuestions.length > 0)
+    importableCount > 0
+
+  function handleToggleSkip (questionNumber) {
+    setSkippedNumbers((current) => {
+      const next = new Set(current)
+      if (next.has(questionNumber)) next.delete(questionNumber)
+      else next.add(questionNumber)
+      return next
+    })
+  }
 
   async function performImport () {
     setSubmitting(true)
     setSubmitError('')
     setImportErrors([])
 
-    const positionIsLine = !isCsv && preview.positionIsLine
+    const positionIsLine = preview.positionIsLine
 
     try {
-      let result
-      if (isCsv) {
-        result = await importQuestionsCsv(bankId, file)
-      } else {
-        const difficulties = {}
-        preview.questions.forEach((question, questionIndex) => {
-          difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
-        })
-        result = await importQuestionsCsv(bankId, file, {
-          difficulties,
-          format: formatUnknown ? manualFormat : undefined,
-        })
-      }
+      const difficulties = {}
+      preview.questions.forEach((question, questionIndex) => {
+        difficulties[questionIndex + 1] = difficultyForRow(questionIndex + 1)
+      })
+      const result = await importQuestionsCsv(bankId, file, {
+        difficulties,
+        format: formatUnknown ? manualFormat : undefined,
+        skipPositions: [...skippedNumbers].sort((a, b) => a - b),
+      })
 
       setImportResult({
         added: result.added,
@@ -374,7 +340,7 @@ export default function QuestionAppendImportPanel ({
     event.preventDefault()
     if (!canSubmit || submitting) return
 
-    if (!isCsv && invalidCount > 0) {
+    if (excludedCount > 0) {
       setConfirmSkipOpen(true)
       return
     }
@@ -532,7 +498,7 @@ export default function QuestionAppendImportPanel ({
             </div>
           )}
 
-          {hasPreview && !isCsv && preview.fileWarnings?.length > 0 && (
+          {hasPreview && preview.fileWarnings?.length > 0 && (
             <div className={styles.noteBox} role="status">
               <strong>Note:</strong>
               <ul className={styles.errorList}>
@@ -545,47 +511,29 @@ export default function QuestionAppendImportPanel ({
 
           {hasPreview && (
             <div className={styles.previewSection}>
-              {!isCsv && (
-                <label className={styles.difficultyField}>
-                  Difficulty (bulk — overridable per question below)
-                  <select
-                    value={bulkDifficulty}
-                    onChange={handleBulkDifficultyChange}
-                    disabled={submitting}
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
-              )}
+              <label className={styles.difficultyField}>
+                Difficulty (Override per question)
+                <select
+                  value={bulkDifficulty}
+                  onChange={handleBulkDifficultyChange}
+                  disabled={submitting}
+                >
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </label>
 
               <QuestionImportPreviewTable
                 questions={previewQuestions}
-                positionIsLine={!isCsv && preview.positionIsLine}
-                difficultyMode={isCsv ? 'readonly' : 'editable'}
+                positionIsLine={preview.positionIsLine}
                 difficultyForRow={difficultyForRow}
                 onRowDifficultyChange={handleRowDifficultyChange}
                 submitting={submitting}
-                showLabelsColumn={isCsv}
+                duplicates={duplicates}
+                skippedNumbers={skippedNumbers}
+                onToggleSkip={handleToggleSkip}
               />
-
-              {isCsv && <CsvValidationSummary checks={csvStructuralChecks} />}
-
-              {isCsv && csvLabelSummary && (
-                <div className={styles.previewSection}>
-                  {csvLabelSummary.existing.length > 0 && (
-                    <p className={styles.hint}>
-                      Existing labels: {csvLabelSummary.existing.map((name) => `✓ ${name}`).join('  ')}
-                    </p>
-                  )}
-                  {csvLabelSummary.created.length > 0 && (
-                    <p className={styles.hint}>
-                      New labels (will be created): {csvLabelSummary.created.map((name) => `+ ${name}`).join('  ')}
-                    </p>
-                  )}
-                </div>
-              )}
             </div>
           )}
         </form>
@@ -608,21 +556,26 @@ export default function QuestionAppendImportPanel ({
       <Modal
         open={confirmSkipOpen}
         onClose={() => setConfirmSkipOpen(false)}
-        title="Skip invalid questions?"
+        title="Skip some questions?"
         footer={(
           <>
             <button type="button" className={styles.cancelButton} onClick={() => setConfirmSkipOpen(false)}>
               Cancel
             </button>
             <button type="button" className={styles.submitButton} onClick={handleConfirmSkip}>
-              Import {validQuestions.length} Question{validQuestions.length === 1 ? '' : 's'}
+              Import {importableCount} Question{importableCount === 1 ? '' : 's'}
             </button>
           </>
         )}
       >
         <p>
-          {invalidCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
-          because of parsing issues. The remaining {validQuestions.length} will be imported.
+          {excludedCount} of {totalCount} question{totalCount === 1 ? '' : 's'} will be skipped
+          {invalidCount > 0 && excludedCount > invalidCount
+            ? ' — some could not be parsed, the rest you marked to skip'
+            : invalidCount > 0
+              ? ' because of parsing issues'
+              : ' because you marked them to skip'}.
+          The remaining {importableCount} will be imported.
         </p>
       </Modal>
 

@@ -1,6 +1,0 @@
-prompt,option_a,option_b,option_c,option_d,correct,topic,difficulty
-Which keyword is used to define a constant in Java?,static,final,const,constant,B,Java Basics,easy
-What is the default value of an uninitialized int instance variable in Java?,0,null,undefined,-1,A,Java Basics,easy
-Which of the following is the correct entry point method signature for a Java program?,public void main(String args),public static void main(String[] args),static public main(String args[]),void main(),B,Java Basics,easy
-What is the size of the int primitive type in Java?,16 bits,32 bits,64 bits,It depends on the platform,B,Java Basics,medium
-Which operator is used to compare object references (not values) in Java?,equals(),==,compareTo(),===,B,Java Basics,medium

@@ -1,0 +1,5 @@
+MC,,1,What is the time complexity of binary search on a sorted array of size n?,B,O(1),O(log n),O(n),O(n log n)
+MC,,1,"Which data structure uses LIFO (Last In, First Out) ordering?",B,Queue,Stack,Linked List,Hash Table
+TF,,1,A primary key uniquely identifies a row within its own table.,true
+MR,,2,Which of the following are sorting algorithms?,"1,3,4",Merge Sort,Binary Search,Quick Sort,Bubble Sort
+FB,,1,A relational database key that enforces a link between two tables is called a ____ key.,"foreign; foreign key"

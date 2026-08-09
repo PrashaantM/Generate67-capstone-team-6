@@ -711,6 +711,12 @@ async def test_concurrent_course_archive_and_bank_import_are_serialized(
                 bank_name="Concurrent Import Bank",
                 difficulties="{}",
                 manual_format=None,
+                # Every Form parameter has to be passed explicitly here:
+                # calling the endpoint function directly bypasses FastAPI, so
+                # an omitted one arrives as the Form(...) sentinel rather than
+                # its default, and fails validation before reaching the lock
+                # this test is about.
+                skip_positions=None,
                 current_user=current_user,
                 db=import_db,
             )

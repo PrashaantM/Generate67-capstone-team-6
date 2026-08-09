@@ -1,3 +1,7 @@
+/* Shared chrome for both question-import panels: the new-bank flow
+   (QuestionBankImportPanel) and the append-into-an-existing-bank flow
+   (QuestionAppendImportPanel). Both render inside a modal, so the panel
+   owns its own scroll body and sticky footer. */
 .panel {
   display: flex;
   flex-direction: column;
@@ -324,7 +328,7 @@
 }
 
 /* Pinned to the bottom of the modal's own scrolling body via
-   position: sticky -- same trick QuestionBankImportPanel.module.css's
+   position: sticky -- same trick the panel's
    .importFooter already uses for an always-visible action row under a
    scrolling preview table. Deliberately no negative-margin edge bleed:
    that was tried first (to reach the dialog's own rounded corners) but a
@@ -345,4 +349,95 @@
      it), just no longer visually a separate gray band. */
   background: var(--surface);
   padding: 0.9rem 1rem;
+}
+
+/* The course slot wraps caller-supplied markup, so it restates the field
+   box itself: `font: inherit` on the control below only lines up with the
+   other two if the surrounding font-size does. */
+.bankNameField,
+.courseSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.bankNameField input,
+.bankNameField select,
+.courseSlot select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+}
+
+/* Bank name, Course, and Difficulty sit on one line above the preview,
+   stacking again once the modal gets too narrow for all three. */
+.fieldRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+/* Bank name is free text with no natural width, so it absorbs whatever the
+   two dropdowns leave behind. */
+.fieldRow > .bankNameSlot {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.fieldRow > .courseSlot {
+  flex: 0 1 25%;
+  min-width: 0;
+}
+
+/* Difficulty sizes to its own label rather than a percentage: the label
+   stays on one line and the select below stretches to match it, so the
+   control is exactly as wide as the words above it. The right margin keeps
+   it off the modal edge -- Bank name gives up the width for it, since it is
+   the only field here that grows. */
+.fieldRow > .difficultySlot {
+  flex: 0 0 auto;
+  margin-right: 1rem;
+  white-space: nowrap;
+}
+
+.fieldRow > .difficultySlot select {
+  width: 100%;
+}
+
+/* The select carries `required`, so :invalid is exactly "no course picked
+   yet" -- no extra class to keep in sync with the value. */
+.courseSlot select:invalid {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+
+.fieldErrorSlot {
+  min-height: 1.1rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--red);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.readyMessage {
+  margin: 0;
+  color: var(--green);
+  font-size: 0.85rem;
+}
+
+.structuralErrorMessage {
+  margin: 0;
+  color: var(--red);
+  font-size: 0.85rem;
 }

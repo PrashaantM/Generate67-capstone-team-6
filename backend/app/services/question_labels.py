@@ -160,8 +160,8 @@ async def create_label(
 ):
     """Create a course-scoped label. Returns None if the name is already taken.
 
-    Unlike get_or_create_label (used by dual-write/CSV-import paths, where
-    silently reusing an existing label is the correct behaviour), direct
+    Unlike get_or_create_label (reuse-or-create, for callers that only have a
+    name and treat reusing an existing label as correct), direct
     label-management creation must surface a duplicate name to the caller so
     the client can decide (its own conflict response), not merge silently.
     """
