@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import HTTPException, status
 
 from app.schemas.roster import RosterImportRowError
+from app.services.student_identity import generate_anonymous_id, generate_anonymous_ids
 
 
 @dataclass(frozen=True)
@@ -125,83 +126,118 @@ async def validate_enrollment_rows(
 
 async def resolve_or_create_student_id(db: Any, payload: StudentEnrollmentInput) -> int:
     existing_email = await db.fetchrow(
-        'SELECT student_number FROM student WHERE lower(email) = lower($1)',
+        """
+        SELECT student_number, pii_scrubbed_at
+        FROM student
+        WHERE lower(email) = lower($1)
+        FOR UPDATE
+        """,
         payload.email,
     )
+    if existing_email and existing_email["pii_scrubbed_at"] is not None:
+        raise RosterEnrollmentConflictError(
+            "Student PII has been scrubbed and cannot be re-identified",
+        )
     if existing_email and existing_email["student_number"] != payload.student_number:
         raise RosterEnrollmentConflictError(
             "Email already in use by a different student",
         )
 
     existing = await db.fetchrow(
-        'SELECT student_id, email FROM student WHERE student_number = $1',
+        """
+        SELECT student_id, email, pii_scrubbed_at
+        FROM student
+        WHERE student_number = $1
+        FOR UPDATE
+        """,
         payload.student_number,
     )
 
     if existing:
-        if existing["email"].lower() != payload.email.lower():
+        if existing["pii_scrubbed_at"] is not None:
+            raise RosterEnrollmentConflictError(
+                "Student PII has been scrubbed and cannot be re-identified",
+            )
+        if (existing["email"] or "").lower() != payload.email.lower():
             raise RosterEnrollmentConflictError(
                 "student_number already exists with a different email",
             )
         return existing["student_id"]
 
+    anonymous_id = generate_anonymous_id()
     created = await db.fetchrow(
         """
-        INSERT INTO student (student_number, first_name, last_name, email)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO student (
+            student_number,
+            first_name,
+            last_name,
+            email,
+            anonymous_id
+        )
+        VALUES ($1, $2, $3, $4, $5)
         RETURNING student_id
         """,
         payload.student_number,
         payload.first_name,
         payload.last_name,
         payload.email,
+        anonymous_id,
     )
-    student_id = created["student_id"]
-
-    # FR2.1: every student gets a stable anonymous_id at creation time so it
-    # can always be returned to instructors, regardless of the `anonymize`
-    # roster toggle.
-    await db.execute(
-        """
-        UPDATE student
-        SET anonymous_id = 'S' || LPAD(student_id::text, 6, '0')
-        WHERE student_id = $1 AND anonymous_id IS NULL
-        """,
-        student_id,
-    )
-    return student_id
+    return created["student_id"]
 
 
 async def enroll_student(db: Any, offering_id: int, payload: StudentEnrollmentInput) -> int:
-    student_id = await resolve_or_create_student_id(db, payload)
+    # Lock the offering before the student so manual enrollment and offering-
+    # level retention use the same lock order. This avoids the old-offering
+    # retention path racing a concurrent roster attachment.
+    async with db.transaction():
+        offering = await db.fetchrow(
+            "SELECT offering_id FROM course_offering WHERE offering_id = $1 FOR UPDATE",
+            offering_id,
+        )
+        if offering is None:
+            raise RosterEnrollmentConflictError("Offering not found")
 
-    already_enrolled = await db.fetchrow(
-        """
-        SELECT offering_roster_id FROM offering_roster
-        WHERE offering_id = $1 AND student_id = $2
-        """,
-        offering_id,
-        student_id,
-    )
-    if already_enrolled:
-        raise RosterEnrollmentConflictError("Student is already on this roster")
+        student_id = await resolve_or_create_student_id(db, payload)
 
-    await db.execute(
-        """
-        INSERT INTO offering_roster (offering_id, student_id)
-        VALUES ($1, $2)
-        """,
-        offering_id,
-        student_id,
-    )
-    return student_id
+        already_enrolled = await db.fetchrow(
+            """
+            SELECT offering_roster_id FROM offering_roster
+            WHERE offering_id = $1 AND student_id = $2
+            """,
+            offering_id,
+            student_id,
+        )
+        if already_enrolled:
+            raise RosterEnrollmentConflictError("Student is already on this roster")
+
+        await db.execute(
+            """
+            INSERT INTO offering_roster (offering_id, student_id)
+            VALUES ($1, $2)
+            """,
+            offering_id,
+            student_id,
+        )
+        return student_id
 
 
 _INSERT_NEW_ROSTER_STUDENTS_SQL = """
-    INSERT INTO student (student_number, first_name, last_name, email)
-    SELECT student_number, first_name, last_name, email
-    FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[])
-        AS t(student_number, first_name, last_name, email)
+    INSERT INTO student (
+        student_number,
+        first_name,
+        last_name,
+        email,
+        anonymous_id
+    )
+    SELECT student_number, first_name, last_name, email, anonymous_id
+    FROM UNNEST(
+        $1::text[],
+        $2::text[],
+        $3::text[],
+        $4::text[],
+        $5::text[]
+    ) AS t(student_number, first_name, last_name, email, anonymous_id)
     RETURNING student_id, student_number
 """
 
@@ -234,8 +270,17 @@ async def import_enrollment_rows(
 
     student_numbers = [row["student_number"] for _, row in rows]
 
+    # The route owns the transaction. Lock the offering first, matching the
+    # offering-retention lock order, then lock matching students deterministically.
+    offering = await db.fetchrow(
+        "SELECT offering_id FROM course_offering WHERE offering_id = $1 FOR UPDATE",
+        offering_id,
+    )
+    if offering is None:
+        raise RosterEnrollmentConflictError("Offering not found")
+
     existing_students = await db.fetch(
-        "SELECT student_id, student_number FROM student WHERE student_number = ANY($1::text[])",
+        "SELECT student_id, student_number FROM student WHERE student_number = ANY($1::text[]) ORDER BY student_id FOR UPDATE",
         student_numbers,
     )
     student_id_by_number = {
@@ -249,12 +294,14 @@ async def import_enrollment_rows(
     ]
 
     if new_rows:
+        anonymous_ids = generate_anonymous_ids(len(new_rows))
         created = await db.fetch(
             _INSERT_NEW_ROSTER_STUDENTS_SQL,
             [row["student_number"] for _, row in new_rows],
             [row["first_name"] for _, row in new_rows],
             [row["last_name"] for _, row in new_rows],
             [row["email"] for _, row in new_rows],
+            anonymous_ids,
         )
         # Matched back by student_number rather than by position: Postgres
         # does not guarantee INSERT ... SELECT ... FROM UNNEST ... RETURNING
@@ -263,23 +310,10 @@ async def import_enrollment_rows(
         # new_rows was already filtered to "not an existing student_number"
         # above, so a duplicate within new_rows itself would fail this
         # INSERT outright rather than silently collide.
-        new_student_ids = [created_row["student_id"] for created_row in created]
         student_id_by_new_number = {
             created_row["student_number"]: created_row["student_id"]
             for created_row in created
         }
-
-        # FR2.1: every student gets a stable anonymous_id at creation time so
-        # it can always be returned to instructors, regardless of the
-        # `anonymize` roster toggle.
-        await db.execute(
-            """
-            UPDATE student
-            SET anonymous_id = 'S' || LPAD(student_id::text, 6, '0')
-            WHERE student_id = ANY($1::int[]) AND anonymous_id IS NULL
-            """,
-            new_student_ids,
-        )
 
         for _, row in new_rows:
             student_id_by_number[row["student_number"]] = student_id_by_new_number[
@@ -303,7 +337,7 @@ class StudentUpdateInput:
     email: str | None = None
 
 
-async def update_student(
+async def _update_student_in_transaction(
     db: Any,
     offering_id: int,
     student_id: int,
@@ -356,14 +390,50 @@ async def update_student(
         )
 
     current = await db.fetchrow(
-        "SELECT student_number, first_name, last_name, email FROM student WHERE student_id = $1",
+        """
+        SELECT
+            student_number,
+            first_name,
+            last_name,
+            email,
+            pii_scrubbed_at
+        FROM student
+        WHERE student_id = $1
+        FOR UPDATE
+        """,
         student_id,
     )
+    if current is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student not found",
+        )
+    if current["pii_scrubbed_at"] is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Student PII has been scrubbed and cannot be re-identified",
+        )
 
-    new_student_number = payload.student_number or current["student_number"]
-    new_first_name = payload.first_name or current["first_name"]
-    new_last_name = payload.last_name or current["last_name"]
-    new_email = payload.email or current["email"]
+    new_student_number = (
+        payload.student_number
+        if payload.student_number is not None
+        else current["student_number"]
+    )
+    new_first_name = (
+        payload.first_name
+        if payload.first_name is not None
+        else current["first_name"]
+    )
+    new_last_name = (
+        payload.last_name
+        if payload.last_name is not None
+        else current["last_name"]
+    )
+    new_email = (
+        payload.email
+        if payload.email is not None
+        else current["email"]
+    )
 
     if new_student_number != current["student_number"]:
         conflict = await db.fetchrow(
@@ -376,7 +446,7 @@ async def update_student(
                 "student_number already in use by a different student"
             )
 
-    if new_email.lower() != current["email"].lower():
+    if (new_email or "").lower() != (current["email"] or "").lower():
         conflict = await db.fetchrow(
             "SELECT student_id FROM student WHERE lower(email) = lower($1) AND student_id != $2",
             new_email,
@@ -399,6 +469,25 @@ async def update_student(
         new_email,
         student_id,
     )
+
+
+async def update_student(
+    db: Any,
+    offering_id: int,
+    student_id: int,
+    instructor_id: int,
+    payload: StudentUpdateInput,
+) -> dict:
+    # Hold the student row lock through the full identity update so a retention
+    # scrub and an instructor edit cannot race past each other.
+    async with db.transaction():
+        return await _update_student_in_transaction(
+            db,
+            offering_id,
+            student_id,
+            instructor_id,
+            payload,
+        )
 
 
 def enrollment_conflict_http(exc: RosterEnrollmentConflictError) -> HTTPException:
