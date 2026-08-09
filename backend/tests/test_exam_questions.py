@@ -121,6 +121,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "topic": "loops",
             "learning_outcome": "Understand iteration",
             "status": "active",
+            "question_type": "mc",
             "option_count": 4,
             "usage_count": 2,
             "points": None,

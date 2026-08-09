@@ -343,6 +343,7 @@ async def list_available_questions(
             q.status,
             q.usage_count,
             q.points,
+            COALESCE(q.question_type, 'mc') AS question_type,
             COUNT(ao.answer_option_id)::int AS option_count
         FROM exam e
         JOIN course_offering co
@@ -353,14 +354,17 @@ async def list_available_questions(
           ON qbq.bank_id = qb.bank_id
         JOIN question q
           ON q.question_id = qbq.question_id
+        -- Displayed options only. The accepted answers stored against a
+        -- manually graded question are hidden rows, and counting them would
+        -- report a lettered choice count for a question that has none.
         LEFT JOIN answer_option ao
           ON ao.question_id = q.question_id
+         AND COALESCE(ao.is_displayed, TRUE) = TRUE
         WHERE e.exam_id = $1
           AND user_can_access_course(co.course_id, $2)
           AND user_can_access_course(qb.course_id, $2)
           AND qb.status = 'active'
           AND q.status = 'active'
-          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND ({label_filter})
         GROUP BY
             q.question_id,
@@ -372,7 +376,8 @@ async def list_available_questions(
             q.learning_outcome,
             q.status,
             q.usage_count,
-            q.points
+            q.points,
+            q.question_type
         ORDER BY qb.bank_name, q.question_id
         """,
         *args,
@@ -1267,7 +1272,6 @@ async def bulk_add_exam_questions(
         WHERE e.exam_id = $1
           AND qb.status = 'active'
           AND q.status = 'active'
-          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND q.question_id = ANY($2::int[])
         """,
         exam_id,

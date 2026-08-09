@@ -10,6 +10,7 @@ import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
 import ExamTemplatesCard from './ExamTemplatesCard'
 import { isIncludedQuestion } from './autoGenerationUtils'
+import { isManuallyGradedQuestion, questionTypeLabel } from '../../utils/questionTypes'
 import QuestionBankSelect from './QuestionBankSelect'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
@@ -605,8 +606,7 @@ export default function ExamQuestionSelectionPanel ({
           if (attachedIds.has(Number(question.question_id))) return false
           if (question.exam_eligible === false) return false
           if (question.status && question.status !== 'active') return false
-          const type = question.question_type || 'mc'
-          return type !== 'short_answer' && type !== 'cloze'
+          return true
         })
       )
       setPoolAvailableQuestions(merged)
@@ -648,8 +648,7 @@ export default function ExamQuestionSelectionPanel ({
     const fromParent = availableQuestions.filter((question) => {
       if (!visibleBankIds.has(Number(question.bank_id))) return false
       if (question.exam_eligible === false) return false
-      const type = question.question_type || 'mc'
-      return type !== 'short_answer' && type !== 'cloze'
+      return true
     })
     // Prefer bank fetches when present; always union with the parent list so
     // freshly linked banks appear even before/without a successful fetch.
@@ -678,8 +677,7 @@ export default function ExamQuestionSelectionPanel ({
     const fromParent = availableQuestions.filter((question) => {
       if (!linkedBankIds.has(Number(question.bank_id))) return false
       if (question.exam_eligible === false) return false
-      const type = question.question_type || 'mc'
-      return type !== 'short_answer' && type !== 'cloze'
+      return true
     })
     const fromFetched = poolAvailableQuestions.filter((question) =>
       linkedBankIds.has(Number(question.bank_id))
@@ -1409,14 +1407,27 @@ export default function ExamQuestionSelectionPanel ({
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>
-                          <button
-                            type="button"
-                            className={styles.optionsButton}
-                            onClick={event => openOptionsPopover(question, event.currentTarget)}
-                            data-row-selection-ignore
-                          >
-                            {question.option_count ?? '—'} options
-                          </button>
+                          {/* A manually graded question has no lettered
+                              choices, so its type is shown where the choice
+                              count would otherwise read "0 options". */}
+                          {isManuallyGradedQuestion(question.question_type)
+                            ? (
+                              <Tooltip content="Graded by hand after results are uploaded.">
+                                <span className={styles.manualGradingBadge}>
+                                  {questionTypeLabel(question.question_type)}
+                                </span>
+                              </Tooltip>
+                              )
+                            : (
+                              <button
+                                type="button"
+                                className={styles.optionsButton}
+                                onClick={event => openOptionsPopover(question, event.currentTarget)}
+                                data-row-selection-ignore
+                              >
+                                {question.option_count ?? '—'} options
+                              </button>
+                              )}
                         </td>
                         <td style={columnStyle('marks')}>{question.points || '—'}</td>
                         <td style={columnStyle('actions')} />

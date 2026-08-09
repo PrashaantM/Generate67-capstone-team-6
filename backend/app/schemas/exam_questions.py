@@ -21,6 +21,9 @@ class AvailableQuestionResponse(BaseModel):
     topic: str | None = None
     learning_outcome: str | None = None
     status: Literal["active"]
+    question_type: str = "mc"
+    #: Displayed lettered choices only, so a manually graded question reports 0
+    #: rather than the number of accepted answers stored against it.
     option_count: int
     usage_count: int = 0
     points: float | None = None

@@ -1163,6 +1163,18 @@
   background: var(--surface-hover);
 }
 
+/* Sits in the same cell as .optionsButton for questions that have no lettered
+   choices to open, so the column keeps one visual weight either way. */
+.manualGradingBadge {
+  display: inline-block;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  padding: 0.3rem 0.6rem;
+  white-space: nowrap;
+}
+
 /* ---- answer choices popover (matches CourseDetail's studentPopover) ---- */
 
 .optionsPopover {

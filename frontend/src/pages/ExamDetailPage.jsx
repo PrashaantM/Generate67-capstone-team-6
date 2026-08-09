@@ -151,14 +151,11 @@ export default function ExamDetailPage () {
       ])
 
       const attachedIds = new Set(attachedResponse.data.map(question => question.question_id))
-      // Defense in depth: paper/OMR exams stay MC/MA/TF-only (FR3.5 bank types
-      // like short_answer/cloze are stored in banks but not exam-eligible yet).
       setAvailableQuestions(
         availableResponse.data.filter((question) => {
           if (attachedIds.has(question.question_id)) return false
           if (question.exam_eligible === false) return false
-          const type = question.question_type || 'mc'
-          return type !== 'short_answer' && type !== 'cloze'
+          return true
         })
       )
       const sortedAttached = sortByExamQuestionId(attachedResponse.data)

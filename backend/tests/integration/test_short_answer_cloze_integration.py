@@ -1,4 +1,4 @@
-"""FR3.5 short-answer / cloze create + list + exam gate."""
+"""FR3.5 short answer / fill in the blank create + list + exam eligibility."""
 
 import uuid
 
@@ -46,7 +46,7 @@ def test_create_short_answer_stores_hidden_accepted_answers(
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["question_type"] == "short_answer"
-    assert body["exam_eligible"] is False
+    assert body["exam_eligible"] is True
     assert len(body["answer_options"]) == 2
     assert all(opt["is_displayed"] is False for opt in body["answer_options"])
     assert all(opt["is_correct"] is True for opt in body["answer_options"])
@@ -76,9 +76,10 @@ def test_create_cloze_with_blank_keys(api_client, db_connection, instructor_user
     assert keys == {"a", "b"}
 
 
-def test_short_answer_not_in_exam_available_questions(
+def test_short_answer_is_offered_in_exam_available_questions(
     api_client, db_connection, instructor_user
 ):
+    """Held back until manual grading existed; now attachable like any type."""
     course_id, bank_id = _bank(db_connection, instructor_user)
     headers = auth_headers(instructor_user)
 
@@ -115,8 +116,12 @@ def test_short_answer_not_in_exam_available_questions(
         headers=headers,
     )
     assert available.status_code == 200
-    ids = {row["question_id"] for row in available.json()}
-    assert qid not in ids
+    offered = {row["question_id"]: row for row in available.json()}
+    assert qid in offered
+    # Its accepted answers are hidden rows, not lettered choices, so the
+    # choice count reported to the exam builder is zero.
+    assert offered[qid]["question_type"] == "short_answer"
+    assert offered[qid]["option_count"] == 0
 
 
 def test_update_short_answer_replaces_accepted_answers(
@@ -152,7 +157,7 @@ def test_update_short_answer_replaces_accepted_answers(
     assert updated.status_code == 200, updated.text
     body = updated.json()
     assert body["question_type"] == "short_answer"
-    assert body["exam_eligible"] is False
+    assert body["exam_eligible"] is True
     texts = {opt["option_text"] for opt in body["answer_options"]}
     assert texts == {"Tokyo", "tokyo"}
     assert all(opt["is_displayed"] is False for opt in body["answer_options"])
@@ -407,27 +412,18 @@ def test_export_skips_short_answer_instead_of_emitting_mc(
     assert "_1_question_" in disposition or "_1_questions_" in disposition
 
 
-def test_auto_generate_skips_short_answer_and_cloze_in_pools(
+def test_auto_generate_can_draw_manually_graded_questions_from_pools(
     api_client, db_connection, instructor_user
 ):
-    """FR3.5: pool-based auto-generate must not attach fill-in types (#512/#517)."""
+    """Pools were MC/MA/TF-only until manual grading existed.
+
+    The pool here holds nothing but hand-graded questions, so a successful
+    draw can only have come from one of them.
+    """
     import json
 
     course_id, bank_id = _bank(db_connection, instructor_user)
     headers = auth_headers(instructor_user)
-
-    mc = api_client.post(
-        f"/api/v1/banks/{bank_id}/questions",
-        headers=headers,
-        json={
-            "question_text": "2+2?",
-            "difficulty": "easy",
-            "answer_options": [{"option_text": "3"}, {"option_text": "4"}],
-            "correct_option_indices": [1],
-        },
-    )
-    assert mc.status_code == 201, mc.text
-    mc_id = mc.json()["question_id"]
 
     sa = api_client.post(
         f"/api/v1/banks/{bank_id}/questions",
@@ -499,6 +495,84 @@ def test_auto_generate_skips_short_answer_and_cloze_in_pools(
     attached = api_client.get(f"/api/v1/exams/{exam_id}/questions", headers=headers)
     assert attached.status_code == 200, attached.text
     attached_ids = {row["question_id"] for row in attached.json()}
-    assert mc_id in attached_ids
-    assert sa_id not in attached_ids
-    assert cloze_id not in attached_ids
+    assert len(attached_ids) == 1
+    assert attached_ids <= {sa_id, cloze_id}
+
+
+def test_attached_manual_question_reaches_the_printed_paper(
+    api_client, db_connection, instructor_user
+):
+    """The chain the type gates used to block, as far as it runs here.
+
+    Attaching was only half the problem: the export joined answer_option
+    inwards, so a question whose only rows are hidden accepted answers used to
+    vanish between the exam and the paper. Variant generation had the same
+    defect but runs in the worker, which is not mounted in this container --
+    see test_variant_generation_persist.py for its coverage.
+    """
+    course_id, bank_id = _bank(db_connection, instructor_user)
+    headers = auth_headers(instructor_user)
+
+    created = api_client.post(
+        f"/api/v1/banks/{bank_id}/questions",
+        headers=headers,
+        json={
+            "question_text": "Name the process plants use to make sugar.",
+            "difficulty": "easy",
+            "question_type": "short_answer",
+            "accepted_answers": [{"answer_text": "photosynthesis"}],
+        },
+    )
+    assert created.status_code == 201, created.text
+    question_id = created.json()["question_id"]
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO course_offering (course_id, section, term, year) "
+            "VALUES (%s, 'MG', 'Fall', 2026) RETURNING offering_id",
+            (course_id,),
+        )
+        offering_id = cursor.fetchone()[0]
+        cursor.execute(
+            "INSERT INTO exam (offering_id, created_by_user_id, exam_title, total_marks, status) "
+            "VALUES (%s, %s, 'Manual Grading Chain', 4, 'draft') RETURNING exam_id",
+            (offering_id, instructor_user),
+        )
+        exam_id = cursor.fetchone()[0]
+    db_connection.commit()
+
+    attached = api_client.post(
+        f"/api/v1/exams/{exam_id}/questions/bulk",
+        headers=headers,
+        json={"questions": [{"question_id": question_id, "question_number": 1, "marks": 4}]},
+    )
+    assert attached.status_code in (200, 201), attached.text
+
+    ready = api_client.patch(
+        f"/api/v1/exams/{exam_id}",
+        headers=headers,
+        json={"status": "ready"},
+    )
+    assert ready.status_code == 200, ready.text
+
+    printed = api_client.get(
+        f"/api/v1/exports/{exam_id}/original/docx",
+        headers=headers,
+    )
+    assert printed.status_code == 200, printed.text
+    assert printed.content[:2] == b"PK"
+
+    answer_key = api_client.get(
+        f"/api/v1/exams/{exam_id}/original/answer-key",
+        headers=headers,
+    )
+    assert answer_key.status_code == 200, answer_key.text
+    key_body = answer_key.json()
+    # Reported as graded by hand rather than flagged for unmapped options.
+    assert key_body["is_valid"] is True
+    assert key_body["issue_count"] == 0
+    key_question = key_body["questions"][0]
+    assert key_question["graded_manually"] is True
+    assert key_question["accepted_answers"] == [
+        {"blank_key": None, "answers": ["photosynthesis"]}
+    ]

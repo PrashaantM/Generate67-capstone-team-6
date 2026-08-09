@@ -362,7 +362,6 @@ async def _fetch_available_questions_from_pools(
         WHERE ep.exam_id = $1
           AND q.status = 'active'
           AND q.difficulty IS NOT NULL
-          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND NOT EXISTS (
               SELECT 1 FROM exam_question excluded_eq
               WHERE excluded_eq.exam_id = $1
