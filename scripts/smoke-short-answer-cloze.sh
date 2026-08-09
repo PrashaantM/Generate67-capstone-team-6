@@ -16,7 +16,7 @@ auth(){ echo "Authorization: Bearer $TOKEN"; }
 
 CID=$(curl -sf "$API/courses" -H "$(auth)" | python3 -c "
 import sys,json
-print(next(c['course_id'] for c in json.load(sys.stdin) if c.get('course_code')=='DEMO 101'))
+print(next(c['course_id'] for c in json.load(sys.stdin) if c.get('course_code')=='DEMO101'))
 ")
 BANK=$(curl -sf -X POST "$API/banks" -H "$(auth)" -H 'Content-Type: application/json' \
   -d "{\"course_id\":$CID,\"bank_name\":\"FR35 SA Cloze $(date +%s)\",\"status\":\"active\"}")

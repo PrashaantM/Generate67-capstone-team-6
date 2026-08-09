@@ -34,7 +34,7 @@ auth(){ echo "Authorization: Bearer $TOKEN"; }
 CID=$(curl -sf "$API/courses" -H "$(auth)" | python3 -c "
 import sys,json
 courses=json.load(sys.stdin)
-print(next((c['course_id'] for c in courses if c.get('course_code')=='DEMO 101'), courses[0]['course_id']))
+print(next((c['course_id'] for c in courses if c.get('course_code')=='DEMO101'), courses[0]['course_id']))
 ")
 [[ -n "$CID" ]] || fail "no course"
 STAMP=$(date +%s)

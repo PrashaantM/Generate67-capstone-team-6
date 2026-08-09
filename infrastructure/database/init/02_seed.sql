@@ -68,7 +68,7 @@ VALUES
         TRUE
     ),
 
-    -- Teaching assistant — no seeded course membership; invite flow attaches TAs.
+    -- Teaching assistant — DEMO101 membership/permissions are granted in 28_demo_ta_access.sql.
     (
         'Teaching',
         'Assistant',

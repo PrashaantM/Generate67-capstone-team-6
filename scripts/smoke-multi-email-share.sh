@@ -27,7 +27,7 @@ COURSES=$(curl -sf "$API/courses" -H "$(auth "$T1")")
 CID=$(echo "$COURSES" | python3 -c "
 import sys,json
 cs=json.load(sys.stdin)
-print(next(c['course_id'] for c in cs if c.get('course_code')=='DEMO 101'))
+print(next(c['course_id'] for c in cs if c.get('course_code')=='DEMO101'))
 ")
 BANK=$(curl -sf -X POST "$API/banks" -H "$(auth "$T1")" -H 'Content-Type: application/json' \
   -d "{\"course_id\":$CID,\"bank_name\":\"Multi Email Share $(date +%s)\",\"description\":\"third-party email share test\",\"status\":\"active\"}")

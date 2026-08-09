@@ -148,7 +148,7 @@ pass "logged in as $EMAIL"
 COURSE_ID=$(curl -sf "$API/courses" -H "$AUTH" | python3 -c "
 import sys,json
 cs=json.load(sys.stdin)
-print(next((c['course_id'] for c in cs if c.get('course_code')=='DEMO 101'), cs[0]['course_id'] if cs else ''))
+print(next((c['course_id'] for c in cs if c.get('course_code')=='DEMO101'), cs[0]['course_id'] if cs else ''))
 ")
 BANK_ID=$(curl -sf "$API/banks/$COURSE_ID" -H "$AUTH" | python3 -c "
 import sys,json
