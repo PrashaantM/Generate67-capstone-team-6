@@ -367,9 +367,10 @@ def test_duplicate_preserves_short_answer_and_cloze_fields(
     assert all(opt["is_displayed"] is False for opt in cloze_copy["answer_options"])
 
 
-def test_export_skips_short_answer_instead_of_emitting_mc(
+def test_export_writes_short_answer_with_blackboards_own_type_code(
     api_client, db_connection, instructor_user
 ):
+    """Exported as SR rather than skipped or flattened into lettered choices."""
     _, bank_id = _bank(db_connection, instructor_user)
     headers = auth_headers(instructor_user)
 
@@ -405,11 +406,11 @@ def test_export_skips_short_answer_instead_of_emitting_mc(
     assert exported.status_code == 200, exported.text
     body = exported.content.decode("utf-8")
     assert "2+2?" in body
-    assert "Capital of France?" not in body
-    assert "Paris" not in body
-    # Filename uses included count (1 MC question), not total bank size.
+    sr_line = next(line for line in body.split("\n") if line.startswith("SR\t"))
+    assert sr_line.split("\t") == ["SR", "Capital of France?", "Paris"]
+    # Both questions are now included, so the filename count covers both.
     disposition = exported.headers.get("content-disposition", "")
-    assert "_1_question_" in disposition or "_1_questions_" in disposition
+    assert "_2_question" in disposition
 
 
 def test_auto_generate_can_draw_manually_graded_questions_from_pools(

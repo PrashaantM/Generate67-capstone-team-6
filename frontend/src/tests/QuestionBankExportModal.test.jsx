@@ -49,7 +49,12 @@ describe('QuestionBankExportModal', () => {
     expect(screen.getByText(/multiple correct answers/)).toBeInTheDocument()
   })
 
-  it('skips short_answer and cloze questions for every lettered export format', async () => {
+  it('warns that only AIKEN drops written answers, and exports them elsewhere', async () => {
+    /**
+     * Every format but AIKEN has a fill-in type code of its own, so a written
+     * answer is exported rather than dropped -- see is_export_supported in the
+     * backend's question_export_builders.
+     */
     fetchQuestions.mockResolvedValue({
       data: [
         mcQuestion(1),
@@ -64,14 +69,15 @@ describe('QuestionBankExportModal', () => {
       await screen.findByText(/1 of 3 questions will be exported in AIKEN format/)
     ).toBeInTheDocument()
     expect(screen.getByText(/2 skipped/)).toBeInTheDocument()
-    expect(screen.getByText(/short-answer\/cloze/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/short answer or fill in the blank \(not supported by AIKEN\)/)
+    ).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'blackboard' } })
 
     expect(
-      await screen.findByText(/1 of 3 questions will be exported in Blackboard format/)
+      await screen.findByText('3 questions will be exported in Blackboard format.')
     ).toBeInTheDocument()
-    expect(screen.getByText(/short-answer\/cloze \(not supported by Blackboard/)).toBeInTheDocument()
   })
 
   it('does not warn about multi-answer questions for Blackboard', async () => {

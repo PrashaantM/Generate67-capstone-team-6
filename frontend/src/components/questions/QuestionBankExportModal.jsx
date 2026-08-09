@@ -34,37 +34,35 @@ function countCorrectOptions (question) {
   return (question.answer_options || []).filter((option) => option.is_correct).length
 }
 
-// Mirror backend export builders: short_answer/cloze are skipped for every
-// lettered format, and AIKEN additionally skips multi-correct questions.
-// Printable is the exception -- it includes every question type, so it
-// never skips.
+// Mirror backend export builders (see is_export_supported): every format has a
+// fill-in type code except AIKEN, whose ANSWER: line holds one option letter,
+// so only AIKEN skips a written answer -- and it also skips multi-correct
+// questions for the same reason. Printable includes every type and never skips.
 function countExportSkips (questions, format) {
   if (format === 'printable') return 0
-  return questions.filter((question) => {
-    if (isFillInQuestion(question)) return true
-    if (format === 'aiken' && countCorrectOptions(question) !== 1) return true
-    return false
-  }).length
+  if (format !== 'aiken') return 0
+  return questions.filter(
+    (question) => isFillInQuestion(question) || countCorrectOptions(question) !== 1
+  ).length
 }
 
 function describeExportSkips (questions, format) {
-  if (format === 'printable') return ''
+  if (format !== 'aiken') return ''
+
   const fillInSkips = questions.filter(isFillInQuestion).length
-  const aikenMultiSkips = format === 'aiken'
-    ? questions.filter(
-      (question) => !isFillInQuestion(question) && countCorrectOptions(question) !== 1
-    ).length
-    : 0
+  const multiSkips = questions.filter(
+    (question) => !isFillInQuestion(question) && countCorrectOptions(question) !== 1
+  ).length
 
   const parts = []
   if (fillInSkips > 0) {
     parts.push(
-      `${fillInSkips} short-answer/cloze (not supported by ${FORMAT_LABELS[format]} export yet)`
+      `${fillInSkips} short answer or fill in the blank (not supported by AIKEN)`
     )
   }
-  if (aikenMultiSkips > 0) {
+  if (multiSkips > 0) {
     parts.push(
-      `${aikenMultiSkips} with multiple correct answers (not supported by AIKEN)`
+      `${multiSkips} with multiple correct answers (not supported by AIKEN)`
     )
   }
   return parts.join('; ')

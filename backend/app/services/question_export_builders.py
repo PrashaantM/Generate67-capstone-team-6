@@ -32,9 +32,14 @@ Each question is expected as a dict shaped like QuestionResponse:
     }
 answer_options must already be in default_label order (A, B, C, ...). Only
 the Respondus builders (txt/rtf/docx/csv) and Printable read points/feedback
--- AIKEN and Blackboard have no such concept and ignore them. Only Printable
-reads short_answer/cloze questions and their hidden accepted-answer rows;
-every other format skips them (see is_export_supported).
+-- AIKEN and Blackboard have no such concept and ignore them.
+
+short_answer/cloze questions carry their accepted answers on hidden
+answer_option rows rather than lettered choices, and are written through each
+format's own fill-in type code (Blackboard SR/FIB_PLUS, Respondus Type: F and
+FB) so they re-import as the same type. AIKEN has no such code -- its ANSWER:
+line holds one option letter -- so it still skips them (see
+is_export_supported).
 """
 import csv
 import io
@@ -59,17 +64,35 @@ from reportlab.platypus import (
 
 QuestionType = Literal["TF", "MC", "MA"]
 
-# FR3.5 fill-in types are not representable as lettered MC exports yet.
-_UNSUPPORTED_EXPORT_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
+#: Types with no lettered choices, exported through each format's own fill-in
+#: type code rather than as a lossy multiple choice question.
+_FILL_IN_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
+
+#: Formats with a fill-in type code of their own. AIKEN has none -- its
+#: ANSWER: line holds a single option letter -- so a written answer still
+#: cannot be represented there and is skipped.
+_FILL_IN_CAPABLE_FORMATS = frozenset({"blackboard", "respondus_txt", "respondus_csv"})
 
 
 def _stored_question_type(question: dict) -> str:
     return question.get("question_type") or "mc"
 
 
-def is_export_supported(question: dict) -> bool:
-    """False for short_answer/cloze until typed export formats exist."""
-    return _stored_question_type(question) not in _UNSUPPORTED_EXPORT_QUESTION_TYPES
+def is_fill_in_question(question: dict) -> bool:
+    return _stored_question_type(question) in _FILL_IN_QUESTION_TYPES
+
+
+def is_export_supported(question: dict, export_format: str | None = None) -> bool:
+    """Whether one question can be written in the given format.
+
+    Every format handles the lettered types. A written answer needs a fill-in
+    type code, which all of them have except AIKEN. Called without a format,
+    this answers the narrower question the frontend's export preview asks: is
+    there any format that would drop this question.
+    """
+    if not is_fill_in_question(question):
+        return True
+    return export_format in _FILL_IN_CAPABLE_FORMATS
 
 
 def _displayed_options(question: dict) -> list:
@@ -107,18 +130,107 @@ def _option_label(index: int) -> str:
     return chr(ord("A") + index)
 
 
+def _accepted_answer_texts(question: dict) -> list[str]:
+    """Accepted answers in stored order, ignoring which blank they belong to."""
+    return [
+        option["option_text"]
+        for option in (question.get("answer_options") or [])
+        if not option.get("is_displayed", True) and option.get("option_text")
+    ]
+
+
+def _accepted_answers_by_blank(question: dict) -> dict:
+    """Accepted answers grouped by blank_key, in first-seen blank order."""
+    grouped: dict = {}
+    for option in question.get("answer_options") or []:
+        if option.get("is_displayed", True) or not option.get("option_text"):
+            continue
+        grouped.setdefault(option.get("blank_key"), []).append(option["option_text"])
+    return grouped
+
+
+def _blackboard_fill_in_fields(question: dict) -> list[str] | None:
+    """Blackboard fields for a written answer, or None if it has no answers.
+
+    A fill in the blank question whose answers are tagged with blank keys uses
+    FIB_PLUS, whose layout is blank key followed by that blank's answers, with
+    an empty field closing each group. Everything else -- short answer, and a
+    fill in the blank question with a single untagged answer set -- uses SR,
+    where every field after the text is an accepted answer.
+    """
+    grouped = _accepted_answers_by_blank(question)
+    if not grouped:
+        return None
+
+    keyed = {key: answers for key, answers in grouped.items() if key is not None}
+    if _stored_question_type(question) == "cloze" and keyed:
+        fields = ["FIB_PLUS", question["question_text"]]
+        for blank_key, answers in keyed.items():
+            fields.append(blank_key)
+            fields.extend(answers)
+            fields.append("")
+        return fields
+
+    fields = ["SR", question["question_text"]]
+    fields.extend(_accepted_answer_texts(question))
+    return fields
+
+
+def _respondus_fill_in_block(question: dict, number: int, accepted: list[str]) -> str:
+    """A Respondus "Type: F" block, whose letter lines are accepted answers.
+
+    Blank keys are not represented: the Respondus text format has no notion of
+    which blank an answer belongs to, so a re-import comes back as a short
+    answer question accepting the same set of strings.
+    """
+    lines = ["Type: F"]
+
+    points = question.get("points")
+    if points is not None:
+        lines.append(f"Points: {_format_points(points)}")
+
+    lines.append(f"{number}. {question['question_text']}")
+    for index, answer_text in enumerate(accepted):
+        lines.append(f"{_option_label(index)}. {answer_text}")
+
+    return "\n".join(lines)
+
+
+def _respondus_csv_fill_in_row(question: dict) -> list[str] | None:
+    """A Respondus CSV "FB" row, or None when no accepted answer is stored."""
+    accepted = _accepted_answer_texts(question)
+    if not accepted:
+        return None
+
+    row: list[str] = [
+        "FB",
+        "",
+        _format_points(question["points"]) if question.get("points") is not None else "",
+        _neutralize_csv_formula(question["question_text"]),
+        # Every accepted answer goes in Correct Answer; the Choice columns
+        # describe lettered options, which this question type has none of.
+        _neutralize_csv_formula(", ".join(accepted)),
+    ]
+    row.extend([""] * _CHOICE_COUNT)
+    row.extend([""] * _FEEDBACK_COUNT)
+    row.append(_neutralize_csv_formula(question["topic"] or ""))
+    row.append(_neutralize_csv_formula(question["difficulty"] or ""))
+    row.extend([""] * 4)
+    return row
+
+
 def build_aiken(questions: list[dict]) -> tuple[str, int]:
     """Returns (aiken_text, skipped_count).
 
-    AIKEN's ANSWER: line can only hold one letter, so questions with more
-    than one correct option can't be represented and are skipped.
-    Short-answer / cloze questions are also skipped (lossy as MC).
+    AIKEN's ANSWER: line can only hold one option letter, so neither a
+    multi-answer question nor a written answer can be represented; both are
+    skipped. AIKEN is the only format here with no fill-in type code.
     """
     blocks: list[str] = []
     skipped_count = 0
 
     for question in questions:
-        if not is_export_supported(question):
+        if not is_export_supported(question, "aiken"):
             skipped_count += 1
             continue
 
@@ -146,15 +258,25 @@ def build_blackboard(questions: list[dict]) -> tuple[str, int]:
 
     MC/MA: type <TAB> text <TAB> option <TAB> correct/incorrect ...
     TF: type <TAB> text <TAB> true/false
+    SR: SR <TAB> text <TAB> accepted answer ...
+    FIB_PLUS: FIB_PLUS <TAB> text <TAB> blank <TAB> answer ... <TAB> <TAB> ...
 
-    Returns (blackboard_text, skipped_count). Short-answer / cloze are skipped.
+    Returns (blackboard_text, skipped_count).
     """
     lines: list[str] = []
     skipped_count = 0
 
     for question in questions:
-        if not is_export_supported(question):
+        if not is_export_supported(question, "blackboard"):
             skipped_count += 1
+            continue
+
+        if is_fill_in_question(question):
+            fill_in_fields = _blackboard_fill_in_fields(question)
+            if fill_in_fields is None:
+                skipped_count += 1
+                continue
+            lines.append("\t".join(fill_in_fields))
             continue
 
         options = _displayed_options(question)
@@ -196,15 +318,28 @@ def build_respondus_txt(questions: list[dict]) -> tuple[str, int]:
     correct, @ for incorrect) follows the question line when set, and each
     option's own feedback follows that option as an "@" line.
 
-    Returns (respondus_text, skipped_count). Short-answer / cloze are skipped.
+    Type: F is the fill-in code: its letter lines are accepted answer
+    strings rather than displayed choices, so a written answer round-trips
+    through question_respondus.py rather than being flattened into choices.
+
+    Returns (respondus_text, skipped_count).
     """
     blocks: list[str] = []
     skipped_count = 0
     number = 0
 
     for question in questions:
-        if not is_export_supported(question):
+        if not is_export_supported(question, "respondus_txt"):
             skipped_count += 1
+            continue
+
+        if is_fill_in_question(question):
+            accepted = _accepted_answer_texts(question)
+            if not accepted:
+                skipped_count += 1
+                continue
+            number += 1
+            blocks.append(_respondus_fill_in_block(question, number, accepted))
             continue
 
         options = _displayed_options(question)
@@ -328,15 +463,24 @@ def build_respondus_csv(questions: list[dict]) -> tuple[bytes, int]:
     Type, Title/ID, Points, Question Wording, Correct Answer,
     Choice 1..10, Feedback 1..10, Topic, Difficulty Level, Meta 1..4.
 
-    Short-answer / cloze questions are skipped (lossy as MC).
+    FB is the fill-in code: its accepted answers live in the Correct Answer
+    column rather than the Choice columns.
     """
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     skipped_count = 0
 
     for question in questions:
-        if not is_export_supported(question):
+        if not is_export_supported(question, "respondus_csv"):
             skipped_count += 1
+            continue
+
+        if is_fill_in_question(question):
+            fill_in_row = _respondus_csv_fill_in_row(question)
+            if fill_in_row is None:
+                skipped_count += 1
+                continue
+            writer.writerow(fill_in_row)
             continue
 
         options = _displayed_options(question)
@@ -698,10 +842,10 @@ def render_export(
     """Dispatches to the right builder.
 
     Returns (content_bytes, included_count) -- included_count is the number
-    of questions actually present in the file. Multi-correct AIKEN rows and
-    short-answer/cloze questions are skipped until typed export exists for
-    those lettered formats. Printable includes every question, so its
-    included_count is always the full question count.
+    of questions actually present in the file. AIKEN skips multi-correct rows
+    and written answers, having no type code for either; the other formats
+    write written answers through their own fill-in codes. Printable includes
+    every question, so its included_count is always the full question count.
 
     Raises ValueError on a format/extension pair no builder handles. Callers
     are expected to reject those first (the export router does), so this is a

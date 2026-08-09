@@ -492,27 +492,162 @@ def _short_answer_question():
     }
 
 
-class TestSkipShortAnswerClozeExports:
-    def test_aiken_skips_short_answer(self):
+class TestFillInExports:
+    """Written answers go out through each format's own fill-in type code.
+
+    The point of using the real codes rather than flattening to lettered
+    choices is that our own parsers read them back as the same question type,
+    so a bank survives an export/import round trip. Each format is checked by
+    parsing its own output.
+    """
+
+    def test_aiken_still_skips_a_written_answer(self):
+        """AIKEN's ANSWER: line holds one option letter and nothing else."""
         text, skipped = build_aiken([_mc_question(), _short_answer_question()])
 
         assert skipped == 1
         assert "Capital of France?" not in text
         assert "Paris" not in text
 
-    def test_blackboard_skips_short_answer(self):
+    def test_blackboard_writes_short_answer_as_sr(self):
         text, skipped = build_blackboard([_mc_question(), _short_answer_question()])
 
-        assert skipped == 1
-        assert "Capital of France?" not in text
-        assert "Paris" not in text
+        assert skipped == 0
+        sr_line = next(line for line in text.split("\n") if line.startswith("SR\t"))
+        assert sr_line.split("\t") == ["SR", "Capital of France?", "Paris", "paris"]
 
-    def test_respondus_skips_short_answer(self):
-        text, skipped = build_respondus_txt([_mc_question(), _short_answer_question()])
+    def test_blackboard_short_answer_round_trips(self):
+        text, _ = build_blackboard([_short_answer_question()])
 
+        blocks, file_errors = parse_question_blackboard(
+            text.encode("utf-8"), difficulties={1: "easy"}
+        )
+        payload = blocks[0].payload
+
+        assert file_errors == []
+
+        assert blocks[0].issues == []
+        assert payload.question_type == "short_answer"
+        assert [answer.answer_text for answer in payload.accepted_answers] == [
+            "Paris",
+            "paris",
+        ]
+
+    def test_blackboard_writes_fill_in_the_blank_as_fib_plus(self):
+        text, skipped = build_blackboard([_cloze_question()])
+
+        assert skipped == 0
+        assert text.startswith("FIB_PLUS\t")
+
+    def test_blackboard_fill_in_the_blank_round_trips_with_its_blanks(self):
+        """FIB_PLUS is the only code here that carries the blank keys."""
+        text, _ = build_blackboard([_cloze_question()])
+
+        blocks, file_errors = parse_question_blackboard(
+            text.encode("utf-8"), difficulties={1: "medium"}
+        )
+        payload = blocks[0].payload
+
+        assert file_errors == []
+
+        assert blocks[0].issues == []
+        assert payload.question_type == "cloze"
+        assert {
+            (answer.blank_key, answer.answer_text)
+            for answer in payload.accepted_answers
+        } == {("a", "Paris"), ("b", "France")}
+
+    def test_respondus_txt_writes_short_answer_as_type_f(self):
+        text, skipped = build_respondus_txt([_short_answer_question()])
+
+        assert skipped == 0
+        assert text.startswith("Type: F")
+        assert "A. Paris" in text
+        assert "B. paris" in text
+
+    def test_respondus_txt_short_answer_round_trips(self):
+        text, _ = build_respondus_txt([_short_answer_question()])
+
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            text.encode("utf-8"), difficulties={1: "easy"}
+        )
+        payload = blocks[0].payload
+
+        assert file_errors == []
+        assert file_warnings == []
+
+        assert blocks[0].issues == []
+        assert payload.question_type == "short_answer"
+        assert [answer.answer_text for answer in payload.accepted_answers] == [
+            "Paris",
+            "paris",
+        ]
+
+    def test_respondus_txt_drops_blank_keys_from_fill_in_the_blank(self):
+        """The Respondus text format has no notion of which blank an answer is for.
+
+        A fill in the blank question therefore comes back as a short answer
+        accepting the same strings, rather than not coming back at all.
+        """
+        text, skipped = build_respondus_txt([_cloze_question()])
+
+        assert skipped == 0
+        blocks, file_errors, file_warnings = parse_question_respondus(
+            text.encode("utf-8"), difficulties={1: "medium"}
+        )
+        payload = blocks[0].payload
+
+        assert file_errors == []
+        assert file_warnings == []
+
+        assert blocks[0].issues == []
+        assert payload.question_type == "short_answer"
+        assert [answer.answer_text for answer in payload.accepted_answers] == [
+            "Paris",
+            "France",
+        ]
+
+    def test_respondus_csv_writes_short_answer_as_fb(self):
+        content, skipped = build_respondus_csv([_short_answer_question()])
+
+        assert skipped == 0
+        row = next(csv.reader(io.StringIO(content.decode("utf-8"))))
+        assert row[0] == "FB"
+        assert row[3] == "Capital of France?"
+        # Accepted answers live in Correct Answer; the Choice columns are for
+        # lettered options, which this question type has none of.
+        assert row[4] == "Paris, paris"
+        assert all(cell == "" for cell in row[5:15])
+
+    def test_respondus_csv_short_answer_round_trips(self):
+        content, _ = build_respondus_csv([_short_answer_question()])
+
+        blocks, file_errors = parse_question_respondus_csv(
+            content, difficulties={1: "easy"}
+        )
+        payload = blocks[0].payload
+
+        assert file_errors == []
+
+        assert blocks[0].issues == []
+        assert payload.question_type == "short_answer"
+        assert [answer.answer_text for answer in payload.accepted_answers] == [
+            "Paris",
+            "paris",
+        ]
+
+    def test_a_written_answer_with_no_accepted_answers_is_skipped(self):
+        """Nothing to compare against means nothing to write."""
+        empty = {**_short_answer_question(), "answer_options": []}
+
+        for builder in (build_blackboard, build_respondus_txt):
+            text, skipped = builder([empty])
+            assert skipped == 1
+            assert text == ""
+
+        content, skipped = build_respondus_csv([empty])
         assert skipped == 1
-        assert "Capital of France?" not in text
-        assert "Paris" not in text
+        assert content == b""
 
 
 def _cloze_question():
@@ -756,9 +891,19 @@ class TestRenderExportPrintable:
         assert skipped == 0
         assert "secret-accepted" not in text
 
-    def test_render_export_included_count_excludes_short_answer(self):
+    def test_render_export_counts_a_written_answer_blackboard_can_write(self):
         content, included_count = render_export(
             "blackboard",
+            "txt",
+            [_mc_question(), _short_answer_question()],
+        )
+
+        assert included_count == 2
+        assert b"Capital of France?" in content
+
+    def test_render_export_excludes_a_written_answer_aiken_cannot_write(self):
+        content, included_count = render_export(
+            "aiken",
             "txt",
             [_mc_question(), _short_answer_question()],
         )
