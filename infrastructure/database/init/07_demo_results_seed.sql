@@ -1,6 +1,8 @@
 -- infrastructure/database/init/07_demo_results_seed.sql
 -- Local demo seed for Results Upload + Analysis.
--- Instructor: user_id = 2
+-- Instructor: instructor@example.com
+--
+-- Course codes follow the UI rule: exactly 4 letters + 3 digits (e.g. DEMO101).
 --
 -- Stays numbered 07 (before 20_question_labels.sql's one-time topic ->
 -- question_label backfill) on purpose, so these demo questions get label
@@ -18,6 +20,7 @@
 
 DO $$
 DECLARE
+    instructor_id INTEGER;
     demo_course_id INTEGER;
     demo_offering_id INTEGER;
     demo_exam_id INTEGER;
@@ -43,49 +46,119 @@ DECLARE
     vq_b3_id INTEGER;
     vq_b4_id INTEGER;
     vq_b5_id INTEGER;
+    s1_id INTEGER;
+    s2_id INTEGER;
+    s3_id INTEGER;
 BEGIN
-    DELETE FROM exam
+    SELECT user_id INTO instructor_id
+    FROM "user"
+    WHERE email = 'instructor@example.com';
+
+    IF instructor_id IS NULL THEN
+        RAISE NOTICE 'Skipping demo results seed: instructor@example.com not found';
+        RETURN;
+    END IF;
+
+    -- Prefer the normalized DEMO101 code; also adopt any legacy "DEMO 101" row.
+    SELECT course_id INTO demo_course_id
+    FROM course
+    WHERE created_by_user_id = instructor_id
+      AND course_code IN ('DEMO101', 'DEMO 101')
+    ORDER BY CASE WHEN course_code = 'DEMO101' THEN 0 ELSE 1 END
+    LIMIT 1;
+
+    IF demo_course_id IS NULL THEN
+        INSERT INTO course (
+            created_by_user_id,
+            course_name,
+            course_code,
+            course_description,
+            status
+        )
+        VALUES (
+            instructor_id,
+            'Demo Results Course',
+            'DEMO101',
+            'Demo course for results upload and analysis.',
+            'active'
+        )
+        RETURNING course_id INTO demo_course_id;
+    ELSE
+        UPDATE course
+        SET course_code = 'DEMO101',
+            course_name = 'Demo Results Course',
+            course_description = 'Demo course for results upload and analysis.',
+            status = 'active'
+        WHERE course_id = demo_course_id;
+    END IF;
+
+    SELECT offering_id INTO demo_offering_id
+    FROM course_offering
+    WHERE course_id = demo_course_id
+      AND section = '001'
+      AND term = 'Summer'
+      AND year = 2026
+    LIMIT 1;
+
+    IF demo_offering_id IS NULL THEN
+        INSERT INTO course_offering (
+            course_id,
+            start_date,
+            end_date,
+            section,
+            term,
+            year,
+            status
+        )
+        VALUES (
+            demo_course_id,
+            CURRENT_DATE,
+            CURRENT_DATE + INTERVAL '4 months',
+            '001',
+            'Summer',
+            2026,
+            'active'
+        )
+        RETURNING offering_id INTO demo_offering_id;
+    END IF;
+
+    -- Stable roster so Results / Reports / Roster demos have students.
+    -- anonymous_id is added later by 18_course_member_and_anonymous_id.sql.
+    INSERT INTO student (student_number, first_name, last_name, email)
+    VALUES
+        ('90000001', 'Asha', 'Patel', 'asha.patel@example.edu'),
+        ('90000002', 'Noah', 'Kim', 'noah.kim@example.edu'),
+        ('90000003', 'Maya', 'Chen', 'maya.chen@example.edu')
+    ON CONFLICT (student_number) DO UPDATE
+    SET first_name = EXCLUDED.first_name,
+        last_name = EXCLUDED.last_name,
+        email = EXCLUDED.email;
+
+    SELECT student_id INTO s1_id FROM student WHERE student_number = '90000001';
+    SELECT student_id INTO s2_id FROM student WHERE student_number = '90000002';
+    SELECT student_id INTO s3_id FROM student WHERE student_number = '90000003';
+
+    INSERT INTO offering_roster (offering_id, student_id)
+    VALUES
+        (demo_offering_id, s1_id),
+        (demo_offering_id, s2_id),
+        (demo_offering_id, s3_id)
+    ON CONFLICT (offering_id, student_id) DO NOTHING;
+
+    SELECT exam_id INTO demo_exam_id
+    FROM exam
     WHERE exam_title = 'Demo Similarity Exam'
-      AND created_by_user_id = 2;
+      AND created_by_user_id = instructor_id
+      AND offering_id = demo_offering_id
+    LIMIT 1;
 
-    INSERT INTO course (
-        created_by_user_id,
-        course_name,
-        course_code,
-        course_description,
-        status
-    )
-    VALUES (
-        2,
-        'Demo Results Course',
-        'DEMO 101',
-        'Demo course for results upload and analysis.',
-        'active'
-    )
-    RETURNING course_id INTO demo_course_id;
-
-    INSERT INTO course_offering (
-        course_id,
-        start_date,
-        end_date,
-        section,
-        term,
-        year,
-        status
-    )
-    VALUES (
-        demo_course_id,
-        CURRENT_DATE,
-        CURRENT_DATE + INTERVAL '4 months',
-        '001',
-        'Summer',
-        2026,
-        'active'
-    )
-    RETURNING offering_id INTO demo_offering_id;
+    IF demo_exam_id IS NOT NULL THEN
+        RAISE NOTICE 'Demo Similarity Exam already present (exam_id=%); skipping recreate', demo_exam_id;
+        RETURN;
+    END IF;
 
     INSERT INTO exam (offering_id, created_by_user_id, exam_title, exam_date, instructions, total_marks, status)
-    VALUES (demo_offering_id, 2, 'Demo Similarity Exam', CURRENT_DATE, 'Demo exam for result upload and analysis.', 5, 'finalized')
+    VALUES (demo_offering_id, instructor_id, 'Demo Similarity Exam', CURRENT_DATE, 'Demo exam for result upload and analysis.', 5, 'finalized')
     RETURNING exam_id INTO demo_exam_id;
 
     INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)
