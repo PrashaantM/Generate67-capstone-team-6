@@ -34,6 +34,10 @@
 .table th, .table td { padding: 10px; border-bottom: 1px solid var(--border-color, #e2e8f0); text-align: left; vertical-align: top; }
 .table th { color: var(--text-secondary, #64748b); font-weight: 700; }
 .monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; overflow-wrap: anywhere; }
+.contextLine { margin: 4px 0 0; color: var(--text-secondary, #64748b); font-size: .82rem; }
+.confirmControl { display: grid; gap: 8px; min-width: min(100%, 330px); }
+.confirmControl label { color: #7f1d1d; font-size: .82rem; font-weight: 700; }
+.confirmControl input { width: 100%; border: 1px solid #fca5a5; border-radius: 8px; padding: 9px 10px; font: inherit; background: #fff; }
 .dangerZone { margin-top: 18px; border: 1px solid #fecaca; background: #fff7f7; border-radius: 10px; padding: 14px; align-items: center; }
 .dangerZone p { margin: 5px 0 0; color: #7f1d1d; }
 .dangerButton { border: 1px solid #b91c1c; background: #b91c1c; color: #fff; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; flex: none; }

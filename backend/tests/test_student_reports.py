@@ -1730,3 +1730,37 @@ def test_scrubbed_student_normal_export_falls_back_to_canonical_identity():
     ).decode("utf-8-sig")
     assert "STU-555555555555555555555555" in csv_output
     assert "None" not in csv_output
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/reports/exams/99?anonymize=true",
+        "/api/v1/reports/exams/99/students/5?anonymize=true",
+    ],
+)
+def test_anonymized_report_api_maps_noncanonical_identity_to_409(
+    client,
+    monkeypatch,
+    path,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    invalid_row = _report_result_row()
+    invalid_row["anonymous_id"] = "S000005"
+
+    async def latest_results(_db, _exam_id):
+        return [invalid_row]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+
+    with db_override(mock_db):
+        response = client.get(path, headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "canonical anonymous ID" in response.json()["detail"]

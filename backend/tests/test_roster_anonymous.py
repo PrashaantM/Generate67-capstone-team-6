@@ -2,7 +2,9 @@
 
 import pytest
 
-from app.routers.roster import _anonymize_entry
+from fastapi import HTTPException
+
+from app.routers.roster import _anonymize_entries, _anonymize_entry
 
 
 def test_anonymize_entry_removes_direct_pii_and_keeps_canonical_id():
@@ -47,3 +49,18 @@ def test_anonymize_entry_fails_closed_without_canonical_id(anonymous_id):
 
     with pytest.raises(ValueError, match="canonical anonymous_id"):
         _anonymize_entry(entry)
+def test_anonymized_roster_maps_noncanonical_identity_to_controlled_409():
+    with pytest.raises(HTTPException) as exc_info:
+        _anonymize_entries([
+            {
+                "student_id": 3,
+                "student_number": "12345678",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@example.com",
+                "anonymous_id": "S000003",
+            }
+        ])
+
+    assert exc_info.value.status_code == 409
+    assert "canonical anonymous ID" in str(exc_info.value.detail)

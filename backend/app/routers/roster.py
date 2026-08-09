@@ -138,6 +138,19 @@ def _anonymize_entry(entry: dict) -> dict:
     return anonymize_student_record(entry)
 
 
+def _anonymize_entries(entries: list[dict]) -> list[dict]:
+    try:
+        return [_anonymize_entry(entry) for entry in entries]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized roster is unavailable because one or more students "
+                "do not have a canonical anonymous ID."
+            ),
+        ) from exc
+
+
 def _parse_csv_rows(
     content: bytes,
 ) -> tuple[list[tuple[int, dict[str, str]]], list[RosterImportRowError]]:
@@ -357,7 +370,7 @@ async def list_roster(
     )
     entries = [_row_to_response(row) for row in rows]
     if anonymize:
-        entries = [_anonymize_entry(entry) for entry in entries]
+        entries = _anonymize_entries(entries)
     return entries
 
 

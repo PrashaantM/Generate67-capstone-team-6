@@ -66,11 +66,21 @@ async def _load_student(db, anonymous_id: str, *, for_update: bool = False):
     )
 
 
-async def _load_offering_statuses(db, student_id: int):
+async def _load_offering_statuses(
+    db,
+    student_id: int,
+    *,
+    for_update: bool = False,
+):
+    lock = " FOR UPDATE OF o" if for_update else ""
     return await db.fetch(
-        """
+        f"""
         SELECT
             o.offering_id,
+            c.course_code,
+            o.term,
+            o.year,
+            o.section,
             o.end_date,
             CASE
                 WHEN o.end_date IS NULL THEN NULL
@@ -82,30 +92,36 @@ async def _load_offering_statuses(db, student_id: int):
             ) AS eligible
         FROM offering_roster r
         JOIN course_offering o ON o.offering_id = r.offering_id
+        JOIN course c ON c.course_id = o.course_id
         WHERE r.student_id = $1
-        ORDER BY o.end_date NULLS LAST, o.offering_id
+        ORDER BY o.offering_id{lock}
         """,
         student_id,
     )
 
 
 async def _load_offering(db, offering_id: int, *, for_update: bool = False):
-    lock = " FOR UPDATE" if for_update else ""
+    lock = " FOR UPDATE OF o" if for_update else ""
     return await db.fetchrow(
         f"""
         SELECT
-            offering_id,
-            end_date,
+            o.offering_id,
+            c.course_code,
+            o.term,
+            o.year,
+            o.section,
+            o.end_date,
             CASE
-                WHEN end_date IS NULL THEN NULL
-                ELSE (end_date + INTERVAL '12 months')::date
+                WHEN o.end_date IS NULL THEN NULL
+                ELSE (o.end_date + INTERVAL '12 months')::date
             END AS eligible_on,
             (
-                end_date IS NOT NULL
-                AND CURRENT_DATE >= (end_date + INTERVAL '12 months')::date
+                o.end_date IS NOT NULL
+                AND CURRENT_DATE >= (o.end_date + INTERVAL '12 months')::date
             ) AS eligible
-        FROM course_offering
-        WHERE offering_id = $1{lock}
+        FROM course_offering o
+        JOIN course c ON c.course_id = o.course_id
+        WHERE o.offering_id = $1{lock}
         """,
         offering_id,
     )
@@ -150,6 +166,10 @@ def _offering_payload(row: Any) -> dict[str, Any]:
 
     return {
         "offering_id": int(item["offering_id"]),
+        "course_code": str(item["course_code"]),
+        "term": str(item["term"]),
+        "year": int(item["year"]),
+        "section": str(item["section"]),
         "end_date": item.get("end_date"),
         "eligible_on": item.get("eligible_on"),
         "eligible": eligible,
@@ -363,6 +383,7 @@ async def execute_student_retention(
         offering_rows = await _load_offering_statuses(
             db,
             int(student["student_id"]),
+            for_update=True,
         )
         preview = build_student_preview(student, list(offering_rows))
 

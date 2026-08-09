@@ -25,7 +25,12 @@ function StatusBadge({ eligible, alreadyScrubbed = false }) {
 }
 
 function StudentPreview({ preview, onExecute, executing }) {
+  const [confirmation, setConfirmation] = useState('')
   const canExecute = preview.eligible && !preview.already_scrubbed
+  const confirmationMatches = confirmation.trim().toUpperCase() === preview.anonymous_id
+
+  useEffect(() => { setConfirmation('') }, [preview.anonymous_id])
+
   return (
     <section className={styles.previewCard} aria-label="Student retention preview">
       <div className={styles.previewHeader}>
@@ -60,7 +65,12 @@ function StudentPreview({ preview, onExecute, executing }) {
             <tbody>
               {preview.offerings.map((offering) => (
                 <tr key={offering.offering_id}>
-                  <td>{offering.offering_id}</td>
+                  <td>
+                    <strong>{offering.course_code}</strong>
+                    <div className={styles.contextLine}>
+                      {offering.term} {offering.year} · Section {offering.section} · ID {offering.offering_id}
+                    </div>
+                  </td>
                   <td>{offering.end_date || 'Unknown'}</td>
                   <td>{offering.eligible_on || 'Unknown'}</td>
                   <td><StatusBadge eligible={offering.eligible} /></td>
@@ -78,9 +88,25 @@ function StudentPreview({ preview, onExecute, executing }) {
             <strong>Permanent PII scrub</strong>
             <p>The listed direct identity fields are removed while canonical identity and academic history are retained.</p>
           </div>
-          <button type="button" className={styles.dangerButton} onClick={onExecute} disabled={executing}>
-            {executing ? 'Scrubbing…' : 'Confirm & scrub student PII'}
-          </button>
+          <div className={styles.confirmControl}>
+            <label htmlFor="student-retention-confirm">
+              Type <span className={styles.monospace}>{preview.anonymous_id}</span> to confirm
+            </label>
+            <input
+              id="student-retention-confirm"
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              className={styles.dangerButton}
+              onClick={() => onExecute(confirmation.trim().toUpperCase())}
+              disabled={executing || !confirmationMatches}
+            >
+              {executing ? 'Scrubbing…' : 'Scrub student PII'}
+            </button>
+          </div>
         </div>
       ) : null}
     </section>
@@ -88,13 +114,22 @@ function StudentPreview({ preview, onExecute, executing }) {
 }
 
 function OfferingPreview({ preview, onExecute, executing }) {
+  const [confirmation, setConfirmation] = useState('')
   const canExecute = preview.eligible && preview.students_eligible > 0
+  const expectedConfirmation = String(preview.offering_id)
+  const confirmationMatches = confirmation.trim() === expectedConfirmation
+
+  useEffect(() => { setConfirmation('') }, [preview.offering_id])
+
   return (
     <section className={styles.previewCard} aria-label="Offering retention preview">
       <div className={styles.previewHeader}>
         <div>
           <p className={styles.eyebrow}>Offering preview</p>
-          <h3 className={styles.previewTitle}>Offering {preview.offering_id}</h3>
+          <h3 className={styles.previewTitle}>{preview.course_code}</h3>
+          <p className={styles.contextLine}>
+            {preview.term} {preview.year} · Section {preview.section} · Offering ID {preview.offering_id}
+          </p>
         </div>
         <StatusBadge eligible={preview.eligible} />
       </div>
@@ -131,9 +166,26 @@ function OfferingPreview({ preview, onExecute, executing }) {
             <strong>Batch PII scrub</strong>
             <p>Eligible students are scrubbed atomically; students still inside another retention window are skipped.</p>
           </div>
-          <button type="button" className={styles.dangerButton} onClick={onExecute} disabled={executing}>
-            {executing ? 'Scrubbing…' : 'Confirm & scrub eligible students'}
-          </button>
+          <div className={styles.confirmControl}>
+            <label htmlFor="offering-retention-confirm">
+              Type offering ID <span className={styles.monospace}>{expectedConfirmation}</span> to confirm
+            </label>
+            <input
+              id="offering-retention-confirm"
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              inputMode="numeric"
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              className={styles.dangerButton}
+              onClick={() => onExecute(confirmation.trim())}
+              disabled={executing || !confirmationMatches}
+            >
+              {executing ? 'Scrubbing…' : 'Scrub eligible students'}
+            </button>
+          </div>
         </div>
       ) : null}
     </section>
@@ -191,9 +243,12 @@ export default function AdminRetention() {
     }
   }
 
-  async function executeStudent() {
+  async function executeStudent(confirmation) {
     if (!studentPreview?.eligible || studentPreview?.already_scrubbed) return
-    if (!window.confirm(`Permanently scrub direct PII for ${studentPreview.anonymous_id}? Academic history will be retained.`)) return
+    if (confirmation !== studentPreview.anonymous_id) {
+      notify.error('Type the canonical anonymous ID exactly before scrubbing student PII.')
+      return
+    }
     setStudentExecuting(true)
     try {
       const response = await client.post('/admin/retention/student/execute', {
@@ -232,9 +287,12 @@ export default function AdminRetention() {
     }
   }
 
-  async function executeOffering() {
+  async function executeOffering(confirmation) {
     if (!offeringPreview?.eligible || offeringPreview?.students_eligible < 1) return
-    if (!window.confirm(`Scrub direct PII for ${offeringPreview.students_eligible} eligible student(s) in offering ${offeringPreview.offering_id}?`)) return
+    if (confirmation !== String(offeringPreview.offering_id)) {
+      notify.error('Type the offering ID exactly before running the batch PII scrub.')
+      return
+    }
     setOfferingExecuting(true)
     try {
       const response = await client.post('/admin/retention/offering/execute', {

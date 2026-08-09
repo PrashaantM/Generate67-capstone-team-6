@@ -38,6 +38,10 @@ const STUDENT = {
   reason: 'All linked offerings are outside the retention window.',
   offerings: [{
     offering_id: 11,
+    course_code: 'COSC 499',
+    term: 'Summer',
+    year: 2026,
+    section: '001',
     end_date: '2024-01-15',
     eligible_on: '2025-01-15',
     eligible: true,
@@ -47,6 +51,10 @@ const STUDENT = {
 
 const OFFERING = {
   offering_id: 11,
+  course_code: 'COSC 499',
+  term: 'Summer',
+  year: 2026,
+  section: '001',
   end_date: '2024-01-15',
   eligible_on: '2025-01-15',
   eligible: true,
@@ -84,11 +92,8 @@ function renderPage() {
 describe('AdminRetention', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    Object.defineProperty(window, 'confirm', {
-      configurable: true,
-      writable: true,
-      value: vi.fn(() => true),
-    })
+    client.get.mockReset()
+    client.post.mockReset()
     client.get.mockResolvedValue({ data: OVERVIEW })
   })
 
@@ -113,11 +118,18 @@ describe('AdminRetention', () => {
     })
     fireEvent.click(screen.getAllByRole('button', { name: 'Preview' })[0])
 
-    expect(await screen.findByText(STUDENT.anonymous_id)).toBeInTheDocument()
+    const preview = await screen.findByRole('region', { name: 'Student retention preview' })
+    expect(within(preview).getByRole('heading', { name: STUDENT.anonymous_id })).toBeInTheDocument()
     expect(screen.queryByText('90000007')).toBeNull()
     expect(screen.queryByText('Ada')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm & scrub student PII' }))
+    const scrubButton = screen.getByRole('button', { name: 'Scrub student PII' })
+    expect(scrubButton).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(new RegExp(`Type ${STUDENT.anonymous_id} to confirm`, 'i')), {
+      target: { value: STUDENT.anonymous_id },
+    })
+    expect(scrubButton).toBeEnabled()
+    fireEvent.click(scrubButton)
     await waitFor(() => {
       expect(client.post).toHaveBeenCalledWith('/admin/retention/student/execute', {
         anonymous_id: STUDENT.anonymous_id,
@@ -134,7 +146,8 @@ describe('AdminRetention', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Preview' })[1])
 
     const preview = await screen.findByRole('region', { name: 'Offering retention preview' })
-    expect(within(preview).getByText('Offering 11')).toBeInTheDocument()
+    expect(within(preview).getByText('COSC 499')).toBeInTheDocument()
+    expect(within(preview).getByText(/Summer 2026 · Section 001 · Offering ID 11/)).toBeInTheDocument()
     expect(within(preview).getByText('STU-ABCDEF0123456789ABCDEF01')).toBeInTheDocument()
     expect(within(preview).getByText('STU-111111111111111111111111')).toBeInTheDocument()
     expect(screen.queryByText(/@example/)).toBeNull()
@@ -147,6 +160,36 @@ describe('AdminRetention', () => {
     fireEvent.change(screen.getByLabelText('Anonymous ID'), { target: { value: STUDENT.anonymous_id } })
     fireEvent.click(screen.getAllByRole('button', { name: 'Preview' })[0])
     expect(await screen.findByText('Recent linked offering.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirm & scrub student PII' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Scrub student PII' })).toBeNull()
   })
+
+  it('requires the exact offering ID before batch scrub execution', async () => {
+    client.post
+      .mockResolvedValueOnce({ data: OFFERING })
+      .mockResolvedValueOnce({ data: { students_scrubbed: 1, message: 'Offering scrub completed.' } })
+      .mockResolvedValueOnce({ data: { ...OFFERING, students_eligible: 0 } })
+
+    renderPage()
+    await screen.findByText('12 month policy')
+    fireEvent.change(screen.getByLabelText('Offering ID'), { target: { value: '11' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Preview' })[1])
+
+    await screen.findByRole('region', { name: 'Offering retention preview' })
+    const scrubButton = screen.getByRole('button', { name: 'Scrub eligible students' })
+    expect(scrubButton).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText(/Type offering ID 11 to confirm/i), {
+      target: { value: '11' },
+    })
+    expect(scrubButton).toBeEnabled()
+    fireEvent.click(scrubButton)
+
+    await waitFor(() => {
+      expect(client.post).toHaveBeenCalledWith('/admin/retention/offering/execute', {
+        offering_id: 11,
+        confirm: true,
+      })
+    })
+  })
+
 })

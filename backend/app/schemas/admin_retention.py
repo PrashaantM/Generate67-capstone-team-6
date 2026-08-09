@@ -65,6 +65,10 @@ class StudentRetentionExecuteRequest(StudentRetentionRequest):
 
 class StudentOfferingRetentionStatus(BaseModel):
     offering_id: int
+    course_code: str
+    term: str
+    year: int
+    section: str
     end_date: date | None = None
     eligible_on: date | None = None
     eligible: bool
@@ -112,6 +116,10 @@ class OfferingStudentRetentionStatus(BaseModel):
 
 class OfferingRetentionPreview(BaseModel):
     offering_id: int
+    course_code: str
+    term: str
+    year: int
+    section: str
     end_date: date | None = None
     eligible_on: date | None = None
     eligible: bool

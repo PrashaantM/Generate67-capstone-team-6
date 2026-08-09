@@ -825,17 +825,28 @@ async def get_exam_report_overview(
         db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
     )
 
-    return {
-        "context": _report_context(bundle["context"]),
-        "cohort": bundle["cohort"],
-        "students": [
+    try:
+        students = [
             _student_list_item(
                 row,
                 bundle["percentiles"],
                 anonymize=anonymize,
             )
             for row in bundle["results"]
-        ],
+        ]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized report is unavailable because one or more students "
+                "do not have a canonical anonymous ID."
+            ),
+        ) from exc
+
+    return {
+        "context": _report_context(bundle["context"]),
+        "cohort": bundle["cohort"],
+        "students": students,
     }
 
 
@@ -855,12 +866,21 @@ async def get_student_report(
     await record_ta_access(
         db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
     )
-    return await _build_student_report_from_bundle(
-        db,
-        bundle,
-        student_id,
-        anonymize=anonymize,
-    )
+    try:
+        return await _build_student_report_from_bundle(
+            db,
+            bundle,
+            student_id,
+            anonymize=anonymize,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized report is unavailable because the student does not "
+                "have a canonical anonymous ID."
+            ),
+        ) from exc
 
 
 def _display_name(

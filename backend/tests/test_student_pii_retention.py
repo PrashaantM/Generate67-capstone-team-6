@@ -51,6 +51,10 @@ def _offering(
 ):
     return {
         "offering_id": offering_id,
+        "course_code": "COSC 499",
+        "term": "Summer",
+        "year": 2026,
+        "section": "001",
         "end_date": end_date,
         "eligible_on": eligible_on,
         "eligible": eligible,
@@ -71,6 +75,9 @@ def test_preview_allows_only_when_all_linked_offerings_are_eligible():
         "email",
     ]
     assert preview["anonymous_id"] == CANONICAL_ID
+    assert preview["offerings"][0]["course_code"] == "COSC 499"
+    assert preview["offerings"][0]["term"] == "Summer"
+    assert preview["offerings"][0]["section"] == "001"
 
 
 def test_preview_fails_closed_for_no_offering_history():
@@ -185,7 +192,13 @@ async def test_execute_scrubs_pii_redacts_persisted_labels_and_keeps_canonical_i
         call.args[0] for call in db.execute.await_args_list
     )
 
+    fetch_queries = "\n".join(
+        call.args[0] for call in db.fetch.await_args_list
+    )
+
     assert "FOR UPDATE" in fetchrow_queries
+    assert "ORDER BY o.offering_id" in fetch_queries
+    assert "FOR UPDATE OF o" in fetch_queries
     assert "student_number = NULL" in fetchrow_queries
     assert "first_name = NULL" in fetchrow_queries
     assert "last_name = NULL" in fetchrow_queries
@@ -262,6 +275,10 @@ def _offering_row(
 ):
     return {
         "offering_id": offering_id,
+        "course_code": "COSC 499",
+        "term": "Summer",
+        "year": 2026,
+        "section": "001",
         "end_date": end_date,
         "eligible_on": eligible_on,
         "eligible": eligible,
