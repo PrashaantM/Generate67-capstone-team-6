@@ -151,13 +151,13 @@ it('authenticated users who have not accepted the legal notice are gated', () =>
   expect(screen.getByText(/Quick one-time step/i)).toBeInTheDocument()
 })
 
-it('authenticated users who already accepted skip the legal notice gate', () => {
+it('authenticated users who already accepted skip the legal notice gate', async () => {
   renderAt('/dashboard', {
     token: makeJwt({ sub: '1', role: 'admin' }),
     role: 'admin',
     user: { legal_notice_accepted: true, legal_notice_version: '1.0' },
   })
-  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
   expect(screen.queryByText(/Quick one-time step/i)).not.toBeInTheDocument()
 })
 
