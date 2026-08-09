@@ -1,3 +1,202 @@
+## 8/4 - 8/7
+
+### Timesheet
+Clockify report
+![alt text](thanmay-14-clockify.png)
+- Total hours this cycle: 13:36:55
+
+Daily breakdown (Clockify):
+  * Tue Aug 4: 04:59:13 (last set of features and merge follow ups)
+  * Wed Aug 5: 00:00:00
+  * Thu Aug 6: 03:36:42 (end to end admin auth work and reviews)
+  * Fri Aug 7: 05:01:00 (video presentation, knowledge assessment prep, and open PR reviews)
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feat: lettered short answer and cloze Add option UI (FR3.5 / PR#587)
+      * Landed on `dev` Aug 4 after #570 merged. Kept the lettered A to E short answer and cloze slots with Add option / Add blank so those types match the new question form shell.
+
+  * Feat: paginate admin audit logs past 200 rows (FR1.4 / PR#588)
+      * Merged Aug 4. Backend list now returns `offset` and `total`, and the Audit Logs page has Prev / Next so admins can walk past the old 200 row cap. Followed up on Ishaan’s non blocking note by resetting page position when the custom action filter changes.
+
+  * Feat: collaborator history on Courses Dashboard (UR2.20 / PR#589)
+      * Merged Aug 4. Instructors can open History on the Courses Dashboard and see past collaborator membership, not only the live roster.
+
+  * Docs: Week 14 individual log (PR#598)
+      * Merged into `logs` with Clockify evidence `thanmay-13-clockify.png` for Jul 31 to Aug 3.
+
+  * Chore: adopt MIT license (PR#642)
+      * Small license cleanup merged Aug 6 so the repo LICENSE matches the team decision.
+
+  * Fix: admin Overview shell, hide Courses, live usage stats (PR#643)
+      * Merge 1/2 of the admin polish. Overview is the admin home, Courses is hidden for admins, and usage stats pull from live audit data instead of placeholders.
+
+  * Fix: Audit Logs filters by email, result, and time (PR#644)
+      * Merge 2/2 of the admin polish. Added actor email, success or failure, and time window filters, plus a recent logins shortcut from Overview. Addressed Natasha and Prashaant review notes: URL filter handoff, stress test cleanup by actor email, Create admin preset restored, and a `pg_trgm` index for leading wildcard email search.
+
+  * Fix: password reset email opens confirm step (PR#646)
+      * Reset emails now open the confirm step with `email` and `step=reset` only. OTP never goes in the URL. Answered Prashaant’s security review with URL strip on mount, Referrer-Policy, and cross account OTP tests, then merged.
+
+  * Review: TA role limited access (PR#613)
+      * Requested changes on migration collisions, answer key exposure through reports and exports, weak analytics gating, and tests that encoded over permissive behavior. Some paths were fixed before merge; the reports and exports answer key gap stayed open.
+
+  * Review: Respondus store feedback points (PR#625)
+      * Requested changes including Points Infinity crashing CSV import, schema numbering, and points equals zero form alignment. Reapproved after Kohei added the finite check and CSV round trip.
+
+  * Review: Courses dashboard header and course code validation (PR#635)
+      * Flagged that the new AAAA 000 course code rule lives only in the React form while the backend still accepts any non blank code up to 50 chars. Approved as non blocking for the final week UI path, with the API gap noted.
+
+  * Review: student report labels and export previews (PR#645)
+      * Approved Ishaan’s label backed student reports, embedded Courses workflow, and export preview modal. Left a non blocking note that the JSON key still says topics while the UI says labels.
+
+  * Review: exam draft workflow and variant V0 (PR#615, PR#596)
+      * Reviewed Natasha’s draft workflow alignment and the V0 or V1 numbering fix. Kept reviews tied to the current `dev` head and focused local suites.
+
+  * Review: open end of week PRs (PR#650, #654, #655, #647, #656)
+      * Aug 7 Docker pass. Approved #650 course scoped banks and #654 exam clarity. Requested changes on #655 (migration 0015 collision, missing blank page test), #647 (respondus plus pdf returns CSV labeled as PDF), and #656 (worker cannot import backend services so generation enqueues and never runs).
+
+  * Knowledge Assessment 2 prep and video presentation (Aug 7)
+      * Prepared architecture, PR #588 and review #635 stories, and recorded or finalized the video presentation block logged against Clockify.
+
+### Progress Update (since 8/4)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Lettered short answer and cloze UI (FR3.5, PR #587)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Audit log pagination (FR1.4, PR #588)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Collaborator history on dashboard (UR2.20, PR #589)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Admin Overview shell (PR #643)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Audit Logs filters email result time (PR #644)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Fix: Password reset confirm step (PR #646)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Chore: MIT license (PR #642)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Docs: Week 14 individual log (PR #598)
+        </td>
+        <td>Completed (Merged)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: TA role limited access (PR #613)
+        </td>
+        <td>Completed (Changes requested)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Respondus feedback points (PR #625)
+        </td>
+        <td>Completed (Approved after fixes)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Courses dashboard course code (PR #635)
+        </td>
+        <td>Completed (Approved with API gap noted)
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Student report labels (PR #645)
+        </td>
+        <td>Completed (Approved)
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Open PRs #650 #654 #655 #647 #656
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Knowledge Assessment 2 prep and video presentation
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This cycle closed the Week 14 open PRs and pushed a concentrated admin and auth block. What went well was getting #587, #588, and #589 onto `dev` once #570 landed, then shipping the admin Overview plus Audit Logs filter pair (#643 / #644) and the password reset confirm step (#646) with real review loops instead of rubber stamps. The #644 trigram index and #646 cross account OTP tests are the parts I am happiest about because they turned review comments into permanent guards.
+
+What was harder was end of week review volume and merge pressure. On #613 I still think the reports and exports answer key path for TAs needed to stay blocked, and on #656 I had to reproduce a silent worker ImportError in Docker before the scalability story looked finished. Clockify for this cycle is attached as `thanmay-14-clockify.png` (13:36:55). Next work is keeping the open review blockers honest, adding the Clockify image into this log PR tonight if it is not already in the branch, and staying current on the stacked bank and exam clarity merges.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Re-review #655, #647, and #656 after the requested fixes land
+  * Keep #650 and #654 moving so the bank offering removal and exam clarity stack can merge cleanly
+  * Add Clockify evidence `thanmay-14-clockify.png` to this log entry if it is still outstanding
+  * Stay current on individual logs each cycle with renamed Clockify screenshots
+
+---
+
 ## 7/31 - 8/3
 
 ### Timesheet
