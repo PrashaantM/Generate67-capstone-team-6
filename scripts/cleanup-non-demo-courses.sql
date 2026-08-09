@@ -5,19 +5,46 @@
 
 BEGIN;
 
--- Prefer renaming legacy codes onto the normalized demo codes when still present.
+-- Normalize legacy demo codes onto the UI-compatible forms first.
 UPDATE course SET course_code = 'DEMO101'
-WHERE course_code IN ('DEMO 101', 'DEMO101');
+WHERE course_code = 'DEMO 101';
 
 UPDATE course SET course_code = 'INST101'
-WHERE course_code IN ('INST2-101', 'INST101');
+WHERE course_code = 'INST2-101'
+  AND NOT EXISTS (
+      SELECT 1 FROM course c2 WHERE c2.course_code = 'INST101'
+  );
 
 UPDATE course SET course_code = 'COLL101'
-WHERE course_code IN ('COLLAB101', 'COLL101');
+WHERE course_code = 'COLLAB101'
+  AND NOT EXISTS (
+      SELECT 1 FROM course c2 WHERE c2.course_code = 'COLL101'
+  );
 
--- Drop everything else (pytest/smoke leftovers like TAINV*, TABLKE*, FR*, PRB*).
-DELETE FROM course
+-- Collect non-demo courses (includes leftover legacy codes when normalized siblings exist).
+CREATE TEMP TABLE _non_demo_courses AS
+SELECT course_id
+FROM course
 WHERE course_code NOT IN ('DEMO101', 'INST101', 'COLL101');
+
+-- Dependents that do not cascade from course.
+DELETE FROM question_bank
+WHERE course_id IN (SELECT course_id FROM _non_demo_courses);
+
+DELETE FROM course_member
+WHERE course_id IN (SELECT course_id FROM _non_demo_courses);
+
+DELETE FROM question_label
+WHERE course_id IN (SELECT course_id FROM _non_demo_courses);
+
+-- Offerings cascade exams/rosters/TA assignments in most schemas.
+DELETE FROM course_offering
+WHERE course_id IN (SELECT course_id FROM _non_demo_courses);
+
+DELETE FROM course
+WHERE course_id IN (SELECT course_id FROM _non_demo_courses);
+
+DROP TABLE _non_demo_courses;
 
 COMMIT;
 

@@ -127,10 +127,15 @@ BEGIN
     END IF;
 
     -- Instructor 2 needs their own course to create banks and share back.
+    -- Prefer the row with existing banks (legacy INST2-101 or INST101), then normalize.
     SELECT course_id INTO inst2_course_id
     FROM course
     WHERE created_by_user_id = instructor2_id
-      AND course_code = 'INST101'
+      AND course_code IN ('INST101', 'INST2-101')
+    ORDER BY (
+        SELECT COUNT(*) FROM question_bank qb WHERE qb.course_id = course.course_id
+    ) DESC,
+    CASE WHEN course_code = 'INST101' THEN 0 ELSE 1 END
     LIMIT 1;
 
     IF inst2_course_id IS NULL THEN
@@ -158,13 +163,62 @@ BEGIN
             2026,
             'active'
         );
+    ELSE
+        UPDATE course
+        SET course_code = 'INST101',
+            course_name = 'Instructor Two Course',
+            course_description = 'Owned by instructor2@example.com for UR2.27 share demos.',
+            status = 'active'
+        WHERE course_id = inst2_course_id;
     END IF;
 
+    -- Drop leftover INST2-101 / duplicate INST101 rows for this instructor.
+    DELETE FROM question_label
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor2_id
+          AND course_code IN ('INST101', 'INST2-101')
+          AND course_id <> inst2_course_id
+    );
+    DELETE FROM question_bank
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor2_id
+          AND course_code IN ('INST101', 'INST2-101')
+          AND course_id <> inst2_course_id
+    );
+    DELETE FROM course_member
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor2_id
+          AND course_code IN ('INST101', 'INST2-101')
+          AND course_id <> inst2_course_id
+    );
+    DELETE FROM course_offering
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor2_id
+          AND course_code IN ('INST101', 'INST2-101')
+          AND course_id <> inst2_course_id
+    );
+    DELETE FROM course
+    WHERE created_by_user_id = instructor2_id
+      AND course_code IN ('INST101', 'INST2-101')
+      AND course_id <> inst2_course_id;
+
     -- UR2.20 collab course: instructor1 owns, instructor2 is co-instructor.
+    -- Prefer the row with existing members/banks, then normalize to COLL101.
     SELECT course_id INTO collab_course_id
     FROM course
     WHERE created_by_user_id = instructor1_id
-      AND course_code = 'COLL101'
+      AND course_code IN ('COLL101', 'COLLAB101')
+    ORDER BY (
+        SELECT COUNT(*) FROM course_member cm WHERE cm.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM question_bank qb WHERE qb.course_id = course.course_id
+    ) DESC,
+    CASE WHEN course_code = 'COLL101' THEN 0 ELSE 1 END
     LIMIT 1;
 
     IF collab_course_id IS NULL THEN
@@ -192,7 +246,48 @@ BEGIN
             2026,
             'active'
         );
+    ELSE
+        UPDATE course
+        SET course_code = 'COLL101',
+            course_name = 'Collab Demo Course',
+            course_description = 'Course collaboration demo (UR2.20).',
+            status = 'active'
+        WHERE course_id = collab_course_id;
     END IF;
+
+    -- Drop leftover COLLAB101 / duplicate COLL101 rows for this instructor.
+    DELETE FROM question_label
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor1_id
+          AND course_code IN ('COLL101', 'COLLAB101')
+          AND course_id <> collab_course_id
+    );
+    DELETE FROM question_bank
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor1_id
+          AND course_code IN ('COLL101', 'COLLAB101')
+          AND course_id <> collab_course_id
+    );
+    DELETE FROM course_member
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor1_id
+          AND course_code IN ('COLL101', 'COLLAB101')
+          AND course_id <> collab_course_id
+    );
+    DELETE FROM course_offering
+    WHERE course_id IN (
+        SELECT course_id FROM course
+        WHERE created_by_user_id = instructor1_id
+          AND course_code IN ('COLL101', 'COLLAB101')
+          AND course_id <> collab_course_id
+    );
+    DELETE FROM course
+    WHERE created_by_user_id = instructor1_id
+      AND course_code IN ('COLL101', 'COLLAB101')
+      AND course_id <> collab_course_id;
 
     IF NOT EXISTS (
         SELECT 1 FROM course_member
