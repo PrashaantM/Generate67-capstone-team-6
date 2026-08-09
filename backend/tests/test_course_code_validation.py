@@ -36,6 +36,8 @@ def test_normalize_course_code_accepts_3_or_4_letter_subjects(raw, expected):
         "COSC 1234",
         "12COSC",
         "CO1SC101",
+        "CÖSC101",
+        "COSC١٢٣",
     ],
 )
 def test_normalize_course_code_rejects_invalid_shapes(raw):
