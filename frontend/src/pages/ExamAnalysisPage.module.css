@@ -868,6 +868,66 @@
   word-spacing: 0.1em;
 }
 
+.exportCaptureHost {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: -12000px;
+  width: 960px;
+  padding: 0;
+  background: var(--legacy-white);
+  pointer-events: none;
+}
+
+.exportCaptureHost .quadrantTable {
+  border: 1px solid
+    var(--legacy-slate-200);
+  border-radius: 0.75rem;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(1) {
+  width: 9%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(3),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(4) {
+  width: 17%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(5),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(6) {
+  width: 13%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(7) {
+  width: 16%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(1) {
+  width: 12%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(3) {
+  width: 73%;
+}
 
 .exportOverlay {
   position: fixed;
