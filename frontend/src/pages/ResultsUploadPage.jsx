@@ -205,6 +205,11 @@ export default function ResultsUploadPage() {
               <p><strong>Status:</strong> {uploadResult.status}</p>
               <p><strong>Students imported:</strong> {uploadResult.students_imported}</p>
               <p><strong>Responses imported:</strong> {uploadResult.responses_imported}</p>
+              {/* Only shown when the exam actually mixes in hand-graded
+                  questions, so an all-MC upload reads exactly as before. */}
+              {uploadResult.responses_awaiting_grading > 0 && (
+                <p>{uploadResult.responses_awaiting_grading} responses require manual grading.</p>
+              )}
               <ResultImportValidationSummary
                 summary={uploadResult.validation_summary || importSummary}
                 title="Import validation summary"

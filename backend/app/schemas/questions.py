@@ -25,6 +25,13 @@ QuestionType = Literal["mc", "ma", "tf", "short_answer", "cloze"]
 TagAction = Literal["added", "removed"]
 
 EXAM_ELIGIBLE_QUESTION_TYPES = ("mc", "ma", "tf")
+
+#: Types whose marks cannot come from a scanned answer sheet, because the
+#: student writes free text rather than filling in a choice. Responses to these
+#: are imported unscored and an instructor or TA enters their marks through
+#: analytics afterwards.
+MANUALLY_GRADED_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
+
 _TF_OPTION_TEXTS = ("true", "false")
 
 

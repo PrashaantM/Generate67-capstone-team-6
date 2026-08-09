@@ -59,6 +59,7 @@ class FakePool:
         self.calls = []
         self.result_inserts = []
         self.response_inserts = []
+        self.response_grading_statuses = []
         self.selected_option_inserts = []
         self.result_updates = []
         self.answer_mappings = answer_mappings or {
@@ -113,6 +114,10 @@ class FakePool:
         }
         for answer in self.answer_mappings.values():
             answer.setdefault("grading_mode", "all_or_nothing")
+            # Machine-scored unless a test says otherwise. Manually graded
+            # types are imported unscored, so they never take the label
+            # comparison path these mappings describe.
+            answer.setdefault("question_type", "mc")
 
         self.upload_history = [
             {
@@ -345,8 +350,12 @@ class FakePool:
                 variant_question_ids,
                 is_corrects,
                 marks_awarded_list,
+                grading_statuses,
             ) = args
             rows = []
+            # grading_status is recorded alongside rather than inside
+            # response_inserts so the existing 4-tuple assertions keep working.
+            self.response_grading_statuses.extend(grading_statuses)
             for exam_result_id, variant_question_id, is_correct, marks_awarded in zip(
                 exam_result_ids, variant_question_ids, is_corrects, marks_awarded_list
             ):
@@ -2120,3 +2129,135 @@ class TestDeleteExamResults:
             or "DELETE FROM result_upload" in query
             for query, _args in pool.calls
         )
+
+
+class TestManuallyGradedResponseImport:
+    """Importing an exam that mixes scanned and hand-graded questions.
+
+    A scanner cannot score a written answer, so these responses are imported
+    unscored and wait for a grader. The question still occupies a CSV column,
+    because the column layout mirrors the scanner's output rather than the
+    subset of questions it can score.
+    """
+
+    def _pool(self, manual_marks=4, mc_marks=2):
+        return FakePool(
+            total_marks=manual_marks + mc_marks,
+            question_count=2,
+            question_marks=manual_marks + mc_marks,
+            answer_mappings={
+                (1, 1, "A"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1001,
+                    "is_correct": True,
+                    "marks": mc_marks,
+                    "grading_mode": "all_or_nothing",
+                    "question_type": "mc",
+                },
+                (1, 1, "B"): {
+                    "variant_question_id": 101,
+                    "variant_answer_option_id": 1002,
+                    "is_correct": False,
+                    "marks": mc_marks,
+                    "grading_mode": "all_or_nothing",
+                    "question_type": "mc",
+                },
+                # A manually graded question maps no option at all, so the
+                # real query outer-joins to a single row whose option columns
+                # are NULL.
+                (1, 2, None): {
+                    "variant_question_id": 102,
+                    "variant_answer_option_id": None,
+                    "is_correct": None,
+                    "marks": manual_marks,
+                    "grading_mode": "all_or_nothing",
+                    "question_type": "short_answer",
+                },
+            },
+        )
+
+    def _upload(self, pool, q2_value=""):
+        client = TestClient(get_test_app(pool))
+        csv_data = (
+            "student_number,first_name,last_name,email,variant_label,q1,q2\n"
+            f"100001,Asha,Patel,asha@example.com,1,A,{q2_value}\n"
+        )
+        return client.post(
+            "/api/v1/results/exams/1/upload",
+            headers=auth_headers(),
+            files={"file": ("results.csv", csv_data, "text/csv")},
+        )
+
+    def test_awards_zero_marks_rather_than_full_marks(self):
+        """Regression: the all_or_nothing branch used to award full marks.
+
+        With no options mapped, both the selected labels and the correct
+        labels are empty sets, and comparing them for equality reads as a
+        perfect answer. Every student silently received full credit for a
+        question nobody had graded yet.
+        """
+        pool = self._pool(manual_marks=4, mc_marks=2)
+        response = self._upload(pool)
+
+        assert response.status_code == 200
+        manual_insert = next(
+            insert for insert in pool.response_inserts if insert[1] == 102
+        )
+        assert manual_insert[3] == 0.0
+        assert manual_insert[2] is False
+
+    def test_total_score_counts_only_the_scanned_question(self):
+        pool = self._pool(manual_marks=4, mc_marks=2)
+        self._upload(pool)
+
+        total_score, percentage, _ = pool.result_updates[0]
+        assert total_score == 2.0
+        # Marks for the ungraded question stay in the denominator, so the
+        # stored percentage is a provisional figure until grading finishes.
+        assert percentage == 33.33
+
+    def test_records_the_response_as_pending(self):
+        pool = self._pool()
+        self._upload(pool)
+
+        statuses = dict(
+            zip(
+                [insert[1] for insert in pool.response_inserts],
+                pool.response_grading_statuses,
+            )
+        )
+        assert statuses[102] == "pending"
+        assert statuses[101] == "auto"
+
+    def test_reports_how_many_responses_await_grading(self):
+        pool = self._pool()
+        response = self._upload(pool)
+
+        body = response.json()
+        assert body["responses_imported"] == 2
+        assert body["responses_awaiting_grading"] == 1
+
+    def test_does_not_warn_about_an_empty_manual_column(self):
+        pool = self._pool()
+        response = self._upload(pool)
+
+        summary = response.json()["validation_summary"]
+        assert summary["warning_count"] == 0
+        assert summary["error_count"] == 0
+
+    def test_warns_and_ignores_a_scanned_value_in_a_manual_column(self):
+        pool = self._pool()
+        response = self._upload(pool, q2_value="A")
+
+        assert response.status_code == 200
+        summary = response.json()["validation_summary"]
+        assert summary["error_count"] == 0
+        assert summary["warning_count"] == 1
+        assert summary["issues"][0]["code"] == "manual_grading_value_ignored"
+        assert "graded manually" in summary["issues"][0]["message"]
+
+        manual_insert = next(
+            insert for insert in pool.response_inserts if insert[1] == 102
+        )
+        assert manual_insert[3] == 0.0
+        assert pool.selected_option_inserts == [(1, 1001)]

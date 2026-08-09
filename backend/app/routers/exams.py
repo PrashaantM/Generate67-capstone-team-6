@@ -18,6 +18,7 @@ from app.schemas.exams import (
     ExamResponse,
     ExamUpdate,
 )
+from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
@@ -176,10 +177,6 @@ _ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT = f"""
     ORDER BY eq.question_number, ao.default_label
 """
 
-
-
-#: Question types whose marks are entered by hand through analytics.
-MANUALLY_GRADED_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
 
 
 def _group_accepted_answers(raw) -> list[dict]:
