@@ -221,6 +221,8 @@ export function VariantPerformanceChart({ variants }) {
 
 export function DifficultyDiscriminationScatter({
   questions,
+  hidePointLabels = false,
+  referenceLabelAtStart = false,
 }) {
   const values = useMemo(
     () =>
@@ -492,15 +494,21 @@ export function DifficultyDiscriminationScatter({
                 styles.scatterReferenceLabel
               }
               x={
-                margin.left +
-                plotWidth -
-                4
+                referenceLabelAtStart
+                  ? margin.left + 4
+                  : margin.left +
+                    plotWidth -
+                    4
               }
               y={
                 yPosition(0.2) -
                 8
               }
-              textAnchor="end"
+              textAnchor={
+                referenceLabelAtStart
+                  ? "start"
+                  : "end"
+              }
             >
               0.20 acceptable discrimination
             </text>
@@ -599,13 +607,15 @@ export function DifficultyDiscriminationScatter({
                     </title>
                   </circle>
 
-                  <text
-                    x={x}
-                    y={y - 15}
-                    textAnchor="middle"
-                  >
-                    {label}
-                  </text>
+                  {!hidePointLabels && (
+                    <text
+                      x={x}
+                      y={y - 15}
+                      textAnchor="middle"
+                    >
+                      {label}
+                    </text>
+                  )}
                 </g>
               );
             }
@@ -938,6 +948,7 @@ export function AnalysisInsights({
 
 export function CoursePerformanceTrend({
   exams,
+  hidePointMarkers = false,
 }) {
   const values = useMemo(
     () =>
@@ -1072,7 +1083,13 @@ export function CoursePerformanceTrend({
   };
 
   const shortLabelFor = (exam) =>
-    [exam.term, exam.year]
+    [
+      exam.term,
+      exam.year,
+      exam.section
+        ? `Sec. ${exam.section}`
+        : null,
+    ]
       .filter(Boolean)
       .join(" ") ||
     exam.exam_title ||
@@ -1222,14 +1239,13 @@ export function CoursePerformanceTrend({
               }
               x={
                 margin.left +
-                plotWidth -
                 4
               }
               y={
                 yPosition(70) -
                 8
               }
-              textAnchor="end"
+              textAnchor="start"
             >
               70% reference
             </text>
@@ -1294,17 +1310,19 @@ export function CoursePerformanceTrend({
                     average
                   )} average score`}
                 >
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r="8"
-                  >
-                    <title>
-                      {`${label}: ${score(
-                        average
-                      )} average score`}
-                    </title>
-                  </circle>
+                  {!hidePointMarkers && (
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r="8"
+                    >
+                      <title>
+                        {`${label}: ${score(
+                          average
+                        )} average score`}
+                      </title>
+                    </circle>
+                  )}
 
                   <text
                     className={
@@ -1329,7 +1347,15 @@ export function CoursePerformanceTrend({
                       plotHeight +
                       26
                     }
-                    textAnchor="middle"
+                    textAnchor={
+                      index === 0
+                        ? "start"
+                        : index ===
+                            values.length -
+                              1
+                          ? "end"
+                          : "middle"
+                    }
                   >
                     {shortLabelFor(
                       exam
