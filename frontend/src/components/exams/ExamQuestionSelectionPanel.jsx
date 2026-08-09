@@ -1350,24 +1350,24 @@ export default function ExamQuestionSelectionPanel ({
                           {/* Same treatment as the available-questions table:
                               a hand-graded question has no lettered choices to
                               open, so its type stands in for the count. */}
-                          {isManuallyGradedQuestion(question.question_type)
-                            ? (
-                              <Tooltip content="Graded by hand after results are uploaded.">
-                                <span className={styles.manualGradingBadge}>
-                                  {questionTypeLabel(question.question_type)}
-                                </span>
-                              </Tooltip>
-                              )
-                            : (
-                              <button
-                                type="button"
-                                className={styles.optionsButton}
-                                onClick={event => openOptionsPopover(question, event.currentTarget)}
-                                data-row-selection-ignore
-                              >
-                                {question.answer_options?.length ?? '—'} options
-                              </button>
-                              )}
+                          <Tooltip
+                            content={isManuallyGradedQuestion(question.question_type)
+                              ? 'Graded by hand after results are uploaded.'
+                              : 'Show the answer choices'}
+                          >
+                            <button
+                              type="button"
+                              className={isManuallyGradedQuestion(question.question_type)
+                                ? styles.manualGradingBadge
+                                : styles.optionsButton}
+                              onClick={event => openOptionsPopover(question, event.currentTarget)}
+                              data-row-selection-ignore
+                            >
+                              {isManuallyGradedQuestion(question.question_type)
+                                ? questionTypeLabel(question.question_type)
+                                : `${question.answer_options?.length ?? '—'} options`}
+                            </button>
+                          </Tooltip>
                         </td>
                         <td style={columnStyle('marks')}>
                           <input
@@ -1452,24 +1452,24 @@ export default function ExamQuestionSelectionPanel ({
                           {/* A manually graded question has no lettered
                               choices, so its type is shown where the choice
                               count would otherwise read "0 options". */}
-                          {isManuallyGradedQuestion(question.question_type)
-                            ? (
-                              <Tooltip content="Graded by hand after results are uploaded.">
-                                <span className={styles.manualGradingBadge}>
-                                  {questionTypeLabel(question.question_type)}
-                                </span>
-                              </Tooltip>
-                              )
-                            : (
-                              <button
-                                type="button"
-                                className={styles.optionsButton}
-                                onClick={event => openOptionsPopover(question, event.currentTarget)}
-                                data-row-selection-ignore
-                              >
-                                {question.option_count ?? '—'} options
-                              </button>
-                              )}
+                          <Tooltip
+                            content={isManuallyGradedQuestion(question.question_type)
+                              ? 'Graded by hand after results are uploaded.'
+                              : 'Show the answer choices'}
+                          >
+                            <button
+                              type="button"
+                              className={isManuallyGradedQuestion(question.question_type)
+                                ? styles.manualGradingBadge
+                                : styles.optionsButton}
+                              onClick={event => openOptionsPopover(question, event.currentTarget)}
+                              data-row-selection-ignore
+                            >
+                              {isManuallyGradedQuestion(question.question_type)
+                                ? questionTypeLabel(question.question_type)
+                                : `${question.option_count ?? '—'} options`}
+                            </button>
+                          </Tooltip>
                         </td>
                         <td style={columnStyle('marks')}>{question.points || '—'}</td>
                         <td style={columnStyle('actions')} />

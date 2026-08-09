@@ -1163,16 +1163,24 @@
   background: var(--surface-hover);
 }
 
-/* Sits in the same cell as .optionsButton for questions that have no lettered
-   choices to open, so the column keeps one visual weight either way. */
+/* The .optionsButton of the column's other rows, for a question whose popover
+   lists accepted answers rather than lettered choices. Dashed border marks the
+   difference while keeping the column one visual weight. */
 .manualGradingBadge {
-  display: inline-block;
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-2);
+  font: inherit;
   font-size: 0.82rem;
   padding: 0.3rem 0.6rem;
+  cursor: pointer;
   white-space: nowrap;
+  transition: background-color 140ms ease;
+}
+
+.manualGradingBadge:hover {
+  background: var(--surface-hover);
 }
 
 /* ---- answer choices popover (matches CourseDetail's studentPopover) ---- */

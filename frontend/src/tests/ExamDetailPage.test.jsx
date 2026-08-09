@@ -1660,10 +1660,10 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByText('Unable to load answer choices.')).toBeInTheDocument()
     })
 
-    it('never lists a hand-graded question\'s accepted answers as choices', async () => {
+    it('does not mix hidden accepted answers into a lettered choice list', async () => {
       /**
-       * The bank detail carries hidden accepted-answer rows alongside real
-       * choices. Those are not options a student picked between.
+       * The bank detail carries both kinds of row. A question with real choices
+       * lists those; its hidden rows are not options a student picked between.
        */
       fetchExamQuestions.mockResolvedValue({
         data: [{ ...OTHER_BANK_ATTACHED, question_type: 'mc' }],
@@ -1702,6 +1702,51 @@ describe('ExamDetailPage', () => {
 
       expect(await screen.findByText('A real choice')).toBeInTheDocument()
       expect(screen.queryByText('A hidden accepted answer')).not.toBeInTheDocument()
+    })
+
+    it("lists a hand-graded question's accepted answers, grouped by blank", async () => {
+      /**
+       * These stay reachable from the exam builder: they are the standard the
+       * question will be marked against. Shown as accepted answers rather than
+       * as "A. Paris  Correct", which reads as a multiple choice question whose
+       * every option is correct.
+       */
+      fetchExamQuestions.mockResolvedValue({
+        data: [{
+          ...OTHER_BANK_ATTACHED,
+          question_type: 'cloze',
+          question_text: 'Water freezes at (a) and boils at (b).',
+          answer_options: [],
+        }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Water freezes at (a) and boils at (b).',
+                answer_options: [
+                  { answer_option_id: 1, option_text: '0C', blank_key: 'a', is_correct: true, is_displayed: false },
+                  { answer_option_id: 2, option_text: 'zero', blank_key: 'a', is_correct: true, is_displayed: false },
+                  { answer_option_id: 3, option_text: '100C', blank_key: 'b', is_correct: true, is_displayed: false },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Fill in the blank' }))
+
+      expect(await screen.findByText('Accepted answers')).toBeInTheDocument()
+      expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+      expect(screen.getByText('0C, zero')).toBeInTheDocument()
+      expect(screen.getByText('Blank (b)')).toBeInTheDocument()
+      expect(screen.getByText('100C')).toBeInTheDocument()
+      // Not presented as lettered choices.
+      expect(screen.queryByText('Correct')).not.toBeInTheDocument()
     })
   })
 })
