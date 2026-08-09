@@ -238,6 +238,7 @@ export default function CoursesDashboard() {
   const [savingTaId, setSavingTaId] = useState(null)
   const [removingMemberId, setRemovingMemberId] = useState(null)
   const [accessMemberId, setAccessMemberId] = useState(null)
+  const [accessAnchor, setAccessAnchor] = useState(null)
   const [historyAnchor, setHistoryAnchor] = useState(null)
   const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
   const detailsPanelRef = useRef(null)
@@ -570,6 +571,7 @@ export default function CoursesDashboard() {
     setMemberHistory([])
     setShowAddForm(false)
     setAccessMemberId(null)
+    setAccessAnchor(null)
     setActiveView(
       preserveReportsOnCourseChangeRef.current
         ? 'reports'
@@ -887,6 +889,11 @@ export default function CoursesDashboard() {
   const accessMember = members.find(
     (member) => String(member.user_id) === String(accessMemberId)
   ) || null
+
+  function closeAccessPanel () {
+    setAccessMemberId(null)
+    setAccessAnchor(null)
+  }
 
   function openCreateOfferingModal() {
     setEditingOffering(null)
@@ -1289,9 +1296,14 @@ export default function CoursesDashboard() {
                             aria-pressed={isAccessOpen}
                             aria-expanded={isAccessOpen}
                             aria-label={`${member.first_name} ${member.last_name}`}
-                            onClick={() => setAccessMemberId((current) => (
-                              String(current) === String(member.user_id) ? null : member.user_id
-                            ))}
+                            onClick={(event) => {
+                              if (String(accessMemberId) === String(member.user_id)) {
+                                closeAccessPanel()
+                                return
+                              }
+                              setAccessMemberId(member.user_id)
+                              setAccessAnchor(event.currentTarget)
+                            }}
                           >
                             <span className={styles.chipAvatar}>{getInitials(member)}</span>
                             {member.first_name} {member.last_name}
@@ -1334,67 +1346,6 @@ export default function CoursesDashboard() {
                   </div>
                 )}
 
-                {accessMember && (
-                    <div
-                      className={styles.taAccessContent}
-                      aria-label={`${accessMember.first_name} ${accessMember.last_name} offering access`}
-                    >
-                      <p className={styles.taAccessTitle}>
-                        Resource access · {accessMember.first_name} {accessMember.last_name}
-                        {accessMember.role === 'ta' ? ' (TA)' : ''}
-                        {accessMember.role === 'co_instructor' ? ' (Co-instructor)' : ''}
-                      </p>
-                      {accessMember.role === 'co_instructor' || accessMember.role === 'owner' ? (
-                        <p className={styles.collaboratorsHint}>
-                          Full course access (all offerings and workflows).
-                        </p>
-                      ) : (
-                        <>
-                          {offerings.length === 0 ? (
-                            <p className={styles.collaboratorsHint}>No offerings yet.</p>
-                          ) : offerings.map((offering) => (
-                            <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
-                              <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
-                              {TA_PERMISSION_OPTIONS.map(([permission, label]) => {
-                                const checked = Boolean(
-                                  taAssignments[accessMember.user_id]?.[String(offering.offering_id)]?.[permission]
-                                )
-                                return (
-                                  <label key={permission}>
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={!isCourseOwner}
-                                      onChange={() => {
-                                        if (!isCourseOwner) return
-                                        toggleTaPermission(
-                                          accessMember.user_id,
-                                          offering.offering_id,
-                                          permission
-                                        )
-                                      }}
-                                    />
-                                    {label}
-                                  </label>
-                                )
-                              })}
-                            </fieldset>
-                          ))}
-                          {isCourseOwner && (
-                            <button
-                              type="button"
-                              className={styles.addCollaboratorBtn}
-                              disabled={savingTaId === accessMember.user_id}
-                              onClick={() => saveTaPermissions(accessMember.user_id)}
-                            >
-                              {savingTaId === accessMember.user_id ? 'Saving...' : 'Save access'}
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                )}
-
                 <button
                   type="button"
                   ref={setHistoryAnchor}
@@ -1420,6 +1371,84 @@ export default function CoursesDashboard() {
               </div>
             )}
           </div>
+
+          <PopoverCard
+            open={Boolean(accessMember && accessAnchor)}
+            onClose={closeAccessPanel}
+            anchorEl={accessAnchor}
+            className={styles.taAccessPopover}
+          >
+            {accessMember && (
+              <div
+                className={styles.taAccessContent}
+                aria-label={`${accessMember.first_name} ${accessMember.last_name} offering access`}
+              >
+                <div className={styles.taAccessHeader}>
+                  <p className={styles.taAccessTitle}>
+                    Resource access · {accessMember.first_name} {accessMember.last_name}
+                    {accessMember.role === 'ta' ? ' (TA)' : ''}
+                    {accessMember.role === 'co_instructor' ? ' (Co-instructor)' : ''}
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.taAccessClose}
+                    aria-label="Close resource access"
+                    onClick={closeAccessPanel}
+                  >
+                    ×
+                  </button>
+                </div>
+                {accessMember.role === 'co_instructor' || accessMember.role === 'owner' ? (
+                  <p className={styles.collaboratorsHint}>
+                    Full course access (all offerings and workflows).
+                  </p>
+                ) : (
+                  <>
+                    {offerings.length === 0 ? (
+                      <p className={styles.collaboratorsHint}>No offerings yet.</p>
+                    ) : offerings.map((offering) => (
+                      <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
+                        <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
+                        {TA_PERMISSION_OPTIONS.map(([permission, label]) => {
+                          const checked = Boolean(
+                            taAssignments[accessMember.user_id]?.[String(offering.offering_id)]?.[permission]
+                          )
+                          return (
+                            <label key={permission}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={!isCourseOwner}
+                                onChange={() => {
+                                  if (!isCourseOwner) return
+                                  toggleTaPermission(
+                                    accessMember.user_id,
+                                    offering.offering_id,
+                                    permission
+                                  )
+                                }}
+                              />
+                              {label}
+                            </label>
+                          )
+                        })}
+                      </fieldset>
+                    ))}
+                    {isCourseOwner && (
+                      <button
+                        type="button"
+                        className={styles.addCollaboratorBtn}
+                        disabled={savingTaId === accessMember.user_id}
+                        onClick={() => saveTaPermissions(accessMember.user_id)}
+                      >
+                        {savingTaId === accessMember.user_id ? 'Saving...' : 'Save access'}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </PopoverCard>
 
           <PopoverCard
             open={showAddForm}
