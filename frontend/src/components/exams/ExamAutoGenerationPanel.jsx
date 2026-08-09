@@ -16,6 +16,7 @@ import {
 import { fetchQuestionBanks } from '../../api/question_bank'
 import Modal from '../common/Modal'
 import DifficultyDistributionConfig from './DifficultyDistributionConfig'
+import ExamTemplatesCard from './ExamTemplatesCard'
 import GenerationPreviewModal from './GenerationPreviewModal'
 import MandatoryQuestionsSelector from './MandatoryQuestionsSelector'
 import {
@@ -102,6 +103,10 @@ export default function ExamAutoGenerationPanel({
   onCommitQuestionNumbers,
   onContinueToFinalize = () => {},
   canFinalize = true,
+  showTemplates = true,
+  pendingTemplateConfig = null,
+  onPendingTemplateConsumed = () => {},
+  onConfigSnapshot = () => {},
 }) {
   const [config, setConfig] = useState(BLANK_CONFIG)
   const [marksByDifficulty, setMarksByDifficulty] = useState(DEFAULT_MARKS_BY_DIFFICULTY)
@@ -173,6 +178,33 @@ export default function ExamAutoGenerationPanel({
     ),
     [availability]
   )
+
+  // When several banks are linked, the same question_id can appear in more
+  // than one of them. Generation already dedupes by question_id; surface that
+  // so instructors know the shared items are not double-counted in the pool.
+  const sharedQuestionsWarning = useMemo(() => {
+    if (linkedPools.length < 2) return null
+    const linkedIds = new Set(linkedPools.map((pool) => pool.bank_id))
+    const banksByQuestion = new Map()
+    availableQuestions.forEach((question) => {
+      if (!linkedIds.has(question.bank_id)) return
+      const banks = banksByQuestion.get(question.question_id) || new Set()
+      banks.add(question.bank_id)
+      banksByQuestion.set(question.question_id, banks)
+    })
+    const sharedCount = [...banksByQuestion.values()].filter((banks) => banks.size > 1).length
+    if (sharedCount === 0) return null
+    return sharedCount === 1
+      ? 'Linked question banks share 1 of the same question. It is added to the question pool only once.'
+      : `Linked question banks share ${sharedCount} of the same questions. Each shared question is added to the question pool only once.`
+  }, [availableQuestions, linkedPools])
+
+  const linkedBankNames = useMemo(() => {
+    if (linkedPools.length === 0) return []
+    return linkedPools.map((pool) => (
+      banksById.get(pool.bank_id)?.bank_name || pool.bank_name || `Bank #${pool.bank_id}`
+    ))
+  }, [banksById, linkedPools])
 
   // Excluded questions are filtered out here to match the backend's own
   // mandatory-question semantics (an excluded question never counts as
@@ -302,7 +334,7 @@ export default function ExamAutoGenerationPanel({
 
       const savedConfig = configResponse.data
       const hasSavedConfig = hasSavedConstructionConfig(savedConfig)
-      const capacityFromLoad = normalizeCapacity(availabilityResponse.data.capacity_by_difficulty)
+      const capacityFromLoad = normalizeCapacity(availabilityResponse.data?.capacity_by_difficulty)
       setCapacity(capacityFromLoad)
 
       if (hasSavedConfig) {
@@ -433,12 +465,7 @@ export default function ExamAutoGenerationPanel({
   // Populates Questions per exam + the difficulty counts below from a
   // saved template -- the instructor still reviews Question Availability
   // and clicks Preview & Generate themselves, this just fills the form.
-  function applyTemplate(presetId) {
-    setSelectedTemplateId(presetId)
-    if (!presetId) return
-    const template = templates.find((item) => String(item.preset_id) === String(presetId))
-    if (!template) return
-    const templateConfig = template.configuration || {}
+  function applyTemplateConfig(templateConfig = {}) {
     setConfigNeedsSaving(true)
     setAvailability(null)
     setConfig((current) => ({
@@ -450,6 +477,31 @@ export default function ExamAutoGenerationPanel({
       },
     }))
   }
+
+  function applyTemplate(presetId) {
+    setSelectedTemplateId(presetId)
+    if (!presetId) return
+    const template = templates.find((item) => String(item.preset_id) === String(presetId))
+    if (!template) return
+    applyTemplateConfig(template.configuration || {})
+  }
+
+  useEffect(() => {
+    if (!pendingTemplateConfig) return
+    if (pendingTemplateConfig.presetId != null) {
+      setSelectedTemplateId(String(pendingTemplateConfig.presetId))
+    }
+    applyTemplateConfig(pendingTemplateConfig.configuration || pendingTemplateConfig)
+    onPendingTemplateConsumed()
+  }, [pendingTemplateConfig, onPendingTemplateConsumed])
+
+  useEffect(() => {
+    onConfigSnapshot({
+      questions_per_exam: config.questions_per_exam,
+      difficulty_distribution: config.difficulty_distribution,
+      shuffle_strategy: config.shuffle_strategy,
+    })
+  }, [config, onConfigSnapshot])
 
   async function saveAsTemplate() {
     const name = window.prompt('Save the current Questions per exam and difficulty counts as a template. Enter a name:')
@@ -691,34 +743,23 @@ export default function ExamAutoGenerationPanel({
 
   return (
     <div className={styles.page}>
-      <p className={styles.autoGenIntro}>
-        Auto-generate builds this exam's question set from the linked bank, using the counts
-        below — a faster starting point than picking questions one by one in Manual Selection.
-        It's separate from <strong>Generate Variants</strong>, which comes later (once this exam
-        is ready) and creates shuffled student copies from the questions you end up with here.
-      </p>
-
-      <section className={styles.section} aria-labelledby="templates-heading">
-        <h3 id="templates-heading">Exam Templates</h3>
-        <p>Save a Questions-per-exam and difficulty split you reuse often, or load one to fill in the configuration below.</p>
-        <div className={styles.templatesRow}>
-          <label className={styles.visuallyHidden} htmlFor="exam-template-select">Exam template</label>
-          <select
-            id="exam-template-select"
-            className={styles.templateSelect}
-            value={selectedTemplateId}
-            onChange={(event) => applyTemplate(event.target.value)}
-          >
-            <option value="">— Choose a template —</option>
-            {templates.map((template) => (
-              <option key={template.preset_id} value={template.preset_id}>{template.name}</option>
-            ))}
-          </select>
-          <button type="button" className={styles.secondary} onClick={saveAsTemplate}>
-            Save Current as Template
-          </button>
+      {sharedQuestionsWarning && (
+        <div className={styles.availabilityWarning} role="status">
+          <span aria-hidden="true">⚠</span>
+          <div>
+            <p>{sharedQuestionsWarning}</p>
+          </div>
         </div>
-      </section>
+      )}
+
+      {showTemplates && (
+        <ExamTemplatesCard
+          templates={templates}
+          selectedTemplateId={selectedTemplateId}
+          onSelect={applyTemplate}
+          onSave={saveAsTemplate}
+        />
+      )}
 
       <section className={`${styles.section} ${styles.configurationSection}`} aria-labelledby="generation-config-heading">
         <h3 id="generation-config-heading">Generation Configuration</h3>
@@ -745,7 +786,12 @@ export default function ExamAutoGenerationPanel({
 
       <div className={styles.generationContextRow}>
         <p className={styles.meta}>
-          Generating from <strong>{banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`}</strong>
+          Generating from{' '}
+          <strong>
+            {linkedBankNames.length > 0
+              ? linkedBankNames.join(', ')
+              : (banksById.get(Number(selectedBankId))?.bank_name || `Bank #${selectedBankId}`)}
+          </strong>
           {busy ? ' — syncing…' : ''}
         </p>
         <div className={styles.generationActions}>

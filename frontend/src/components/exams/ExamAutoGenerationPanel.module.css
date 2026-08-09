@@ -10,19 +10,6 @@
   background: var(--legacy-white);
 }
 
-/* Distinguishes Auto-generate (builds this exam's question set, here, on a
-   draft) from Generate Variants (shuffles student copies once the exam is
-   ready) -- the two are easy to conflate by name alone. */
-.autoGenIntro {
-  margin: 0;
-  padding: 0.85rem 1rem;
-  border-radius: 8px;
-  background: var(--primary-light);
-  color: var(--primary-h);
-  font-size: 0.88rem;
-  line-height: 1.5;
-}
-
 .templatesRow {
   display: flex;
   align-items: center;
@@ -102,7 +89,7 @@
 }
 
 .questionsPerExamRow .numberInput {
-  width: 5ch;
+  width: 7ch;
 }
 
 .configurationTotal {
@@ -150,7 +137,8 @@
   border-radius: 6px;
   padding: 0.4rem 0.55rem;
   font: inherit;
-  width: 4.5ch;
+  width: 6.5ch;
+  min-width: 4.5rem;
   text-align: center;
 }
 

@@ -1,7 +1,9 @@
 .wrap {
   position: relative;
   display: inline-flex;
-  min-width: 220px;
+  min-width: 320px;
+  max-width: 420px;
+  width: min(100%, 360px);
 }
 
 .trigger {
@@ -109,7 +111,7 @@
   top: calc(100% + 4px);
   left: 0;
   z-index: 40;
-  width: max(100%, 260px);
+  width: max(100%, 340px);
   max-height: 280px;
   overflow-y: auto;
   margin: 0;

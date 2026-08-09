@@ -503,38 +503,49 @@
 
 .modeToggle {
   display: flex;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  gap: 0;
+  margin-left: auto;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
 }
 
 .modeToggle > button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
+  border-radius: 0;
 }
 
 .modeButton,
 .modeActive,
 .modeLocked {
   border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   min-width: 9.5rem;
   min-height: 42px;
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 1.1rem;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  background: transparent;
+  color: var(--text-2);
+  border-radius: 0;
 }
 
 .modeButton {
-  background: var(--surface);
+  background: transparent;
   color: var(--text-2);
 }
 
 .modeButton:hover {
   background: var(--surface-hover);
+  color: var(--text);
 }
 
 .modeActive {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: transparent;
+  color: var(--primary-h);
+  border-bottom-color: var(--primary);
 }
 
 .lockedTabWrap {
@@ -546,9 +557,9 @@
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text-3);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: 0;
   cursor: not-allowed;
 }
 
@@ -601,6 +612,15 @@
   gap: 0.5rem;
 }
 
+.bankMetaCluster {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 /* Pushed to the far right of .selectHeaderRow by .headerSpacer -- holds the
    controls that used to live in .tableToolbarActions (Excluded/mandatory on
    top, Finalize Exam) once the bank picker and mode toggle moved next to the
@@ -627,7 +647,127 @@
 .modePanelHidden { display: none; }
 
 .bankPicker .input {
-  min-width: 220px;
+  min-width: 320px;
+}
+
+.sameBankWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.55rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--legacy-amber-300, #f0c36a);
+  border-radius: var(--radius);
+  background: var(--legacy-amber-50, #fff8e8);
+  color: var(--legacy-amber-800, #8a5a00);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.sameBankWarning p {
+  margin: 0;
+}
+
+.linkedBanksRow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin: 0.55rem 0 0;
+}
+
+.linkedBanksLabel {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.linkedBanksAvailableCount {
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.linkedBanksList {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linkedBanksList > li {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.linkedBankChip,
+.linkedBankChipActive {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.3rem 0.65rem;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkedBankChip:hover {
+  background: var(--surface-hover);
+}
+
+.linkedBankChipActive {
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+.linkedBankUnlink {
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: 700;
+  padding: 0 0.45rem;
+  cursor: pointer;
+}
+
+.linkedBankUnlink:hover:not(:disabled) {
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.linkedBankUnlink:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.clearBankFilter {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.35rem;
+  cursor: pointer;
+}
+
+.clearBankFilter:hover {
+  text-decoration: underline;
 }
 
 .noBanksMessage {
@@ -662,24 +802,6 @@
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
   padding-top: 12px;
-}
-
-.questionActionGuide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-  margin: 0.65rem 0 0.25rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 0.8rem;
-  line-height: 1.35;
-}
-
-.questionActionGuide strong {
-  color: var(--text);
 }
 
 .tableHeadingRow {
@@ -846,7 +968,7 @@
 .availableSelectCell {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.85rem;
 }
 
 .selectedRow,

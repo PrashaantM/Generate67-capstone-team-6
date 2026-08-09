@@ -39,6 +39,7 @@ vi.mock('../api/client', () => ({
   })),
   fetchExamParameterHistory: vi.fn(() => Promise.resolve({ data: [] })),
   fetchExamPresets: vi.fn(() => Promise.resolve({ data: [] })),
+  createExamPreset: vi.fn(() => Promise.resolve({ data: {} })),
   patchExamConstructionConfig: vi.fn(),
   generateExamRandomizationSeed: vi.fn(),
   fetchExamQuestionPools: vi.fn(() => Promise.resolve({ data: [] })),
@@ -69,6 +70,9 @@ import {
   fetchExamById,
   fetchExamQuestionPools,
   fetchExamQuestions,
+  fetchPoolAvailability,
+  fetchQuestions,
+  linkExamQuestionPool,
   reorderExamQuestions,
   unlinkExamQuestionPool,
   updateExam,
@@ -180,6 +184,29 @@ beforeEach(() => {
   fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION] })
   fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
   fetchQuestionBanks.mockResolvedValue({ data: [BANK] })
+  fetchExamQuestionPools.mockResolvedValue({ data: [] })
+  linkExamQuestionPool.mockResolvedValue({ data: {} })
+  unlinkExamQuestionPool.mockResolvedValue({ data: {} })
+  fetchQuestions.mockImplementation((bankId) => {
+    const questions = [AVAILABLE_QUESTION, {
+      ...AVAILABLE_QUESTION,
+      question_id: 21,
+      bank_id: 2,
+      bank_name: 'Question2',
+      question_text: 'Second bank question',
+    }].filter(question => Number(question.bank_id) === Number(bankId))
+    return Promise.resolve({ data: questions })
+  })
+  fetchPoolAvailability.mockResolvedValue({
+    data: {
+      capacity_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      available_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      required_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      is_valid: true,
+      warnings: [],
+      errors: [],
+    },
+  })
   updateExam.mockResolvedValue({ data: DRAFT_EXAM })
   updateExamQuestion.mockResolvedValue({ data: ATTACHED_QUESTION })
   reorderExamQuestions.mockResolvedValue({ data: [] })
@@ -247,14 +274,11 @@ describe('ExamDetailPage', () => {
     expect(screen.getAllByText('0 available')).toHaveLength(3)
   })
 
-  it('explains the difference between add, mandatory, exclude, and remove', async () => {
+  it('does not show the redundant question action guide', async () => {
     renderPage()
 
-    const guide = await screen.findByRole('note', { name: 'Question action guide' })
-    expect(guide).toHaveTextContent('Add: attach a bank question to this exam.')
-    expect(guide).toHaveTextContent('Mandatory: include it in every generated variant.')
-    expect(guide).toHaveTextContent('Exclude: keep it attached but leave it out; this is reversible.')
-    expect(guide).toHaveTextContent('Remove: detach it from the exam; it can be added again later.')
+    await screen.findByRole('button', { name: 'Select Question(s)' })
+    expect(screen.queryByRole('note', { name: 'Question action guide' })).not.toBeInTheDocument()
   })
 
   it('saves edited metadata for a draft exam, then returns to Course Details', async () => {
@@ -606,7 +630,7 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByText('Second attached question'))
     expect(screen.getByText('2 selected')).toBeInTheDocument()
 
-    fireEvent.mouseDown(screen.getByRole('heading', { level: 3, name: 'Question1' }))
+    fireEvent.mouseDown(screen.getByRole('heading', { level: 3, name: 'Edit question bank' }))
 
     expect(screen.queryByText('2 selected')).not.toBeInTheDocument()
   })
@@ -679,13 +703,13 @@ describe('ExamDetailPage', () => {
     expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('shows the number of questions that can actually be added instead of the bank total', async () => {
+  it('shows addable bank questions in the table instead of the bank total count', async () => {
     fetchQuestionBanks.mockResolvedValue({ data: [{ ...BANK, question_count: 5 }] })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    expect(await screen.findByText('1 questions available')).toBeInTheDocument()
+    expect(await screen.findByText('Available question')).toBeInTheDocument()
     expect(screen.queryByText('5 questions available')).not.toBeInTheDocument()
   })
 
@@ -937,7 +961,8 @@ describe('ExamDetailPage', () => {
     renderWithExamSwitcher()
 
     await screen.findByText('Attached question')
-    expect(await screen.findByRole('heading', { level: 3, name: 'Question1' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 3, name: 'Edit question bank' })).toBeInTheDocument()
+    expect(screen.getByText('Question1', { selector: '._triggerValue_d6f77d, [class*="triggerValue"]' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'Go to exam 6' }))
 
@@ -945,8 +970,9 @@ describe('ExamDetailPage', () => {
 
     // The new exam's own course's bank must end up selected — not a
     // leaked reference to the previous exam's course/bank.
-    expect(await screen.findByRole('heading', { level: 3, name: 'Other Course Bank' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 3, name: 'Question1' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 3, name: 'Edit question bank' })).toBeInTheDocument()
+    expect(await screen.findByText('Other Course Bank', { selector: '[class*="triggerValue"]' })).toBeInTheDocument()
+    expect(screen.queryByText('Question1', { selector: '[class*="triggerValue"]' })).not.toBeInTheDocument()
   })
 
   it('navigates to the specific question in its bank when "View in question bank" is clicked', async () => {
@@ -1073,6 +1099,31 @@ describe('ExamDetailPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('warns in auto-generation when re-selecting a question bank that is already linked', async () => {
+    const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK, SECOND_BANK] })
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [
+        { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+        { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+      ],
+    })
+    renderPage()
+
+    await screen.findByText('Attached question')
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
+    await screen.findByRole('heading', { name: 'Generation Configuration' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Question2 Linked' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Question1 Linked' }))
+
+    expect(
+      await screen.findByText(/Question1 is already linked\. Its questions are already in the question pool\./i)
+    ).toBeInTheDocument()
+  })
+
   it('uses the same clear control to unlink a bank while using auto-generation', async () => {
     let bankLinked = true
     fetchExamQuestionPools.mockImplementation(() => Promise.resolve({
@@ -1091,7 +1142,7 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-generation' }))
     await screen.findByRole('heading', { name: 'Generation Configuration' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink Question1' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Unlink Question1' })[0])
 
     await waitFor(() => {
       expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
@@ -1101,6 +1152,118 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Manual Selection' }))
     await waitFor(() => expect(screen.queryByText('Attached question')).not.toBeInTheDocument())
     expect(updateExam).toHaveBeenCalledWith('5', { total_marks: 0 })
+  })
+
+  it('links an additional bank in Manual Selection without unlinking already-linked banks', async () => {
+    const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK, SECOND_BANK] })
+    let pools = [{ pool_id: 71, bank_id: 1, bank_name: 'Question1' }]
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({ data: pools }))
+    linkExamQuestionPool.mockImplementation((_examId, payload) => {
+      pools = [
+        ...pools,
+        { pool_id: 72, bank_id: payload.bank_id, bank_name: 'Question2' },
+      ]
+      return Promise.resolve({ data: {} })
+    })
+
+    renderPage()
+
+    await screen.findByText('Attached question')
+    expect(screen.getByLabelText('Linked question banks')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Question2' }))
+
+    await waitFor(() => {
+      expect(linkExamQuestionPool).toHaveBeenCalledWith('5', { bank_id: 2 })
+    })
+    expect(unlinkExamQuestionPool).not.toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: 'Question2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Question1' })).toBeInTheDocument()
+  })
+
+  it('keeps sibling banks linked when switching the Manual Selection viewing bank', async () => {
+    const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK, SECOND_BANK] })
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [
+        { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+        { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+      ],
+    })
+
+    renderPage()
+
+    await screen.findByLabelText('Linked question banks')
+    fireEvent.click(screen.getByRole('button', { name: 'Question2' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 3, name: 'Edit question bank' })).toBeInTheDocument()
+    })
+    expect(linkExamQuestionPool).not.toHaveBeenCalled()
+    expect(unlinkExamQuestionPool).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Question1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Question2' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('filters the question pool by linked-bank chips and unions multiple selections', async () => {
+    const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }
+    const secondAvailable = {
+      ...AVAILABLE_QUESTION,
+      question_id: 21,
+      bank_id: 2,
+      bank_name: 'Question2',
+      question_text: 'Second bank question',
+    }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK, SECOND_BANK] })
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [
+        { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+        { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+      ],
+    })
+    fetchAvailableExamQuestions.mockResolvedValue({
+      data: [AVAILABLE_QUESTION, secondAvailable],
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Available question')).toBeInTheDocument()
+    expect(screen.getByText('Second bank question')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question1' }))
+    expect(await screen.findByText('Available question')).toBeInTheDocument()
+    expect(screen.queryByText('Second bank question')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question2' }))
+    expect(await screen.findByText('Second bank question')).toBeInTheDocument()
+    expect(screen.getByText('Available question')).toBeInTheDocument()
+  })
+
+  it('selects another linked bank after unlinking the currently viewed one', async () => {
+    const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }
+    fetchQuestionBanks.mockResolvedValue({ data: [BANK, SECOND_BANK] })
+    let pools = [
+      { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+      { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+    ]
+    fetchExamQuestionPools.mockImplementation(() => Promise.resolve({ data: pools }))
+    unlinkExamQuestionPool.mockImplementation(() => {
+      pools = pools.filter(pool => pool.bank_id !== 1)
+      return Promise.resolve({ data: {} })
+    })
+
+    renderPage()
+
+    const linkedRow = await screen.findByLabelText('Linked question banks')
+    fireEvent.click(within(linkedRow).getByRole('button', { name: 'Unlink Question1' }))
+
+    await waitFor(() => {
+      expect(unlinkExamQuestionPool).toHaveBeenCalledWith('5', 71)
+    })
+    expect(await screen.findByRole('button', { name: 'Question2' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Question1' })).not.toBeInTheDocument()
   })
 
   it('confirms before unlinking a bank that would exclude mandatory questions', async () => {
@@ -1125,7 +1288,7 @@ describe('ExamDetailPage', () => {
     renderPage()
 
     await screen.findByText('Attached question')
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink Question1' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Unlink Question1' })[0])
 
     await waitFor(() => {
       expect(confirmSpy).toHaveBeenCalledWith(

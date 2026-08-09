@@ -261,6 +261,26 @@ describe('ExamAutoGenerationPanel', () => {
     expect(screen.queryByRole('button', { name: 'Unlink' })).not.toBeInTheDocument()
   })
 
+  it('warns when linked banks share the same questions in the pool', async () => {
+    fetchExamQuestionPools.mockResolvedValue({
+      data: [
+        { pool_id: 1, bank_id: 3, bank_name: 'Bank A' },
+        { pool_id: 2, bank_id: 4, bank_name: 'Bank B' },
+      ],
+    })
+
+    renderPanel({
+      availableQuestions: [
+        { question_id: 10, bank_id: 3, question_text: 'Shared Q', difficulty: 'easy' },
+        { question_id: 10, bank_id: 4, question_text: 'Shared Q', difficulty: 'easy' },
+        { question_id: 11, bank_id: 3, question_text: 'Only A', difficulty: 'medium' },
+      ],
+    })
+
+    expect(await screen.findByText(/share 1 of the same question/i)).toBeInTheDocument()
+    expect(screen.getByText(/Generating from/i)).toHaveTextContent('Bank A, Bank B')
+  })
+
   it('uses pool capacity as starting defaults when no construction config is saved yet, and persists them on Preview', async () => {
     // No config saved yet (questions_per_exam 0 / empty distribution is the
     // GET endpoint's own "nothing saved" sentinel) — defaults must come

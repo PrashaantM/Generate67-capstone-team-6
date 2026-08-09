@@ -393,19 +393,27 @@
    button colored by what it does. */
 .presetToolbar {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   flex: 1 1 auto;
   min-width: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px 10px;
+  padding: 6px 8px;
 }
 
 .presetToolbar .actionWithInfo {
   min-width: 0;
+  gap: 1px;
+}
+
+.presetToolbar .tintButton {
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1.2;
+  padding: 0.38rem 0.55rem;
 }
 
 .historyToolbarButton {

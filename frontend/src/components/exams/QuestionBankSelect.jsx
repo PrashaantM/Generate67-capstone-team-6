@@ -115,7 +115,7 @@ export default function QuestionBankSelect ({
             position: 'fixed',
             top: menuPosition.top,
             left: menuPosition.left,
-            width: Math.max(menuPosition.width, 260),
+            width: Math.max(menuPosition.width, 340),
           }}
         >
           {banks.map(bank => {
