@@ -93,9 +93,6 @@ def test_demo_seed_inserts_only_ui_compatible_course_codes():
 
         for match in _SET_CODE_RE.finditer(text):
             code = match.group(1)
-            # Allow parked legacy duplicates: SET course_code = 'OLD' || LPAD(...)
-            if code.upper() == "OLD":
-                continue
             assert VALID_CODE_RE.fullmatch(code.upper()), (
                 f"{name} sets invalid course_code {code!r}"
             )
@@ -144,11 +141,12 @@ def test_demo_seed_lookups_prefer_normalized_codes():
                     )
 
 
-def test_share_demo_seed_does_not_blindly_delete_offerings():
-    """Guard against the cascade-delete regression called out in review."""
+def test_share_demo_seed_migrates_offerings_instead_of_deleting_them():
+    """Guard against deleting offerings (roster/TA/exam parents) on re-seed."""
     text = (INIT_DIR / "21_question_bank_share_demo_seed.sql").read_text()
-    assert "exam_count > 0" in text
-    assert "Preserved INST duplicate" in text or "parked as non-demo code" in text
-    # Destructive deletes must be gated behind the empty-exam branch.
-    assert "IF exam_count > 0 THEN" in text
-    assert "DELETE FROM course_offering WHERE course_id = loser_id" in text
+    assert "UPDATE course_offering" in text
+    assert "SET course_id = inst2_course_id" in text
+    assert "SET course_id = collab_course_id" in text
+    assert "DELETE FROM course_offering WHERE course_id = loser_id" not in text
+    assert "Merged INST duplicate" in text
+    assert "Merged COLL duplicate" in text
