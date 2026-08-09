@@ -1,8 +1,8 @@
-"""Demo seed course codes must match the UI 4-letter + 3-digit rule.
+"""Demo seed course codes must match the 3–4 letter + 3-digit rule.
 
-The Courses dashboard rejects codes that are not exactly four letters followed
-by three digits (e.g. DEMO101). Seed/init SQL that injects DEMO 101, INST2-101,
-or COLLAB101 breaks demos and smoke scripts after a fresh Docker init.
+The Courses dashboard and course APIs reject codes outside 3–4 subject letters
+plus three digits (e.g. DEMO101, BIO110). Seed/init SQL that injects DEMO 101,
+INST2-101, or COLLAB101 breaks demos and smoke scripts after a fresh Docker init.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ SEED_FILES = (
 )
 
 EXPECTED_DEMO_CODES = {"DEMO101", "INST101", "COLL101"}
-VALID_CODE_RE = re.compile(r"^[A-Z]{4}\d{3}$")
+VALID_CODE_RE = re.compile(r"^[A-Z]{3,4}\d{3}$")
 LEGACY_BAD_CODES = ("DEMO 101", "INST2-101", "COLLAB101")
 LEGACY_TO_NORMALIZED = {
     "DEMO 101": "DEMO101",
@@ -31,7 +31,7 @@ _IN_LIST_RE = re.compile(r"course_code\s+IN\s*\(([^)]+)\)", re.IGNORECASE)
 _SET_CODE_RE = re.compile(r"SET\s+course_code\s*=\s*'([^']+)'", re.IGNORECASE)
 # course_code column value in multi-line INSERT ... VALUES tuples used by seeds.
 _INSERT_CODE_RE = re.compile(
-    r"INSERT INTO course\s*\([^;]*?course_code[^;]*?\)\s*VALUES\s*\([^;]*?'([A-Z0-9]{4}\d{3})'[^;]*?\)",
+    r"INSERT INTO course\s*\([^;]*?course_code[^;]*?\)\s*VALUES\s*\([^;]*?'([A-Z]{3,4}\d{3})'[^;]*?\)",
     re.IGNORECASE | re.DOTALL,
 )
 

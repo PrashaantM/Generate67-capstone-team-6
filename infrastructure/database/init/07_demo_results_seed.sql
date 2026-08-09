@@ -2,7 +2,7 @@
 -- Local demo seed for Results Upload + Analysis.
 -- Instructor: instructor@example.com
 --
--- Course codes follow the UI rule: exactly 4 letters + 3 digits (e.g. DEMO101).
+-- Course codes follow the product rule: 3–4 letters + 3 digits (e.g. DEMO101).
 --
 -- Stays numbered 07 (before 20_question_labels.sql's one-time topic ->
 -- question_label backfill) on purpose, so these demo questions get label
