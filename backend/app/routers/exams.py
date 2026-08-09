@@ -499,7 +499,12 @@ async def list_exams(
             c.course_name,
             c.course_code,
             c.status AS course_status,
+            co.section AS offering_section,
+            co.term AS offering_term,
+            co.year AS offering_year,
             co.status AS offering_status,
+            u.first_name AS created_by_first_name,
+            u.last_name AS created_by_last_name,
             COALESCE(qc.question_count, 0) AS question_count,
             COALESCE(vc.variant_count, 0) AS variant_count,
             COALESCE(bl.banks, '[]') AS banks
@@ -508,6 +513,8 @@ async def list_exams(
           ON co.offering_id = e.offering_id
         JOIN course c
           ON c.course_id = co.course_id
+        JOIN "user" u
+          ON u.user_id = e.created_by_user_id
         LEFT JOIN LATERAL (
             SELECT COUNT(*)::int AS question_count
             FROM exam_question eq
@@ -953,6 +960,12 @@ async def unarchive_exam(
 ):
     """
     Restore an archived exam to the status it held before archiving.
+
+    An archived *offering* is deliberately not a blocker here: the dashboard
+    surfaces those exams under "Other Offerings -> Archived Offerings" and
+    any instructor with course access may pull them back. What is blocked is
+    unarchiving someone else's exam inside a still-active offering — that
+    exam belongs to a sibling section's instructor, so only they can undo it.
     """
     user_id = int(current_user["sub"])
 
@@ -966,7 +979,20 @@ async def unarchive_exam(
                     detail="Only archived exams can be unarchived",
                 )
 
-            _ensure_exam_course_is_active(existing_exam)
+            if existing_exam["course_status"] == "archived":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Archived courses cannot be modified",
+                )
+
+            if (
+                existing_exam["offering_status"] == "active"
+                and existing_exam["created_by_user_id"] != user_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the instructor who archived this exam can unarchive it",
+                )
 
             restored_status = existing_exam["previous_status"] or "draft"
 
@@ -1162,10 +1188,30 @@ async def duplicate_exam(
     variant generation or wouldn't have variants worth keeping. The
     duplicate always starts as a draft with no exam date, since a source
     exam this far into its lifecycle likely has a date already in the past.
+
+    `target_offering_id` lands the copy in a different offering than the
+    source's — the dashboard's "Other Offerings" section uses it to pull an
+    exam from an archived term or a sibling section into the offering the
+    instructor is currently working in.
     """
     user_id = int(current_user["sub"])
     source = await _require_owned_exam(db, exam_id, current_user)
     _ensure_exam_course_is_active(source)
+
+    # Title uniqueness is scoped per offering, so every title check below has
+    # to run against wherever the copy is actually landing, not the source.
+    effective_offering_id = source["offering_id"]
+    if (
+        payload.target_offering_id is not None
+        and payload.target_offering_id != source["offering_id"]
+    ):
+        await _require_owned_offering(
+            db,
+            payload.target_offering_id,
+            user_id,
+            require_active=True,
+        )
+        effective_offering_id = payload.target_offering_id
 
     keep_variants = payload.keep_variants and source["status"] in ("ready", "analytics_available")
 
@@ -1176,7 +1222,7 @@ async def duplicate_exam(
         requested_title
         if requested_title is not None
         else await _generate_duplicate_title(
-            db, source["offering_id"], source["exam_title"]
+            db, effective_offering_id, source["exam_title"]
         )
     )
     new_instructions = payload.instructions if payload.instructions is not None else source["instructions"]
@@ -1219,7 +1265,7 @@ async def duplicate_exam(
                         status,
                         created_at
                     """,
-                    source["offering_id"],
+                    effective_offering_id,
                     user_id,
                     new_title,
                     new_instructions,
@@ -1432,7 +1478,7 @@ async def duplicate_exam(
                 ) from exc
             new_title = await _generate_duplicate_title(
                 db,
-                source["offering_id"],
+                effective_offering_id,
                 requested_title or source["exam_title"],
             )
 

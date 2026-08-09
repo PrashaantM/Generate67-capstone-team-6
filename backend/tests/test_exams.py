@@ -79,7 +79,12 @@ def _sample_exam_list_row(user_id: int, offering_id: int = 2, exam_title: str = 
         "course_name": "Intro to CS",
         "course_code": "COSC 101",
         "course_status": "active",
+        "offering_section": "001",
+        "offering_term": "Winter",
+        "offering_year": 2026,
         "offering_status": "active",
+        "created_by_first_name": "Khushi",
+        "created_by_last_name": "Kishan",
         "question_count": 3,
         "banks": '[{"bank_id": 4, "bank_name": "Midterm Bank"}]',
     }
@@ -163,6 +168,15 @@ def test_list_exams_returns_exam_list(client):
     assert data[0]["course_code"] == "COSC 101"
     assert data[0]["question_count"] == 3
     assert data[0]["banks"] == [{"bank_id": 4, "bank_name": "Midterm Bank"}]
+    # The dashboard buckets other-offering exams off these -- the offering's
+    # own identity (rather than just its status) and who created the exam,
+    # since course_offering has no per-section instructor column to read.
+    assert data[0]["offering_section"] == "001"
+    assert data[0]["offering_term"] == "Winter"
+    assert data[0]["offering_year"] == 2026
+    assert data[0]["offering_status"] == "active"
+    assert data[0]["created_by_first_name"] == "Khushi"
+    assert data[0]["created_by_last_name"] == "Kishan"
 
 
 def test_create_exam_returns_draft_exam(client):
@@ -992,14 +1006,38 @@ def test_unarchive_rejects_archived_course(client):
     assert response.json()["detail"] == "Archived courses cannot be modified"
 
 
-def test_unarchive_rejects_archived_offering(client):
-    """An exam can be archived while its offering was still active, then the
-    offering (but not its course) gets archived afterwards -- unarchiving
-    must still be blocked, mirroring the archived-course check."""
+def test_unarchive_allows_exam_in_archived_offering(client):
+    """Exams in an archived offering surface under the dashboard's "Other
+    Offerings -> Archived Offerings" bucket, where pulling one back is the
+    whole point -- so an archived *offering* is deliberately not a blocker,
+    even for an instructor who didn't create the exam."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     archived["previous_status"] = "ready"
     archived["offering_status"] = "archived"
+    archived["created_by_user_id"] = 77
+
+    restored = _sample_exam_row(77)
+    restored["status"] = "ready"
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, None, restored]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+
+def test_unarchive_rejects_another_instructors_exam_in_active_offering(client):
+    """A sibling section's exam, archived by the instructor who owns that
+    section. Course access is course-wide, so the caller can see it -- but
+    only the archiver may undo it."""
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "ready"
+    archived["created_by_user_id"] = 77
 
     mock_db = _make_mock_db()
     mock_db.fetchrow.return_value = archived
@@ -1007,8 +1045,30 @@ def test_unarchive_rejects_archived_offering(client):
     with db_override(mock_db):
         response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
 
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Archived course offerings cannot be modified"
+    assert response.status_code == 403
+    assert (
+        response.json()["detail"]
+        == "Only the instructor who archived this exam can unarchive it"
+    )
+
+
+def test_unarchive_allows_own_exam_in_active_offering(client):
+    """The creator-match half of the rule above: same active offering, but
+    the caller archived it themselves."""
+    archived = _sample_exam_row(1)
+    archived["status"] = "archived"
+    archived["previous_status"] = "draft"
+
+    restored = _sample_exam_row(1)
+
+    mock_db = _make_mock_db()
+    mock_db.fetchrow.side_effect = [archived, None, restored]
+
+    with db_override(mock_db):
+        response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "draft"
 
 
 def test_unarchive_rejects_when_title_conflicts_with_active_exam(client):
@@ -1174,21 +1234,34 @@ class _DuplicateFakeDb:
     `_generate_duplicate_title` (variable number of `fetchrow` calls) can be
     exercised without hardcoding a call count via `side_effect`."""
 
-    def __init__(self, source_row=None, taken_titles=()):
+    def __init__(self, source_row=None, taken_titles=(), target_offering_row=None):
         self.source_row = source_row
+        # Titles taken in the *source* offering. Cross-offering duplicates
+        # must not collide against these -- see taken_titles_by_offering.
         self.taken_titles = {t.lower() for t in taken_titles}
+        self.taken_titles_by_offering = {}
+        self.target_offering_row = target_offering_row
+        self.title_check_offerings = []
         self.inserted_exam_args = None
         self.execute_calls = []
 
     def transaction(self):
         return _fake_transaction()
 
+    def _title_taken(self, offering_id, candidate):
+        if offering_id in self.taken_titles_by_offering:
+            return candidate.lower() in self.taken_titles_by_offering[offering_id]
+        return candidate.lower() in self.taken_titles
+
     async def fetchrow(self, query, *args):
         if "course_status" in query and "FROM exam e" in query:
             return self.source_row
+        if "FROM course_offering co" in query and "user_can_access_course" in query:
+            return self.target_offering_row
         if "LOWER(TRIM(exam_title))" in query:
-            candidate = args[1]
-            return {"exam_id": 999} if candidate.lower() in self.taken_titles else None
+            offering_id, candidate = args[0], args[1]
+            self.title_check_offerings.append(offering_id)
+            return {"exam_id": 999} if self._title_taken(offering_id, candidate) else None
         if "INSERT INTO exam (" in query:
             offering_id, user_id, exam_title, *_rest = args
             self.inserted_exam_args = args
@@ -1246,6 +1319,127 @@ def test_duplicate_uses_plain_copy_suffix_when_no_collision(client):
 
     assert response.status_code == 201
     assert response.json()["exam_title"] == "Midterm 1 (Copy)"
+
+
+def test_duplicate_lands_in_target_offering_when_requested(client):
+    """The dashboard's "Other Offerings" rows duplicate into whichever
+    offering the instructor currently has selected, not beside the source."""
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+        target_offering_row=_sample_offering_row(user_id=1, offering_id=5),
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["offering_id"] == 5
+    assert fake_db.inserted_exam_args[0] == 5
+
+
+def test_duplicate_checks_title_collisions_against_the_target_offering(client):
+    """Title uniqueness is per offering. A "(Copy)" already taken in the
+    source's offering must not push the target's copy to "(Copy 1)" -- and a
+    name free at the source but taken at the target must still be skipped."""
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+        target_offering_row=_sample_offering_row(user_id=1, offering_id=5),
+    )
+    fake_db.taken_titles_by_offering = {
+        2: {"midterm 1 (copy)", "midterm 1 (copy 1)"},
+        5: {"midterm 1 (copy)"},
+    }
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 201
+    assert response.json()["exam_title"] == "Midterm 1 (Copy 1)"
+    assert set(fake_db.title_check_offerings) == {5}
+
+
+def test_duplicate_retry_regenerates_title_in_the_target_offering(client):
+    """The unique-violation retry loop has its own title regeneration --
+    it has to be scoped to the target offering too, not just the first pass."""
+    fake_db = _DuplicateRetryFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+    )
+    fake_db.target_offering_row = _sample_offering_row(user_id=1, offering_id=5)
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.inserted_exam_args[0] == 5
+    assert set(fake_db.title_check_offerings) == {5}
+
+
+def test_duplicate_rejects_inaccessible_target_offering(client):
+    """_require_owned_offering 404s an offering the caller can't reach, so a
+    forged target_offering_id can't drop a copy into someone else's course."""
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+        target_offering_row=None,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 999},
+        )
+
+    assert response.status_code == 404
+    assert fake_db.inserted_exam_args is None
+
+
+def test_duplicate_rejects_archived_target_offering(client):
+    """You can pull an exam *out* of an archived offering, but never push a
+    new draft into one."""
+    archived_target = _sample_offering_row(user_id=1, offering_id=5)
+    archived_target["offering_status"] = "archived"
+
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+        target_offering_row=archived_target,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 409
+    assert fake_db.inserted_exam_args is None
+
+
+def test_duplicate_without_target_offering_stays_beside_its_source(client):
+    """Every existing caller omits target_offering_id and must be unaffected
+    -- no offering-access lookup, copy lands in the source's offering."""
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+    )
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 201
+    assert fake_db.inserted_exam_args[0] == 2
+    assert set(fake_db.title_check_offerings) == {2}
 
 
 def test_duplicate_accepts_metadata_in_the_same_transaction(client):
