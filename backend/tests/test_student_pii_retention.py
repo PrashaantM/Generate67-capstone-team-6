@@ -236,15 +236,15 @@ async def test_execute_route_requires_explicit_confirmation():
 
 
 def test_retention_policy_uses_calendar_interval_and_has_no_force_bypass():
-    repo_root = Path(__file__).resolve().parents[2]
+    backend_root = Path(__file__).resolve().parents[1]
     service = (
-        repo_root / "backend" / "app" / "services" / "student_pii_retention.py"
+        backend_root / "app" / "services" / "student_pii_retention.py"
     ).read_text(encoding="utf-8")
     router = (
-        repo_root / "backend" / "app" / "routers" / "admin_retention.py"
+        backend_root / "app" / "routers" / "admin_retention.py"
     ).read_text(encoding="utf-8")
     schemas = (
-        repo_root / "backend" / "app" / "schemas" / "admin_retention.py"
+        backend_root / "app" / "schemas" / "admin_retention.py"
     ).read_text(encoding="utf-8")
 
     assert "INTERVAL '12 months'" in service

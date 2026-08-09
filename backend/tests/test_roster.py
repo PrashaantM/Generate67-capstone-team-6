@@ -69,8 +69,76 @@ def _make_mock_db(**kwargs):
     return db
 
 
+def _install_privacy_roster_contract(mock_db):
+    # Adapt legacy endpoint-test mocks to the current roster service contract.
+    # Production behavior is unchanged: add/update own transactions, offering
+    # rows are locked before student rows, identity lookups use FOR UPDATE,
+    # and pii_scrubbed_at is selected to block re-identification.
+    if isinstance(mock_db.transaction, AsyncMock):
+        mock_db.transaction = lambda: _fake_transaction()
+
+    original_fetchrow = mock_db.fetchrow.side_effect
+    if original_fetchrow is None or not callable(original_fetchrow):
+        return
+
+    async def privacy_fetchrow_side_effect(query, *args):
+        normalized = " ".join(str(query).split())
+
+        if normalized == (
+            "SELECT offering_id FROM course_offering "
+            "WHERE offering_id = $1 FOR UPDATE"
+        ):
+            return {"offering_id": args[0]}
+
+        if (
+            "SELECT student_number, pii_scrubbed_at" in normalized
+            and "WHERE lower(email) = lower($1)" in normalized
+            and "FOR UPDATE" in normalized
+        ):
+            result = await original_fetchrow(query, *args)
+            if isinstance(result, dict):
+                result = dict(result)
+                result.setdefault("pii_scrubbed_at", None)
+            return result
+
+        if (
+            "SELECT student_id, email, pii_scrubbed_at" in normalized
+            and "WHERE student_number = $1" in normalized
+            and "FOR UPDATE" in normalized
+        ):
+            result = await original_fetchrow(
+                "SELECT student_id, email FROM student WHERE student_number = $1",
+                *args,
+            )
+            if isinstance(result, dict):
+                result = dict(result)
+                result.setdefault("pii_scrubbed_at", None)
+            return result
+
+        if (
+            "SELECT student_number, first_name, last_name, email, pii_scrubbed_at"
+            in normalized
+            and "FROM student WHERE student_id = $1 FOR UPDATE" in normalized
+        ):
+            result = await original_fetchrow(
+                "SELECT student_number, first_name, last_name, email "
+                "FROM student WHERE student_id = $1",
+                *args,
+            )
+            if isinstance(result, dict):
+                result = dict(result)
+                result.setdefault("pii_scrubbed_at", None)
+            return result
+
+        return await original_fetchrow(query, *args)
+
+    mock_db.fetchrow.side_effect = privacy_fetchrow_side_effect
+
+
 @contextmanager
 def db_override(mock_db):
+    _install_privacy_roster_contract(mock_db)
+
     async def _override():
         yield mock_db
 
