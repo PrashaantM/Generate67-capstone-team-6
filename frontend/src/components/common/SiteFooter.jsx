@@ -10,14 +10,32 @@ const LICENSE_URL = `${REPO_URL}/blob/dev/LICENSE`
 // below is the layout, not just data grouping.
 const TEAM_ROWS = [
   [
-    { name: 'Prashaant Mudgala', github: 'PrashaantM' },
-    { name: 'Gabriel Sofekun', github: 'natsofek' },
-    { name: 'Kohei Sawabe', github: 'kohei-swb' },
+    {
+      name: 'Prashaant Mudgala',
+      linkedin: 'https://www.linkedin.com/in/prashaantmudgala/',
+    },
+    {
+      name: 'Gabriel Sofekun',
+      linkedin: 'https://www.linkedin.com/in/gabrielsofekun/',
+    },
+    {
+      name: 'Kohei Sawabe',
+      linkedin: 'https://www.linkedin.com/in/koheisawabe/',
+    },
   ],
   [
-    { name: 'Khushi Lakshmi Kishan', github: 'khushikishan' },
-    { name: 'Thanmay Gopal', github: 'Thanmay30' },
-    { name: 'Ishaan Singh Yadav', github: 'junkiesy' },
+    {
+      name: 'Khushi Lakshmi Kishan',
+      linkedin: 'https://www.linkedin.com/in/khushilakshmikishan/',
+    },
+    {
+      name: 'Thanmay Gopal',
+      linkedin: 'https://www.linkedin.com/in/thanmaygopal30/',
+    },
+    {
+      name: 'Ishaan Singh Yadav',
+      linkedin: 'https://www.linkedin.com/in/ishaan-singh-yadav-6b3009176/',
+    },
   ],
 ]
 
