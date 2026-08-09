@@ -31,8 +31,20 @@ def test_activation_schema_rejects_letters_only():
             email="a@example.com",
             otp_code="123456",
             new_password="onlyletters",
+            accept_legal_notice=True,
         )
     assert "Password must" in str(exc.value)
+
+
+def test_activation_schema_requires_legal_notice_acceptance():
+    with pytest.raises(ValidationError) as exc:
+        AccountActivationConfirmRequest(
+            email="a@example.com",
+            otp_code="123456",
+            new_password="SecurePass9",
+            accept_legal_notice=False,
+        )
+    assert "Legal & Privacy Notice" in str(exc.value)
 
 
 def test_reset_schema_rejects_numbers_only():
