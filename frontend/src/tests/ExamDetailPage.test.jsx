@@ -1130,7 +1130,6 @@ describe('ExamDetailPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
     fireEvent.click(screen.getByRole('button', { name: 'Question2 Linked' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Open question bank list' }))
     fireEvent.click(screen.getByRole('button', { name: 'Question1 Linked' }))
 
     expect(
