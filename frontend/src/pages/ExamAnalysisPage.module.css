@@ -733,6 +733,202 @@
 /* Export                                                             */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Screen mode keeps the dashboard compact and scrollable.
+ * Export mode is a separate printable layout used only while html2canvas
+ * creates PDF assets.
+ */
+.analysisContentExport {
+  width: 960px;
+  max-width: none;
+}
+
+.analysisContentExport .summaryGrid {
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.analysisContentExport .summaryCard {
+  min-height: 7.25rem;
+}
+
+.analysisContentExport .summaryCard span {
+  right: 0.6rem;
+  bottom: 0.65rem;
+  left: 0.6rem;
+  font-size: 0.88rem;
+  word-spacing: 0.14em;
+}
+
+.analysisContentExport .analyticsQuadrantGrid {
+  grid-template-columns: 1fr;
+}
+
+.analysisContentExport .analyticsQuadrant,
+.analysisContentExport .analyticsQuadrantWide {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.analysisContentExport .quadrantHeader {
+  display: none;
+}
+
+.analysisContentExport .quadrantFixed {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  padding: 1rem;
+}
+
+.analysisContentExport .quadrantScrollable {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+.analysisContentExport .quadrantTable {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  background: var(--legacy-white);
+}
+
+.analysisContentExport .quadrantTable th,
+.analysisContentExport .quadrantTable td {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+
+.analysisContentExport .quadrantTable th {
+  position: static;
+}
+
+.analysisContentExport .variantList {
+  display: grid;
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.analysisContentExport .variantList > span {
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  line-height: 1.25;
+}
+
+.analysisContentExport .variantList > span > span,
+.analysisContentExport .variantList small {
+  line-height: 1.3;
+  white-space: normal;
+  word-spacing: 0.12em;
+}
+
+/*
+ * The PDF already supplies a native section title/subtitle. The long
+ * explanatory captions below the scatter/similarity/course charts were
+ * rasterizing with collapsed-looking word spacing, so omit only those
+ * captions in export mode. Empty-state messages remain untouched because
+ * they are direct children of the quadrant rather than nested chart captions.
+ */
+.analysisContentExport
+  [data-analysis-section="scores"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="questions"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="similarity"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  .courseTrendContent
+  > div
+  > p {
+  display: none;
+}
+
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  table,
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  table caption {
+  word-spacing: 0.1em;
+}
+
+.exportCaptureHost {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: -12000px;
+  width: 960px;
+  padding: 0;
+  background: var(--legacy-white);
+  pointer-events: none;
+}
+
+.exportCaptureHost .quadrantTable {
+  border: 1px solid
+    var(--legacy-slate-200);
+  border-radius: 0.75rem;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(1) {
+  width: 9%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(3),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(4) {
+  width: 17%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(5),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(6) {
+  width: 13%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(7) {
+  width: 16%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(1) {
+  width: 12%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(3) {
+  width: 73%;
+}
+
 .exportOverlay {
   position: fixed;
   z-index: 1100;

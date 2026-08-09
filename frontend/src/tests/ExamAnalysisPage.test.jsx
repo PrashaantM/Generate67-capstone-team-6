@@ -29,6 +29,8 @@ import { getBackendErrorMessage } from "../api/client";
 import { fetchExam } from "../api/exams";
 import { removeExamResults } from "../api/results";
 import ExamAnalysisPage from "../pages/ExamAnalysisPage";
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 
 vi.mock("../api/analysis", () => ({
   getCoursePerformance: vi.fn(),
@@ -109,6 +111,43 @@ vi.mock(
     CoursePerformanceTrend: ({ exams }) => (
       <div data-testid="course-performance-trend">
         Course performance exams: {exams.length}
+        <table>
+          <caption>
+            Accessible course exam performance values
+          </caption>
+          <thead>
+            <tr>
+              <th>Exam</th>
+              <th>Offering</th>
+              <th>Students</th>
+              <th>Average score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exams.map((exam, index) => (
+              <tr key={exam.exam_id ?? index}>
+                <th>{exam.exam_title ?? "Exam"}</th>
+                <td>
+                  {[
+                    exam.term,
+                    exam.year,
+                    exam.section
+                      ? `Section ${exam.section}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </td>
+                <td>{exam.student_count}</td>
+                <td>
+                  {`${Number(
+                    exam.average_percentage ?? 0
+                  ).toFixed(1)}%`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     ),
 
@@ -453,6 +492,8 @@ describe("ExamAnalysisPage", () => {
     getCoursePerformance.mockReset();
     getBackendErrorMessage.mockReset();
     removeExamResults.mockReset();
+    html2canvas.mockClear();
+    jsPDF.mockClear();
 
     getBackendErrorMessage.mockImplementation(
       (_error, fallbackMessage) =>
@@ -1905,4 +1946,391 @@ describe("ExamAnalysisPage", () => {
       )
     ).toBeInTheDocument();
   });
+
+  it("exports question and similarity tables as semantic whole-row pages", async () => {
+    const manyQuestions =
+      Array.from(
+        {
+          length: 11,
+        },
+        (_, index) => ({
+          exam_question_id:
+            1000 + index,
+          question_number:
+            index + 1,
+          difficulty: 0.6,
+          point_biserial: 0.3,
+          discrimination_index: 0.4,
+          correct_count: 12,
+          response_count: 20,
+        })
+      );
+
+    const manySimilarityQuestions =
+      Array.from(
+        {
+          length: 8,
+        },
+        (_, index) => ({
+          exam_question_id:
+            2000 + index,
+          question_number:
+            index + 1,
+          similarity_score: 0.8,
+          variant_stats: [],
+        })
+      );
+
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        questions:
+          manyQuestions,
+      },
+      similarity: {
+        ...similarityFixture,
+        questions:
+          manySimilarityQuestions,
+      },
+    });
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    /*
+     * The heading proves the exam shell is available, but this regression
+     * specifically depends on the enlarged fixtures having rendered before
+     * export begins. Wait for both logical data sets explicitly so the test
+     * measures pagination rather than React scheduling.
+     */
+    await waitFor(() => {
+      expect(
+        screen.getByTestId(
+          "difficulty-discrimination-scatter"
+        )
+      ).toHaveTextContent(
+        "Scatter questions: 11"
+      );
+
+      expect(
+        screen.getByTestId(
+          "similarity-overview"
+        )
+      ).toHaveTextContent(
+        "Similarity questions: 8"
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Export Analysis",
+      })
+    );
+
+    await screen.findByRole(
+      "dialog",
+      {
+        name: "Analysis PDF Preview",
+      }
+    );
+
+    expect(
+      jsPDF
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orientation: "landscape",
+        format: "letter",
+      })
+    );
+
+    /*
+     * Overview is now native jsPDF content, so html2canvas is used only
+     * for the remaining logical dashboard pages:
+     * scores chart 1
+     * questions: chart 1 + 2 raster table chunks
+     * variants chart 1
+     * similarity overview 1 (detail table is native PDF)
+     * course trend chart 1 (comparison table is native PDF)
+     */
+    expect(
+      html2canvas
+    ).toHaveBeenCalledTimes(7);
+
+    const capturedElements =
+      html2canvas.mock.calls.map(
+        ([element]) => element
+      );
+
+    const questionTableCaptures =
+      capturedElements.filter(
+        (element) =>
+          element?.dataset
+            ?.exportSection ===
+          "questions"
+      );
+
+    const similarityTableCaptures =
+      capturedElements.filter(
+        (element) =>
+          element?.dataset
+            ?.exportSection ===
+          "similarity"
+      );
+
+    expect(
+      questionTableCaptures
+    ).toHaveLength(2);
+
+    expect(
+      similarityTableCaptures
+    ).toHaveLength(0);
+
+    questionTableCaptures.forEach(
+      (capture) => {
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Point Biserial"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Fully Correct"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Responses"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Feedback"
+        );
+
+        expect(
+          capture
+        ).not.toHaveTextContent(
+          "Accessible question difficulty and discrimination values"
+        );
+      }
+    );
+
+    const pdf =
+      jsPDF.mock.results[0].value;
+
+    const nativePdfText =
+      pdf.text.mock.calls.map(
+        ([value]) =>
+          Array.isArray(value)
+            ? value.join(" ")
+            : value
+      );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Standard Deviation"
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Questions to Review"
+    );
+
+    expect(
+      pdf.roundedRect.mock.calls.length
+    ).toBeGreaterThanOrEqual(7);
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Taller bars represent score ranges containing more students."
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Class Average"
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Accessible course exam performance values"
+    );
+
+    expect(
+      pdf.addImage
+    ).toHaveBeenCalledTimes(7);
+
+    /*
+     * Dynamic native-table pagination fits these eight short
+     * similarity rows on one table page:
+     * overview 1 + scores 1 + questions 3 + variants 1
+     * + similarity 2 + course 1 = 9 total pages.
+     */
+    expect(
+      pdf.addPage
+    ).toHaveBeenCalledTimes(8);
+  });
+
+  it("paginates native tables by rendered height and repeats headers", async () => {
+    const manyVariants = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        variant_id: 3000 + index,
+        display_label: `Variant Stress ${String(index + 1).padStart(2, "0")}`,
+        student_count: 8,
+        average_percentage: 60 + (index % 20),
+        median_percentage: 61 + (index % 20),
+        standard_deviation: 10 + (index % 5),
+        min_percentage: 30,
+        max_percentage: 95,
+      })
+    );
+
+    const similarityQuestions = Array.from(
+      { length: 7 },
+      (_, questionIndex) => ({
+        exam_question_id: 5000 + questionIndex,
+        question_number: questionIndex + 1,
+        similarity_score: 0.8,
+        variant_stats: Array.from(
+          { length: 8 },
+          (_, variantIndex) => ({
+            variant_id: 6000 + questionIndex * 100 + variantIndex,
+            display_label: `Variant Detail ${variantIndex + 1}`,
+            correct_rate: 0.5 + variantIndex * 0.05,
+            correct_count: 4 + variantIndex,
+            response_count: 12,
+          })
+        ),
+      })
+    );
+
+    const manyCourseExams = Array.from(
+      { length: 16 },
+      (_, index) => ({
+        exam_id: 7000 + index,
+        exam_title: `Course Exam ${String(index + 1).padStart(2, "0")}`,
+        exam_date: `2026-10-${String((index % 28) + 1).padStart(2, "0")}`,
+        section: "001",
+        term: "Fall",
+        year: 2026,
+        student_count: 25,
+        average_percentage: 60 + index,
+        median_percentage: 61 + index,
+        standard_deviation: 8,
+        min_percentage: 30,
+        max_percentage: 95,
+      })
+    );
+
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        variants: manyVariants,
+      },
+      similarity: {
+        ...similarityFixture,
+        questions: similarityQuestions,
+      },
+      coursePerformance: {
+        exams: manyCourseExams,
+      },
+    });
+
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("variant-performance-chart")).toHaveTextContent(
+        "Variant results: 25"
+      );
+      expect(screen.getByTestId("similarity-overview")).toHaveTextContent(
+        "Similarity questions: 7"
+      );
+      expect(screen.getByTestId("course-performance-trend")).toHaveTextContent(
+        "Course performance exams: 16"
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export Analysis" })
+    );
+
+    await screen.findByRole("dialog", { name: "Analysis PDF Preview" });
+
+    const pdf = jsPDF.mock.results[0].value;
+    const nativePdfText = pdf.text.mock.calls.map(([value]) =>
+      Array.isArray(value) ? value.join(" ") : value
+    );
+
+    manyVariants.forEach((variant) => {
+      expect(nativePdfText).toContain(variant.display_label);
+    });
+    manyCourseExams.forEach((exam) => {
+      expect(nativePdfText).toContain(exam.exam_title);
+    });
+    similarityQuestions.forEach((question) => {
+      expect(nativePdfText).toContain(`Q${question.question_number}`);
+    });
+
+    expect(nativePdfText.filter((value) => value === "Variant").length).toBe(2);
+    expect(nativePdfText.filter((value) => value === "Question").length).toBe(2);
+    expect(nativePdfText.filter((value) => value === "Exam").length).toBe(2);
+
+    pdf.roundedRect.mock.calls.forEach(([_x, y, _width, height]) => {
+      expect(y + height).toBeLessThanOrEqual(287);
+    });
+
+    const pageLabels = nativePdfText.filter((value) =>
+      /^Page \d+ of \d+$/.test(value)
+    );
+
+    expect(pageLabels).toEqual([
+      "Page 1 of 1",
+      "Page 1 of 1",
+      "Page 1 of 2",
+      "Page 2 of 2",
+      "Page 1 of 2",
+      "Page 2 of 2",
+      "Page 1 of 3",
+      "Page 2 of 3",
+      "Page 3 of 3",
+      "Page 1 of 2",
+      "Page 2 of 2",
+    ]);
+
+    expect(pdf.addPage).toHaveBeenCalledTimes(pageLabels.length - 1);
+  });
+
+  it("does not report a phantom similarity table page for empty data", async () => {
+    mockSuccessfulAnalysis({ similarity: emptySimilarityFixture });
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export Analysis" })
+    );
+
+    await screen.findByRole("dialog", { name: "Analysis PDF Preview" });
+
+    const pdf = jsPDF.mock.results[0].value;
+    const nativePdfText = pdf.text.mock.calls.map(([value]) =>
+      Array.isArray(value) ? value.join(" ") : value
+    );
+    const similarityTitle = "Midterm Exam Analysis - Question Similarity";
+    const titleIndex = nativePdfText.indexOf(similarityTitle);
+
+    expect(titleIndex).toBeGreaterThanOrEqual(0);
+    expect(nativePdfText[titleIndex + 2]).toBe("Page 1 of 1");
+  });
+
 });
