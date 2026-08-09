@@ -350,7 +350,9 @@ function AnalysisNavigationControls() {
   return (
     <button
       type="button"
-      onClick={() => navigate("/exams/99/analysis")}
+      onClick={() =>
+        navigate("/exams/99/analysis")
+      }
     >
       Open second exam
     </button>
@@ -361,7 +363,9 @@ function renderPage(
   initialEntry = "/exams/42/analysis"
 ) {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <MemoryRouter
+      initialEntries={[initialEntry]}
+    >
       <AnalysisNavigationControls />
 
       <Routes>
@@ -401,8 +405,15 @@ function mockSuccessfulAnalysis({
   coursePerformance = coursePerformanceFixture,
 } = {}) {
   fetchExam.mockResolvedValue(exam);
-  getExamSimilarity.mockResolvedValue(similarity);
-  getExamSummary.mockResolvedValue(summary);
+
+  getExamSimilarity.mockResolvedValue(
+    similarity
+  );
+
+  getExamSummary.mockResolvedValue(
+    summary
+  );
+
   getCoursePerformance.mockResolvedValue(
     coursePerformance
   );
@@ -414,17 +425,25 @@ async function waitForAnalysisToLoad() {
   });
 }
 
-Object.defineProperty(URL, "createObjectURL", {
-  configurable: true,
-  writable: true,
-  value: vi.fn(() => "about:blank"),
-});
+Object.defineProperty(
+  URL,
+  "createObjectURL",
+  {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => "about:blank"),
+  }
+);
 
-Object.defineProperty(URL, "revokeObjectURL", {
-  configurable: true,
-  writable: true,
-  value: vi.fn(),
-});
+Object.defineProperty(
+  URL,
+  "revokeObjectURL",
+  {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  }
+);
 
 describe("ExamAnalysisPage", () => {
   beforeEach(() => {
@@ -436,15 +455,20 @@ describe("ExamAnalysisPage", () => {
     removeExamResults.mockReset();
 
     getBackendErrorMessage.mockImplementation(
-      (_error, fallbackMessage) => fallbackMessage
+      (_error, fallbackMessage) =>
+        fallbackMessage
     );
   });
 
   it("shows a loading state while the analysis requests are pending", () => {
-    fetchExam.mockReturnValue(new Promise(() => {}));
+    fetchExam.mockReturnValue(
+      new Promise(() => {})
+    );
+
     getExamSimilarity.mockReturnValue(
       new Promise(() => {})
     );
+
     getExamSummary.mockReturnValue(
       new Promise(() => {})
     );
@@ -452,7 +476,9 @@ describe("ExamAnalysisPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Loading exam analysis...")
+      screen.getByText(
+        "Loading exam analysis..."
+      )
     ).toBeInTheDocument();
   });
 
@@ -463,16 +489,22 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    expect(fetchExam).toHaveBeenCalledWith("42");
-    expect(getExamSimilarity).toHaveBeenCalledWith(42);
-    expect(getExamSummary).toHaveBeenCalledWith(42);
+    expect(fetchExam).toHaveBeenCalledWith(
+      "42"
+    );
+
+    expect(
+      getExamSimilarity
+    ).toHaveBeenCalledWith(42);
+
+    expect(
+      getExamSummary
+    ).toHaveBeenCalledWith(42);
 
     await waitFor(() => {
       expect(
         getCoursePerformance
-      ).toHaveBeenCalledWith(7, {
-        examTitle: "Midterm Exam",
-      });
+      ).toHaveBeenCalledWith(7);
     });
   });
 
@@ -483,31 +515,48 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const breadcrumb = screen.getByRole(
-      "navigation",
-      {
-        name: "Breadcrumb",
-      }
-    );
+    const breadcrumb =
+      screen.getByRole(
+        "navigation",
+        {
+          name: "Breadcrumb",
+        }
+      );
 
     const courseDetailsLink =
-      within(breadcrumb).getByRole("link", {
-        name: "Back to Course Details",
-      });
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Back to Course Details",
+        }
+      );
 
-    expect(courseDetailsLink).toBeInTheDocument();
-    expect(courseDetailsLink).toHaveAttribute(
+    expect(
+      courseDetailsLink
+    ).toBeInTheDocument();
+
+    expect(
+      courseDetailsLink
+    ).toHaveAttribute(
       "href",
       "/?course=7"
     );
 
     const analyticsLink =
-      within(breadcrumb).getByRole("link", {
-        name: "Analytics",
-      });
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Analytics",
+        }
+      );
 
-    expect(analyticsLink).toBeInTheDocument();
-    expect(analyticsLink).toHaveAttribute(
+    expect(
+      analyticsLink
+    ).toBeInTheDocument();
+
+    expect(
+      analyticsLink
+    ).toHaveAttribute(
       "href",
       "/?course=7&view=analytics"
     );
@@ -516,10 +565,15 @@ describe("ExamAnalysisPage", () => {
       within(breadcrumb).getByText(
         "Midterm Exam Analysis"
       )
-    ).toHaveAttribute("aria-current", "page");
+    ).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
 
     expect(
-      within(breadcrumb).queryByRole("link", {
+      within(
+        breadcrumb
+      ).queryByRole("link", {
         name: "Back to Exam Details",
       })
     ).not.toBeInTheDocument();
@@ -538,6 +592,7 @@ describe("ExamAnalysisPage", () => {
     );
 
     renderPage();
+
     await waitForAnalysisToLoad();
 
     fireEvent.click(
@@ -546,16 +601,18 @@ describe("ExamAnalysisPage", () => {
       })
     );
 
-    expect(window.confirm).toHaveBeenCalledWith(
+    expect(
+      window.confirm
+    ).toHaveBeenCalledWith(
       'Remove all uploaded results for "Midterm Exam"?\n\n' +
         "This will delete student responses, scores, upload history, and the " +
         "current analysis. You will be able to import a new results CSV afterward."
     );
 
     await waitFor(() => {
-      expect(removeExamResults).toHaveBeenCalledWith(
-        "42"
-      );
+      expect(
+        removeExamResults
+      ).toHaveBeenCalledWith("42");
     });
 
     expect(
@@ -574,6 +631,7 @@ describe("ExamAnalysisPage", () => {
     );
 
     renderPage();
+
     await waitForAnalysisToLoad();
 
     fireEvent.click(
@@ -594,71 +652,97 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const summarySection = screen.getByRole(
-      "region",
-      {
+    const summarySection =
+      screen.getByRole("region", {
         name: "Overall exam statistics",
-      }
-    );
+      });
 
     expect(
-      within(summarySection).getByText("Students")
+      within(
+        summarySection
+      ).getByText("Students")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("20")
+      within(
+        summarySection
+      ).getByText("20")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("Average")
+      within(
+        summarySection
+      ).getByText("Average")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("75.3%")
+      within(
+        summarySection
+      ).getByText("75.3%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("Median")
+      within(
+        summarySection
+      ).getByText("Median")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("77.5%")
+      within(
+        summarySection
+      ).getByText("77.5%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText(
+      within(
+        summarySection
+      ).getByText(
         "Standard Deviation"
       )
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("8.4%")
+      within(
+        summarySection
+      ).getByText("8.4%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("Lowest")
+      within(
+        summarySection
+      ).getByText("Lowest")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("50.0%")
+      within(
+        summarySection
+      ).getByText("50.0%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("Highest")
+      within(
+        summarySection
+      ).getByText("Highest")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("95.0%")
+      within(
+        summarySection
+      ).getByText("95.0%")
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText(
+      within(
+        summarySection
+      ).getByText(
         "Questions to Review"
       )
     ).toBeInTheDocument();
 
     expect(
-      within(summarySection).getByText("1")
+      within(
+        summarySection
+      ).getByText("1")
     ).toBeInTheDocument();
   });
 
@@ -676,8 +760,12 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByTestId("score-histogram")
-    ).toHaveTextContent("Histogram buckets: 6");
+      screen.getByTestId(
+        "score-histogram"
+      )
+    ).toHaveTextContent(
+      "Histogram buckets: 6"
+    );
 
     expect(
       screen.getByRole("heading", {
@@ -689,7 +777,9 @@ describe("ExamAnalysisPage", () => {
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
+    ).toHaveTextContent(
+      "Scatter questions: 3"
+    );
 
     expect(
       screen.getByRole("heading", {
@@ -701,7 +791,9 @@ describe("ExamAnalysisPage", () => {
       screen.getByTestId(
         "variant-performance-chart"
       )
-    ).toHaveTextContent("Variant results: 2");
+    ).toHaveTextContent(
+      "Variant results: 2"
+    );
 
     expect(
       screen.getByRole("heading", {
@@ -710,7 +802,9 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByTestId("similarity-overview")
+      screen.getByTestId(
+        "similarity-overview"
+      )
     ).toHaveTextContent(
       "Similarity questions: 2"
     );
@@ -743,9 +837,10 @@ describe("ExamAnalysisPage", () => {
   it("keeps the exam dashboard available when course performance loading fails", async () => {
     mockSuccessfulAnalysis();
 
-    const coursePerformanceError = new Error(
-      "Course performance request failed"
-    );
+    const coursePerformanceError =
+      new Error(
+        "Course performance request failed"
+      );
 
     getCoursePerformance.mockRejectedValue(
       coursePerformanceError
@@ -753,7 +848,8 @@ describe("ExamAnalysisPage", () => {
 
     getBackendErrorMessage.mockImplementation(
       (error, fallbackMessage) =>
-        error === coursePerformanceError
+        error ===
+        coursePerformanceError
           ? "Course performance is unavailable."
           : fallbackMessage
     );
@@ -805,13 +901,17 @@ describe("ExamAnalysisPage", () => {
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
+    ).toHaveTextContent(
+      "Scatter questions: 3"
+    );
 
-    const heading = screen.getByRole("heading", {
-      name: "Question Analysis",
-    });
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      });
 
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
@@ -829,25 +929,29 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const summarySection = screen.getByRole(
-      "region",
-      {
+    const summarySection =
+      screen.getByRole("region", {
         name: "Overall exam statistics",
-      }
-    );
+      });
 
     const reviewLabel =
-      within(summarySection).getByText(
+      within(
+        summarySection
+      ).getByText(
         "Questions to Review"
       );
 
     const reviewCard =
       reviewLabel.closest("article");
 
-    expect(reviewCard).not.toBeNull();
+    expect(
+      reviewCard
+    ).not.toBeNull();
 
     expect(
-      within(reviewCard).getByText("1")
+      within(
+        reviewCard
+      ).getByText("1")
     ).toBeInTheDocument();
   });
 
@@ -858,48 +962,68 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const heading = screen.getByRole("heading", {
-      name: "Variant Performance",
-    });
+    const heading =
+      screen.getByRole("heading", {
+        name: "Variant Performance",
+      });
 
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
     const table =
-      within(section).getByRole("table");
+      within(section).getByRole(
+        "table"
+      );
 
     const rows =
-      within(table).getAllByRole("row");
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(3);
 
     expect(
-      within(rows[1]).getByText("Variant A")
+      within(
+        rows[1]
+      ).getByText("Variant A")
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("10")
+      within(rows[1]).getByText(
+        "10"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("78.0%")
+      within(rows[1]).getByText(
+        "78.0%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("80.0%")
+      within(rows[1]).getByText(
+        "80.0%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("7.5%")
+      within(rows[1]).getByText(
+        "7.5%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText(/60\.0%/)
+      within(rows[1]).getByText(
+        /60\.0%/
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText(/95\.0%/)
+      within(rows[1]).getByText(
+        /95\.0%/
+      )
     ).toBeInTheDocument();
   });
 
@@ -910,56 +1034,80 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const heading = screen.getByRole("heading", {
-      name: "Question Analysis",
-    });
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      });
 
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
     const table =
-      within(section).getByRole("table");
+      within(section).getByRole(
+        "table"
+      );
 
     const rows =
-      within(table).getAllByRole("row");
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(4);
 
     expect(
-      within(rows[1]).getByText("Q1")
+      within(rows[1]).getByText(
+        "Q1"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("85%")
+      within(rows[1]).getByText(
+        "85%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("Easy")
+      within(rows[1]).getByText(
+        "Easy"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("0.350")
+      within(rows[1]).getByText(
+        "0.350"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getAllByText("Strong")
+      within(rows[1]).getAllByText(
+        "Strong"
+      )
     ).toHaveLength(2);
 
     expect(
-      within(rows[2]).getAllByText("Moderate")
+      within(rows[2]).getAllByText(
+        "Moderate"
+      )
     ).toHaveLength(2);
 
     expect(
-      within(rows[2]).getAllByText("Acceptable")
+      within(rows[2]).getAllByText(
+        "Acceptable"
+      )
     ).toHaveLength(1);
 
     expect(
-      within(rows[3]).getByText("Difficult")
+      within(rows[3]).getByText(
+        "Difficult"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[3]).getAllByText("Review")
+      within(rows[3]).getAllByText(
+        "Review"
+      )
     ).toHaveLength(2);
 
     expect(
@@ -969,13 +1117,17 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      within(rows[2]).queryByLabelText(
+      within(
+        rows[2]
+      ).queryByLabelText(
         "Has feedback"
       )
     ).not.toBeInTheDocument();
 
     expect(
-      within(rows[2]).getByText("—")
+      within(rows[2]).getByText(
+        "—"
+      )
     ).toBeInTheDocument();
   });
 
@@ -986,32 +1138,44 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const heading = screen.getByRole("heading", {
-      name: "Question Similarity",
-    });
+    const heading =
+      screen.getByRole("heading", {
+        name: "Question Similarity",
+      });
 
-    const section = heading.closest("section");
+    const section =
+      heading.closest("section");
 
     expect(section).not.toBeNull();
 
     const table =
-      within(section).getByRole("table");
+      within(section).getByRole(
+        "table"
+      );
 
     const rows =
-      within(table).getAllByRole("row");
+      within(table).getAllByRole(
+        "row"
+      );
 
     expect(rows).toHaveLength(3);
 
     expect(
-      within(rows[1]).getByText("Q1")
+      within(rows[1]).getByText(
+        "Q1"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("90%")
+      within(rows[1]).getByText(
+        "90%"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("Variant A")
+      within(rows[1]).getByText(
+        "Variant A"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -1027,7 +1191,9 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      within(rows[2]).getByText("Variant B")
+      within(rows[2]).getByText(
+        "Variant B"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -1060,14 +1226,21 @@ describe("ExamAnalysisPage", () => {
       ],
     };
 
-    fetchExam.mockResolvedValue(examFixture);
+    fetchExam.mockResolvedValue(
+      examFixture
+    );
+
     getExamSimilarity.mockResolvedValue(
       similarityFixture
     );
 
     getExamSummary
-      .mockResolvedValueOnce(summaryFixture)
-      .mockResolvedValueOnce(filteredSummary);
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        filteredSummary
+      );
 
     getCoursePerformance.mockResolvedValue(
       coursePerformanceFixture
@@ -1078,30 +1251,44 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     const variantFilter =
-      screen.getByLabelText("Variant");
+      screen.getByLabelText(
+        "Variant"
+      );
 
-    expect(variantFilter).toHaveValue("");
+    expect(
+      variantFilter
+    ).toHaveValue("");
 
     expect(
       screen.getByTestId(
         "difficulty-discrimination-scatter"
       )
-    ).toHaveTextContent("Scatter questions: 3");
+    ).toHaveTextContent(
+      "Scatter questions: 3"
+    );
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "202",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "202",
+        },
+      }
+    );
 
     await waitFor(() => {
       expect(
         getExamSummary
-      ).toHaveBeenLastCalledWith(42, "202");
+      ).toHaveBeenLastCalledWith(
+        42,
+        "202"
+      );
     });
 
     await waitFor(() => {
-      expect(variantFilter).toHaveValue("202");
+      expect(
+        variantFilter
+      ).toHaveValue("202");
     });
 
     await waitFor(() => {
@@ -1109,7 +1296,9 @@ describe("ExamAnalysisPage", () => {
         screen.getByTestId(
           "difficulty-discrimination-scatter"
         )
-      ).toHaveTextContent("Scatter questions: 1");
+      ).toHaveTextContent(
+        "Scatter questions: 1"
+      );
     });
 
     expect(
@@ -1126,16 +1315,25 @@ describe("ExamAnalysisPage", () => {
       average_percentage: 81,
     };
 
-    fetchExam.mockResolvedValue(examFixture);
+    fetchExam.mockResolvedValue(
+      examFixture
+    );
+
     getExamSimilarity.mockResolvedValue(
       similarityFixture
     );
 
     getExamSummary
-      .mockResolvedValueOnce(summaryFixture)
-      .mockResolvedValueOnce(variantASummary)
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        variantASummary
+      )
       .mockRejectedValueOnce(
-        new Error("Variant B request failed")
+        new Error(
+          "Variant B request failed"
+        )
       );
 
     getCoursePerformance.mockResolvedValue(
@@ -1147,27 +1345,39 @@ describe("ExamAnalysisPage", () => {
     await waitForAnalysisToLoad();
 
     const variantFilter =
-      screen.getByLabelText("Variant");
+      screen.getByLabelText(
+        "Variant"
+      );
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "201",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "201",
+        },
+      }
+    );
 
     await waitFor(() => {
-      expect(variantFilter).toHaveValue("201");
+      expect(
+        variantFilter
+      ).toHaveValue("201");
     });
 
     expect(
-      screen.getAllByText("81.0%").length
+      screen.getAllByText(
+        "81.0%"
+      ).length
     ).toBeGreaterThan(0);
 
-    fireEvent.change(variantFilter, {
-      target: {
-        value: "202",
-      },
-    });
+    fireEvent.change(
+      variantFilter,
+      {
+        target: {
+          value: "202",
+        },
+      }
+    );
 
     expect(
       await screen.findByText(
@@ -1175,21 +1385,30 @@ describe("ExamAnalysisPage", () => {
       )
     ).toBeInTheDocument();
 
-    expect(variantFilter).toHaveValue("201");
+    expect(
+      variantFilter
+    ).toHaveValue("201");
 
     expect(
-      screen.getAllByText("81.0%").length
+      screen.getAllByText(
+        "81.0%"
+      ).length
     ).toBeGreaterThan(0);
 
     expect(
       getExamSummary
-    ).toHaveBeenLastCalledWith(42, "202");
+    ).toHaveBeenLastCalledWith(
+      42,
+      "202"
+    );
   });
 
   it("shows the no-results state and disables variant filtering", async () => {
     mockSuccessfulAnalysis({
-      similarity: emptySimilarityFixture,
-      summary: emptySummaryFixture,
+      similarity:
+        emptySimilarityFixture,
+      summary:
+        emptySummaryFixture,
       coursePerformance: {
         exams: [],
       },
@@ -1212,7 +1431,9 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByLabelText("Variant")
+      screen.getByLabelText(
+        "Variant"
+      )
     ).toBeDisabled();
 
     expect(
@@ -1230,7 +1451,8 @@ describe("ExamAnalysisPage", () => {
 
   it("shows section-level empty states when results exist but chart data is missing", async () => {
     mockSuccessfulAnalysis({
-      similarity: emptySimilarityFixture,
+      similarity:
+        emptySimilarityFixture,
       summary: {
         ...summaryFixture,
         student_count: 1,
@@ -1262,7 +1484,9 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.queryByTestId("score-histogram")
+      screen.queryByTestId(
+        "score-histogram"
+      )
     ).not.toBeInTheDocument();
 
     expect(
@@ -1301,34 +1525,39 @@ describe("ExamAnalysisPage", () => {
       )
     ).not.toBeInTheDocument();
 
-    const summarySection = screen.getByRole(
-      "region",
-      {
+    const summarySection =
+      screen.getByRole("region", {
         name: "Overall exam statistics",
-      }
-    );
+      });
 
     const reviewLabel =
-      within(summarySection).getByText(
+      within(
+        summarySection
+      ).getByText(
         "Questions to Review"
       );
 
     const reviewCard =
       reviewLabel.closest("article");
 
-    expect(reviewCard).not.toBeNull();
+    expect(
+      reviewCard
+    ).not.toBeNull();
 
     expect(
-      within(reviewCard).getByText("0")
+      within(
+        reviewCard
+      ).getByText("0")
     ).toBeInTheDocument();
   });
 
   it("displays a backend error message when loading fails", async () => {
-    const requestError = new Error(
-      "Request failed"
-    );
+    const requestError =
+      new Error("Request failed");
 
-    fetchExam.mockRejectedValue(requestError);
+    fetchExam.mockRejectedValue(
+      requestError
+    );
 
     getExamSimilarity.mockResolvedValue(
       emptySimilarityFixture
@@ -1364,7 +1593,9 @@ describe("ExamAnalysisPage", () => {
     );
 
     expect(
-      screen.queryByLabelText("Variant")
+      screen.queryByLabelText(
+        "Variant"
+      )
     ).not.toBeInTheDocument();
 
     expect(
@@ -1375,9 +1606,13 @@ describe("ExamAnalysisPage", () => {
   it("retries all analysis requests after a loading error", async () => {
     fetchExam
       .mockRejectedValueOnce(
-        new Error("Temporary error")
+        new Error(
+          "Temporary error"
+        )
       )
-      .mockResolvedValueOnce(examFixture);
+      .mockResolvedValueOnce(
+        examFixture
+      );
 
     getExamSimilarity.mockResolvedValue(
       similarityFixture
@@ -1409,7 +1644,9 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    expect(fetchExam).toHaveBeenCalledTimes(2);
+    expect(
+      fetchExam
+    ).toHaveBeenCalledTimes(2);
 
     expect(
       getExamSimilarity
@@ -1429,25 +1666,37 @@ describe("ExamAnalysisPage", () => {
   it("clears the previous exam state when navigating to another exam", async () => {
     let rejectSecondExam;
 
-    const secondExamRequest = new Promise(
-      (_resolve, reject) => {
-        rejectSecondExam = reject;
-      }
-    );
+    const secondExamRequest =
+      new Promise(
+        (_resolve, reject) => {
+          rejectSecondExam =
+            reject;
+        }
+      );
 
     fetchExam
-      .mockResolvedValueOnce(examFixture)
-      .mockReturnValueOnce(secondExamRequest);
+      .mockResolvedValueOnce(
+        examFixture
+      )
+      .mockReturnValueOnce(
+        secondExamRequest
+      );
 
     getExamSimilarity
-      .mockResolvedValueOnce(similarityFixture)
+      .mockResolvedValueOnce(
+        similarityFixture
+      )
       .mockResolvedValueOnce(
         emptySimilarityFixture
       );
 
     getExamSummary
-      .mockResolvedValueOnce(summaryFixture)
-      .mockResolvedValueOnce(emptySummaryFixture);
+      .mockResolvedValueOnce(
+        summaryFixture
+      )
+      .mockResolvedValueOnce(
+        emptySummaryFixture
+      );
 
     getCoursePerformance.mockResolvedValue(
       coursePerformanceFixture
@@ -1459,7 +1708,8 @@ describe("ExamAnalysisPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Midterm Exam Analysis",
+        name:
+          "Midterm Exam Analysis",
       })
     ).toBeInTheDocument();
 
@@ -1470,23 +1720,29 @@ describe("ExamAnalysisPage", () => {
     );
 
     expect(
-      screen.getByText("Loading exam analysis...")
+      screen.getByText(
+        "Loading exam analysis..."
+      )
     ).toBeInTheDocument();
 
     expect(
       screen.queryByRole("heading", {
-        name: "Midterm Exam Analysis",
+        name:
+          "Midterm Exam Analysis",
       })
     ).not.toBeInTheDocument();
 
     expect(
       screen.queryByRole("region", {
-        name: "Overall exam statistics",
+        name:
+          "Overall exam statistics",
       })
     ).not.toBeInTheDocument();
 
     rejectSecondExam(
-      new Error("Second exam failed")
+      new Error(
+        "Second exam failed"
+      )
     );
 
     expect(
@@ -1501,17 +1757,23 @@ describe("ExamAnalysisPage", () => {
       )
     ).not.toBeInTheDocument();
 
-    expect(fetchExam).toHaveBeenLastCalledWith(
+    expect(
+      fetchExam
+    ).toHaveBeenLastCalledWith(
       "99"
     );
 
     expect(
       getExamSimilarity
-    ).toHaveBeenLastCalledWith(99);
+    ).toHaveBeenLastCalledWith(
+      99
+    );
 
     expect(
       getExamSummary
-    ).toHaveBeenLastCalledWith(99);
+    ).toHaveBeenLastCalledWith(
+      99
+    );
   });
 
   it("switches between Overview and Student Report without navigating away", async () => {
@@ -1521,45 +1783,63 @@ describe("ExamAnalysisPage", () => {
 
     await waitForAnalysisToLoad();
 
-    const overviewButton = screen.getByRole(
-      "button",
-      {
-        name: "Overview",
-      }
-    );
+    const overviewButton =
+      screen.getByRole(
+        "button",
+        {
+          name: "Overview",
+        }
+      );
 
     const studentReportButton =
-      screen.getByRole("button", {
-        name: "Student Report",
-      });
-
-    expect(overviewButton).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-
-    expect(studentReportButton).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
-
-    fireEvent.click(studentReportButton);
+      screen.getByRole(
+        "button",
+        {
+          name: "Student Report",
+        }
+      );
 
     expect(
-      screen.getByTestId("student-reports-page")
-    ).toBeInTheDocument();
-
-    expect(studentReportButton).toHaveAttribute(
+      overviewButton
+    ).toHaveAttribute(
       "aria-pressed",
       "true"
     );
 
-    expect(overviewButton).toHaveAttribute(
+    expect(
+      studentReportButton
+    ).toHaveAttribute(
       "aria-pressed",
       "false"
     );
 
-    fireEvent.click(overviewButton);
+    fireEvent.click(
+      studentReportButton
+    );
+
+    expect(
+      screen.getByTestId(
+        "student-reports-page"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      studentReportButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    expect(
+      overviewButton
+    ).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+
+    fireEvent.click(
+      overviewButton
+    );
 
     expect(
       screen.queryByTestId(
@@ -1569,7 +1849,8 @@ describe("ExamAnalysisPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Midterm Exam Analysis",
+        name:
+          "Midterm Exam Analysis",
       })
     ).toBeInTheDocument();
   });
@@ -1587,14 +1868,18 @@ describe("ExamAnalysisPage", () => {
       })
     );
 
-    const dialog = await screen.findByRole(
-      "dialog",
-      {
-        name: "Analysis PDF Preview",
-      }
-    );
+    const dialog =
+      await screen.findByRole(
+        "dialog",
+        {
+          name:
+            "Analysis PDF Preview",
+        }
+      );
 
-    expect(dialog).toBeInTheDocument();
+    expect(
+      dialog
+    ).toBeInTheDocument();
 
     expect(
       within(dialog).getByTitle(
@@ -1603,15 +1888,21 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      within(dialog).getByText("Close", {
-        selector: "button",
-      })
+      within(dialog).getByText(
+        "Close",
+        {
+          selector: "button",
+        }
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(dialog).getByText("Download", {
-        selector: "button",
-      })
+      within(dialog).getByText(
+        "Download",
+        {
+          selector: "button",
+        }
+      )
     ).toBeInTheDocument();
   });
 });

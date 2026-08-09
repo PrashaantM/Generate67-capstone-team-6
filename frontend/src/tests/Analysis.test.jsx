@@ -164,7 +164,11 @@ function renderPage(examId = "10") {
 
         <Route
           path="/"
-          element={<div>Course Analytics Page</div>}
+          element={
+            <div>
+              Course Analytics Page
+            </div>
+          }
         />
       </Routes>
     </MemoryRouter>
@@ -347,9 +351,12 @@ describe("ExamAnalysisPage", () => {
       });
 
     const courseDetailsLink =
-      within(breadcrumb).getByRole("link", {
-        name: "Back to Course Details",
-      });
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Back to Course Details",
+        }
+      );
 
     expect(
       courseDetailsLink
@@ -363,9 +370,12 @@ describe("ExamAnalysisPage", () => {
     );
 
     const analyticsLink =
-      within(breadcrumb).getByRole("link", {
-        name: "Analytics",
-      });
+      within(breadcrumb).getByRole(
+        "link",
+        {
+          name: "Analytics",
+        }
+      );
 
     expect(
       analyticsLink
@@ -421,7 +431,9 @@ describe("ExamAnalysisPage", () => {
     expect(studentsCard).not.toBeNull();
 
     expect(
-      within(studentsCard).getByText("3")
+      within(studentsCard).getByText(
+        "3"
+      )
     ).toBeInTheDocument();
 
     const averageCard =
@@ -503,7 +515,9 @@ describe("ExamAnalysisPage", () => {
     expect(reviewCard).not.toBeNull();
 
     expect(
-      within(reviewCard).getByText("0")
+      within(reviewCard).getByText(
+        "0"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -531,7 +545,8 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getAllByText("67%").length
+      screen.getAllByText("67%")
+        .length
     ).toBeGreaterThanOrEqual(1);
 
     expect(
@@ -559,7 +574,8 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getAllByText("90%").length
+      screen.getAllByText("90%")
+        .length
     ).toBeGreaterThanOrEqual(1);
 
     expect(
@@ -621,11 +637,15 @@ describe("ExamAnalysisPage", () => {
     expect(rows).toHaveLength(2);
 
     expect(
-      within(rows[1]).getByText("Q1")
+      within(rows[1]).getByText(
+        "Q1"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("67%")
+      within(rows[1]).getByText(
+        "67%"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -653,11 +673,15 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("2")
+      within(rows[1]).getByText(
+        "2"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("3")
+      within(rows[1]).getByText(
+        "3"
+      )
     ).toBeInTheDocument();
   });
 
@@ -699,7 +723,9 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("2")
+      within(rows[1]).getByText(
+        "2"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -740,7 +766,9 @@ describe("ExamAnalysisPage", () => {
       });
 
     const similaritySection =
-      similarityHeading.closest("section");
+      similarityHeading.closest(
+        "section"
+      );
 
     expect(
       similaritySection
@@ -759,11 +787,15 @@ describe("ExamAnalysisPage", () => {
     expect(rows).toHaveLength(2);
 
     expect(
-      within(rows[1]).getByText("Q1")
+      within(rows[1]).getByText(
+        "Q1"
+      )
     ).toBeInTheDocument();
 
     expect(
-      within(rows[1]).getByText("90%")
+      within(rows[1]).getByText(
+        "90%"
+      )
     ).toBeInTheDocument();
 
     expect(
@@ -806,12 +838,7 @@ describe("ExamAnalysisPage", () => {
 
     expect(
       analysisApi.getCoursePerformance
-    ).toHaveBeenCalledWith(
-      3,
-      {
-        examTitle: "Midterm A",
-      }
-    );
+    ).toHaveBeenCalledWith(3);
   });
 
   it("loads analysis for the exam id from the route", async () => {
