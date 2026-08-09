@@ -245,12 +245,18 @@ def _ineligible_student_status(student_row: Any, reason: str) -> dict[str, Any]:
     }
 
 
-async def _preview_loaded_student(db, student_row: Any) -> dict[str, Any]:
+async def _preview_loaded_student(
+    db,
+    student_row: Any,
+    *,
+    for_update: bool = False,
+) -> dict[str, Any]:
     student = _row_dict(student_row)
     try:
         offering_rows = await _load_offering_statuses(
             db,
             int(student["student_id"]),
+            for_update=for_update,
         )
         return build_student_preview(student, list(offering_rows))
     except StudentRetentionIneligibleError as exc:
@@ -502,7 +508,11 @@ async def execute_offering_retention(
         upload_filenames_normalized = 0
 
         for student in students:
-            preview = await _preview_loaded_student(db, student)
+            preview = await _preview_loaded_student(
+                db,
+                student,
+                for_update=True,
+            )
 
             if preview["already_scrubbed"]:
                 already_scrubbed += 1

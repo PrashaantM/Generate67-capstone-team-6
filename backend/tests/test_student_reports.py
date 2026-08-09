@@ -1764,3 +1764,72 @@ def test_anonymized_report_api_maps_noncanonical_identity_to_409(
 
     assert response.status_code == 409
     assert "canonical anonymous ID" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        (
+            "GET",
+            "/api/v1/reports/exams/99/students/5/csv?anonymize=true",
+            None,
+        ),
+        (
+            "GET",
+            "/api/v1/reports/exams/99/students/5/pdf?anonymize=true",
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/reports/exams/99/bulk/csv",
+            {
+                "student_ids": [5],
+                "anonymize": True,
+                "include_answer_key": True,
+            },
+        ),
+        (
+            "POST",
+            "/api/v1/reports/exams/99/bulk/pdf",
+            {
+                "student_ids": [5],
+                "anonymize": True,
+                "include_answer_key": True,
+            },
+        ),
+    ],
+)
+def test_anonymized_export_routes_map_noncanonical_identity_to_409(
+    client,
+    monkeypatch,
+    method,
+    path,
+    payload,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    invalid_row = _report_result_row()
+    invalid_row["anonymous_id"] = "S000005"
+
+    async def latest_results(_db, _exam_id):
+        return [invalid_row]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+
+    with db_override(mock_db):
+        response = client.request(
+            method,
+            path,
+            headers=auth_headers(),
+            json=payload,
+        )
+
+    assert response.status_code == 409
+    assert "canonical anonymous ID" in response.json()["detail"]

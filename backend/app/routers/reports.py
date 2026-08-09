@@ -111,6 +111,27 @@ def _anonymous_student_id(student: dict[str, Any]) -> str:
     return str(anonymous_id)
 
 
+def _require_anonymized_export_identities(
+    reports: list[dict[str, Any]],
+    *,
+    anonymize: bool,
+) -> None:
+    if not anonymize:
+        return
+
+    try:
+        for report in reports:
+            _anonymous_student_id(report["student"])
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized export is unavailable because one or more students "
+                "do not have a canonical anonymous ID."
+            ),
+        ) from exc
+
+
 def _individual_report_filename(
     report: dict[str, Any],
     *,
@@ -1903,6 +1924,10 @@ async def export_student_report_csv(
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=anonymize,
+    )
     content = _student_reports_csv(
         reports,
         anonymize=anonymize,
@@ -1944,6 +1969,10 @@ async def export_student_report_pdf(
     # _student_reports_pdf is synchronous reportlab rendering — one section
     # per student, so a large class can take a while. Offload it so it
     # doesn't block other requests on this worker process.
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=anonymize,
+    )
     content = await run_in_threadpool(
         _student_reports_pdf,
         reports,
@@ -1980,6 +2009,10 @@ async def export_bulk_student_reports_csv(
     )
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
+    )
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=request.anonymize,
     )
     content = _student_reports_csv(
         reports,
@@ -2019,6 +2052,10 @@ async def export_bulk_student_reports_pdf(
     # Bulk export renders one PDF section per selected student — offload the
     # same as the single-student export above so a large class export
     # doesn't stall other users' requests.
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=request.anonymize,
+    )
     content = await run_in_threadpool(
         _student_reports_pdf,
         reports,

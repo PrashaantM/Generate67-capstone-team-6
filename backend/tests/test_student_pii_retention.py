@@ -401,6 +401,12 @@ async def test_offering_execute_is_atomic_and_skips_student_recent_elsewhere():
     assert result["audit_labels_redacted"] == 2
     assert result["upload_filenames_normalized"] == 1
 
+    fetch_sql = "\n".join(
+        call.args[0] for call in db.fetch.await_args_list
+    )
+    assert fetch_sql.count("FOR UPDATE OF o") == 2
+    assert "ORDER BY o.offering_id" in fetch_sql
+
     execute_sql = "\n".join(
         call.args[0] for call in db.execute.await_args_list
     )
