@@ -11,6 +11,7 @@ import {
   getBackendErrorMessage,
   isDuplicateExamTitleError,
   reorderExamQuestions,
+  unarchiveExam,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
@@ -69,7 +70,7 @@ export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { role } = useAuth() || {}
+  const { role, user } = useAuth() || {}
   const canManageExam = role !== 'ta'
 
   useSetPageMeta({ hideSidebar: true })
@@ -919,6 +920,24 @@ export default function ExamDetailPage () {
     }
   }
 
+  async function handleUnarchiveExam () {
+    if (examActionBusy) return
+
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await unarchiveExam(examId)
+      setExam(current => ({ ...current, ...response.data }))
+      setSuccess('Exam unarchived successfully.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to unarchive this exam. Please try again.'))
+    } finally {
+      setExamActionBusy(false)
+    }
+  }
+
   /* ------------------------------ render ------------------------------ */
 
   if (loading) {
@@ -928,6 +947,19 @@ export default function ExamDetailPage () {
   if (loadError || !exam) {
     return <div className={styles.alertError}>{loadError || 'Exam not found.'}</div>
   }
+
+  // An archived exam in a still-active offering belongs to whoever archived
+  // it -- a co-instructor on a sibling section shouldn't be able to reopen
+  // it. The backend 403s on this too; the disabled state just explains why
+  // up front instead of surfacing it as an error toast after the click.
+  const isArchived = exam.status === 'archived'
+  const unarchiveBlockedReason =
+    exam.course_status === 'archived'
+      ? 'Course is archived — unarchive the course first'
+      : exam.offering_status === 'active' &&
+          Number(exam.created_by_user_id) !== Number(user?.user_id)
+        ? 'Only the instructor who archived this exam can unarchive it'
+        : ''
 
   const offeringLabel = [
     exam.course_name,
@@ -953,14 +985,24 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleDuplicateClick}
             />
-            <IconButton
-              icon="archive"
-              label="Archive"
-              danger
-              className={styles.headerIconButton}
-              disabled={examActionBusy}
-              onClick={handleArchiveExam}
-            />
+            {isArchived ? (
+              <IconButton
+                icon="unarchive"
+                label={unarchiveBlockedReason || 'Unarchive'}
+                className={styles.headerIconButton}
+                disabled={examActionBusy || Boolean(unarchiveBlockedReason)}
+                onClick={handleUnarchiveExam}
+              />
+            ) : (
+              <IconButton
+                icon="archive"
+                label="Archive"
+                danger
+                className={styles.headerIconButton}
+                disabled={examActionBusy}
+                onClick={handleArchiveExam}
+              />
+            )}
             <button
               ref={exportButtonRef}
               type="button"
