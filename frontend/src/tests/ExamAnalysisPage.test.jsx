@@ -29,6 +29,8 @@ import { getBackendErrorMessage } from "../api/client";
 import { fetchExam } from "../api/exams";
 import { removeExamResults } from "../api/results";
 import ExamAnalysisPage from "../pages/ExamAnalysisPage";
+import html2canvas from "html2canvas";
+import { jsPDF } from "jspdf";
 
 vi.mock("../api/analysis", () => ({
   getCoursePerformance: vi.fn(),
@@ -453,6 +455,8 @@ describe("ExamAnalysisPage", () => {
     getCoursePerformance.mockReset();
     getBackendErrorMessage.mockReset();
     removeExamResults.mockReset();
+    html2canvas.mockClear();
+    jsPDF.mockClear();
 
     getBackendErrorMessage.mockImplementation(
       (_error, fallbackMessage) =>
@@ -1905,4 +1909,5 @@ describe("ExamAnalysisPage", () => {
       )
     ).toBeInTheDocument();
   });
+
 });
