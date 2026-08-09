@@ -398,16 +398,17 @@ export default function Layout() {
 
   const outletContext = useMemo(() => ({ setPageMeta }), [])
   const coursesActive = location.pathname === '/'
+  const homePath = getHomePath(role)
 
   return (
     <>
       <div className={styles.shell}>
         {/* -------------------------- top bar -------------------------- */}
         <header className={styles.topbar}>
-          <div className={styles.brand}>
-            <img className={styles.brandIcon} src="/GenerateLogo.png" alt="Generate67" />
+          <Link to={homePath} className={styles.brand} aria-label="Go to home">
+            <img className={styles.brandIcon} src="/GenerateLogo.png" alt="" />
             <span className={styles.brandText}>Generate67</span>
-          </div>
+          </Link>
 
           <div className={styles.topbarRight}>
             <nav aria-label="Primary" className={styles.topNavInline}>
