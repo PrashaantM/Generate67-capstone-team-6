@@ -195,6 +195,11 @@ export default function CoursesDashboard() {
 
   const selectedCourseId = searchParams.get('course')
   const requestedView = searchParams.get('view')
+  // Only consulted when the course-change reset effect below fires (i.e. on
+  // mount or when selectedCourseId itself changes), never as a dependency —
+  // otherwise every `view` param change would re-run the course reset.
+  const requestedViewRef = useRef(requestedView)
+  requestedViewRef.current = requestedView
 
   const sidebarRef = useRef(null)
   const {
@@ -211,7 +216,14 @@ export default function CoursesDashboard() {
   const [course, setCourse] = useState(null)
   const [courseLoading, setCourseLoading] = useState(false)
 
-  const [activeView, setActiveView] = useState('exams')
+  // Lazy-initialized from the URL so the very first render already matches
+  // a deep-linked ?view=analytics -- otherwise activeView starts at 'exams'
+  // for one render before the course-reset effect below corrects it, and
+  // the URL-sync effect (which reacts to activeView) can see that stale
+  // 'exams' first and strip `view=analytics` before it's ever applied.
+  const [activeView, setActiveView] = useState(() =>
+    searchParams.get('view') === 'analytics' ? 'analytics' : 'exams'
+  )
   const [selectedReportStudent, setSelectedReportStudent] = useState(null)
 
   const [members, setMembers] = useState([])
@@ -564,14 +576,28 @@ export default function CoursesDashboard() {
     setActiveView(
       preserveReportsOnCourseChangeRef.current
         ? 'reports'
-        : requestedView === 'analytics'
+        : requestedViewRef.current === 'analytics'
           ? 'analytics'
           : 'exams'
     )
     preserveReportsOnCourseChangeRef.current = false
     setCourseActionError('')
     setOfferingActionError('')
-  }, [loadMembers, requestedView])
+  }, [loadMembers])
+
+  // Keeps ?view=analytics in sync with the workspace that's actually on
+  // screen. Without this, switching to Roster/Reports/Exams by any path
+  // other than leaveReportWorkspace leaves a stale `view=analytics` in the
+  // URL, which then reasserts itself (e.g. on refresh, or whenever the
+  // course-change effect above re-runs) and yanks the user back into
+  // Analytics.
+  useEffect(() => {
+    if (activeView === 'analytics') return
+    if (searchParams.get('view') !== 'analytics') return
+    const next = new URLSearchParams(searchParams)
+    next.delete('view')
+    setSearchParams(next, { replace: true })
+  }, [activeView, searchParams, setSearchParams])
 
   useEffect(() => {
     if (!showMemberHistory) return
@@ -1078,12 +1104,6 @@ export default function CoursesDashboard() {
   function leaveReportWorkspace(nextView) {
     setSelectedReportStudent(null)
     setActiveView(nextView)
-
-    if (nextView !== 'analytics' && searchParams.get('view') === 'analytics') {
-      const next = new URLSearchParams(searchParams)
-      next.delete('view')
-      setSearchParams(next, { replace: true })
-    }
   }
 
   const backToCourseCrumb = {

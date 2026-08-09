@@ -2,7 +2,7 @@ import React from 'react'
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import CoursesDashboard from '../pages/CoursesDashboard'
@@ -214,11 +214,19 @@ const OTHER_COURSE_EXAM = {
   variant_count: 1,
 }
 
+// Exposes the router's current search string so tests can assert on the URL
+// itself (e.g. that `view=analytics` gets cleared), not just rendered UI.
+function LocationProbe() {
+  const location = useLocation()
+  return <span data-testid="location-search">{location.search}</span>
+}
+
 function renderDashboard(initialEntries = ['/']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <NotificationProvider>
         <CoursesDashboard />
+        <LocationProbe />
         <NotificationViewport />
       </NotificationProvider>
     </MemoryRouter>
@@ -985,6 +993,35 @@ it('opens the Analytics workspace from the course analytics URL', async () => {
       name: 'Back to Course Details',
     })
   ).toBeInTheDocument()
+})
+
+it('clears the analytics view param when leaving Analytics for another workspace, so it cannot resurface on a later course refetch', async () => {
+  const user = userEvent.setup()
+
+  renderDashboard(['/?course=1&view=analytics'])
+
+  const workspace = screen.getByLabelText('Course workspace')
+  expect(
+    await within(workspace).findByRole('heading', { name: 'Analytics' })
+  ).toBeInTheDocument()
+
+  // A deep link into Analytics keeps `view=analytics` in the URL as long as
+  // the workspace stays on Analytics.
+  expect(screen.getByTestId('location-search').textContent).toBe(
+    '?course=1&view=analytics'
+  )
+
+  const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
+  await user.click(rosterBtn)
+
+  expect(await screen.findByTestId('offering-roster-stub')).toBeInTheDocument()
+
+  // `view=analytics` must be cleared once the workspace leaves Analytics --
+  // otherwise a re-run of the course-load effect (e.g. on refresh) reads it
+  // back and snaps the workspace back into Analytics.
+  await waitFor(() =>
+    expect(screen.getByTestId('location-search').textContent).toBe('?course=1')
+  )
 })
 
 it('creates a course offering from the offering row and selects it', async () => {

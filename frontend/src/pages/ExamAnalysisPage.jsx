@@ -65,6 +65,37 @@ function waitForRender() {
   });
 }
 
+// The on-screen quadrant layout height-caps its scrollable regions
+// (see .quadrantScrollable in ExamAnalysisPage.module.css) so long
+// item/variant/similarity tables scroll instead of growing the page.
+// html2canvas captures the live layout, so those tables would get clipped
+// at the visible scroll position unless the cap is lifted just for the
+// capture. Returns a restore function that puts the inline styles back.
+function expandScrollableRegionsForCapture(sectionElement) {
+  const targets = [
+    sectionElement,
+    ...sectionElement.querySelectorAll(`.${styles.quadrantScrollable}`),
+  ];
+
+  const restoreFns = targets.map((element) => {
+    const previous = {
+      height: element.style.height,
+      maxHeight: element.style.maxHeight,
+      overflow: element.style.overflow,
+    };
+    element.style.height = "auto";
+    element.style.maxHeight = "none";
+    element.style.overflow = "visible";
+    return () => {
+      element.style.height = previous.height;
+      element.style.maxHeight = previous.maxHeight;
+      element.style.overflow = previous.overflow;
+    };
+  });
+
+  return () => restoreFns.forEach((restore) => restore());
+}
+
 function getSafeFilename(value) {
   return String(value || "exam")
     .trim()
@@ -568,19 +599,28 @@ export default function ExamAnalysisPage() {
           );
         }
 
-        const canvas = await html2canvas(
-          sectionElement,
-          {
-            scale: 1.5,
-            useCORS: true,
-            backgroundColor: "#f8fafc",
-            logging: false,
-            windowWidth:
-              sectionElement.scrollWidth,
-            windowHeight:
-              sectionElement.scrollHeight,
-          }
-        );
+        const restoreScrollableRegions =
+          expandScrollableRegionsForCapture(
+            sectionElement
+          );
+        let canvas;
+        try {
+          canvas = await html2canvas(
+            sectionElement,
+            {
+              scale: 1.5,
+              useCORS: true,
+              backgroundColor: "#f8fafc",
+              logging: false,
+              windowWidth:
+                sectionElement.scrollWidth,
+              windowHeight:
+                sectionElement.scrollHeight,
+            }
+          );
+        } finally {
+          restoreScrollableRegions();
+        }
 
         if (!isCurrentExport()) {
           return;
@@ -802,7 +842,7 @@ export default function ExamAnalysisPage() {
                 handleRemoveAnalytics
               }
               disabled={
-                isRemovingAnalytics
+                !exam || isRemovingAnalytics
               }
             >
               {isRemovingAnalytics
