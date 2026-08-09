@@ -429,16 +429,20 @@ async def confirm_account_activation(
     password_hash = hash_password(payload.new_password)
 
     async with db.transaction():
+        # activated_at is TIMESTAMP (no tz); legal_notice_accepted_at is
+        # TIMESTAMPTZ. Postgres rejects one bind param used for both types,
+        # so pass the same instant twice.
         await db.execute(
             """
             UPDATE "user"
             SET password_hash = $1,
                 activated_at = $2,
-                legal_notice_accepted_at = $2,
-                legal_notice_version = $3
-            WHERE user_id = $4
+                legal_notice_accepted_at = $3,
+                legal_notice_version = $4
+            WHERE user_id = $5
             """,
             password_hash,
+            now,
             now,
             LEGAL_NOTICE_VERSION,
             row["user_id"],
