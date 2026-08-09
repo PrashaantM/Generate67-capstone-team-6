@@ -161,20 +161,37 @@ _VARIANT_META_SQL = """
       AND user_can_access_course(co.course_id, $3)
 """
 
+# Outer-joined down the option chain so manually graded questions (short answer
+# / fill in the blank) still reach the exported paper. Their only answer_option
+# rows are hidden accepted answers, which are never mapped into
+# variant_answer_option, so an inner join silently dropped the whole question
+# from the printed exam -- leaving nothing for the student to write on and
+# nothing for the instructor to grade. blank_keys is read straight off the
+# hidden rows because those never travel through variant_answer_option.
 _VARIANT_QUESTIONS_SQL = """
     SELECT
         vq.question_number,
         q.question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         vao.option_label,
         ao.option_text,
-        ao.is_correct
+        ao.is_correct,
+        (
+            SELECT ARRAY_AGG(DISTINCT hidden.blank_key ORDER BY hidden.blank_key)
+            FROM answer_option hidden
+            WHERE hidden.question_id = q.question_id
+              AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+              AND hidden.blank_key IS NOT NULL
+        ) AS blank_keys
     FROM variant_question vq
     JOIN exam_question eq   ON eq.exam_question_id = vq.exam_question_id
     JOIN question q          ON q.question_id       = eq.question_id
-    JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
-    JOIN answer_option ao    ON ao.answer_option_id  = vao.answer_option_id
+    LEFT JOIN variant_answer_option vao
+        ON vao.variant_question_id = vq.variant_question_id
+    LEFT JOIN answer_option ao
+        ON ao.answer_option_id = vao.answer_option_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE vq.variant_id = $1
-      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY vq.question_number, vao.option_label
 """
 
@@ -201,15 +218,24 @@ _ORIGINAL_EXAM_QUESTIONS_SQL = """
     SELECT
         eq.question_number,
         q.question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         ao.default_label AS option_label,
         ao.option_text,
-        ao.is_correct
+        ao.is_correct,
+        (
+            SELECT ARRAY_AGG(DISTINCT hidden.blank_key ORDER BY hidden.blank_key)
+            FROM answer_option hidden
+            WHERE hidden.question_id = q.question_id
+              AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+              AND hidden.blank_key IS NOT NULL
+        ) AS blank_keys
     FROM exam_question eq
     JOIN question q       ON q.question_id = eq.question_id
-    JOIN answer_option ao ON ao.question_id = q.question_id
+    LEFT JOIN answer_option ao
+        ON ao.question_id = q.question_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE eq.exam_id = $1
       AND eq.is_excluded = FALSE
-      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY eq.question_number, ao.default_label
 """
 
@@ -252,7 +278,13 @@ def _group_question_rows(rows) -> list[dict[str, Any]]:
     """Collapses one-row-per-option query results into one entry per
     question_number, shared by both the variant and original-exam loaders
     since both queries return the same (question_number, question_text,
-    option_label, option_text, is_correct) row shape."""
+    question_type, option_label, option_text, is_correct, blank_keys) row
+    shape.
+
+    Manually graded questions arrive as a single row with a NULL option_label
+    (the outer join found no displayed option), which becomes an entry with no
+    options -- the printed exam draws a blank answer area for those instead of
+    lettered choices."""
     questions: list[dict[str, Any]] = []
     current_q: dict[str, Any] | None = None
     for row in rows:
@@ -260,10 +292,14 @@ def _group_question_rows(rows) -> list[dict[str, Any]]:
             current_q = {
                 "question_number": row["question_number"],
                 "question_text": row["question_text"],
+                "question_type": row["question_type"],
+                "blank_keys": list(row["blank_keys"] or []),
                 "options": [],
                 "correct_labels": [],
             }
             questions.append(current_q)
+        if row["option_label"] is None:
+            continue
         current_q["options"].append(
             {"label": row["option_label"], "text": row["option_text"]}
         )
@@ -296,6 +332,45 @@ async def _load_original_exam_data(
         )
 
     return meta, _group_question_rows(rows)
+
+
+# Manually graded questions carry no lettered choices, so the printed exam has
+# to give the student somewhere to write instead. Fill in the blank gets one
+# ruled line per blank, so the (a)/(b) markers already in the prompt each map to
+# a visible slot; short answer gets a few lines of open space.
+_WRITE_IN_RULE = "_" * 60
+_SHORT_ANSWER_LINE_COUNT = 3
+
+#: Answer-key placeholder for questions whose marks are entered by hand.
+MANUAL_GRADING_ANSWER_KEY_TEXT = "Graded manually"
+
+
+def _is_manually_graded(question: dict[str, Any]) -> bool:
+    """True when the exported question needs a write-in area, not choices.
+
+    Keyed off the absence of displayed options rather than question_type alone,
+    so a question that has lost its options for any other reason still exports
+    with somewhere to write instead of nothing at all.
+    """
+    return not question["options"]
+
+
+def _write_in_area(question: dict[str, Any]) -> tuple[str, list[str]] | None:
+    """(heading, ruled lines) for a write-in question, None for lettered ones."""
+    if not _is_manually_graded(question):
+        return None
+
+    blank_keys = question.get("blank_keys") or []
+    if question.get("question_type") == "cloze" and blank_keys:
+        return "Answers:", [f"({key})  {_WRITE_IN_RULE}" for key in blank_keys]
+
+    return "Answer:", [_WRITE_IN_RULE] * _SHORT_ANSWER_LINE_COUNT
+
+
+def _answer_key_text(question: dict[str, Any]) -> str:
+    if _is_manually_graded(question):
+        return MANUAL_GRADING_ANSWER_KEY_TEXT
+    return ", ".join(question["correct_labels"]) or "—"
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +459,15 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         leftIndent=16,
         spaceAfter=2,
     )
+    # Write-in area heading ("Answer:" / "Answers:"), indented to line up with
+    # the ruled lines below it rather than with the question text.
+    write_in_heading_style = ParagraphStyle(
+        "WriteInHeading",
+        parent=option_style,
+        fontName="Helvetica-Bold",
+        spaceBefore=2,
+        spaceAfter=4,
+    )
     answer_key_header_style = ParagraphStyle(
         "AKHeader",
         parent=base["Heading2"],
@@ -444,13 +528,22 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
                 Paragraph(f"{opt['label']}.  {opt['text']}", option_style)
             )
 
+        write_in = _write_in_area(q)
+        if write_in is not None:
+            heading, rules = write_in
+            story.append(Paragraph(heading, write_in_heading_style))
+            for rule in rules:
+                story.append(Paragraph(rule, option_style))
+
     # --- Answer Key ---
     story.append(Paragraph("Answer Key", answer_key_header_style))
     ak_data = [["Q#", "Answer"]] + [
-        [str(q["question_number"]), ", ".join(q["correct_labels"]) or "—"]
+        [str(q["question_number"]), _answer_key_text(q)]
         for q in questions
     ]
-    ak_table = Table(ak_data, colWidths=[0.6 * inch, 0.8 * inch])
+    # Manually graded rows carry a phrase rather than a letter, so the answer
+    # column has to be wide enough not to clip it.
+    ak_table = Table(ak_data, colWidths=[0.6 * inch, 1.6 * inch])
     ak_table.setStyle(
         TableStyle(
             [
@@ -476,6 +569,25 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
 # ---------------------------------------------------------------------------
 # DOCX generation
 # ---------------------------------------------------------------------------
+
+def _add_docx_write_in_area(doc, question: dict[str, Any]) -> None:
+    """Draw the heading and ruled lines a write-in question needs, if any."""
+    write_in = _write_in_area(question)
+    if write_in is None:
+        return
+
+    heading, rules = write_in
+    heading_para = doc.add_paragraph()
+    heading_para.paragraph_format.left_indent = Pt(24)
+    heading_run = heading_para.add_run(heading)
+    heading_run.bold = True
+    heading_run.font.size = Pt(10)
+
+    for rule in rules:
+        rule_para = doc.add_paragraph()
+        rule_para.paragraph_format.left_indent = Pt(24)
+        rule_para.add_run(rule).font.size = Pt(10)
+
 
 def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     doc = Document()
@@ -551,6 +663,8 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
             opt_run = opt_para.add_run(f"{opt['label']}.  {opt['text']}")
             opt_run.font.size = Pt(10)
 
+        _add_docx_write_in_area(doc, q)
+
     # --- Answer Key ---
     doc.add_page_break()
     doc.add_heading("Answer Key", level=2)
@@ -568,7 +682,7 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     for q in questions:
         row = table.add_row().cells
         row[0].text = str(q["question_number"])
-        row[1].text = ", ".join(q["correct_labels"]) or "—"
+        row[1].text = _answer_key_text(q)
         for cell in row:
             cell.paragraphs[0].runs[0].font.size = Pt(10)
 

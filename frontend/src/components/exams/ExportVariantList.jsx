@@ -343,27 +343,58 @@ export default function ExportVariantList ({
                       </div>
                     )}
 
-                    <div className={keyStyles.paperAnswerKeySummary}>
-                      <span className={keyStyles.answerKeyLabel}>Correct label:</span>
-                      {question.correct_labels?.length > 0 ? (
-                        <span className={keyStyles.correctLabels}>{question.correct_labels.join(', ')}</span>
-                      ) : (
-                        <span className={keyStyles.missingAnswer}>Missing</span>
-                      )}
-                    </div>
+                    {/* Short answer and fill in the blank map no lettered
+                        option, so their key is the accepted answers the
+                        grader compares against rather than a correct label. */}
+                    {question.graded_manually ? (
+                      <>
+                        <div className={keyStyles.paperAnswerKeySummary}>
+                          <span className={keyStyles.answerKeyLabel}>Graded manually</span>
+                        </div>
 
-                    {question.correct_options?.length > 0 && (
-                      <div className={previewStyles.paperOptionStack}>
-                        {question.correct_options.map(option => (
-                          <div key={option.option_label} className={`${keyStyles.paperAnswerMappingRow} ${keyStyles.correctOption}`}>
-                            <span className={keyStyles.answerMapping}>
-                              <span className={keyStyles.answerMappingLabel}>Selected label {option.option_label}</span>
-                              <span className={keyStyles.answerMappingText}>Mapped option text: {option.option_text}</span>
-                            </span>
-                            <span className={keyStyles.correctMark}>✓</span>
+                        {question.accepted_answers?.length > 0 ? (
+                          <div className={previewStyles.paperOptionStack}>
+                            <span className={keyStyles.answerKeyLabel}>Accepted answers</span>
+                            {question.accepted_answers.map(group => (
+                              <div key={group.blank_key ?? 'answer'} className={previewStyles.paperOptionRow}>
+                                {group.blank_key && (
+                                  <span className={previewStyles.paperOptionLabel}>Blank ({group.blank_key})</span>
+                                )}
+                                <span>{group.answers.join(', ')}</span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
+                        ) : (
+                          <div className={keyStyles.paperAnswerKeySummary}>
+                            <span className={keyStyles.missingAnswer}>Missing</span>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className={keyStyles.paperAnswerKeySummary}>
+                          <span className={keyStyles.answerKeyLabel}>Correct label:</span>
+                          {question.correct_labels?.length > 0 ? (
+                            <span className={keyStyles.correctLabels}>{question.correct_labels.join(', ')}</span>
+                          ) : (
+                            <span className={keyStyles.missingAnswer}>Missing</span>
+                          )}
+                        </div>
+
+                        {question.correct_options?.length > 0 && (
+                          <div className={previewStyles.paperOptionStack}>
+                            {question.correct_options.map(option => (
+                              <div key={option.option_label} className={`${keyStyles.paperAnswerMappingRow} ${keyStyles.correctOption}`}>
+                                <span className={keyStyles.answerMapping}>
+                                  <span className={keyStyles.answerMappingLabel}>Selected label {option.option_label}</span>
+                                  <span className={keyStyles.answerMappingText}>Mapped option text: {option.option_text}</span>
+                                </span>
+                                <span className={keyStyles.correctMark}>✓</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </li>
                 ))}

@@ -26,7 +26,12 @@ from jose import jwt
 from pypdf import PdfReader
 
 from app.database import get_db
-from app.routers.exports import _build_docx, _build_pdf, router as exports_router
+from app.routers.exports import (
+    _build_docx,
+    _build_pdf,
+    _group_question_rows,
+    router as exports_router,
+)
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
@@ -65,6 +70,8 @@ QUESTION_ROWS = [
     {
         "question_number": 1,
         "question_text": "What is 1 + 1?",
+        "question_type": "mc",
+        "blank_keys": None,
         "option_label": "A",
         "option_text": "1",
         "is_correct": False,
@@ -72,6 +79,8 @@ QUESTION_ROWS = [
     {
         "question_number": 1,
         "question_text": "What is 1 + 1?",
+        "question_type": "mc",
+        "blank_keys": None,
         "option_label": "B",
         "option_text": "2",
         "is_correct": True,
@@ -79,6 +88,8 @@ QUESTION_ROWS = [
     {
         "question_number": 2,
         "question_text": "Capital of France?",
+        "question_type": "mc",
+        "blank_keys": None,
         "option_label": "A",
         "option_text": "London",
         "is_correct": False,
@@ -86,9 +97,35 @@ QUESTION_ROWS = [
     {
         "question_number": 2,
         "question_text": "Capital of France?",
+        "question_type": "mc",
+        "blank_keys": None,
         "option_label": "B",
         "option_text": "Paris",
         "is_correct": True,
+    },
+]
+
+# Manually graded questions reach the builders as a single row whose option
+# columns are NULL: the outer join in the export queries found no displayed
+# option, because their only answer_option rows are hidden accepted answers.
+MANUAL_QUESTION_ROWS = [
+    {
+        "question_number": 1,
+        "question_text": "Name the process plants use to make sugar.",
+        "question_type": "short_answer",
+        "blank_keys": None,
+        "option_label": None,
+        "option_text": None,
+        "is_correct": None,
+    },
+    {
+        "question_number": 2,
+        "question_text": "Water freezes at (a) and boils at (b).",
+        "question_type": "cloze",
+        "blank_keys": ["a", "b"],
+        "option_label": None,
+        "option_text": None,
+        "is_correct": None,
     },
 ]
 
@@ -813,3 +850,72 @@ class TestRichTextRenderingDOCX:
 
         assert "This exam paper must not be removed from the examination room." in text
         assert "Academic Integrity Policy" in text
+
+
+class TestManuallyGradedQuestionExports:
+    """Short answer / fill in the blank questions on an exported paper.
+
+    Their only answer_option rows are hidden accepted answers, so the export
+    queries outer-join to nothing and they arrive with no options at all. They
+    must still reach the paper with somewhere to write, because an exam that
+    silently drops them leaves nothing for the student to answer and nothing
+    for the instructor to grade.
+    """
+
+    def test_grouping_keeps_a_question_that_has_no_displayed_options(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS)
+
+        assert [q["question_number"] for q in questions] == [1, 2]
+        assert all(q["options"] == [] for q in questions)
+        assert all(q["correct_labels"] == [] for q in questions)
+
+    def test_grouping_carries_type_and_blank_keys(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS)
+
+        assert questions[0]["question_type"] == "short_answer"
+        assert questions[0]["blank_keys"] == []
+        assert questions[1]["question_type"] == "cloze"
+        assert questions[1]["blank_keys"] == ["a", "b"]
+
+    def test_pdf_gives_short_answer_a_write_in_area(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS[:1])
+        text = _pdf_text(_build_pdf(_make_meta(), questions))
+
+        assert "Name the process plants use to make sugar." in text
+        assert "Answer:" in text
+
+    def test_pdf_gives_each_blank_its_own_line(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS[1:])
+        text = _pdf_text(_build_pdf(_make_meta(), questions))
+
+        assert "Answers:" in text
+        assert "(a)" in text
+        assert "(b)" in text
+
+    def test_pdf_answer_key_says_the_question_is_graded_by_hand(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS)
+        text = _pdf_text(_build_pdf(_make_meta(), questions))
+
+        assert text.count("Graded manually") == 2
+
+    def test_docx_gives_short_answer_a_write_in_area(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS[:1])
+        text = "\n".join(p.text for p in _docx_paragraphs(_build_docx(_make_meta(), questions)))
+
+        assert "Answer:" in text
+
+    def test_docx_gives_each_blank_its_own_line(self):
+        questions = _group_question_rows(MANUAL_QUESTION_ROWS[1:])
+        text = "\n".join(p.text for p in _docx_paragraphs(_build_docx(_make_meta(), questions)))
+
+        assert "Answers:" in text
+        assert any(line.startswith("(a)") for line in text.split("\n"))
+        assert any(line.startswith("(b)") for line in text.split("\n"))
+
+    def test_lettered_questions_get_no_write_in_area(self):
+        questions = _group_question_rows(QUESTION_ROWS)
+        text = _pdf_text(_build_pdf(_make_meta(), questions))
+
+        assert "Answer:" not in text
+        assert "Answers:" not in text
+        assert "Graded manually" not in text

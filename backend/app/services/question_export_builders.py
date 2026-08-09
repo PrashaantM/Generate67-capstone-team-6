@@ -400,6 +400,14 @@ def _pdf_text(value) -> str:
     return _xml_escape(str(value))
 
 
+# Display labels for the manually graded kinds, matching the type names the
+# question form already shows so a printed question reads the same way it did
+# on screen. Like classify_question's MC/MA/TF values, these double as the
+# control tokens the answer-key formatting below branches on.
+SHORT_ANSWER_KIND = "Short answer"
+FILL_IN_THE_BLANK_KIND = "Fill in the blank"
+
+
 def _question_kind(question: dict) -> str:
     """MC/MA/TF via classify_question, or the FR3.5 fill-in kind.
 
@@ -410,9 +418,9 @@ def _question_kind(question: dict) -> str:
     """
     stored = _stored_question_type(question)
     if stored == "short_answer":
-        return "Short Answer"
+        return SHORT_ANSWER_KIND
     if stored == "cloze":
-        return "Cloze"
+        return FILL_IN_THE_BLANK_KIND
     return classify_question(question)
 
 
@@ -433,9 +441,9 @@ def _grouped_accepted_answers(question: dict) -> dict:
 
 def _answer_key_text(question: dict, kind: str, options: list[dict]) -> str:
     """The Answer Key column value for one question, per its kind."""
-    if kind in ("Short Answer", "Cloze"):
+    if kind in (SHORT_ANSWER_KIND, FILL_IN_THE_BLANK_KIND):
         grouped = _grouped_accepted_answers(question)
-        if kind == "Cloze" and any(key is not None for key in grouped):
+        if kind == FILL_IN_THE_BLANK_KIND and any(key is not None for key in grouped):
             return "; ".join(
                 f"{key}: {', '.join(values)}" for key, values in grouped.items()
             )

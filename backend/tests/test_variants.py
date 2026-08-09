@@ -859,6 +859,8 @@ class TestVariantAnswerKey:
                 "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "accepted_answers": None,
                 "answer_option_id": 701,
                 "option_label": "A",
                 "option_text": "1",
@@ -869,6 +871,8 @@ class TestVariantAnswerKey:
                 "exam_question_id": 55,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "accepted_answers": None,
                 "answer_option_id": 702,
                 "option_label": "B",
                 "option_text": "2",
@@ -914,6 +918,8 @@ class TestVariantAnswerKey:
                     "exam_question_id": 55,
                     "question_number": 1,
                     "question_text": "What is 1 + 1?",
+                    "question_type": "mc",
+                    "accepted_answers": None,
                     "answer_option_id": 702,
                     "option_label": "B",
                     "option_text": "2",
@@ -942,6 +948,8 @@ class TestVariantAnswerKey:
                 "variant_question_id": 100,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "accepted_answers": None,
                 "option_label": "A",
                 "option_text": "1",
                 "is_correct": False,
@@ -950,6 +958,8 @@ class TestVariantAnswerKey:
                 "variant_question_id": 100,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "accepted_answers": None,
                 "option_label": "B",
                 "option_text": "2",
                 "is_correct": False,
@@ -979,6 +989,8 @@ class TestVariantAnswerKey:
                 "variant_question_id": 100,
                 "question_number": 1,
                 "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "accepted_answers": None,
                 "option_label": None,
                 "option_text": None,
                 "is_correct": None,
@@ -1095,8 +1107,10 @@ class TestOriginalExamAnswerKey:
         mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
         mock_db.fetch.return_value = [
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "question_type": "mc", "accepted_answers": None,
              "answer_option_id": 701, "option_label": "A", "option_text": "1", "is_correct": False},
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "question_type": "mc", "accepted_answers": None,
              "answer_option_id": 702, "option_label": "B", "option_text": "2", "is_correct": True},
         ]
 
@@ -1134,8 +1148,10 @@ class TestOriginalExamAnswerKey:
         mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
         mock_db.fetch.return_value = [
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "question_type": "mc", "accepted_answers": None,
              "answer_option_id": 701, "option_label": "A", "option_text": "1", "is_correct": False},
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is 1 + 1?",
+             "question_type": "mc", "accepted_answers": None,
              "answer_option_id": 702, "option_label": "B", "option_text": "2", "is_correct": False},
         ]
 
@@ -1172,3 +1188,99 @@ class TestOriginalExamAnswerKey:
             )
 
         assert response.status_code == 404
+
+
+class TestManuallyGradedAnswerKey:
+    """Answer key for short answer / fill in the blank questions.
+
+    They map no lettered option and no correct answer, so the two "nothing is
+    mapped" checks would flag every one of them as needing review. The key for
+    these is the set of accepted answers instead.
+    """
+
+    def _short_answer_row(self, accepted_answers):
+        return {
+            "exam_question_id": 55,
+            "question_number": 1,
+            "question_text": "Name the process plants use to make sugar.",
+            "question_type": "short_answer",
+            "accepted_answers": accepted_answers,
+            "answer_option_id": None,
+            "option_label": None,
+            "option_text": None,
+            "is_correct": None,
+        }
+
+    def test_reports_no_issues_and_exposes_accepted_answers(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            self._short_answer_row(
+                '[{"blank_key": null, "option_text": "photosynthesis"},'
+                ' {"blank_key": null, "option_text": "Photosynthesis"}]'
+            )
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_valid"] is True
+        assert body["issue_count"] == 0
+        question = body["questions"][0]
+        assert question["graded_manually"] is True
+        assert question["correct_labels"] == []
+        assert question["accepted_answers"] == [
+            {"blank_key": None, "answers": ["photosynthesis", "Photosynthesis"]}
+        ]
+
+    def test_flags_a_manual_question_with_no_accepted_answer(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [self._short_answer_row(None)]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["is_valid"] is False
+        assert body["issue_count"] == 1
+        assert "No accepted answer" in body["issues"][0]["issue"]
+
+    def test_groups_fill_in_the_blank_answers_by_blank(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            {
+                "exam_question_id": 56,
+                "question_number": 1,
+                "question_text": "Water freezes at (a) and boils at (b).",
+                "question_type": "cloze",
+                "accepted_answers": (
+                    '[{"blank_key": "a", "option_text": "0C"},'
+                    ' {"blank_key": "a", "option_text": "zero"},'
+                    ' {"blank_key": "b", "option_text": "100C"}]'
+                ),
+                "answer_option_id": None,
+                "option_label": None,
+                "option_text": None,
+                "is_correct": None,
+            }
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/original/answer-key", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200
+        assert response.json()["questions"][0]["accepted_answers"] == [
+            {"blank_key": "a", "answers": ["0C", "zero"]},
+            {"blank_key": "b", "answers": ["100C"]},
+        ]

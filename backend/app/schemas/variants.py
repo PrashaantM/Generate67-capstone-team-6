@@ -56,10 +56,24 @@ class AnswerKeyIssue(BaseModel):
     issue: str
 
 
+# Accepted answers for a manually graded question. blank_key identifies which
+# fill-in-the-blank slot the answers belong to, and is None for short answer
+# questions, which have a single unnamed answer slot.
+class AcceptedAnswerGroup(BaseModel):
+    blank_key: str | None = None
+    answers: list[str] = Field(default_factory=list)
+
+
 class AnswerKeyQuestion(BaseModel):
     exam_question_id: int | None = None
     question_number: int
     question_text: str
+    question_type: str = "mc"
+    #: True for short answer / fill in the blank, whose marks are entered by
+    #: hand. Those questions map no lettered options, so correct_labels and
+    #: correct_options stay empty and accepted_answers carries the key instead.
+    graded_manually: bool = False
+    accepted_answers: list[AcceptedAnswerGroup] = Field(default_factory=list)
     answer_options: list[VariantAnswerOptionDetail] = Field(default_factory=list)
     correct_labels: list[str]
     correct_options: list[VariantAnswerOptionDetail]

@@ -33,6 +33,14 @@ class VariantRegenerationBlockedError(ValueError):
     pass
 
 
+# LEFT JOIN, with the is_displayed filter in the ON clause rather than WHERE:
+# manually graded questions (short answer / fill in the blank) only ever have
+# is_displayed = FALSE accepted-answer rows, so an inner join dropped them from
+# the exam entirely and no variant_question row was ever written for them.
+# Without that row there is nowhere to hang a student_question_response, so
+# results import could not record an answer for them at all. Keeping the filter
+# in WHERE would reintroduce the same drop, because a NULL is_displayed from the
+# outer join never satisfies it.
 _EXAM_QUESTIONS_SQL = """
     SELECT
         eq.exam_question_id,
@@ -42,10 +50,11 @@ _EXAM_QUESTIONS_SQL = """
         ao.is_correct
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
-    JOIN answer_option ao ON ao.question_id = q.question_id
+    LEFT JOIN answer_option ao
+        ON ao.question_id = q.question_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE eq.exam_id = $1
       AND eq.is_excluded = FALSE
-      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY eq.question_number, ao.default_label
 """
 
@@ -60,6 +69,11 @@ def _group_exam_questions(rows) -> list[ExamQuestionData]:
                 "answer_options": [],
             },
         )
+        # A question with no displayed options still produces one row (from the
+        # outer join) so it keeps its place in the exam; it just contributes no
+        # answer options to shuffle.
+        if row["answer_option_id"] is None:
+            continue
         entry["answer_options"].append(
             AnswerOptionData(
                 answer_option_id=row["answer_option_id"],
