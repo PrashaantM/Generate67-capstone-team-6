@@ -550,6 +550,12 @@
 
 .createExamPopover select {
   width: 100%;
+  color: var(--text);
+}
+
+.createExamPopover select option {
+  color: var(--text);
+  background: var(--surface);
 }
 
 .createExamPopover .formActions {

@@ -18,6 +18,10 @@ import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
 import autoStyles from './ExamAutoGenerationPanel.module.css'
 
+function normalizedQuestionText (text) {
+  return (text || '').trim()
+}
+
 function dedupeByQuestionId (questions) {
   const seen = new Set()
   return questions.filter((question) => {
@@ -94,6 +98,11 @@ export default function ExamQuestionSelectionPanel ({
   // linked — clarifying that those questions are already in the pool
   // rather than silently no-oping (or looking like a failed add).
   const [sameBankPoolWarning, setSameBankPoolWarning] = useState('')
+  // Yellow notice when a question just added to the pool has the exact
+  // same question text as one already attached to the exam -- surfaced
+  // rather than blocked, since a legitimate reused question can share
+  // wording with another bank's question.
+  const [duplicateQuestionWarning, setDuplicateQuestionWarning] = useState('')
   const previousSelectedBankIdRef = useRef(null)
 
   // Shared Exam Templates card (Manual + Auto). Auto panel owns the live
@@ -153,6 +162,7 @@ export default function ExamQuestionSelectionPanel ({
     setFilterBankIds(new Set())
     setPoolAvailableQuestions([])
     setSameBankPoolWarning('')
+    setDuplicateQuestionWarning('')
     previousSelectedBankIdRef.current = null
     setTemplates([])
     setSelectedTemplateId('')
@@ -801,9 +811,26 @@ export default function ExamQuestionSelectionPanel ({
     })
   }
 
+  // Flags (does not block) adding a question whose text exactly matches one
+  // already attached to the exam -- a legitimate reused question can share
+  // wording with another bank's question, so this only surfaces awareness.
+  function warnOnDuplicateQuestionText (questionsBeingAdded) {
+    const existingTexts = new Set(attachedQuestions.map(item => normalizedQuestionText(item.question_text)))
+    const duplicateCount = questionsBeingAdded.filter(question => {
+      const text = normalizedQuestionText(question.question_text)
+      return text && existingTexts.has(text)
+    }).length
+    setDuplicateQuestionWarning(duplicateCount === 0
+      ? ''
+      : duplicateCount === 1
+        ? 'The question just added has the exact same question text as a question already in the exam.'
+        : `${duplicateCount} of the questions just added share the exact same question text as a question already in the exam.`)
+  }
+
   async function handleAddSelectedQuestions () {
     if (saving || selectedAvailableIds.size === 0) return
     const questionsToAdd = bankAvailableQuestions.filter(question => selectedAvailableIds.has(question.question_id))
+    warnOnDuplicateQuestionText(questionsToAdd)
     const succeeded = await onAddSelectedQuestions(questionsToAdd)
     // Only clear the selection once the add is confirmed to have gone
     // through — otherwise a failed batch (network error, etc.) would force
@@ -1070,6 +1097,13 @@ export default function ExamQuestionSelectionPanel ({
         <div className={styles.sameBankWarning} role="status">
           <span aria-hidden="true">⚠</span>
           <p>{sameBankPoolWarning}</p>
+        </div>
+      )}
+
+      {duplicateQuestionWarning && (
+        <div className={styles.sameBankWarning} role="status">
+          <span aria-hidden="true">⚠</span>
+          <p>{duplicateQuestionWarning}</p>
         </div>
       )}
 
@@ -1397,7 +1431,10 @@ export default function ExamQuestionSelectionPanel ({
                               type="button"
                               className={styles.addButton}
                               aria-label={`Add ${question.question_text}`}
-                              onClick={() => onAddQuestion(question)}
+                              onClick={() => {
+                                warnOnDuplicateQuestionText([question])
+                                onAddQuestion(question)
+                              }}
                               disabled={saving}
                               data-row-selection-ignore
                             >
