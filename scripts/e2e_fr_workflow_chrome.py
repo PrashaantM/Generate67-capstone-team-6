@@ -21,6 +21,7 @@ import json
 import mimetypes
 import os
 import random
+import re
 import subprocess
 import sys
 import time
@@ -263,16 +264,28 @@ def check(label: str, condition: bool, detail: str = "") -> None:
         raise Fail(label)
 
 
+def unique_course_code(prefix: str) -> str:
+    """Build a UI/API-valid course code: 3–4 ASCII letters + exactly 3 digits."""
+    letters = re.sub(r"[^A-Za-z]", "", prefix).upper()[:4]
+    if len(letters) < 3:
+        letters = (letters + "XXX")[:3]
+    digits = f"{int(uuid.uuid4().hex[:4], 16) % 1000:03d}"
+    return f"{letters}{digits}"
+
+
 def main() -> int:
     GENERATED.mkdir(parents=True, exist_ok=True)
     suffix = uuid.uuid4().hex[:6].upper()
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    admin_probe_code = unique_course_code("ADM")
+    workflow_course_code = unique_course_code("FRW")
 
     log("=== ExamForge live FR workflow (API + Chrome) ===")
     log(f"API={API}")
     log(f"UI={UI}")
     log(f"STEP_PAUSE={STEP_PAUSE}s  OPEN_CHROME={OPEN_CHROME}")
     log(f"Run id={suffix}")
+    log(f"Course codes: admin_probe={admin_probe_code} workflow={workflow_course_code}")
 
     # Health
     try:
