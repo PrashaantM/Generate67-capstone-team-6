@@ -337,14 +337,20 @@ export default function OfferingRoster({
   }
 
   function handleExportRoster() {
-    const header = ['Student Number', 'First Name', 'Last Name', 'Email', 'Enrolled']
-    const rows = students.map((student) => [
-      student.student_number,
-      student.first_name,
-      student.last_name,
-      student.email,
-      student.enrolled_at || '',
-    ])
+    const header = anonymizeIds
+      ? ['Anonymous ID', 'Enrolled']
+      : ['Student Number', 'First Name', 'Last Name', 'Email', 'Enrolled']
+    const rows = students.map((student) => (
+      anonymizeIds
+        ? [student.anonymous_id, student.enrolled_at || '']
+        : [
+            student.student_number,
+            student.first_name,
+            student.last_name,
+            student.email,
+            student.enrolled_at || '',
+          ]
+    ))
     const csvText = [header, ...rows]
       .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
       .join('\r\n')
@@ -352,7 +358,9 @@ export default function OfferingRoster({
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `roster-offering-${offeringId}.csv`
+    link.download = anonymizeIds
+      ? `roster-offering-${offeringId}-anonymized.csv`
+      : `roster-offering-${offeringId}.csv`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -654,7 +662,11 @@ export default function OfferingRoster({
                 <input
                   type="checkbox"
                   checked={anonymizeIds}
-                  onChange={(event) => setAnonymizeIds(event.target.checked)}
+                  onChange={(event) => {
+                    setSelectedStudentIds(new Set())
+                    setBulkRemoveError(null)
+                    setAnonymizeIds(event.target.checked)
+                  }}
                 />
                 Use anonymized IDs
               </label>
@@ -709,7 +721,7 @@ export default function OfferingRoster({
                     <table className={`${previewTableStyles.table} ${styles.rosterTable}`}>
                       <thead>
                         <tr>
-                          {canManageRoster && <th className={styles.checkboxHeaderCell}>
+                          {!anonymizeIds && canManageRoster && <th className={styles.checkboxHeaderCell}>
                             <input
                               type="checkbox"
                               aria-label="Select all students"
@@ -729,10 +741,10 @@ export default function OfferingRoster({
                               {selectedStudentIds.size > 0 ? `Delete (${selectedStudentIds.size})` : 'Delete'}
                             </span>
                           </th>}
-                          <th>Student #</th>
-                          <th>First Name</th>
-                          <th>Last Name</th>
-                          <th>Email</th>
+                          {!anonymizeIds && <th>Student #</th>}
+                          {!anonymizeIds && <th>First Name</th>}
+                          {!anonymizeIds && <th>Last Name</th>}
+                          {!anonymizeIds && <th>Email</th>}
                           <th>Anonymous ID</th>
                           <th>Enrolled</th>
                         </tr>
@@ -740,44 +752,48 @@ export default function OfferingRoster({
                       <tbody>
                         {displayStudents.map((student) => (
                           <tr key={student.offering_roster_id}>
-                            {canManageRoster && <td className={styles.checkboxCell}>
+                            {!anonymizeIds && canManageRoster && <td className={styles.checkboxCell}>
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${student.first_name} ${student.last_name}`}
                                 checked={selectedStudentIds.has(student.student_id)}
                                 onChange={() => toggleSelectStudent(student.student_id)}
-                                disabled={bulkRemoving || anonymizeIds}
+                                disabled={bulkRemoving}
                               />
                             </td>}
-                            <EditableText
-                              as="td"
-                              value={student.student_number}
-                              disabled={!canManageRoster || isArchived || anonymizeIds}
-                              ariaLabel={`Student number for ${student.first_name} ${student.last_name}`}
-                              onSave={(value) => handleFieldSave(student, 'student_number', value)}
-                            />
-                            <EditableText
-                              as="td"
-                              value={student.first_name}
-                              disabled={!canManageRoster || isArchived || anonymizeIds}
-                              ariaLabel={`First name for ${student.first_name} ${student.last_name}`}
-                              onSave={(value) => handleFieldSave(student, 'first_name', value)}
-                            />
-                            <EditableText
-                              as="td"
-                              value={student.last_name}
-                              disabled={!canManageRoster || isArchived || anonymizeIds}
-                              ariaLabel={`Last name for ${student.first_name} ${student.last_name}`}
-                              onSave={(value) => handleFieldSave(student, 'last_name', value)}
-                            />
-                            <EditableText
-                              as="td"
-                              type="email"
-                              value={student.email}
-                              disabled={!canManageRoster || isArchived || anonymizeIds}
-                              ariaLabel={`Email for ${student.first_name} ${student.last_name}`}
-                              onSave={(value) => handleFieldSave(student, 'email', value)}
-                            />
+                            {!anonymizeIds && (
+                              <>
+                                <EditableText
+                                  as="td"
+                                  value={student.student_number}
+                                  disabled={!canManageRoster || isArchived}
+                                  ariaLabel={`Student number for ${student.first_name} ${student.last_name}`}
+                                  onSave={(value) => handleFieldSave(student, 'student_number', value)}
+                                />
+                                <EditableText
+                                  as="td"
+                                  value={student.first_name}
+                                  disabled={!canManageRoster || isArchived}
+                                  ariaLabel={`First name for ${student.first_name} ${student.last_name}`}
+                                  onSave={(value) => handleFieldSave(student, 'first_name', value)}
+                                />
+                                <EditableText
+                                  as="td"
+                                  value={student.last_name}
+                                  disabled={!canManageRoster || isArchived}
+                                  ariaLabel={`Last name for ${student.first_name} ${student.last_name}`}
+                                  onSave={(value) => handleFieldSave(student, 'last_name', value)}
+                                />
+                                <EditableText
+                                  as="td"
+                                  type="email"
+                                  value={student.email}
+                                  disabled={!canManageRoster || isArchived}
+                                  ariaLabel={`Email for ${student.first_name} ${student.last_name}`}
+                                  onSave={(value) => handleFieldSave(student, 'email', value)}
+                                />
+                              </>
+                            )}
                             <td>{student.anonymous_id || '—'}</td>
                             <td className={styles.enrolledCell}>{formatEnrolledDate(student.enrolled_at)}</td>
                           </tr>
