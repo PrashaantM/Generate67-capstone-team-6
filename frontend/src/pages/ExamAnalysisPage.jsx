@@ -63,36 +63,6 @@ function waitForRender() {
   });
 }
 
-// The on-screen quadrant layout height-caps its scrollable regions
-// (see .quadrantScrollable in ExamAnalysisPage.module.css) so long
-// item/variant/similarity tables scroll instead of growing the page.
-// html2canvas captures the live layout, so those tables would get clipped
-// at the visible scroll position unless the cap is lifted just for the
-// capture. Returns a restore function that puts the inline styles back.
-function expandScrollableRegionsForCapture(sectionElement) {
-  const targets = [
-    sectionElement,
-    ...sectionElement.querySelectorAll(`.${styles.quadrantScrollable}`),
-  ];
-
-  const restoreFns = targets.map((element) => {
-    const previous = {
-      height: element.style.height,
-      maxHeight: element.style.maxHeight,
-      overflow: element.style.overflow,
-    };
-    element.style.height = "auto";
-    element.style.maxHeight = "none";
-    element.style.overflow = "visible";
-    return () => {
-      element.style.height = previous.height;
-      element.style.maxHeight = previous.maxHeight;
-      element.style.overflow = previous.overflow;
-    };
-  });
-
-  return () => restoreFns.forEach((restore) => restore());
-}
 
 function getSafeFilename(value) {
   return String(value || "exam")
@@ -426,25 +396,139 @@ function getPdfColumnWidths(availableWidth, weights) {
   );
 }
 
-function drawNativePdfTable(
+const NATIVE_PDF_LINE_HEIGHT = 4;
+
+function prepareNativePdfTable(
   pdf,
   {
     headers,
     rows,
     columnWeights,
-    startY,
     rowHeight,
     fontSize = 8,
     headerHeight = 10,
   }
 ) {
-  const { margin, availableWidth } =
+  const { availableWidth } =
     getPdfPageLayout(pdf);
-  const widths = getPdfColumnWidths(
-    availableWidth,
-    columnWeights
-  );
+  const widths =
+    getPdfColumnWidths(
+      availableWidth,
+      columnWeights
+    );
+  const headerLines =
+    headers.map((header, index) =>
+      pdf.splitTextToSize(
+        normalizePdfText(header),
+        widths[index] - 4
+      )
+    );
+  const maxHeaderLines =
+    Math.max(
+      1,
+      ...headerLines.map((lines) => lines.length)
+    );
+  const measuredHeaderHeight =
+    Math.max(
+      headerHeight,
+      maxHeaderLines * NATIVE_PDF_LINE_HEIGHT + 4
+    );
+  const rowLayouts = rows.map((row) => {
+    const linesByCell = row.map((value, index) =>
+      String(value ?? "")
+        .split("\n")
+        .flatMap((line) =>
+          pdf.splitTextToSize(
+            normalizePdfText(line),
+            widths[index] - 4
+          )
+        )
+    );
+    const maxLines = Math.max(
+      1,
+      ...linesByCell.map((lines) => lines.length)
+    );
+    return {
+      sourceRow: row,
+      linesByCell,
+      height: Math.max(
+        rowHeight,
+        maxLines * NATIVE_PDF_LINE_HEIGHT + 5
+      ),
+    };
+  });
+  return {
+    headers,
+    widths,
+    headerLines,
+    headerHeight: measuredHeaderHeight,
+    fontSize,
+    rowLayouts,
+  };
+}
 
+function paginateNativePdfTable(
+  pdf,
+  {
+    tableData,
+    columnWeights,
+    firstPageStartY,
+    continuationStartY,
+    rowHeight,
+    fontSize = 8,
+    headerHeight = 10,
+  }
+) {
+  const prepared = prepareNativePdfTable(pdf, {
+    ...tableData,
+    columnWeights,
+    rowHeight,
+    fontSize,
+    headerHeight,
+  });
+  const { pageHeight, margin } = getPdfPageLayout(pdf);
+  const pageBottom = pageHeight - margin;
+  const maximumRowHeight =
+    pageBottom - continuationStartY - prepared.headerHeight;
+  const pages = [
+    {
+      startY: firstPageStartY,
+      rowLayouts: [],
+    },
+  ];
+  let currentPage = pages[0];
+  let cursorY = currentPage.startY + prepared.headerHeight;
+
+  prepared.rowLayouts.forEach((rowLayout) => {
+    if (rowLayout.height > maximumRowHeight) {
+      throw new Error(
+        "A PDF table row is too tall to fit within the printable page."
+      );
+    }
+    if (cursorY + rowLayout.height > pageBottom) {
+      currentPage = {
+        startY: continuationStartY,
+        rowLayouts: [],
+      };
+      pages.push(currentPage);
+      cursorY = currentPage.startY + prepared.headerHeight;
+    }
+    currentPage.rowLayouts.push(rowLayout);
+    cursorY += rowLayout.height;
+  });
+
+  return { prepared, pages, pageBottom };
+}
+
+function drawNativePdfTablePage(
+  pdf,
+  {
+    prepared,
+    rowLayouts,
+    startY,
+  }
+) {
+  const { margin, availableWidth } = getPdfPageLayout(pdf);
   let x = margin;
 
   pdf.setFillColor(248, 250, 252);
@@ -454,77 +538,43 @@ function drawNativePdfTable(
     margin,
     startY,
     availableWidth,
-    headerHeight,
+    prepared.headerHeight,
     1.5,
     1.5,
     "FD"
   );
 
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(fontSize);
+  pdf.setFontSize(prepared.fontSize);
   pdf.setTextColor(51, 65, 85);
-
-  headers.forEach((header, index) => {
-    pdf.text(
-      pdf.splitTextToSize(
-        header,
-        widths[index] - 4
-      ),
-      x + 2,
-      startY + 6
-    );
-    x += widths[index];
+  prepared.headerLines.forEach((lines, index) => {
+    pdf.text(lines, x + 2, startY + 5);
+    x += prepared.widths[index];
   });
 
-  let y = startY + headerHeight;
-
-  rows.forEach((row) => {
-    const linesByCell = row.map(
-      (value, index) =>
-        String(value ?? "")
-          .split("\n")
-          .flatMap((line) =>
-            pdf.splitTextToSize(
-              normalizePdfText(line),
-              widths[index] - 4
-            )
-          )
-    );
-
-    const maxLines = Math.max(
-      1,
-      ...linesByCell.map((lines) => lines.length)
-    );
-    const effectiveHeight = Math.max(
-      rowHeight,
-      maxLines * 4 + 5
-    );
-
+  let y = startY + prepared.headerHeight;
+  rowLayouts.forEach((rowLayout) => {
     pdf.setFillColor(255, 255, 255);
     pdf.setDrawColor(226, 232, 240);
     pdf.roundedRect(
       margin,
       y,
       availableWidth,
-      effectiveHeight,
+      rowLayout.height,
       1,
       1,
       "FD"
     );
-
     x = margin;
     pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(fontSize);
+    pdf.setFontSize(prepared.fontSize);
     pdf.setTextColor(51, 65, 85);
-
-    linesByCell.forEach((lines, index) => {
+    rowLayout.linesByCell.forEach((lines, index) => {
       pdf.text(lines, x + 2, y + 5);
-      x += widths[index];
+      x += prepared.widths[index];
     });
-
-    y += effectiveHeight;
+    y += rowLayout.height;
   });
-
   return y;
 }
 
@@ -639,7 +689,7 @@ function addScoreDistributionPage(
   });
 }
 
-function addChartAndNativeTablePage(
+function addChartAndNativeTablePages(
   pdf,
   canvas,
   {
@@ -657,35 +707,48 @@ function addChartAndNativeTablePage(
     pdf.addPage();
   }
 
-  const { margin, imageY } =
-    getPdfPageLayout(pdf);
+  const { margin, imageY } = getPdfPageLayout(pdf);
   const imageBottom = addCanvasWithinPage(
     pdf,
     canvas,
     { y: imageY, maxHeight: chartHeight }
   );
+  const labelHeight = tableLabel ? 4 : 0;
+  const firstPageStartY = imageBottom + 6 + labelHeight;
+  const continuationStartY = imageY + 2 + labelHeight;
 
-  let tableY = imageBottom + 6;
-  if (tableLabel) {
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(71, 85, 105);
-    pdf.text(tableLabel, margin, tableY);
-    tableY += 4;
-  }
-
-  drawNativePdfTable(pdf, {
-    ...tableData,
+  const { prepared, pages } = paginateNativePdfTable(pdf, {
+    tableData,
     columnWeights,
-    startY: tableY,
+    firstPageStartY,
+    continuationStartY,
     rowHeight,
   });
+  const totalPages = pages.length;
 
-  drawPdfPageChrome(pdf, {
-    title,
-    subtitle,
-    pageNumber: 1,
-    totalPages: 1,
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) {
+      pdf.addPage();
+    }
+    if (tableLabel && page.rowLayouts.length > 0) {
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(8.5);
+      pdf.setTextColor(71, 85, 105);
+      pdf.text(tableLabel, margin, page.startY - 4);
+    }
+    if (page.rowLayouts.length > 0) {
+      drawNativePdfTablePage(pdf, {
+        prepared,
+        rowLayouts: page.rowLayouts,
+        startY: page.startY,
+      });
+    }
+    drawPdfPageChrome(pdf, {
+      title,
+      subtitle,
+      pageNumber: pageIndex + 1,
+      totalPages,
+    });
   });
 }
 
@@ -699,12 +762,27 @@ function addSimilarityNativePages(
     addPageBefore,
   }
 ) {
-  const rowsPerPage = 6;
-  const tablePageCount = Math.max(
-    1,
-    Math.ceil(tableData.rows.length / rowsPerPage)
-  );
-  const totalPages = 1 + tablePageCount;
+  if (tableData.rows.length === 0) {
+    addCanvasPage(pdf, overviewCanvas, {
+      title,
+      subtitle,
+      pageNumber: 1,
+      totalPages: 1,
+      addPageBefore,
+    });
+    return;
+  }
+
+  const { imageY } = getPdfPageLayout(pdf);
+  const { prepared, pages } = paginateNativePdfTable(pdf, {
+    tableData,
+    columnWeights: [12, 15, 73],
+    firstPageStartY: imageY + 2,
+    continuationStartY: imageY + 2,
+    rowHeight: 21,
+    fontSize: 7.5,
+  });
+  const totalPages = 1 + pages.length;
 
   addCanvasPage(pdf, overviewCanvas, {
     title,
@@ -714,33 +792,20 @@ function addSimilarityNativePages(
     addPageBefore,
   });
 
-  for (
-    let startIndex = 0;
-    startIndex < tableData.rows.length;
-    startIndex += rowsPerPage
-  ) {
+  pages.forEach((page, pageIndex) => {
     pdf.addPage();
-
-    drawNativePdfTable(pdf, {
-      headers: tableData.headers,
-      rows: tableData.rows.slice(
-        startIndex,
-        startIndex + rowsPerPage
-      ),
-      columnWeights: [12, 15, 73],
-      startY: getPdfPageLayout(pdf).imageY + 2,
-      rowHeight: 21,
-      fontSize: 7.5,
+    drawNativePdfTablePage(pdf, {
+      prepared,
+      rowLayouts: page.rowLayouts,
+      startY: page.startY,
     });
-
     drawPdfPageChrome(pdf, {
       title,
       subtitle,
-      pageNumber:
-        2 + Math.floor(startIndex / rowsPerPage),
+      pageNumber: pageIndex + 2,
       totalPages,
     });
-  }
+  });
 }
 
 async function captureSvgOnly(
@@ -869,10 +934,7 @@ async function captureTableChunks(
     ];
   }
 
-  const rowsPerPage =
-    sectionId === "similarity"
-      ? 7
-      : 10;
+  const rowsPerPage = 10;
 
   const host =
     document.createElement("div");
@@ -1561,7 +1623,7 @@ export default function ExamAnalysisPage() {
             html2canvas
           );
 
-          addChartAndNativeTablePage(pdf, canvas, {
+          addChartAndNativeTablePages(pdf, canvas, {
             tableData: extractSimpleTableData(table),
             columnWeights: [14, 14, 18, 18, 18, 18],
             title: sectionTitle,
@@ -1608,7 +1670,7 @@ export default function ExamAnalysisPage() {
                 html2canvas
               );
 
-          addChartAndNativeTablePage(pdf, canvas, {
+          addChartAndNativeTablePages(pdf, canvas, {
             tableData: extractSimpleTableData(table),
             columnWeights: [44, 25, 13, 18],
             title: sectionTitle,
