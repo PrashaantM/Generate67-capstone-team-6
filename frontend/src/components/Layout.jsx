@@ -42,6 +42,7 @@ const ADMIN_MENU_LINKS = [
   { label: 'TA Accounts', to: '/admin/tas', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
   { label: 'Admin Accounts', to: '/admin/admins', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', godAdminOnly: true },
   { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h4' },
+  { label: 'Data retention', to: '/admin/retention', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
 ]
 
 const PAGE_TITLES = {
@@ -55,6 +56,8 @@ const PAGE_TITLES = {
   '/admin/tas': 'TA Accounts',
   '/admin/admins': 'Admin Accounts',
   '/admin/audit-logs': 'Audit Logs',
+  '/admin/retention': 'Data retention',
+  '/admin/privacy': 'Legal notice',
 }
 
 function getDefaultTitle(pathname) {

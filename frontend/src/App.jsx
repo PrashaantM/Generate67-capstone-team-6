@@ -10,6 +10,7 @@ import { decodeJwtPayload } from './utils/jwt'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
+import RetentionScrubPage from './pages/RetentionScrubPage'
 import Layout from './components/Layout'
 
 // Everything below is on the authenticated side of the app -- lazy-loaded
@@ -153,6 +154,7 @@ export function AppRoutes() {
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
             <Route path="/admin/privacy" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/admin/retention" element={<RetentionScrubPage />} />
             <Route path="/admin/permissions" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Route>
