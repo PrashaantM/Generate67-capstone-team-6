@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { fetchCourses } from '../api/courses'
 import {
@@ -1148,12 +1148,22 @@ export default function QuestionBanksOverview () {
   // real scale (dozens of courses, hundreds of banks) a flat, filterable
   // list scans faster than nested sections. The Course filter (and the
   // sidebar index) narrow it down instead of pre-splitting the page.
-  const flatEntries = courseGroups.flatMap(({ course, banks }) =>
-    banks.map((bank) => ({ bank, course }))
+  const flatEntries = useMemo(
+    () =>
+      courseGroups.flatMap(({ course, banks }) =>
+        banks.map((bank) => ({ bank, course }))
+      ),
+    [courseGroups]
   )
 
-  const labelOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort()
-  const outcomeOptions = Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.learning_outcomes || []))).sort()
+  const labelOptions = useMemo(
+    () => Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.topics || []))).sort(),
+    [flatEntries]
+  )
+  const outcomeOptions = useMemo(
+    () => Array.from(new Set(flatEntries.flatMap(({ bank }) => bank.learning_outcomes || []))).sort(),
+    [flatEntries]
+  )
   // Every active course, not just ones with at least one bank (courseGroups
   // itself is filtered down to those) -- otherwise a course reached with
   // zero banks (e.g. the "Go to Question Banks" empty-state link, or the
@@ -1162,9 +1172,18 @@ export default function QuestionBanksOverview () {
   const courseOptions = importCourseOptions
 
   const totalBanks = flatEntries.length
-  const activeBankCount = flatEntries.filter(({ bank }) => bank.status === 'active').length
-  const archivedBankCount = flatEntries.filter(({ bank }) => bank.status === 'archived').length
-  const totalQuestions = flatEntries.reduce((sum, { bank }) => sum + (bank.question_count || 0), 0)
+  const activeBankCount = useMemo(
+    () => flatEntries.filter(({ bank }) => bank.status === 'active').length,
+    [flatEntries]
+  )
+  const archivedBankCount = useMemo(
+    () => flatEntries.filter(({ bank }) => bank.status === 'archived').length,
+    [flatEntries]
+  )
+  const totalQuestions = useMemo(
+    () => flatEntries.reduce((sum, { bank }) => sum + (bank.question_count || 0), 0),
+    [flatEntries]
+  )
 
   function toggleLabelFilter (label) {
     setLabelFilter(current =>
@@ -1174,33 +1193,35 @@ export default function QuestionBanksOverview () {
     )
   }
 
-  function matchesFilters ({ bank, course }) {
-    if (statusFilter !== 'all' && bank.status !== statusFilter) return false
-    if (courseFilter !== 'all' && String(course.course_id) !== courseFilter) return false
-    if (labelFilter.length > 0) {
-      const bankLabels = bank.topics || []
-      const matches = labelMatchMode === 'all'
-        ? labelFilter.every(label => bankLabels.includes(label))
-        : labelFilter.some(label => bankLabels.includes(label))
-      if (!matches) return false
-    }
-    if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
+  const filteredEntries = useMemo(() => {
+    function matchesFilters ({ bank, course }) {
+      if (statusFilter !== 'all' && bank.status !== statusFilter) return false
+      if (courseFilter !== 'all' && String(course.course_id) !== courseFilter) return false
+      if (labelFilter.length > 0) {
+        const bankLabels = bank.topics || []
+        const matches = labelMatchMode === 'all'
+          ? labelFilter.every(label => bankLabels.includes(label))
+          : labelFilter.some(label => bankLabels.includes(label))
+        if (!matches) return false
+      }
+      if (outcomeFilter !== 'all' && !(bank.learning_outcomes || []).includes(outcomeFilter)) return false
 
-    const query = search.trim().toLowerCase()
-    if (query) {
-      const haystack = [
-        bank.bank_name,
-        bank.description,
-        ...(bank.topics || []),
-        course.course_name,
-        course.course_code,
-      ].filter(Boolean).join(' ').toLowerCase()
-      if (!haystack.includes(query)) return false
+      const query = search.trim().toLowerCase()
+      if (query) {
+        const haystack = [
+          bank.bank_name,
+          bank.description,
+          ...(bank.topics || []),
+          course.course_name,
+          course.course_code,
+        ].filter(Boolean).join(' ').toLowerCase()
+        if (!haystack.includes(query)) return false
+      }
+      return true
     }
-    return true
-  }
 
-  const filteredEntries = flatEntries.filter(matchesFilters)
+    return flatEntries.filter(matchesFilters)
+  }, [flatEntries, statusFilter, courseFilter, labelFilter, labelMatchMode, outcomeFilter, search])
 
   // The same click/shift-click/drag multi-select used for the question
   // list, reused here so bank selection behaves identically instead of
@@ -1230,10 +1251,14 @@ export default function QuestionBanksOverview () {
     setSearch('')
   }
 
-  const managedSharedBanks = courseGroups.flatMap(({ course, banks }) =>
-    banks
-      .filter((bank) => bank.can_manage_shares && (bank.share_count ?? 0) > 0)
-      .map((bank) => ({ bank, course }))
+  const managedSharedBanks = useMemo(
+    () =>
+      courseGroups.flatMap(({ course, banks }) =>
+        banks
+          .filter((bank) => bank.can_manage_shares && (bank.share_count ?? 0) > 0)
+          .map((bank) => ({ bank, course }))
+      ),
+    [courseGroups]
   )
 
   if (loading) return <p style={{ padding: '2rem' }}>Loading question banks...</p>
