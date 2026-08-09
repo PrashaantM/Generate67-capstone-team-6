@@ -77,8 +77,19 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  function updateUser(patch) {
+    setUser((prev) => {
+      const next = { ...(prev || {}), ...patch }
+      const storage = storageTypeRef.current === 'local' ? localStorage : sessionStorage
+      if (storage) {
+        storage.setItem('user', JSON.stringify(next))
+      }
+      return next
+    })
+  }
+
   return (
-    <AuthContext.Provider value={{ token, role, user, login, logout }}>
+    <AuthContext.Provider value={{ token, role, user, login, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   )
