@@ -12,6 +12,18 @@ export function setUnauthorizedHandler(handler) {
   _onUnauthorized = handler
 }
 
+// The exam endpoints answer 409 for several unrelated conflicts (an archived
+// course, a locked exam), so the status alone cannot tell us the title is at
+// fault — only this detail can. It is pinned by backend/tests/test_exams.py,
+// which asserts the literal string, so rewording it there fails loudly rather
+// than silently sending the message back to the page-level banner.
+const DUPLICATE_EXAM_TITLE_DETAIL =
+  'An exam with this title already exists for this Course Offering'
+
+export function isDuplicateExamTitleError(error) {
+  return error?.response?.data?.detail === DUPLICATE_EXAM_TITLE_DETAIL
+}
+
 export function getBackendErrorMessage(error, fallback = 'Something went wrong.') {
   const detail = error?.response?.data?.detail
 

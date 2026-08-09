@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../api/client', () => ({
   createExam: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
+  // Mirrors the real predicate, which client.test.js covers directly.
+  isDuplicateExamTitleError: vi.fn((error) =>
+    error?.response?.data?.detail === 'An exam with this title already exists for this Course Offering'),
 }))
 
 import { createExam } from '../api/client'
@@ -43,6 +46,44 @@ describe('NewExamPage', () => {
     expect(createExam).not.toHaveBeenCalled()
   })
 
+  it('flags disallowed characters as soon as they are typed, before Save is clicked', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('Remove these characters:')
+    expect(description).toHaveTextContent('^')
+    expect(description).toHaveTextContent('*')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('Exam title is required.')).not.toBeInTheDocument()
+    expect(createExam).not.toHaveBeenCalled()
+  })
+
+  it('clears the disallowed-character message as soon as the offending characters are removed', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+    await screen.findByText('Remove these characters:')
+
+    fireEvent.change(input, { target: { value: 'Midterm &() Exam' } })
+
+    expect(screen.queryByText('Remove these characters:')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('flags a bad first character while typing even though every character is individually allowed', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: '(Draft) Midterm' } })
+
+    expect(await screen.findByText('Start with a letter or number.')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('creates the exam only on Save and navigates to the new exam', async () => {
     createExam.mockResolvedValue({ data: { exam_id: 42 } })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101 · Winter Term 1 2026 · Section 001' })
@@ -61,15 +102,39 @@ describe('NewExamPage', () => {
     expect(await screen.findByText('Exam detail opened')).toBeInTheDocument()
   })
 
-  it('surfaces the backend duplicate-title response', async () => {
+  it('surfaces the backend duplicate-title response on the title field itself', async () => {
     createExam.mockRejectedValue({
       response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
     })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
-    fireEvent.change(await screen.findByLabelText('Exam Title'), { target: { value: 'midterm 1' } })
+    const input = await screen.findByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'midterm 1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
     expect(createExam).toHaveBeenCalledTimes(1)
+
+    // Only the server can know the title is taken, but it is still the title
+    // field's problem — it has to be announced as that field's description
+    // rather than as a page-level banner.
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('An exam with this title already exists for this Course Offering')
+  })
+
+  it('retires the duplicate-title message once the title is edited', async () => {
+    createExam.mockRejectedValue({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'midterm 1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('An exam with this title already exists for this Course Offering')
+
+    fireEvent.change(input, { target: { value: 'midterm 2' } })
+
+    expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
   })
 
   it('lets the backend decide whether an archived title can be reused', async () => {

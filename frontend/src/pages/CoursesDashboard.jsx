@@ -22,9 +22,9 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
-import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
+import IconButton from '../components/common/IconButton'
 import Dropdown from '../components/common/Dropdown'
 import PopoverCard from '../components/common/PopoverCard'
 import Breadcrumbs from '../components/common/Breadcrumbs'
@@ -1238,25 +1238,25 @@ export default function CoursesDashboard() {
             <div className={styles.detailsTitleGroup}>
               <h2 className={styles.detailsTitle}>
                 Course Details
-                <InfoTooltip text="Select a course to view details" />
                 {course && isCourseOwner && !isTa && (
-                  <OverflowMenu
-                    label="Course actions"
-                    items={[
-                      course.status === 'archived'
-                        ? {
-                            label: 'Unarchive Course',
-                            onClick: handleUnarchiveCourse,
-                            disabled: archivingCourse,
-                          }
-                        : {
-                            label: 'Archive Course',
-                            onClick: handleArchiveCourse,
-                            disabled: archivingCourse,
-                            danger: true,
-                          },
-                    ]}
-                  />
+                  course.status === 'archived' ? (
+                    <IconButton
+                      icon="unarchive"
+                      label="Unarchive Course"
+                      onClick={handleUnarchiveCourse}
+                      disabled={archivingCourse}
+                      className={styles.courseArchiveIcon}
+                    />
+                  ) : (
+                    <IconButton
+                      icon="archive"
+                      label="Archive Course"
+                      onClick={handleArchiveCourse}
+                      disabled={archivingCourse}
+                      danger
+                      className={styles.courseArchiveIcon}
+                    />
+                  )
                 )}
               </h2>
               {course && (

@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { createExam, getBackendErrorMessage } from '../api/client'
+import { createExam, getBackendErrorMessage, isDuplicateExamTitleError } from '../api/client'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import { useSetPageMeta } from '../components/Layout'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
-import { validateDisplayName } from '../utils/nameValidation'
+import { checkDisplayName } from '../utils/nameValidation'
 
 // Nothing is persisted until the instructor explicitly saves exam details
 // here — the exam row is only created on a successful Save. Navigating away
@@ -25,6 +25,10 @@ export default function NewExamPage () {
   const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
+  // `error` is now only for problems with no field to sit under (the date
+  // rule, a failed request); the title reports itself inline.
+  const [titleSubmitAttempted, setTitleSubmitAttempted] = useState(false)
+  const [titleServerError, setTitleServerError] = useState('')
   const tomorrowDate = getTomorrowDateString()
 
   if (!offeringId) {
@@ -32,6 +36,9 @@ export default function NewExamPage () {
   }
 
   function updateField (field, value) {
+    // The server's verdict was about the previous title, so editing it retires
+    // the message rather than leaving it to contradict what is now on screen.
+    if (field === 'exam_title') setTitleServerError('')
     setForm(current => ({ ...current, [field]: value }))
   }
 
@@ -49,9 +56,8 @@ export default function NewExamPage () {
     if (creating) return
 
     const title = form.exam_title.trim()
-    const titleError = validateDisplayName(title, 'Exam title')
-    if (titleError) {
-      setError(titleError)
+    if (checkDisplayName(title).code !== 'ok') {
+      setTitleSubmitAttempted(true)
       return
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
@@ -61,6 +67,7 @@ export default function NewExamPage () {
 
     setCreating(true)
     setError('')
+    setTitleServerError('')
 
     try {
       const response = await createExam({
@@ -71,7 +78,11 @@ export default function NewExamPage () {
       })
       navigate(`/exams/${response.data.exam_id}`, { state: { freshlyCreated: true } })
     } catch (err) {
-      setError(getBackendErrorMessage(err, 'Unable to create this exam.'))
+      if (isDuplicateExamTitleError(err)) {
+        setTitleServerError(getBackendErrorMessage(err))
+      } else {
+        setError(getBackendErrorMessage(err, 'Unable to create this exam.'))
+      }
     } finally {
       setCreating(false)
     }
@@ -116,6 +127,8 @@ export default function NewExamPage () {
         onRetryTotalMarksSync={() => {}}
         saveLabel="Save"
         cancelLabel="Cancel"
+        titleSubmitAttempted={titleSubmitAttempted}
+        titleServerError={titleServerError}
       />
     </div>
   )

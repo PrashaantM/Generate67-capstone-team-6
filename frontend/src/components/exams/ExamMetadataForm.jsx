@@ -6,7 +6,34 @@ import Modal from '../common/Modal'
 import IconButton from '../common/IconButton'
 import ExamFrontPage from './ExamFrontPage'
 import styles from '../../pages/ExamDetailPage.module.css'
-import { MAX_NAME_LENGTH } from '../../utils/nameValidation'
+import { MAX_NAME_LENGTH, checkDisplayName } from '../../utils/nameValidation'
+
+// Rendered beneath the title input, where the field being talked about is
+// already obvious, so these read as instructions rather than as the labelled
+// sentences validateDisplayName produces for page-level error banners.
+function TitleErrorMessage ({ result }) {
+  if (result.code === 'disallowed_characters') {
+    return (
+      <>
+        <span>Remove these characters:</span>
+        <span className={styles.fieldErrorChars}>
+          {result.characters.map(character => (
+            <code key={character} className={styles.fieldErrorChar}>{character}</code>
+          ))}
+        </span>
+      </>
+    )
+  }
+
+  if (result.code === 'too_long') {
+    return <span>{`Use ${MAX_NAME_LENGTH} characters or fewer.`}</span>
+  }
+  if (result.code === 'bad_first_character') {
+    return <span>Start with a letter or number.</span>
+  }
+
+  return <span>Exam title is required.</span>
+}
 
 export default function ExamMetadataForm ({
   form,
@@ -33,7 +60,14 @@ export default function ExamMetadataForm ({
   saveLabel = 'Save & Exit',
   cancelLabel = 'Delete Draft & Exit',
   showActions = true,
+  // Set by the page once a save has been blocked by the title, so an empty
+  // field stops being silent at the point the instructor tries to leave it.
+  titleSubmitAttempted = false,
+  // A title the server rejected (a duplicate within the offering) — only the
+  // server can know it, but it is still the title field's problem to report.
+  titleServerError = '',
 }) {
+  const [titleTouched, setTitleTouched] = useState(false)
   const [frontPageOpen, setFrontPageOpen] = useState(false)
   const [editingFrontPage, setEditingFrontPage] = useState(false)
   const [frontPageDraft, setFrontPageDraft] = useState({ instructions: '', standard_rules: '', integrity_statement: '' })
@@ -45,6 +79,21 @@ export default function ExamMetadataForm ({
   // so fall back to the prop there.
   const isDraftExam = exam ? exam.status === 'draft' : isDraft
   const frontPageLabel = isDraftExam ? 'Preview Exam' : 'Preview Original Exam'
+
+  const titleEditable = isDraft && !savingMetadata
+  const titleResult = checkDisplayName(form.exam_title)
+  // An empty box is the state every new exam starts in, so stay quiet about it
+  // until the instructor has left the field or tried to save. Every other
+  // problem is caused by a character that is already typed and stays wrong no
+  // matter what follows it, so those surface the moment they appear.
+  const showTitleError = titleEditable
+    && titleResult.code !== 'ok'
+    && (titleResult.code !== 'required' || titleTouched || titleSubmitAttempted)
+  // A rejected save shares the slot with the local check. The page clears it
+  // as soon as the title is edited, so the two never describe the same text
+  // at once; the local check wins if they somehow do, being the newer verdict.
+  const titleErrorId = 'exam-title-error'
+  const showTitleServerError = !showTitleError && Boolean(titleServerError)
 
   function openFrontPage () {
     setFrontPageError('')
@@ -91,12 +140,25 @@ export default function ExamMetadataForm ({
           </span>
           <input
             id="exam-title-input"
-            className={styles.input}
+            className={`${styles.input} ${showTitleError || showTitleServerError ? styles.inputInvalid : ''}`}
             value={form.exam_title}
             maxLength={MAX_NAME_LENGTH}
             disabled={!isDraft || savingMetadata}
+            aria-invalid={showTitleError || showTitleServerError || undefined}
+            aria-describedby={showTitleError || showTitleServerError ? titleErrorId : undefined}
             onChange={event => onFieldChange('exam_title', event.target.value)}
+            onBlur={() => setTitleTouched(true)}
           />
+          {(showTitleError || showTitleServerError) && (
+            <p id={titleErrorId} className={styles.fieldError} role="alert">
+              <svg className={styles.fieldErrorIcon} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm-.75 3.5h1.5v5h-1.5v-5Zm.75 8.25a.95.95 0 1 1 0-1.9.95.95 0 0 1 0 1.9Z" />
+              </svg>
+              {showTitleError
+                ? <TitleErrorMessage result={titleResult} />
+                : <span>{titleServerError}</span>}
+            </p>
+          )}
         </div>
 
         <label className={`${styles.metadataField} ${styles.metadataWideField}`}>
