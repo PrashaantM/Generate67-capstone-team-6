@@ -1491,15 +1491,14 @@ it('prompts to create an offering first when a course has no offerings, instead 
   expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
 })
 
-it('archives the selected course from the course actions menu and clears the selection', async () => {
+it('archives the selected course from the course actions icon and clears the selection', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
   await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Course actions' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Archive Course' }))
+  await user.click(screen.getByRole('button', { name: 'Archive Course' }))
 
   await waitFor(() => expect(archiveCourse).toHaveBeenCalledWith('1'))
   await waitFor(() =>
@@ -1507,7 +1506,7 @@ it('archives the selected course from the course actions menu and clears the sel
   )
 })
 
-it('unarchives an archived course from the course actions menu', async () => {
+it('unarchives an archived course from the course actions icon', async () => {
   fetchCourse.mockResolvedValue({
     data: {
       course_id: 3,
@@ -1522,10 +1521,9 @@ it('unarchives an archived course from the course actions menu', async () => {
   await screen.findByText('COSC111')
   await user.click(screen.getByRole('tab', { name: 'Archived' }))
   await user.click(screen.getByText('COSC305'))
-  await screen.findByRole('button', { name: 'Course actions' })
+  await screen.findByRole('button', { name: 'Unarchive Course' })
 
-  await user.click(screen.getByRole('button', { name: 'Course actions' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
+  await user.click(screen.getByRole('button', { name: 'Unarchive Course' }))
 
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 })
@@ -1559,19 +1557,17 @@ it('immediately reflects a course and its restored offerings as active after una
   await screen.findByText('COSC111')
   await user.click(screen.getByRole('tab', { name: 'Archived' }))
   await user.click(screen.getByText('COSC305'))
-  await screen.findByRole('button', { name: 'Course actions' })
+  await screen.findByRole('button', { name: 'Unarchive Course' })
 
   // Archived offerings don't render as their own card.
   expect(screen.queryByText('Fall 2026')).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('button', { name: 'Course actions' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Unarchive Course' }))
+  await user.click(screen.getByRole('button', { name: 'Unarchive Course' }))
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 
   // The restored offering shows up as an active card right away...
   await screen.findByText('Fall 2026')
   // ...and the course itself is no longer treated as archived.
-  await user.click(screen.getByRole('button', { name: 'Course actions' }))
-  expect(screen.getByRole('menuitem', { name: 'Archive Course' })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitem', { name: 'Unarchive Course' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Archive Course' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Unarchive Course' })).not.toBeInTheDocument()
 })
