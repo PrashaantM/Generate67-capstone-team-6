@@ -248,9 +248,20 @@ def test_share_demo_seed_preserves_roster_offering_without_exam(db_cursor):
         """,
         (offering_id,),
     )
-    moved = cur.fetchone()
-    assert moved is not None, "offering was deleted instead of migrated"
-    assert moved[0] == keeper_id
+    offering_owner = cur.fetchone()
+    assert offering_owner is not None, "offering was deleted instead of preserved/migrated"
+    final_course_id = offering_owner[0]
+
+    cur.execute(
+        """
+        SELECT course_id, course_code FROM course
+        WHERE created_by_user_id = %s AND course_code = 'INST101'
+        """,
+        (instructor2_id,),
+    )
+    keepers = cur.fetchall()
+    assert len(keepers) == 1
+    assert keepers[0][0] == final_course_id
 
     cur.execute(
         "SELECT COUNT(*) FROM offering_roster WHERE offering_id = %s",
@@ -268,7 +279,17 @@ def test_share_demo_seed_preserves_roster_offering_without_exam(db_cursor):
     assert cur.fetchone()[0] == 1, "TA offering permissions must survive migration"
 
     cur.execute(
-        "SELECT COUNT(*) FROM course WHERE course_id = %s",
-        (legacy_id,),
+        "SELECT COUNT(*) FROM question_bank WHERE course_id = %s",
+        (final_course_id,),
     )
-    assert cur.fetchone()[0] == 0, "empty legacy course shell should be removed after merge"
+    assert cur.fetchone()[0] >= 1, "banks should live on the surviving INST101 course"
+
+    # Exactly one of the original shells should remain (the selected keeper).
+    cur.execute(
+        """
+        SELECT COUNT(*) FROM course
+        WHERE course_id IN (%s, %s)
+        """,
+        (keeper_id, legacy_id),
+    )
+    assert cur.fetchone()[0] == 1
