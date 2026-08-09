@@ -55,6 +55,7 @@ function claimedSession (overrides = {}) {
     question_type: 'short_answer',
     marks: 4,
     blank_keys: [],
+    accepted_answers: [{ blank_key: null, answers: ['photosynthesis'] }],
     scope: 'question',
     expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     remaining_count: 0,
@@ -247,5 +248,128 @@ describe('ManualGradingPanel', () => {
       await screen.findByText('Unable to request a grading batch. Please try again.')
     ).toBeInTheDocument()
     expect(screen.getByText('Q2')).toBeInTheDocument()
+  })
+  it('shows the accepted answers the grader is applying', async () => {
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+
+    expect(await screen.findByText('Accepted answers')).toBeInTheDocument()
+    expect(screen.getByText('photosynthesis')).toBeInTheDocument()
+  })
+
+  it('fills in full marks when a transcribed answer matches', async () => {
+    /**
+     * The reason for transcribing at all: an exact match is settled from the
+     * instructor's accepted list rather than by the grader making the same
+     * call for every student.
+     */
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    await userEvent.type(
+      await screen.findByLabelText("Student's answer for S001"),
+      'photosynthesis'
+    )
+
+    expect(screen.getByLabelText('Marks for S001')).toHaveValue(4)
+    expect(screen.getByText('Accepted')).toBeInTheDocument()
+  })
+
+  it('matches an accepted answer ignoring case and surrounding space', async () => {
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    await userEvent.type(
+      await screen.findByLabelText("Student's answer for S001"),
+      '  Photosynthesis  '
+    )
+
+    expect(screen.getByLabelText('Marks for S001')).toHaveValue(4)
+  })
+
+  it('leaves the marks to the grader when the answer does not match', async () => {
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    await userEvent.type(
+      await screen.findByLabelText("Student's answer for S001"),
+      'photosynthisis'
+    )
+
+    expect(screen.getByLabelText('Marks for S001')).toHaveValue(null)
+    expect(screen.getByText('No match')).toBeInTheDocument()
+  })
+
+  it('clears auto-filled marks once the answer stops matching', async () => {
+    /**
+     * Correcting a transcription typo must not leave behind the marks the
+     * earlier text briefly earned.
+     */
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    const answerField = await screen.findByLabelText("Student's answer for S001")
+    await userEvent.type(answerField, 'photosynthesis')
+    expect(screen.getByLabelText('Marks for S001')).toHaveValue(4)
+
+    await userEvent.type(answerField, 'x')
+
+    expect(screen.getByLabelText('Marks for S001')).toHaveValue(null)
+  })
+
+  it('sends the transcribed answer alongside the marks', async () => {
+    grading.claimGradingBatch.mockResolvedValue(claimedSession())
+    grading.confirmGradingBatch.mockResolvedValue({
+      exam_question_id: 55,
+      graded_count: 3,
+      awaiting_count: 0,
+      is_fully_graded: true
+    })
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    await userEvent.type(
+      await screen.findByLabelText("Student's answer for S001"),
+      'photosynthesis'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm batch' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => expect(grading.confirmGradingBatch).toHaveBeenCalled())
+    const [, entries] = grading.confirmGradingBatch.mock.calls[0]
+    expect(entries).toEqual([
+      {
+        student_question_response_id: 101,
+        marks: 4,
+        response_text: 'photosynthesis'
+      }
+    ])
+  })
+
+  it('splits the marks evenly across blanks when a blank matches', async () => {
+    grading.claimGradingBatch.mockResolvedValue(
+      claimedSession({
+        question_type: 'cloze',
+        blank_keys: ['a', 'b'],
+        accepted_answers: [
+          { blank_key: 'a', answers: ['0C'] },
+          { blank_key: 'b', answers: ['100C'] }
+        ]
+      })
+    )
+    renderPanel()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Grade all responses' }))
+    await userEvent.type(await screen.findByLabelText('Blank (a) for S001'), '0C')
+
+    // 4 marks over two blanks.
+    expect(screen.getByLabelText('Blank (a) marks for S001')).toHaveValue(2)
+    expect(screen.getByLabelText('Blank (b) marks for S001')).toHaveValue(null)
   })
 })

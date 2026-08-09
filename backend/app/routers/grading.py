@@ -35,6 +35,7 @@ from app.services.manual_grading import (
     CLAIM_MINUTES,
     DEFAULT_BATCH_SIZE,
     expire_stale_claims,
+    fetch_accepted_answers,
     fetch_question_blank_keys,
     finish_grading_write,
     load_manual_exam_question,
@@ -392,6 +393,7 @@ async def claim_responses(
         "question_type": question["question_type"],
         "marks": _to_float(question["marks"]),
         "blank_keys": await fetch_question_blank_keys(db, question["question_id"]),
+        "accepted_answers": await fetch_accepted_answers(db, question["question_id"]),
         "scope": payload.scope,
         "expires_at": expires_at,
         "remaining_count": progress["awaiting_count"] - len(response_ids),
@@ -726,6 +728,7 @@ async def search_responses(
             eq.question_number,
             eq.marks,
             q.question_text,
+            q.question_id,
             sqr.grading_status,
             sqr.marks_awarded,
             sqr.grader_comment,
@@ -784,16 +787,28 @@ async def search_responses(
         target_id=exam_id,
     )
 
+    # Cached per question rather than per row: a search for one student returns
+    # one row per question, and the same question repeats across students.
+    accepted_by_question: dict[int, list[dict]] = {}
+
     results = []
     for row in rows:
         blanks = row["blanks"]
         if isinstance(blanks, str):
             blanks = json.loads(blanks)
+
+        question_id = row["question_id"]
+        if question_id not in accepted_by_question:
+            accepted_by_question[question_id] = await fetch_accepted_answers(
+                db, question_id
+            )
+
         results.append(
             {
                 **dict(row),
                 "marks_awarded": _to_float(row["marks_awarded"]),
                 "marks": _to_float(row["marks"]),
+                "accepted_answers": accepted_by_question[question_id],
                 "blanks": [
                     {
                         "blank_key": blank["blank_key"],

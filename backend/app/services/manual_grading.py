@@ -120,6 +120,35 @@ async def fetch_question_blank_keys(db: Any, question_id: int) -> list[str]:
     return [row["blank_key"] for row in rows]
 
 
+async def fetch_accepted_answers(db: Any, question_id: int) -> list[dict]:
+    """Accepted answers grouped by blank, in stored blank order.
+
+    These are what a grader compares a written answer against, and what the
+    grading screen matches a transcribed answer to so an exact hit fills in the
+    marks without asking the grader to make the same call for every student.
+    Short answer questions have a single group whose blank_key is None.
+    """
+    rows = await db.fetch(
+        """
+        SELECT blank_key, option_text
+        FROM answer_option
+        WHERE question_id = $1
+          AND COALESCE(is_displayed, TRUE) = FALSE
+        ORDER BY blank_key NULLS FIRST, answer_option_id
+        """,
+        question_id,
+    )
+
+    grouped: dict = {}
+    for row in rows:
+        grouped.setdefault(row["blank_key"], []).append(row["option_text"])
+
+    return [
+        {"blank_key": blank_key, "answers": answers}
+        for blank_key, answers in grouped.items()
+    ]
+
+
 async def recalculate_student_results(
     db: Any,
     student_exam_result_ids: list[int],

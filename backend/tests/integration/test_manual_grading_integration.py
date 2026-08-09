@@ -345,6 +345,36 @@ class TestClaimAndConfirm:
         assert len(second_ids) == 2
         assert first_ids.isdisjoint(second_ids)
 
+    def test_a_claim_carries_the_accepted_answers_to_compare_against(
+        self, api_client, db_connection, instructor_user
+    ):
+        """The grading screen matches a transcribed answer against these.
+
+        Without them on the session the grader would have to leave the screen
+        for the answer key to know what counts as correct, and the screen could
+        not settle an exact match on its own.
+        """
+        exam = _seed_graded_exam(
+            db_connection,
+            instructor_user,
+            student_count=1,
+            question_type="cloze",
+            blank_keys=("a", "b"),
+        )
+        headers = auth_headers(instructor_user)
+
+        claimed = api_client.post(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/claims",
+            headers=headers,
+            json={"scope": "question"},
+        )
+        assert claimed.status_code == 201, claimed.text
+        assert claimed.json()["accepted_answers"] == [
+            {"blank_key": "a", "answers": ["accepted a"]},
+            {"blank_key": "b", "answers": ["accepted b"]},
+        ]
+
     def test_claiming_a_whole_question_takes_every_pending_response(
         self, api_client, db_connection, instructor_user
     ):
@@ -743,6 +773,11 @@ class TestRegrade:
         # Only the hand-graded question is gradable, so the scanned one is absent.
         assert [row["exam_question_id"] for row in body] == [
             exam["manual_exam_question_id"]
+        ]
+        # Carried on the regrade path too, so a single-student review applies
+        # the same standard as the batch screen.
+        assert body[0]["accepted_answers"] == [
+            {"blank_key": None, "answers": ["accepted answer"]}
         ]
 
 

@@ -49,6 +49,16 @@ class ClaimedBlank(BaseModel):
     marks_awarded: float
 
 
+class AcceptedAnswerGroup(BaseModel):
+    """What a written answer is compared against, per blank.
+
+    blank_key is None for short answer, which has a single unnamed answer slot.
+    """
+
+    blank_key: str | None = None
+    answers: list[str] = Field(default_factory=list)
+
+
 class ClaimedResponse(BaseModel):
     student_question_response_id: int
     student_id: int
@@ -72,6 +82,7 @@ class GradingSessionResponse(BaseModel):
     question_type: str
     marks: float
     blank_keys: list[str] = Field(default_factory=list)
+    accepted_answers: list[AcceptedAnswerGroup] = Field(default_factory=list)
     scope: Literal["question", "batch"]
     expires_at: datetime
     #: Still awaiting a grader after this batch was handed out, so the UI can
@@ -154,5 +165,6 @@ class ResponseSearchItem(BaseModel):
     marks_awarded: float
     marks: float
     blanks: list[ClaimedBlank] = Field(default_factory=list)
+    accepted_answers: list[AcceptedAnswerGroup] = Field(default_factory=list)
     grader_comment: str | None = None
     response_text: str | None = None
