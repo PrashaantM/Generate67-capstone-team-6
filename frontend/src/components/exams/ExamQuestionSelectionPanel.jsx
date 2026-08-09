@@ -12,6 +12,7 @@ import ExamTemplatesCard from './ExamTemplatesCard'
 import { isIncludedQuestion } from './autoGenerationUtils'
 import { isManuallyGradedQuestion, questionTypeLabel } from '../../utils/questionTypes'
 import QuestionBankSelect from './QuestionBankSelect'
+import StatusBadge from '../common/StatusBadge'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
 import QuestionLabelBadge from '../questions/QuestionLabelBadge'
@@ -838,6 +839,48 @@ export default function ExamQuestionSelectionPanel ({
     })
   }
 
+  // Which attached rows carry a duplicate-text warning, and what it should say.
+  //
+  // The warning goes on the row that needs attention, not simply on the newer
+  // question. Normally that is the later addition, since the earlier one is
+  // already established. But when the earlier one is archived, that is the row
+  // an instructor has to deal with -- it blocks finalization as well as
+  // duplicating -- so the mark moves there and the later, healthy question is
+  // left alone.
+  //
+  // Insertion order is exam_question_id, the same order sortByExamQuestionId
+  // relies on; question_number can be rearranged by a drag.
+  const duplicateWarningsByExamQuestionId = useMemo(() => {
+    const groups = new Map()
+    attachedQuestions.forEach(question => {
+      const key = normalizedQuestionText(question.question_text)
+      if (!key) return
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(question)
+    })
+
+    const warnings = new Map()
+    groups.forEach(group => {
+      if (group.length < 2) return
+      const ordered = [...group].sort(
+        (left, right) => Number(left.exam_question_id) - Number(right.exam_question_id)
+      )
+      const [earliest, ...later] = ordered
+
+      const describe = others =>
+        `Same question text as ${others.map(item => `Q${item.question_number}`).join(', ')}`
+
+      if (earliest.status === 'archived') {
+        warnings.set(earliest.exam_question_id, describe(later))
+        return
+      }
+      later.forEach(question => {
+        warnings.set(question.exam_question_id, describe([earliest]))
+      })
+    })
+    return warnings
+  }, [attachedQuestions])
+
   // Flags (does not block) adding a question whose text exactly matches one
   // already attached to the exam -- a legitimate reused question can share
   // wording with another bank's question, so this only surfaces awareness.
@@ -941,6 +984,33 @@ export default function ExamQuestionSelectionPanel ({
         return new Set()
       }
       return new Set(bankAttachedQuestions.map(question => question.exam_question_id))
+    })
+  }
+
+  // The attached rows carrying a duplicate-text mark, so they can be selected in
+  // one go and then excluded or removed with the bulk actions.
+  const warnedAttachedQuestionIds = useMemo(
+    () => bankAttachedQuestions
+      .filter(question => duplicateWarningsByExamQuestionId.has(question.exam_question_id))
+      .map(question => question.exam_question_id),
+    [bankAttachedQuestions, duplicateWarningsByExamQuestionId]
+  )
+
+  const allWarnedSelected = warnedAttachedQuestionIds.length > 0 &&
+    warnedAttachedQuestionIds.every(id => selectedAttachedIds.has(id))
+
+  // Adds to whatever is already selected instead of replacing it, and unticking
+  // removes only the warned rows -- unlike Select all available, this is a
+  // filter over one table rather than the whole of it.
+  function toggleSelectAllWarned () {
+    setSelectedAttachedIds(current => {
+      const next = new Set(current)
+      if (allWarnedSelected) {
+        warnedAttachedQuestionIds.forEach(id => next.delete(id))
+        return next
+      }
+      warnedAttachedQuestionIds.forEach(id => next.add(id))
+      return next
     })
   }
 
@@ -1148,6 +1218,19 @@ export default function ExamQuestionSelectionPanel ({
         <div className={selectionMode === 'manual' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'manual'} hidden={selectionMode !== 'manual'}>
           <div className={styles.tableToolbar}>
             <div className={styles.tableToolbarActions}>
+              {/* Its own condition rather than sharing the available-questions
+                  one below: these are attached rows, so the control has to be
+                  there even when nothing is left to add. */}
+              {warnedAttachedQuestionIds.length > 0 && (
+                <label className={styles.selectAllLabel} data-preserve-selection>
+                  <input
+                    type="checkbox"
+                    checked={allWarnedSelected}
+                    onChange={toggleSelectAllWarned}
+                  />
+                  Select all warning
+                </label>
+              )}
               {bankAvailableQuestions.length > 0 && (
                 <>
                   <label className={styles.selectAllLabel} data-preserve-selection>
@@ -1331,7 +1414,21 @@ export default function ExamQuestionSelectionPanel ({
                             </span>
                           </Tooltip>
                         </td>
-                        <td style={columnStyle('question')}>{question.question_text}</td>
+                        <td style={columnStyle('question')}>
+                          {/* A question archived in its bank after being
+                              attached stays on the exam -- dropping an
+                              instructor's selection behind their back would be
+                              worse -- but it blocks finalization, so the row has
+                              to say so rather than leaving them to find out
+                              from the finalize error. Only rendered when
+                              archived, so an ordinary row is unchanged. */}
+                          {question.status === 'archived' && (
+                            <div className={styles.questionStatusRow}>
+                              <StatusBadge status="archived" />
+                            </div>
+                          )}
+                          {question.question_text}
+                        </td>
                         <td style={columnStyle('difficulty')}>
                           {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
                         </td>
@@ -1405,13 +1502,27 @@ export default function ExamQuestionSelectionPanel ({
                           <IconButton icon="remove" label="Remove" danger onClick={() => onRemoveQuestion(question.exam_question_id)} />
                         </td>
                         <td style={columnStyle('select')}>
-                          <input
-                            type="checkbox"
-                            className={styles.attachedCheckbox}
-                            aria-label={`Bulk-select ${question.question_text}`}
-                            checked={selectedAttachedIds.has(question.exam_question_id)}
-                            onChange={() => {}}
-                          />
+                          <span className={styles.attachedSelectCell}>
+                            <input
+                              type="checkbox"
+                              className={styles.attachedCheckbox}
+                              aria-label={`Bulk-select ${question.question_text}`}
+                              checked={selectedAttachedIds.has(question.exam_question_id)}
+                              onChange={() => {}}
+                            />
+                            {duplicateWarningsByExamQuestionId.has(question.exam_question_id) && (
+                              <Tooltip content={duplicateWarningsByExamQuestionId.get(question.exam_question_id)}>
+                                <span
+                                  className={styles.duplicateWarningMark}
+                                  role="img"
+                                  aria-label={duplicateWarningsByExamQuestionId.get(question.exam_question_id)}
+                                  data-row-selection-ignore
+                                >
+                                  ⚠
+                                </span>
+                              </Tooltip>
+                            )}
+                          </span>
                         </td>
                       </tr>
                     ))}
