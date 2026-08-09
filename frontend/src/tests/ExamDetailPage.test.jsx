@@ -25,6 +25,9 @@ vi.mock('../api/client', () => ({
     if (typeof detail === 'string') return detail
     return fallback
   }),
+  // Mirrors the real predicate, which client.test.js covers directly.
+  isDuplicateExamTitleError: vi.fn((error) =>
+    error?.response?.data?.detail === 'An exam with this title already exists for this Course Offering'),
   reorderExamQuestions: vi.fn(),
   updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
@@ -365,19 +368,21 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
   })
 
-  it('surfaces the backend duplicate-title response when saving metadata', async () => {
+  it('surfaces the backend duplicate-title response on the title field itself', async () => {
     updateExam.mockRejectedValueOnce({
       response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
     })
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.change(screen.getByLabelText('Exam Title'), {
-      target: { value: 'Duplicate title' },
-    })
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Duplicate title' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('An exam with this title already exists for this Course Offering')
   })
 
   it('disables metadata editing once the exam is finalized', async () => {
