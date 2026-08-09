@@ -233,16 +233,26 @@ function renderDashboard(initialEntries = ['/']) {
   )
 }
 
-// The Offering picker is a dropdown now, and (except for TAs, who still
-// auto-select) nothing is selected by default -- tests that need a current
-// offering must open it and pick one explicitly, the same way a real user
-// would.
+// The Offering picker is a dropdown that auto-selects the most recent
+// active offering, same as before it became a dropdown -- so the target
+// offering may already be current. Tests call this to land on a specific
+// offering regardless of what was auto-selected; clicking an
+// already-selected row would toggle it off, so this is a no-op in that case.
+// Waits out the initial "Select a Course Offering" / "No offerings yet"
+// loading placeholder first -- acting before offerings resolve risks
+// opening the panel just as auto-select lands, leaving both the trigger and
+// the row showing the target label.
 async function selectOffering(user, label) {
   const trigger = screen.getByRole('button', { name: 'Course offering' })
+  await waitFor(() => {
+    expect(within(trigger).queryByText(/^(Select a Course Offering|No offerings yet)$/)).not.toBeInTheDocument()
+  })
+  if (within(trigger).queryByText(label)) return
   if (trigger.getAttribute('aria-expanded') !== 'true') {
     await user.click(trigger)
   }
-  const option = await screen.findByText(label)
+  const listbox = await screen.findByRole('listbox')
+  const option = within(listbox).getByText(label)
   await user.click(option.closest('button'))
 }
 
@@ -1129,7 +1139,7 @@ it('offers a New Offering action from the Student Roster empty state when the co
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
-it('shows nothing selected by default with multiple offerings, and lets the user pick between them from the dropdown', async () => {
+it('auto-selects the most recent active offering, and lets the user pick a different one from the dropdown', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
       { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
@@ -1141,31 +1151,23 @@ it('shows nothing selected by default with multiple offerings, and lets the user
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // Even though the 2027 offering is the most recent, nothing is
-  // auto-selected -- the user must pick one from the dropdown.
+  // The 2027 offering is the most recent, so it's auto-selected.
   const trigger = await screen.findByRole('button', { name: 'Course offering' })
-  expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
-
-  await user.click(trigger)
-  const fallOption = (await screen.findByText('Fall 2026')).closest('button')
-  expect(screen.getByText('Winter Term 1 2027')).toBeInTheDocument()
-  await user.click(fallOption)
-
-  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+  expect(within(trigger).getByText('Winter Term 1 2027')).toBeInTheDocument()
 
   const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
 
   const stub = await screen.findByTestId('offering-roster-stub')
-  expect(stub).toHaveAttribute('data-offering-id', '10')
+  expect(stub).toHaveAttribute('data-offering-id', '11')
 
   // Switching offerings from the dropdown updates the card and re-scopes
   // the already-open Roster view to the newly picked offering.
-  await user.click(screen.getByRole('button', { name: 'Course offering' }))
-  await user.click(screen.getByText('Winter Term 1 2027').closest('button'))
+  await user.click(trigger)
+  await user.click((await screen.findByText('Fall 2026')).closest('button'))
 
-  expect(within(trigger).getByText('Winter Term 1 2027')).toBeInTheDocument()
-  expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '11')
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+  expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '10')
 })
 
 it('keeps the offering dropdown open after picking so the user can keep managing offerings, and lets them deselect by clicking the selected row again', async () => {
@@ -1215,13 +1217,15 @@ it('mentions the offering\'s year range on its card, derived from start/end date
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
+  // The only offering, so it's auto-selected -- its year range shows on
+  // the closed trigger without needing to open the dropdown.
   const trigger = await screen.findByRole('button', { name: 'Course offering' })
-  await user.click(trigger)
-  const option = (await screen.findByText('Winter Term 1 2026')).closest('button')
-  expect(within(option).getByText(/2026-2027/)).toBeInTheDocument()
-  await user.click(option)
+  await within(trigger).findByText(/2026-2027/)
 
-  expect(within(trigger).getByText(/2026-2027/)).toBeInTheDocument()
+  await user.click(trigger)
+  const listbox = await screen.findByRole('listbox')
+  const option = within(listbox).getByText('Winter Term 1 2026').closest('button')
+  expect(within(option).getByText(/2026-2027/)).toBeInTheDocument()
 })
 
 it('edits the selected offering via the offering actions menu', async () => {
@@ -1229,10 +1233,11 @@ it('edits the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await user.click(await screen.findByRole('button', { name: 'Course offering' }))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
-  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  // Fall 2026 is the only offering, so it's auto-selected and its actions
+  // menu is reachable directly on the closed trigger.
+  await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
@@ -1243,10 +1248,9 @@ it('archives the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await user.click(await screen.findByRole('button', { name: 'Course offering' }))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
-  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
@@ -1273,10 +1277,10 @@ it('falls back to another active offering when the selected offering is archived
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await selectOffering(user, 'Winter Term 1 2027')
 
+  // Winter 2027 is the most recent offering, so it's auto-selected.
   const trigger = screen.getByRole('button', { name: 'Course offering' })
-  expect(within(trigger).getByText('Winter Term 1 2027')).toBeInTheDocument()
+  await within(trigger).findByText('Winter Term 1 2027')
 
   // The selected offering's own actions menu (the three dots on its card)
   // is reachable directly, without opening the offering dropdown.
@@ -1284,17 +1288,12 @@ it('falls back to another active offering when the selected offering is archived
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 11))
 
-  // The selection is cleared rather than silently falling back to another
-  // offering -- the user must pick one manually, even though Fall 2026 is
-  // still available.
+  // Falls back to Fall 2026, the only remaining active offering.
   await waitFor(() => {
-    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+    expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
   })
 
   const workspace = screen.getByLabelText('Course workspace')
-  expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
-
-  await selectOffering(user, 'Fall 2026')
   await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
@@ -1659,13 +1658,11 @@ it('immediately reflects a course and its restored offerings as active after una
   await user.click(screen.getByRole('button', { name: 'Unarchive Course' }))
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 
-  // The restored offering becomes selectable right away, without needing to
+  // The restored offering becomes selected right away, without needing to
   // deselect and reselect the course...
   await waitFor(() => {
-    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+    expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
   })
-  await user.click(trigger)
-  expect(await screen.findByText('Fall 2026')).toBeInTheDocument()
   // ...and the course itself is no longer treated as archived.
   expect(screen.getByRole('button', { name: 'Archive Course' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Unarchive Course' })).not.toBeInTheDocument()

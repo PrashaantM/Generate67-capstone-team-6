@@ -429,10 +429,6 @@ export default function CoursesDashboard() {
   // Keep the selected offering pointed at a usable offering for the current
   // workspace. Normal course actions require an active offering, but Student
   // Reports must be allowed to stay on an archived historical offering.
-  // Instructors/owners manage offerings themselves via the Offering dropdown
-  // and must pick one manually -- it's never auto-selected for them. TAs have
-  // no offering-management UI and are normally scoped to a single assigned
-  // offering, so they keep the old auto-select behavior.
   useEffect(() => {
     if (pendingReportContext != null) return
 
@@ -443,11 +439,10 @@ export default function CoursesDashboard() {
       const stillSelectable =
         selected && (activeView === 'reports' || selected.status !== 'archived')
       if (stillSelectable) return current
-      if (!isTa) return null
       const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
-  }, [activeView, offerings, pendingReportContext, isTa])
+  }, [activeView, offerings, pendingReportContext])
 
   useEffect(() => {
     if (pendingReportContext == null || offeringsLoading) return
