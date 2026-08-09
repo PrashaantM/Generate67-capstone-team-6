@@ -82,6 +82,11 @@ export default function ExamFrontPage ({
   autoFocusField = null,
 }) {
   const isTitleEditable = titleEditable ?? editable
+  // Tag-only HTML ("<p></p>", "<p><br></p>") is what an emptied rich-text field
+  // leaves behind, and it has nothing to print.
+  const hasInstructions = Boolean(
+    instructions && instructions.replace(/<[^>]*>/g, '').trim()
+  )
   const formattedDate = formatExamDate(examDate)
   const formattedMarks = formatMarks(totalMarks)
   const termLine = [
@@ -150,24 +155,30 @@ export default function ExamFrontPage ({
       </div>
 
       <div className={styles.instructionsSection}>
-        <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+        {/* Editing needs the field even when it is empty; reading does not.
+            A heading over a line saying there is nothing to read is wasted
+            space on paper, so the printed exam drops the section entirely and
+            this page has to agree with it -- see _front_page_sections in the
+            backend's routers/exports.py. */}
         {editable ? (
-          <RichTextEditor
-            className={styles.richTextEditable}
-            value={instructions ?? ''}
-            onChange={onInstructionsChange}
-            ariaLabel="Instructions to Students"
-            placeholder="No additional instructions have been provided for this exam."
-            disabled={disabled}
-            autoFocus={autoFocusField === 'instructions'}
-          />
-        ) : (
-          <RichTextDisplay
-            className={styles.instructionsText}
-            html={instructions}
-            fallback="<p>No additional instructions have been provided for this exam.</p>"
-          />
-        )}
+          <>
+            <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+            <RichTextEditor
+              className={styles.richTextEditable}
+              value={instructions ?? ''}
+              onChange={onInstructionsChange}
+              ariaLabel="Instructions to Students"
+              placeholder="No additional instructions have been provided for this exam."
+              disabled={disabled}
+              autoFocus={autoFocusField === 'instructions'}
+            />
+          </>
+        ) : hasInstructions ? (
+          <>
+            <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+            <RichTextDisplay className={styles.instructionsText} html={instructions} />
+          </>
+        ) : null}
 
         <h2 className={styles.sectionHeading}>Standard Rules</h2>
         {editable ? (
