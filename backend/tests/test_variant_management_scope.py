@@ -26,7 +26,7 @@ SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 scope_app = FastAPI()
 scope_app.include_router(exams_router, prefix="/api/v1")
 
-FINALIZED_EXAM = {
+READY_EXAM = {
     "exam_id": 10,
     "offering_id": 2,
     "created_by_user_id": 2,
@@ -34,7 +34,7 @@ FINALIZED_EXAM = {
     "exam_date": "2026-10-15",
     "instructions": "Answer all.",
     "total_marks": 100.0,
-    "status": "finalized",
+    "status": "ready",
     "created_at": datetime(2026, 6, 8, 12, 0, 0),
 }
 
@@ -74,7 +74,7 @@ def _default_db():
 def _owner_side_effect(owner_id=2, variant_exists=True):
     async def side(query, *args):
         if "FROM exam" in query and ("created_by_user_id" in query or "user_can_access_course" in query):
-            return {**FINALIZED_EXAM, "created_by_user_id": owner_id}
+            return {**READY_EXAM, "created_by_user_id": owner_id}
         if "FROM exam_variant" in query and "variant_id = $1" in query:
             if not variant_exists:
                 return None

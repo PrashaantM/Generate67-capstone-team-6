@@ -12,7 +12,7 @@ import styles from './ExportsPage.module.css'
 
 const STATUS_FILTERS = [
   { label: 'All', value: 'all' },
-  { label: 'Finalized', value: 'finalized' },
+  { label: 'Ready', value: 'ready' },
   { label: 'Draft', value: 'draft' },
   { label: 'Exported', value: 'published' },
   { label: 'Archived', value: 'archived' },

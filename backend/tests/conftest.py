@@ -57,7 +57,22 @@ SCHEMA_FILES = tuple(path.name for path in sorted(SCHEMA_DIR.glob("*.sql")))
 
 
 def _apply_schema(conn):
+    # infrastructure/database/init/*.sql is written like a Docker
+    # docker-entrypoint-initdb.d sequence: CREATE TABLE IF NOT EXISTS plus
+    # one-way ALTER TABLE migrations (e.g. exam_status_check getting
+    # progressively narrowed by 15_/17_/26_*.sql), meant to run exactly once
+    # against an empty database. Postgres only actually runs those scripts
+    # once, on an empty data directory -- but this fixture replays them
+    # every test session against whatever state the DB is already in. On a
+    # DB that already ran a prior session, the table-creation statements
+    # become no-ops while the ALTERs still fire, so a session started after
+    # 26_exam_ready_status.sql already ran elsewhere sees a constraint that
+    # no longer allows the intermediate values earlier files (like
+    # 07_demo_results_seed.sql) insert -- breaking every DB-backed test with
+    # a CheckViolation. Reset to a truly empty schema first so replay always
+    # matches the fresh-init assumption the SQL files are written for.
     with conn.cursor() as cur:
+        cur.execute("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
         for filename in SCHEMA_FILES:
             sql_path = SCHEMA_DIR / filename
             cur.execute(sql_path.read_text(encoding="utf-8"))

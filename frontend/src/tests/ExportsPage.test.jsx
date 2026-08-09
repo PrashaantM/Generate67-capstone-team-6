@@ -31,10 +31,10 @@ vi.mock('../api/courses', () => ({
   fetchCourseOfferingsBulk: vi.fn(),
 }))
 
-const FINALIZED_EXAM = {
+const READY_EXAM = {
   exam_id: 10,
   exam_title: 'Midterm',
-  status: 'finalized',
+  status: 'ready',
   created_at: '2026-01-10T00:00:00Z',
   variant_count: 2,
 }
@@ -97,7 +97,7 @@ function selectExamByTitle (title) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  api.fetchExams.mockResolvedValue({ data: [FINALIZED_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
+  api.fetchExams.mockResolvedValue({ data: [READY_EXAM, DRAFT_EXAM, ARCHIVED_EXAM, PUBLISHED_EXAM] })
   api.fetchExamById.mockResolvedValue({ data: EXAM_DETAIL })
   api.fetchVariants.mockResolvedValue({ data: [VARIANT_A, VARIANT_B] })
   api.downloadExport.mockResolvedValue(undefined)
@@ -142,9 +142,9 @@ describe('ExportsPage — filter pills', () => {
   it('renders all five filter pills, all the same size', async () => {
     renderPage()
     const all = await screen.findByRole('button', { name: 'All' })
-    const finalized = screen.getByRole('button', { name: 'Finalized' })
+    const ready = screen.getByRole('button', { name: 'Ready' })
     expect(all).toBeInTheDocument()
-    expect(finalized).toBeInTheDocument()
+    expect(ready).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draft' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Exported' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archived' })).toBeInTheDocument()
@@ -191,7 +191,7 @@ describe('ExportsPage — filter pills', () => {
     within(listbox).getByText('Draft Quiz').click()
 
     await screen.findByText(/select an exam above/i, { exact: false }).catch(() => {})
-    fireEvent.click(screen.getByRole('button', { name: 'Finalized' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ready' }))
 
     const trigger = screen.getByRole('combobox', { name: /exam/i })
     expect(trigger).toHaveTextContent('— Select an exam —')
@@ -381,21 +381,21 @@ describe('ExportsPage — course, term, and sort filters', () => {
   const EXAM_A_OLD = {
     exam_id: 21,
     exam_title: 'Capstone Midterm',
-    status: 'finalized',
+    status: 'ready',
     offering_id: 100,
     created_at: '2024-01-01T00:00:00Z',
   }
   const EXAM_A_NEW = {
     exam_id: 22,
     exam_title: 'Capstone Final',
-    status: 'finalized',
+    status: 'ready',
     offering_id: 101,
     created_at: '2025-06-01T00:00:00Z',
   }
   const EXAM_B = {
     exam_id: 23,
     exam_title: 'DS Quiz',
-    status: 'finalized',
+    status: 'ready',
     offering_id: 200,
     created_at: '2024-03-01T00:00:00Z',
   }
