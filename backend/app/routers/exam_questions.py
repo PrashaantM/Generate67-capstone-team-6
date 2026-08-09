@@ -252,6 +252,7 @@ async def _fetch_exam_question_rows(
             q.topic,
             q.learning_outcome,
             q.status,
+            COALESCE(q.question_type, 'mc') AS question_type,
             qb.bank_id,
             qb.bank_name,
             ARRAY(

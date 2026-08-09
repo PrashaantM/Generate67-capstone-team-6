@@ -93,8 +93,11 @@ class ExamQuestionResponse(BaseModel):
     topic: str | None = None
     learning_outcome: str | None = None
     status: Literal["active", "draft", "archived"]
+    question_type: str = "mc"
     bank_id: int | None = None
     bank_name: str | None = None
+    #: Displayed choices only, so a hand-graded question reports an empty list
+    #: rather than its accepted answers.
     answer_options: list[str] = Field(default_factory=list)
     labels: list[QuestionLabelBadge] = []
 

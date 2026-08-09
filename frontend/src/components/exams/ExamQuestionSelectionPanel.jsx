@@ -131,7 +131,11 @@ export default function ExamQuestionSelectionPanel ({
   const attachedDragRef = useRef({ dragging: false, moved: false })
 
   const [bankQuestionDetails, setBankQuestionDetails] = useState(new Map())
+  // Banks whose questions have already been fetched, so switching back to one
+  // does not refetch it. A ref rather than state: nothing renders from it.
+  const loadedDetailBankIdsRef = useRef(new Set())
   const [optionsPopover, setOptionsPopover] = useState({ question: null, anchor: null })
+  const [optionsDetailFailed, setOptionsDetailFailed] = useState(false)
 
   const [previewBankId, setPreviewBankId] = useState(null)
   const [previewAnchor, setPreviewAnchor] = useState(null)
@@ -171,6 +175,7 @@ export default function ExamQuestionSelectionPanel ({
     autoConfigSnapshotRef.current = null
     setAvailableBanks([])
     setBankQuestionDetails(new Map())
+    loadedDetailBankIdsRef.current = new Set()
     setOptionsPopover({ question: null, anchor: null })
     setPreviewBankId(null)
     setPreviewAnchor(null)
@@ -499,23 +504,47 @@ export default function ExamQuestionSelectionPanel ({
     setPendingTemplateConfig(null)
   }, [])
 
-  useEffect(() => {
-    if (!selectedBankId) return undefined
-    let cancelled = false
-    fetchQuestions(selectedBankId)
-      .then(response => {
-        if (cancelled) return
-        setBankQuestionDetails(new Map(response.data.map(question => [question.question_id, question])))
+  // Question detail (per-choice text, labels, which one is correct) is only
+  // available a whole bank at a time, so it is accumulated across banks rather
+  // than replaced. The attached list mixes questions from every bank linked to
+  // the exam, and it used to hold only the bank currently selected in the
+  // dropdown -- so opening the choices for a question from any other bank sat
+  // on "Loading answer choices..." forever, with nothing on its way.
+  const loadBankQuestionDetails = React.useCallback(async (bankId) => {
+    if (!bankId) return
+    if (loadedDetailBankIdsRef.current.has(String(bankId))) return
+    loadedDetailBankIdsRef.current.add(String(bankId))
+
+    try {
+      const response = await fetchQuestions(bankId)
+      setBankQuestionDetails(current => {
+        const next = new Map(current)
+        response.data.forEach(question => next.set(question.question_id, question))
+        return next
       })
-      .catch(() => { if (!cancelled) setBankQuestionDetails(new Map()) })
-    return () => { cancelled = true }
-  }, [selectedBankId])
+    } catch {
+      // Allow a retry on the next open rather than caching the failure.
+      loadedDetailBankIdsRef.current.delete(String(bankId))
+      setOptionsDetailFailed(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadBankQuestionDetails(selectedBankId)
+  }, [selectedBankId, loadBankQuestionDetails])
 
   function openOptionsPopover (question, anchorEl) {
+    setOptionsDetailFailed(false)
     setOptionsPopover({ question, anchor: anchorEl })
+    // A question already attached from another bank has its detail fetched
+    // here, on demand, instead of never.
+    if (!bankQuestionDetails.has(question.question_id)) {
+      loadBankQuestionDetails(question.bank_id)
+    }
   }
 
   function closeOptionsPopover () {
+    setOptionsDetailFailed(false)
     setOptionsPopover({ question: null, anchor: null })
   }
 
@@ -1318,14 +1347,27 @@ export default function ExamQuestionSelectionPanel ({
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>
-                          <button
-                            type="button"
-                            className={styles.optionsButton}
-                            onClick={event => openOptionsPopover(question, event.currentTarget)}
-                            data-row-selection-ignore
-                          >
-                            {question.answer_options?.length ?? '—'} options
-                          </button>
+                          {/* Same treatment as the available-questions table:
+                              a hand-graded question has no lettered choices to
+                              open, so its type stands in for the count. */}
+                          {isManuallyGradedQuestion(question.question_type)
+                            ? (
+                              <Tooltip content="Graded by hand after results are uploaded.">
+                                <span className={styles.manualGradingBadge}>
+                                  {questionTypeLabel(question.question_type)}
+                                </span>
+                              </Tooltip>
+                              )
+                            : (
+                              <button
+                                type="button"
+                                className={styles.optionsButton}
+                                onClick={event => openOptionsPopover(question, event.currentTarget)}
+                                data-row-selection-ignore
+                              >
+                                {question.answer_options?.length ?? '—'} options
+                              </button>
+                              )}
                         </td>
                         <td style={columnStyle('marks')}>
                           <input
@@ -1511,6 +1553,7 @@ export default function ExamQuestionSelectionPanel ({
         question={optionsPopover.question}
         anchorEl={optionsPopover.anchor}
         detail={optionsPopover.question ? bankQuestionDetails.get(optionsPopover.question.question_id) : undefined}
+        failed={optionsDetailFailed}
         onClose={closeOptionsPopover}
       />
     </section>
