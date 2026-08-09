@@ -14,13 +14,22 @@ const TEAM_ORDER = [
   'Ishaan Singh Yadav',
 ]
 
+const TEAM_LINKEDIN = {
+  'Prashaant Mudgala': 'https://www.linkedin.com/in/prashaantmudgala/',
+  'Gabriel Sofekun': 'https://www.linkedin.com/in/gabrielsofekun/',
+  'Kohei Sawabe': 'https://www.linkedin.com/in/koheisawabe/',
+  'Khushi Lakshmi Kishan': 'https://www.linkedin.com/in/khushilakshmikishan/',
+  'Thanmay Gopal': 'https://www.linkedin.com/in/thanmaygopal30/',
+  'Ishaan Singh Yadav': 'https://www.linkedin.com/in/ishaan-singh-yadav-6b3009176/',
+}
+
 it('shows the licence and source links', () => {
   render(<SiteFooter />)
 
   expect(screen.getByText('© 2026 Capstone Team 6')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'MIT License' })).toHaveAttribute(
     'href',
-    'https://github.com/UBCO-COSC499-S2026/capstone-team-6/blob/main/LICENSE',
+    'https://github.com/UBCO-COSC499-S2026/capstone-team-6/blob/dev/LICENSE',
   )
   expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute(
     'href',
@@ -55,21 +64,14 @@ it('splits the names into two rows of three under the label', () => {
   expect(rows[0]).not.toBe(rows[3])
 })
 
-it('links each name to their GitHub profile in a new tab', () => {
+it('links each name to their LinkedIn profile in a new tab', () => {
   render(<SiteFooter />)
-
-  expect(screen.getByRole('link', { name: 'Kohei Sawabe' })).toHaveAttribute(
-    'href',
-    'https://github.com/kohei-swb',
-  )
-  expect(screen.getByRole('link', { name: 'Gabriel Sofekun' })).toHaveAttribute(
-    'href',
-    'https://github.com/natsofek',
-  )
 
   for (const name of TEAM_ORDER) {
     const link = screen.getByRole('link', { name })
+    expect(link).toHaveAttribute('href', TEAM_LINKEDIN[name])
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noreferrer')
+    expect(link).toHaveAttribute('title', `${name} on LinkedIn`)
   }
 })
