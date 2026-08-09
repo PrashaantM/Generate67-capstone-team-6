@@ -665,3 +665,26 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+/* Accepted answers in the Answer Key: a label like "Blank (x)" plus a list of
+   strings. Deliberately not .paperOptionRow, whose first column is 1.5rem wide
+   for a lettered "A." and wraps a longer label one character per line. */
+.acceptedAnswerStack {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.acceptedAnswerRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.acceptedAnswerBlank {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}

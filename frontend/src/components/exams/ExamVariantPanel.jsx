@@ -16,6 +16,7 @@ import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
 import ExamFrontPage from './ExamFrontPage'
 import QuestionWriteInArea from './QuestionWriteInArea'
+import AnswerKeySummary from './AnswerKeySummary'
 import styles from './ExamVariantPanel.module.css'
 // The collapse chevron + tab-toggle row is the exact structure the draft
 // question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
@@ -910,37 +911,26 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         ))}
                       </div>
 
-                      <div className={styles.paperAnswerKeySummary}>
-                        <span className={styles.answerKeyLabel}>Correct label:</span>
-                        {question.correct_labels.length > 0 ? (
-                          <span className={styles.correctLabels}>
-                            {question.correct_labels.join(', ')}
-                          </span>
-                        ) : (
-                          <span className={styles.missingAnswer}>Missing</span>
-                        )}
-                      </div>
-
-                      {question.correct_options.length > 0 && (
-                        <div className={styles.paperOptionStack}>
-                          {question.correct_options.map((option) => (
-                            <div
-                              key={option.option_label}
-                              className={`${styles.paperAnswerMappingRow} ${styles.correctOption}`}
-                            >
-                              <span className={styles.answerMapping}>
-                                <span className={styles.answerMappingLabel}>
-                                  Selected label {option.option_label}
-                                </span>
-                                <span className={styles.answerMappingText}>
-                                  Mapped option text: {option.option_text}
-                                </span>
-                              </span>
-                              <span className={styles.correctMark}>✓</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <AnswerKeySummary
+                        question={question}
+                        styles={{
+                          summary: styles.paperAnswerKeySummary,
+                          label: styles.answerKeyLabel,
+                          missing: styles.missingAnswer,
+                          correctLabels: styles.correctLabels,
+                          optionStack: styles.paperOptionStack,
+                          optionRow: styles.paperOptionRow,
+                          optionLabel: styles.paperOptionLabel,
+                          mappingRow: `${styles.paperAnswerMappingRow} ${styles.correctOption}`,
+                          mapping: styles.answerMapping,
+                          mappingLabel: styles.answerMappingLabel,
+                          mappingText: styles.answerMappingText,
+                          acceptedStack: styles.acceptedAnswerStack,
+                          acceptedRow: styles.acceptedAnswerRow,
+                          acceptedBlank: styles.acceptedAnswerBlank,
+                          correctMark: styles.correctMark,
+                        }}
+                      />
                     </li>
                   ))}
                   </ol>

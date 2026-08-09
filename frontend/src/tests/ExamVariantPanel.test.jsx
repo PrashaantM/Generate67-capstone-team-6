@@ -871,4 +871,54 @@ describe('ExamVariantPanel', () => {
 
     expect(await screen.findByText('Variant has no questions')).toBeInTheDocument()
   })
+  it('shows a hand-graded question as graded manually, not as a missing label', async () => {
+    /**
+     * "Correct label: Missing" describes a hand-graded question wrongly twice
+     * over: nothing is missing, and there is no lettered label to have. Its key
+     * is the accepted answers the grader marks against.
+     */
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantAnswerKey.mockResolvedValueOnce({
+      variant_id: 1,
+      exam_id: 5,
+      variant_label: '1',
+      version_number: 1,
+      status: 'generated',
+      generated_at: '2026-07-01T00:00:00Z',
+      exam_title: 'Midterm',
+      is_valid: true,
+      issue_count: 0,
+      issues: [],
+      questions: [
+        {
+          exam_question_id: 42,
+          question_number: 1,
+          question_text: 'Water freezes at (a) and boils at (b).',
+          question_type: 'cloze',
+          graded_manually: true,
+          accepted_answers: [
+            { blank_key: 'a', answers: ['0C', 'zero'] },
+            { blank_key: 'b', answers: ['100C'] },
+          ],
+          answer_options: [],
+          correct_labels: [],
+          correct_options: [],
+          is_valid: true,
+        },
+      ],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(within(screen.getByText('V1').closest('tr')).getByRole('button', { name: 'Answer Key' }))
+
+    expect(await screen.findByText('Graded manually')).toBeInTheDocument()
+    expect(screen.getByText('Accepted answers')).toBeInTheDocument()
+    expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+    expect(screen.getByText('0C, zero')).toBeInTheDocument()
+    expect(screen.queryByText(/Correct label:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Missing')).not.toBeInTheDocument()
+  })
+
 })
