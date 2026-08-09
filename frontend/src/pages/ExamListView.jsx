@@ -9,7 +9,6 @@ import {
   updateExam,
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
-import { removeExamResults } from '../api/results'
 import styles from './ExamListView.module.css'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import StatusBadge from '../components/common/StatusBadge'
@@ -369,44 +368,6 @@ export default function ExamListView () {
     setSelectedIds(new Set())
     setContextMenu(null)
     anchorIndexRef.current = null
-  }
-
-  async function handleRemoveResults(exam) {
-    if (savingRef.current) return
-
-    const confirmed = window.confirm(
-      `Remove all uploaded results for "${exam.exam_title}"?\n\n` +
-      'This will delete student responses, scores, upload history, and the ' +
-      'current analysis. You will be able to import a new results CSV afterward.'
-    )
-
-    if (!confirmed) return
-
-    savingRef.current = true
-    setSaving(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const result = await removeExamResults(exam.exam_id)
-
-      await loadExams()
-
-      setSuccess(
-        result?.message ||
-        'Exam results and analysis removed successfully. You can now import new results.'
-      )
-    } catch (requestError) {
-      setError(
-        getErrorMessage(
-          requestError,
-          'Unable to remove the uploaded results. Please try again.'
-        )
-      )
-    } finally {
-      savingRef.current = false
-      setSaving(false)
-    }
   }
 
   async function openCreateMenu () {
@@ -939,13 +900,6 @@ export default function ExamListView () {
                                 icon="analytics"
                                 label="View Analysis"
                                 to={`/exams/${exam.exam_id}/analysis`}
-                              />
-                              <IconButton
-                                icon="remove"
-                                label="Remove Results"
-                                danger
-                                disabled={saving}
-                                onClick={() => handleRemoveResults(exam)}
                               />
                               <IconButton
                                 icon="archive"
