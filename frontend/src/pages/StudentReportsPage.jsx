@@ -168,6 +168,7 @@ function SortableHeader({
 export default function StudentReportsPage({
   offeringId: offeringIdProp,
   courseId: courseIdProp,
+  examId: examIdProp,
   embedded = false,
   onContextChange,
   selectedStudent = null,
@@ -179,7 +180,7 @@ export default function StudentReportsPage({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const courseIdFromUrl = courseIdProp ?? searchParams.get("courseId");
-  const requestedExamId = embedded ? null : searchParams.get("examId");
+  const requestedExamId = examIdProp ?? (embedded ? null : searchParams.get("examId"));
 
   const [availability, setAvailability] = useState(null);
   const [filterOptions, setFilterOptions] = useState(null);
@@ -203,7 +204,7 @@ export default function StudentReportsPage({
   const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
-  useSetPageMeta({ hideSidebar: true });
+  useSetPageMeta({ hideSidebar: true }, !embedded);
 
   useEffect(() => {
     let active = true;
@@ -732,15 +733,17 @@ export default function StudentReportsPage({
     return <p className={styles.loading}>Loading student reports…</p>;
   }
 
-  if (embedded && selectedStudent?.studentId) {
+    if (embedded && selectedStudent?.studentId) {
     return (
       <StudentReportPage
         embedded
         offeringId={offeringId}
         studentId={selectedStudent.studentId}
         courseId={courseId}
-        examId={selectedExamId}
-        onExamChange={setSelectedExamId}
+        examId={examIdProp ?? selectedExamId}
+        onExamChange={
+          examIdProp == null ? setSelectedExamId : undefined
+        }
         onReturn={onCloseStudent}
       />
     );
@@ -770,9 +773,9 @@ export default function StudentReportsPage({
         </div>
       </header>
 
-      {availability && (
-        <section
-          className={styles.contextToolbar}
+    {availability && !(embedded && examIdProp != null) && (
+      <section
+        className={styles.contextToolbar}
           aria-label="Report filters"
         >
           <label className={styles.contextField}>

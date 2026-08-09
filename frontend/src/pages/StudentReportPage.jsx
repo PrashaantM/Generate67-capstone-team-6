@@ -216,7 +216,7 @@ export default function StudentReportPage({
   const [exportPreview, setExportPreview] = useState(null);
   const [error, setError] = useState("");
 
-  useSetPageMeta({ hideSidebar: true });
+  useSetPageMeta({ hideSidebar: true }, !embedded);
 
   const studentExamIds = useMemo(() => {
     const mapping = availability?.student_results?.find(
@@ -455,18 +455,22 @@ export default function StudentReportPage({
           </h1>
         </div>
 
-        {availableStudentExams.length > 0 && (
-          <label className={styles.examField}>
-            <span>Exam</span>
-            <select value={selectedExamId} onChange={handleExamChange}>
-              {availableStudentExams.map((exam) => (
-                <option key={exam.exam_id} value={exam.exam_id}>
-                  {exam.exam_title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {availableStudentExams.length > 0 &&
+          !(embedded && examIdProp != null) && (
+            <label className={styles.examField}>
+              <span>Exam</span>
+              <select
+                value={selectedExamId}
+                onChange={handleExamChange}
+              >
+                {availableStudentExams.map((exam) => (
+                  <option key={exam.exam_id} value={exam.exam_id}>
+                    {exam.exam_title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
       </header>
 
       {error && (
