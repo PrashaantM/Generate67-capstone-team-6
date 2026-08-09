@@ -21,6 +21,7 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
+from docx.enum.table import WD_ROW_HEIGHT_RULE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
@@ -30,6 +31,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import (
     HRFlowable,
+    KeepTogether,
     ListFlowable,
     ListItem,
     PageBreak,
@@ -431,16 +433,11 @@ def _answer_key_text(question: dict[str, Any]) -> str:
 
 _LETTERHEAD_LINES = ("The University of British Columbia", "Okanagan Campus")
 
-#: Filled in by hand on the printed paper, so it is a rule rather than a value.
-_TIME_ALLOWED_RULE = "_" * 24
-
 _STUDENT_INFO_FIELDS = ("Family Name", "First Name", "Student Number")
 _SIGNATURE_FIELD = "Signature"
 
 _INSTRUCTIONS_HEADING = "Instructions to Students"
 _STANDARD_RULES_HEADING = "Standard Rules"
-
-_MISSING_FACT = "—"
 
 # Type and spacing transcribed from ExamFrontPage.module.css rather than
 # eyeballed, so a change there can be carried across by reading off the same
@@ -490,6 +487,12 @@ _SECTION_HEADING_SIZE = 16 * _PX  # .sectionHeading 1rem
 _FACTS_RULE_WIDTH = 1.5 * _PX   # .factsRow border-top/bottom
 _FILL_RULE_WIDTH = 1 * _PX      # .fillLine border-bottom
 _FIELD_GAP = 24 * _PX           # .studentInfoRow gap 1.5rem
+#: Clearance between a field's label and its rule -- .studentInfoField gap.
+#: Room for handwriting, not just typographic separation: a student writes above
+#: the rule, and label-on-top-of-line leaves nowhere to do it.
+_FIELD_WRITING_SPACE = 28 * _PX
+#: .factsRow padding: 0.9rem inside the rule above and the rule below.
+_FACTS_ROW_PADDING = 14.4 * _PX
 #: .integritySection .studentInfoField max-width
 _SIGNATURE_WIDTH = 320 * _PX
 
@@ -540,11 +543,16 @@ def _format_total_marks(value: Any) -> str | None:
 
 
 def _front_page_facts(meta: dict[str, Any]) -> list[tuple[str, str]]:
-    """(label, value) for the Date / Time Allowed / Total Marks row."""
+    """(label, value) for the Date / Time Allowed / Total Marks row.
+
+    A fact with no stored value prints as an empty cell rather than a dash or a
+    rule: an invigilator writes Time Allowed in on the day, and a placeholder
+    only gets in the way of that.
+    """
     return [
-        ("Date", _format_exam_date(meta.get("exam_date")) or _MISSING_FACT),
-        ("Time Allowed", _TIME_ALLOWED_RULE),
-        ("Total Marks", _format_total_marks(meta.get("total_marks")) or _MISSING_FACT),
+        ("Date", _format_exam_date(meta.get("exam_date")) or ""),
+        ("Time Allowed", ""),
+        ("Total Marks", _format_total_marks(meta.get("total_marks")) or ""),
     ]
 
 
@@ -706,7 +714,7 @@ def _pdf_fill_field_row(
     table = Table(
         [label_row[0], rule_row],
         colWidths=widths,
-        rowHeights=[None, 6.4 * _PX],
+        rowHeights=[None, _FIELD_WRITING_SPACE],
     )
     style = list(commands)
     for column in content_columns:
@@ -935,21 +943,25 @@ def _build_pdf(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     story.append(PageBreak())
 
     # --- Questions ---
+    # Each question is one block, so a page break can never land between the
+    # question text and its choices or write-in area: the whole question moves
+    # to the next page instead. KeepTogether degrades to a normal split for a
+    # question too tall to fit a page on its own, rather than looping forever.
     for q in questions:
-        story.append(
+        block: list[Any] = [
             Paragraph(f"{q['question_number']}. {q['question_text']}", question_style)
-        )
+        ]
         for opt in q["options"]:
-            story.append(
-                Paragraph(f"{opt['label']}.  {opt['text']}", option_style)
-            )
+            block.append(Paragraph(f"{opt['label']}.  {opt['text']}", option_style))
 
         write_in = _write_in_area(q)
         if write_in is not None:
             heading, rules = write_in
-            story.append(Paragraph(heading, write_in_heading_style))
+            block.append(Paragraph(heading, write_in_heading_style))
             for rule in rules:
-                story.append(Paragraph(rule, option_style))
+                block.append(Paragraph(rule, option_style))
+
+        story.append(KeepTogether(block))
 
     # --- Answer Key ---
     story.append(Paragraph("Answer Key", answer_key_header_style))
@@ -1047,6 +1059,10 @@ def _add_docx_facts_row(doc, facts: list[tuple[str, str]]) -> None:
     for column, (label, value) in enumerate(facts):
         label_cell = table.rows[0].cells[column]
         _docx_label_run(label_cell, label, size_pt=_FACT_LABEL_SIZE)
+        # .factsRow's 0.9rem of padding inside each rule. Word puts a cell's
+        # text hard against its border without this, which reads as the rule
+        # underlining the label rather than framing the row.
+        label_cell.paragraphs[0].paragraph_format.space_before = Pt(_FACTS_ROW_PADDING)
         _set_docx_cell_border(
             label_cell, "top", width_eighths=12, color=_DOCX_INK_HEX
         )
@@ -1055,31 +1071,74 @@ def _add_docx_facts_row(doc, facts: list[tuple[str, str]]) -> None:
         value_run = value_cell.paragraphs[0].add_run(value)
         value_run.bold = True
         value_run.font.size = Pt(_FACT_VALUE_SIZE)
+        value_cell.paragraphs[0].paragraph_format.space_after = Pt(_FACTS_ROW_PADDING)
         _set_docx_cell_border(
             value_cell, "bottom", width_eighths=12, color=_DOCX_INK_HEX
         )
 
 
-def _add_docx_fill_field_row(doc, labels: tuple[str, ...]) -> None:
+def _add_docx_fill_field_row(
+    doc, labels: tuple[str, ...], *, total_width: float = _CONTENT_WIDTH
+) -> None:
     """Labelled ruled lines for a student to write on, side by side.
 
     A cell border under each field rather than a run of underscores, so the rule
-    is the field's own width and stops where the next field begins --
-    .studentInfoRow / .fillLine on the preview.
+    is the field's own width -- .studentInfoRow / .fillLine on the preview.
+
+    The gaps between fields are empty columns of their own, as in the PDF. Word
+    draws adjacent cell borders as one continuous edge, so without them the three
+    rules join into a single line across the page.
     """
-    table = doc.add_table(rows=2, cols=len(labels))
-    for column, label in enumerate(labels):
+    count = len(labels)
+    trailing_slack = max(0.0, _CONTENT_WIDTH - total_width)
+    field_width = (total_width - _FIELD_GAP * (count - 1)) / count
+
+    widths = []
+    field_columns = []
+    for index in range(count):
+        if index:
+            widths.append(_FIELD_GAP)
+        field_columns.append(len(widths))
+        widths.append(field_width)
+    if trailing_slack:
+        widths.append(trailing_slack)
+
+    table = doc.add_table(rows=2, cols=len(widths))
+    table.autofit = False
+    for row in table.rows:
+        for column, width in enumerate(widths):
+            row.cells[column].width = Pt(width)
+
+    # An exact row height rather than space_before on the rule's paragraph: the
+    # paragraph's own line box would sit on top of that spacing, making the DOCX
+    # gap half again as tall as the PDF's for the same number.
+    rule_row = table.rows[1]
+    rule_row.height = Pt(_FIELD_WRITING_SPACE)
+    rule_row.height_rule = WD_ROW_HEIGHT_RULE.EXACTLY
+
+    for label, column in zip(labels, field_columns):
         _docx_label_run(table.rows[0].cells[column], label, size_pt=_FIELD_LABEL_SIZE)
+        rule_cell = rule_row.cells[column]
+        rule_paragraph = rule_cell.paragraphs[0]
+        rule_paragraph.paragraph_format.space_before = Pt(0)
+        rule_paragraph.paragraph_format.space_after = Pt(0)
+        # Small enough that the empty paragraph cannot push past the exact row
+        # height above and get clipped.
+        rule_paragraph.add_run("").font.size = Pt(2)
         _set_docx_cell_border(
-            table.rows[1].cells[column], "bottom", width_eighths=8, color=_DOCX_INK_HEX
+            rule_cell, "bottom", width_eighths=8, color=_DOCX_INK_HEX
         )
 
 
-def _add_docx_write_in_area(doc, question: dict[str, Any]) -> None:
-    """Draw the heading and ruled lines a write-in question needs, if any."""
+def _add_docx_write_in_area(doc, question: dict[str, Any]) -> list:
+    """Draw the heading and ruled lines a write-in question needs, if any.
+
+    Returns the paragraphs it added, so the caller can keep them with the
+    question they belong to across a page break.
+    """
     write_in = _write_in_area(question)
     if write_in is None:
-        return
+        return []
 
     heading, rules = write_in
     heading_para = doc.add_paragraph()
@@ -1087,22 +1146,26 @@ def _add_docx_write_in_area(doc, question: dict[str, Any]) -> None:
     heading_run = heading_para.add_run(heading)
     heading_run.bold = True
     heading_run.font.size = Pt(10)
+    added = [heading_para]
 
     for rule in rules:
         rule_para = doc.add_paragraph()
         rule_para.paragraph_format.left_indent = Pt(24)
         rule_para.add_run(rule).font.size = Pt(10)
+        added.append(rule_para)
+
+    return added
 
 
 def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
     doc = Document()
 
-    # Narrow margins (1 inch)
+    # The same text block the PDF uses, which is the preview's .page padding.
     for section in doc.sections:
-        section.top_margin = Pt(72)
-        section.bottom_margin = Pt(72)
-        section.left_margin = Pt(72)
-        section.right_margin = Pt(72)
+        section.top_margin = Pt(_PAGE_VERTICAL_MARGIN)
+        section.bottom_margin = Pt(_PAGE_VERTICAL_MARGIN)
+        section.left_margin = Pt(_PAGE_SIDE_MARGIN)
+        section.right_margin = Pt(_PAGE_SIDE_MARGIN)
 
     # Serif throughout, as on the preview's paper -- Georgia is the family its
     # stylesheet asks for first, and Word has it.
@@ -1180,7 +1243,7 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         color=_DOCX_INTEGRITY_INK,
     )
     _add_docx_spacer(doc, 16 * _PX)
-    _add_docx_fill_field_row(doc, (_SIGNATURE_FIELD,))
+    _add_docx_fill_field_row(doc, (_SIGNATURE_FIELD,), total_width=_SIGNATURE_WIDTH)
 
     # The cover is a sheet of its own, as on the preview.
     doc.add_page_break()
@@ -1201,13 +1264,22 @@ def _build_docx(meta: dict[str, Any], questions: list[dict[str, Any]]) -> bytes:
         q_run.bold = True
         q_run.font.size = Pt(11)
 
+        # Word decides pagination itself, so the PDF's KeepTogether has no
+        # equivalent; keep_with_next on every line of a question but its last
+        # is what stops a break landing between the question and its choices.
+        question_paragraphs = [q_para]
+
         for opt in q["options"]:
             opt_para = doc.add_paragraph(style="List Bullet")
             opt_para.paragraph_format.left_indent = Pt(24)
             opt_run = opt_para.add_run(f"{opt['label']}.  {opt['text']}")
             opt_run.font.size = Pt(10)
+            question_paragraphs.append(opt_para)
 
-        _add_docx_write_in_area(doc, q)
+        question_paragraphs.extend(_add_docx_write_in_area(doc, q))
+
+        for para in question_paragraphs[:-1]:
+            para.paragraph_format.keep_with_next = True
 
     # --- Answer Key ---
     doc.add_page_break()

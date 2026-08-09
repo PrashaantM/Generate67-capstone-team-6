@@ -611,6 +611,32 @@ class TestBuildPDF:
         result = _build_pdf(_make_meta(), questions)
         assert isinstance(result, bytes)
 
+    @pytest.mark.parametrize("count", range(4, 26))
+    def test_no_question_is_split_from_its_options(self, count):
+        """
+        A page break may not land between a question and its choices: the whole
+        question moves to the next page instead.
+
+        The count is swept because which question happens to straddle a page
+        boundary depends on font metrics -- pinning one count would stop
+        exercising the boundary after any style change.
+        """
+        pages = [
+            page.extract_text() or ""
+            for page in PdfReader(
+                io.BytesIO(_build_pdf(_make_meta(), _many_questions(count)))
+            ).pages
+        ]
+
+        for number in range(1, count + 1):
+            prompt = f"{number}. Question {number} about"
+            page = next((text for text in pages if prompt in text), None)
+            assert page is not None, f"question {number} is missing"
+            for label in ("A", "B", "C", "D"):
+                assert f"choice {label} for question {number}" in page, (
+                    f"option {label} of question {number} fell onto another page"
+                )
+
     def test_answer_key_starts_on_new_page(self):
         """
         Located by content rather than by page index: the cover is a sheet of
@@ -879,7 +905,32 @@ class TestFrontPage:
         ]
 
         assert ["DATE", "TIME ALLOWED", "TOTAL MARKS"] in rows
-        assert ["FAMILY NAME", "FIRST NAME", "STUDENT NUMBER"] in rows
+
+    def test_docx_rules_the_name_fields_separately(self):
+        """
+        Three rules with gaps between them, not one line across the page.
+
+        Word draws the borders of adjacent cells as a single continuous edge, so
+        the name fields' rules need empty columns of their own between them --
+        the PDF's layout. Without them the three merged into one rule, which is
+        what the DOCX looked like while the PDF was already right.
+        """
+        document = Document(io.BytesIO(_build_docx(_make_meta(), _make_questions())))
+        table = next(
+            table
+            for table in document.tables
+            if table.rows[0].cells[0].text == "FAMILY NAME"
+        )
+
+        assert [cell.text for cell in table.rows[0].cells] == [
+            "FAMILY NAME", "", "FIRST NAME", "", "STUDENT NUMBER",
+        ]
+        ruled = [
+            index
+            for index, cell in enumerate(table.rows[1].cells)
+            if "<w:bottom" in cell._tc.xml
+        ]
+        assert ruled == [0, 2, 4], "a gap column carries a rule, joining two fields"
 
     @pytest.mark.parametrize(
         "render",
@@ -904,12 +955,41 @@ class TestFrontPage:
         assert "Winter 2026" in text
         assert "Section" not in text.split("Unit Test Exam")[0]
 
-    def test_shows_a_dash_for_a_missing_date_and_marks(self):
-        meta = _make_meta(exam_date=None, total_marks=None)
-        text = _pdf_text(_build_pdf(meta, _make_questions()))
+    def test_pdf_leaves_a_fact_with_no_value_blank(self):
+        """
+        No dash and no rule where a value is missing: an invigilator writes Time
+        Allowed in on the day, and a placeholder gets in the way of that.
 
-        assert "DATE" in text
-        assert "—" in text
+        Asserted line by line rather than on the whole text, because an em dash
+        legitimately appears in the title, which reads "Exam — V2".
+        """
+        text = _pdf_text(
+            _build_pdf(_make_meta(exam_date=None, total_marks=None), _make_questions())
+        )
+        lines = [line.strip() for line in text.splitlines()]
+
+        assert "DATE" in lines
+        assert "TIME ALLOWED" in lines
+        assert "—" not in lines
+        assert not [line for line in lines if "____" in line]
+
+    def test_docx_leaves_a_fact_with_no_value_blank(self):
+        """The value row of the facts table, which is where a placeholder went."""
+        document = Document(
+            io.BytesIO(
+                _build_docx(
+                    _make_meta(exam_date=None, total_marks=None), _make_questions()
+                )
+            )
+        )
+        facts_table = next(
+            table
+            for table in document.tables
+            if [cell.text for cell in table.rows[0].cells]
+            == ["DATE", "TIME ALLOWED", "TOTAL MARKS"]
+        )
+
+        assert [cell.text for cell in facts_table.rows[1].cells] == ["", "", ""]
 
 
 class TestRichTextRenderingPDF:

@@ -124,18 +124,22 @@ export default function ExamFrontPage ({
         {variantLabel ? <span className={styles.variantTag}> — {variantLabel}</span> : null}
       </h1>
 
+      {/* A fact with no stored value leaves its cell empty rather than showing
+          a dash or a rule: an invigilator writes Time Allowed in on the day,
+          and a placeholder only gets in the way. Kept in step with
+          _front_page_facts in the backend's routers/exports.py. */}
       <div className={styles.factsRow}>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Date</span>
-          <span className={styles.factValue}>{formattedDate || '—'}</span>
+          <span className={styles.factValue}>{formattedDate || ''}</span>
         </div>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Time Allowed</span>
-          <span className={styles.factValue}>{'_'.repeat(24)}</span>
+          <span className={styles.factValue} />
         </div>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Total Marks</span>
-          <span className={styles.factValue}>{formattedMarks ?? '—'}</span>
+          <span className={styles.factValue}>{formattedMarks ?? ''}</span>
         </div>
       </div>
 
