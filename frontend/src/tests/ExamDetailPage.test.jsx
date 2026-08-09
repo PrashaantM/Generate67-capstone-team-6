@@ -96,9 +96,11 @@ const DRAFT_EXAM = {
   created_at: '2026-06-01T00:00:00Z',
   course_id: 3,
   course_name: 'Intro to CS',
+  course_status: 'active',
   offering_section: 'A',
   offering_term: 'Fall',
   offering_year: 2026,
+  offering_status: 'active',
 }
 
 const READY_EXAM = { ...DRAFT_EXAM, status: 'ready', variant_count: 1 }
@@ -320,6 +322,32 @@ describe('ExamDetailPage', () => {
       }))
     })
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
+  })
+
+  it('flags an archived course as soon as the title is edited, before Save is clicked', async () => {
+    fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, course_status: 'archived' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Midterm A Updated' },
+    })
+
+    expect(await screen.findByText('Archived courses cannot be modified')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('flags an archived course offering as soon as the title is edited, before Save is clicked', async () => {
+    fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, offering_status: 'archived' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Midterm A Updated' },
+    })
+
+    expect(await screen.findByText('Archived course offerings cannot be modified')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
   })
 
   it('flags disallowed characters as soon as they are typed, before Save is clicked', async () => {

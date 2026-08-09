@@ -284,9 +284,20 @@ export default function ExamDetailPage () {
   /* ---------------------------- metadata ---------------------------- */
 
   function updateField (field, value) {
-    // The server's verdict was about the previous title, so editing it retires
-    // the message rather than leaving it to contradict what is now on screen.
-    if (field === 'exam_title') setTitleServerError('')
+    if (field === 'exam_title') {
+      // The server's verdict was about the previous title, so editing it
+      // retires the message rather than leaving it to contradict what is
+      // now on screen.
+      setTitleServerError('')
+      // An archived course/offering is already known from the exam load --
+      // no need to wait for a rejected Save to tell the instructor a title
+      // edit here can't be saved.
+      if (exam?.course_status === 'archived') {
+        setError('Archived courses cannot be modified')
+      } else if (exam?.offering_status === 'archived') {
+        setError('Archived course offerings cannot be modified')
+      }
+    }
     setForm(current => ({ ...current, [field]: value }))
     setMetadataDirty(true)
   }
