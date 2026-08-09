@@ -35,6 +35,16 @@ function answerText(answer) {
 }
 
 
+function studentIdentity(student, anonymize = false) {
+  if (anonymize) {
+    return student.anonymous_id || "Anonymous student";
+  }
+
+  const name = `${student.first_name || ""} ${student.last_name || ""}`.trim();
+  return name || student.anonymous_id || "Student";
+}
+
+
 function feedbackParts(question) {
   const parts = [];
   if (question.selected_answer?.feedback) {
@@ -195,6 +205,7 @@ export default function StudentReportPage({
   courseId: courseIdProp,
   examId: examIdProp,
   embedded = false,
+  initialAnonymize = false,
   onExamChange,
   onReturn,
 } = {}) {
@@ -208,7 +219,7 @@ export default function StudentReportPage({
   const [availability, setAvailability] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState("");
   const [report, setReport] = useState(null);
-  const [anonymize, setAnonymize] = useState(false);
+  const [anonymize, setAnonymize] = useState(Boolean(initialAnonymize));
   const [includeAnswerKey, setIncludeAnswerKey] = useState(true);
   const [loadingAvailability, setLoadingAvailability] = useState(true);
   const [loadingReport, setLoadingReport] = useState(false);
@@ -317,7 +328,8 @@ export default function StudentReportPage({
       try {
         const data = await getStudentReport(
           selectedExamId,
-          studentId
+          studentId,
+          { anonymize }
         );
         if (active) setReport(data);
       } catch (err) {
@@ -335,7 +347,7 @@ export default function StudentReportPage({
     return () => {
       active = false;
     };
-  }, [selectedExamId, studentId]);
+  }, [selectedExamId, studentId, anonymize]);
 
   const correctQuestionCount =
     report?.questions?.filter((question) => question.is_correct).length ?? 0;
@@ -398,7 +410,7 @@ export default function StudentReportPage({
         ...file,
         details: [
           { label: "Student", value: report?.student
-            ? `${report.student.first_name} ${report.student.last_name}`.trim()
+            ? studentIdentity(report.student, anonymize)
             : studentId },
           { label: "Exam", value: report?.context?.exam_title || selectedExamId },
           { label: "Anonymized", value: anonymize ? "Yes" : "No" },
@@ -438,7 +450,7 @@ export default function StudentReportPage({
           { label: 'Student Reports', to: reportsUrl },
           {
             label: report
-              ? `${report.student.first_name} ${report.student.last_name}`
+              ? studentIdentity(report.student, anonymize)
               : 'Student',
           },
           ]}
@@ -450,7 +462,7 @@ export default function StudentReportPage({
           <p className={styles.eyebrow}>Individual report preview</p>
           <h1>
             {report
-              ? `${report.student.first_name} ${report.student.last_name}`
+              ? studentIdentity(report.student, anonymize)
               : "Student Report"}
           </h1>
         </div>
@@ -505,14 +517,23 @@ export default function StudentReportPage({
       ) : report ? (
         <>
           <section className={styles.identityCard}>
-            <div>
-              <span>Student number</span>
-              <strong>{report.student.student_number}</strong>
-            </div>
-            <div>
-              <span>Email</span>
-              <strong>{report.student.email || "Not provided"}</strong>
-            </div>
+            {anonymize ? (
+              <div>
+                <span>Anonymous ID</span>
+                <strong>{report.student.anonymous_id}</strong>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <span>Student number</span>
+                  <strong>{report.student.student_number || "Unavailable"}</strong>
+                </div>
+                <div>
+                  <span>Email</span>
+                  <strong>{report.student.email || "Not provided"}</strong>
+                </div>
+              </>
+            )}
             <div>
               <span>Exam</span>
               <strong>{report.context.exam_title}</strong>
@@ -534,11 +555,14 @@ export default function StudentReportPage({
                 <input
                   type="checkbox"
                   checked={anonymize}
-                  onChange={(event) =>
-                    setAnonymize(event.target.checked)
-                  }
+                  onChange={(event) => {
+                    setReport(null);
+                    setExportPreview(null);
+                    setError("");
+                    setAnonymize(event.target.checked);
+                  }}
                 />
-                Anonymize export
+                Anonymize report & export
               </label>
               <label>
                 <input
