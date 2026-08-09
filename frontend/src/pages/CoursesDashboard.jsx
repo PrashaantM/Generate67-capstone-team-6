@@ -1527,16 +1527,6 @@ export default function CoursesDashboard() {
               <div className={styles.offeringRow}>
                 <div className={styles.offeringRowTopLine}>
                   <span className={styles.collaboratorsLabel}>Offering</span>
-                  {!isTa && (
-                    <button
-                      type="button"
-                      className={styles.offeringCardNew}
-                      onClick={openCreateOfferingModal}
-                      disabled={isCourseArchived}
-                    >
-                      New Offering
-                    </button>
-                  )}
                 </div>
                 {offeringsLoading ? (
                   <span className={styles.collaboratorsHint}>Loading offerings...</span>
@@ -1670,6 +1660,16 @@ export default function CoursesDashboard() {
                           </div>
                         )}
                       </Dropdown>
+                    )}
+                    {!isTa && (
+                      <button
+                        type="button"
+                        className={styles.offeringCardNew}
+                        onClick={openCreateOfferingModal}
+                        disabled={isCourseArchived}
+                      >
+                        New Offering
+                      </button>
                     )}
                   </div>
                 )}
