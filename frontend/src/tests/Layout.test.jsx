@@ -156,7 +156,7 @@ it('brand logo link returns teaching assistants to the Courses home page', () =>
 })
 
 it('brand logo link returns admins to the admin dashboard', () => {
-  renderLayout('/admin/instructors', {
+  renderLayout('/dashboard', {
     token: makeJwt({ sub: '2', role: 'admin' }),
     role: 'admin',
     user: {
@@ -167,9 +167,10 @@ it('brand logo link returns admins to the admin dashboard', () => {
     },
   })
 
-  // Admin instructors path is not registered in this harness; still assert home href.
   const homeLink = screen.getByRole('link', { name: 'Go to home' })
   expect(homeLink).toHaveAttribute('href', '/dashboard')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
 
 // --- contextual sidebar: hidden by default, shown when a page opts in ---
