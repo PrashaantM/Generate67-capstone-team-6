@@ -806,8 +806,21 @@ export default function CoursesDashboard() {
     if (payload?.new_ta) {
       if (payload.activation_email_sent === false) {
         notify.warning('Teaching assistant added, but the activation email could not be sent.')
-      } else {
+      } else if (payload.activation_email_sent) {
         notify.success('Invitation sent. The teaching assistant will receive an activation email.')
+      } else {
+        notify.success('Teaching assistant added to this course.')
+      }
+      return
+    }
+
+    if (payload?.new_instructor) {
+      if (payload.activation_email_sent === false) {
+        notify.warning('Instructor added, but the activation email could not be sent.')
+      } else if (payload.activation_email_sent) {
+        notify.success('Invitation sent. The instructor will receive an activation email.')
+      } else {
+        notify.success('Instructor collaborator added to this course.')
       }
       return
     }

@@ -249,6 +249,26 @@ class TAInviteResponse(CourseMemberResponse):
     activation_email_sent: bool
 
 
+class InstructorInviteCreate(BaseModel):
+    """Invite a co-instructor by email (create pending account or attach existing)."""
+
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+    department: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def names_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+
+class InstructorInviteResponse(CourseMemberResponse):
+    activation_email_sent: bool
+
+
 class CollaboratorCandidate(BaseModel):
     """An instructor or TA eligible to invite onto a course."""
 

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchCollaboratorCandidates,
   inviteCollaboratorsBatch,
+  inviteInstructorCollaborator,
   inviteTeachingAssistant,
 } from '../../api/courses'
 import { getBackendErrorMessage } from '../../api/client'
@@ -14,7 +15,7 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_analytics', 'Analytics'],
 ]
 
-const EMPTY_TA = { first_name: '', last_name: '', email: '' }
+const EMPTY_PERSON = { first_name: '', last_name: '', email: '' }
 
 function displayName (person) {
   return `${person.first_name} ${person.last_name}`.trim() || person.email
@@ -37,7 +38,9 @@ export default function CollaboratorInviteForm ({
   const [menuOpen, setMenuOpen] = useState(true)
   const [permissions, setPermissions] = useState({})
   const [sending, setSending] = useState(false)
-  const [taInvite, setTaInvite] = useState(EMPTY_TA)
+  const [instructorInvite, setInstructorInvite] = useState(EMPTY_PERSON)
+  const [taInvite, setTaInvite] = useState(EMPTY_PERSON)
+  const [invitingNewInstructor, setInvitingNewInstructor] = useState(false)
   const [invitingNewTa, setInvitingNewTa] = useState(false)
   const wrapRef = useRef(null)
   const searchRef = useRef(null)
@@ -154,6 +157,32 @@ export default function CollaboratorInviteForm ({
     }
   }
 
+  async function handleInviteNewInstructor (event) {
+    event.preventDefault()
+    if (!courseId) return
+    setInvitingNewInstructor(true)
+    onError?.('')
+    try {
+      const response = await inviteInstructorCollaborator(courseId, instructorInvite)
+      setInstructorInvite(EMPTY_PERSON)
+      onInvited?.({
+        results: [{
+          ...response.data,
+          status: 'added',
+          role: 'co_instructor',
+        }],
+        added_count: 1,
+        error_count: 0,
+        activation_email_sent: response.data?.activation_email_sent,
+        new_instructor: true,
+      })
+    } catch (err) {
+      onError?.(getBackendErrorMessage(err, 'Failed to invite instructor collaborator.'))
+    } finally {
+      setInvitingNewInstructor(false)
+    }
+  }
+
   async function handleInviteNewTa (event) {
     event.preventDefault()
     if (!courseId) return
@@ -164,7 +193,7 @@ export default function CollaboratorInviteForm ({
         ...taInvite,
         assignments: buildAssignments(),
       })
-      setTaInvite(EMPTY_TA)
+      setTaInvite(EMPTY_PERSON)
       onInvited?.({
         results: [{
           ...response.data,
@@ -298,6 +327,35 @@ export default function CollaboratorInviteForm ({
           {sending
             ? 'Sending invites…'
             : `Send invite${selected.length === 1 ? '' : 's'}${selected.length ? ` (${selected.length})` : ''}`}
+        </button>
+      </form>
+
+      <h3 className={styles.addCollaboratorHeading}>Invite new instructor by email</h3>
+      <form className={styles.addCollaboratorForm} onSubmit={handleInviteNewInstructor}>
+        <input
+          value={instructorInvite.first_name}
+          onChange={(event) => setInstructorInvite({ ...instructorInvite, first_name: event.target.value })}
+          placeholder="Instructor first name"
+          aria-label="Instructor first name"
+          required
+        />
+        <input
+          value={instructorInvite.last_name}
+          onChange={(event) => setInstructorInvite({ ...instructorInvite, last_name: event.target.value })}
+          placeholder="Instructor last name"
+          aria-label="Instructor last name"
+          required
+        />
+        <input
+          type="email"
+          value={instructorInvite.email}
+          onChange={(event) => setInstructorInvite({ ...instructorInvite, email: event.target.value })}
+          placeholder="instructor@example.com"
+          aria-label="Instructor email"
+          required
+        />
+        <button type="submit" className={styles.addCollaboratorAction} disabled={invitingNewInstructor}>
+          {invitingNewInstructor ? 'Inviting…' : 'Invite new instructor'}
         </button>
       </form>
 

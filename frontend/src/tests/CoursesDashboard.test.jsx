@@ -22,6 +22,7 @@ import {
   fetchTermTemplates,
   fetchTaAssignments,
   inviteCollaboratorsBatch,
+  inviteInstructorCollaborator,
   inviteTeachingAssistant,
   removeCourseMember,
   replaceTaAssignments,
@@ -50,6 +51,7 @@ vi.mock('../api/courses', () => ({
   fetchTaAssignments: vi.fn(),
   fetchCollaboratorCandidates: vi.fn(),
   inviteCollaboratorsBatch: vi.fn(),
+  inviteInstructorCollaborator: vi.fn(),
   inviteTeachingAssistant: vi.fn(),
   replaceTaAssignments: vi.fn(),
   addCourseMember: vi.fn(),
@@ -279,6 +281,9 @@ beforeEach(() => {
   inviteCollaboratorsBatch.mockResolvedValue({
     data: { results: [], added_count: 1, error_count: 0 },
   })
+  inviteInstructorCollaborator.mockResolvedValue({
+    data: { activation_email_sent: true },
+  })
   inviteTeachingAssistant.mockResolvedValue({ data: {} })
   replaceTaAssignments.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
@@ -445,8 +450,10 @@ it('shows collaborators for the selected course and lets the owner invite from t
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   const collaboratorDialog = await screen.findByRole('dialog')
   expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite collaborators' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite new instructor by email' })).toBeInTheDocument()
   expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite new teaching assistant by email' })).toBeInTheDocument()
   expect(within(collaboratorDialog).getByLabelText('Search collaborators')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('Instructor first name')).toBeInTheDocument()
   expect(within(collaboratorDialog).getByLabelText('TA first name')).toBeInTheDocument()
 
   await user.click(within(collaboratorDialog).getByLabelText('Search collaborators'))
@@ -458,6 +465,39 @@ it('shows collaborators for the selected course and lets the owner invite from t
       user_ids: [9],
     }))
   )
+})
+
+it('lets the owner invite a new instructor by email with activation feedback', async () => {
+  inviteInstructorCollaborator.mockResolvedValue({
+    data: {
+      user_id: 77,
+      first_name: 'Pat',
+      last_name: 'Lee',
+      email: 'pat.lee@example.com',
+      role: 'co_instructor',
+      activation_email_sent: true,
+    },
+  })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
+
+  await user.type(screen.getByLabelText('Instructor first name'), 'Pat')
+  await user.type(screen.getByLabelText('Instructor last name'), 'Lee')
+  await user.type(screen.getByLabelText('Instructor email'), 'pat.lee@example.com')
+  await user.click(screen.getByRole('button', { name: 'Invite new instructor' }))
+
+  await waitFor(() =>
+    expect(inviteInstructorCollaborator).toHaveBeenCalledWith('1', {
+      first_name: 'Pat',
+      last_name: 'Lee',
+      email: 'pat.lee@example.com',
+    })
+  )
+  expect(await screen.findByText(/instructor will receive an activation email/i)).toBeInTheDocument()
 })
 
 it('lets the owner remove a co-instructor', async () => {
