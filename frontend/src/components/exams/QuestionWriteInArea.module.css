@@ -1,0 +1,61 @@
+/* The write-in space for a question with no lettered choices, shown on every
+   paper preview so the screen agrees with the exported PDF/DOCX. */
+
+.writeInArea {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.writeInHeading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.writeInLine {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.writeInLabel {
+  flex: 0 0 auto;
+  font-size: 0.85rem;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A ruled line rather than a run of underscores: the same visual the exported
+   paper produces, without depending on how a font renders repeated "_".
+   Unindented and full width, since a student writing a sentence needs the room
+   more than the block needs to line up under the question text. */
+.writeInRule {
+  flex: 1 1 auto;
+  border-bottom: 1px solid var(--border-strong);
+  height: 1.1rem;
+}
+
+/* Fill in the blank: every blank on one row, in the order they appear in the
+   sentence above, wrapping only when there are too many to fit. */
+.writeInInlineRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+}
+
+.writeInInlineSlot {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+/* Fixed rather than flexible: a blank holds a word or two, and equal-width
+   slots read as a row of blanks instead of one long line per blank. */
+.writeInInlineRule {
+  display: inline-block;
+  width: 12rem;
+  border-bottom: 1px solid var(--border-strong);
+  height: 1.1rem;
+}

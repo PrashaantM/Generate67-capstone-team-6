@@ -877,20 +877,24 @@ class TestManuallyGradedQuestionExports:
         assert questions[1]["question_type"] == "cloze"
         assert questions[1]["blank_keys"] == ["a", "b"]
 
-    def test_pdf_gives_short_answer_a_write_in_area(self):
+    def test_pdf_gives_short_answer_stacked_lines_to_write_on(self):
         questions = _group_question_rows(MANUAL_QUESTION_ROWS[:1])
         text = _pdf_text(_build_pdf(_make_meta(), questions))
 
         assert "Name the process plants use to make sugar." in text
         assert "Answer:" in text
+        rule_lines = [line for line in text.split("\n") if line.strip().startswith("___")]
+        assert len(rule_lines) == 3
 
-    def test_pdf_gives_each_blank_its_own_line(self):
+    def test_pdf_puts_every_blank_on_one_line(self):
+        """Side by side, in the order the sentence above reads them."""
         questions = _group_question_rows(MANUAL_QUESTION_ROWS[1:])
         text = _pdf_text(_build_pdf(_make_meta(), questions))
 
-        assert "Answers:" in text
-        assert "(a)" in text
-        assert "(b)" in text
+        assert "Answer:" in text
+        answer_line = next(line for line in text.split("\n") if "(a)" in line)
+        assert "(b)" in answer_line
+        assert answer_line.index("(a)") < answer_line.index("(b)")
 
     def test_pdf_answer_key_says_the_question_is_graded_by_hand(self):
         questions = _group_question_rows(MANUAL_QUESTION_ROWS)
@@ -904,13 +908,13 @@ class TestManuallyGradedQuestionExports:
 
         assert "Answer:" in text
 
-    def test_docx_gives_each_blank_its_own_line(self):
+    def test_docx_puts_every_blank_on_one_line(self):
         questions = _group_question_rows(MANUAL_QUESTION_ROWS[1:])
         text = "\n".join(p.text for p in _docx_paragraphs(_build_docx(_make_meta(), questions)))
 
-        assert "Answers:" in text
-        assert any(line.startswith("(a)") for line in text.split("\n"))
-        assert any(line.startswith("(b)") for line in text.split("\n"))
+        assert "Answer:" in text
+        answer_line = next(line for line in text.split("\n") if "(a)" in line)
+        assert "(b)" in answer_line
 
     def test_lettered_questions_get_no_write_in_area(self):
         questions = _group_question_rows(QUESTION_ROWS)

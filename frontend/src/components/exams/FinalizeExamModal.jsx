@@ -1,6 +1,7 @@
 import React from 'react'
 import Modal from '../common/Modal'
 import ExamFrontPage from './ExamFrontPage'
+import QuestionWriteInArea from './QuestionWriteInArea'
 import styles from '../../pages/ExamDetailPage.module.css'
 
 export default function FinalizeExamModal ({
@@ -88,6 +89,11 @@ export default function FinalizeExamModal ({
                     ))}
                   </ol>
                 )}
+                <QuestionWriteInArea
+                  questionType={question.question_type}
+                  blankKeys={question.blank_keys}
+                  hasOptions={question.answer_options?.length > 0}
+                />
               </li>
             ))}
           </ol>

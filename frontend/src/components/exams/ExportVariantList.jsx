@@ -11,6 +11,7 @@ import {
 import { getBackendErrorMessage } from '../../api/client'
 import Modal from '../common/Modal'
 import ExamFrontPage from './ExamFrontPage'
+import QuestionWriteInArea from './QuestionWriteInArea'
 import FormatToggle from './FormatToggle'
 import previewStyles from './ExamExportPanel.module.css'
 // Reuses the Answer Key's correct-answer highlighting classes from the
@@ -281,6 +282,11 @@ export default function ExportVariantList ({
                         ))}
                       </div>
                     )}
+                    <QuestionWriteInArea
+                      questionType={question.question_type}
+                      blankKeys={question.blank_keys}
+                      hasOptions={question.answer_options?.length > 0}
+                    />
                   </li>
                 ))}
               </ol>

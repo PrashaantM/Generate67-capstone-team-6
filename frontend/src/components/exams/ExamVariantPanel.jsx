@@ -15,6 +15,7 @@ import {
 import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
 import ExamFrontPage from './ExamFrontPage'
+import QuestionWriteInArea from './QuestionWriteInArea'
 import styles from './ExamVariantPanel.module.css'
 // The collapse chevron + tab-toggle row is the exact structure the draft
 // question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
@@ -1038,6 +1039,15 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                           </div>
                         ))}
                       </div>
+
+                      {/* A hand-graded question has nothing to edit above, so
+                          this is the only thing marking where the student
+                          writes -- same shape as the exported paper. */}
+                      <QuestionWriteInArea
+                        questionType={question.question_type}
+                        blankKeys={question.blank_keys}
+                        hasOptions={question.answer_options?.length > 0}
+                      />
                     </li>
                   ))}
                   </ol>

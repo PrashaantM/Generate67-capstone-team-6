@@ -335,10 +335,15 @@ async def _load_original_exam_data(
 
 
 # Manually graded questions carry no lettered choices, so the printed exam has
-# to give the student somewhere to write instead. Fill in the blank gets one
-# ruled line per blank, so the (a)/(b) markers already in the prompt each map to
-# a visible slot; short answer gets a few lines of open space.
-_WRITE_IN_RULE = "_" * 60
+# to give the student somewhere to write instead. Fill in the blank puts every
+# blank on one line, in the order they appear in the sentence above, so the
+# markers and the slots read in the same order; short answer gets stacked
+# full-width lines, since there is one answer to write.
+#
+# Kept in step with the frontend's QuestionWriteInArea, which draws the same
+# thing on every on-screen paper preview.
+_WRITE_IN_RULE = "_" * 66
+_BLANK_RULE = "_" * 20
 _SHORT_ANSWER_LINE_COUNT = 3
 
 #: Answer-key placeholder for questions whose marks are entered by hand.
@@ -356,13 +361,19 @@ def _is_manually_graded(question: dict[str, Any]) -> bool:
 
 
 def _write_in_area(question: dict[str, Any]) -> tuple[str, list[str]] | None:
-    """(heading, ruled lines) for a write-in question, None for lettered ones."""
+    """(heading, ruled lines) for a write-in question, None for lettered ones.
+
+    A fill in the blank question returns a single line holding every blank, so
+    the slots sit side by side the way the sentence reads. Long enough that the
+    line wraps rather than running off the page, which a Paragraph handles.
+    """
     if not _is_manually_graded(question):
         return None
 
     blank_keys = question.get("blank_keys") or []
     if question.get("question_type") == "cloze" and blank_keys:
-        return "Answers:", [f"({key})  {_WRITE_IN_RULE}" for key in blank_keys]
+        slots = "     ".join(f"({key}) {_BLANK_RULE}" for key in blank_keys)
+        return "Answer:", [slots]
 
     return "Answer:", [_WRITE_IN_RULE] * _SHORT_ANSWER_LINE_COUNT
 
