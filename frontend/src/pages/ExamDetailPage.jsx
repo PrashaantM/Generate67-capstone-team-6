@@ -10,6 +10,7 @@ import {
   fetchExamQuestions,
   getBackendErrorMessage,
   reorderExamQuestions,
+  unarchiveExam,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
@@ -894,6 +895,27 @@ export default function ExamDetailPage () {
     }
   }
 
+  async function handleUnarchiveExam () {
+    if (examActionBusy) return
+
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      // The response is ExamResponse, which carries none of the course /
+      // offering fields this page reads, so merge rather than replace -- the
+      // same reason handleDuplicate's comment gives above.
+      const response = await unarchiveExam(examId)
+      setExam(current => ({ ...current, ...response.data }))
+      setSuccess('Exam unarchived successfully.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to unarchive this exam. Please try again.'))
+    } finally {
+      setExamActionBusy(false)
+    }
+  }
+
   /* ------------------------------ render ------------------------------ */
 
   if (loading) {
@@ -928,14 +950,37 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleDuplicateClick}
             />
-            <IconButton
-              icon="archive"
-              label="Archive"
-              danger
-              className={styles.headerIconButton}
-              disabled={examActionBusy}
-              onClick={handleArchiveExam}
-            />
+            {/* One slot, not two: an archived exam offers the way back out
+                rather than a second archive. Same wording and same blocking
+                rules as the exam list's row action. */}
+            {exam.status === 'archived' ? (
+              <IconButton
+                icon="unarchive"
+                label={
+                  exam.course_status === 'archived'
+                    ? 'Course is archived — unarchive the course first'
+                    : exam.offering_status === 'archived'
+                      ? 'Course offering is archived — unarchive the offering first'
+                      : 'Unarchive'
+                }
+                className={styles.headerIconButton}
+                disabled={
+                  examActionBusy ||
+                  exam.course_status === 'archived' ||
+                  exam.offering_status === 'archived'
+                }
+                onClick={handleUnarchiveExam}
+              />
+            ) : (
+              <IconButton
+                icon="archive"
+                label="Archive"
+                danger
+                className={styles.headerIconButton}
+                disabled={examActionBusy}
+                onClick={handleArchiveExam}
+              />
+            )}
             <button
               ref={exportButtonRef}
               type="button"

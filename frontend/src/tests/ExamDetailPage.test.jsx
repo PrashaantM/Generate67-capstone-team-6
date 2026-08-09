@@ -26,6 +26,7 @@ vi.mock('../api/client', () => ({
     return fallback
   }),
   reorderExamQuestions: vi.fn(),
+  unarchiveExam: vi.fn(),
   updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
   fetchExamConstructionConfig: vi.fn(() => Promise.resolve({
@@ -74,6 +75,7 @@ import {
   fetchQuestions,
   linkExamQuestionPool,
   reorderExamQuestions,
+  unarchiveExam,
   unlinkExamQuestionPool,
   updateExam,
   updateExamQuestion,
@@ -96,9 +98,12 @@ const DRAFT_EXAM = {
   offering_section: 'A',
   offering_term: 'Fall',
   offering_year: 2026,
+  course_status: 'active',
+  offering_status: 'active',
 }
 
 const READY_EXAM = { ...DRAFT_EXAM, status: 'ready', variant_count: 1 }
+const ARCHIVED_EXAM = { ...DRAFT_EXAM, status: 'archived', variant_count: 1 }
 const ANALYTICS_EXAM = { ...DRAFT_EXAM, status: 'analytics_available', variant_count: 1, can_view_analytics: true }
 
 const BANK = { bank_id: 1, bank_name: 'Question1' }
@@ -1506,6 +1511,41 @@ describe('ExamDetailPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
 
       expect(updateExam).not.toHaveBeenCalled()
+    })
+
+    /**
+     * The one header slot offers the way back out of the archive rather than a
+     * second archive, matching the exam list's row action: same wording, and
+     * blocked by the same archived parents the unarchive endpoint refuses for.
+     */
+    describe('on an archived exam', () => {
+      it('offers Unarchive in place of Archive', async () => {
+        fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
+        unarchiveExam.mockResolvedValue({ data: { ...ARCHIVED_EXAM, status: 'ready' } })
+        renderPage()
+
+        await screen.findByRole('heading', { name: 'Midterm A Details' })
+        expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+
+        await waitFor(() => expect(unarchiveExam).toHaveBeenCalledWith('5'))
+        expect(await screen.findByText('Exam unarchived successfully.')).toBeInTheDocument()
+      })
+
+      it.each([
+        ['course_status', 'Course is archived — unarchive the course first'],
+        ['offering_status', 'Course offering is archived — unarchive the offering first'],
+      ])('says why it cannot be unarchived while %s is archived', async (field, label) => {
+        fetchExamById.mockResolvedValue({
+          data: { ...ARCHIVED_EXAM, [field]: 'archived' },
+        })
+        renderPage()
+
+        await screen.findByRole('heading', { name: 'Midterm A Details' })
+        expect(screen.getByRole('button', { name: label })).toBeDisabled()
+        expect(unarchiveExam).not.toHaveBeenCalled()
+      })
     })
 
     it('shows Upload Results alongside Generate Variants and Export Variants for a ready exam, and navigates to the upload page', async () => {
