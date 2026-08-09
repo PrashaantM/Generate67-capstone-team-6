@@ -21,11 +21,22 @@
   flex: 1 1 auto;
   min-width: 200px;
   max-width: 360px;
-  border: 1px solid var(--legacy-gray-300);
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 0.5rem 0.65rem;
   font: inherit;
-  background: var(--legacy-white);
+  background: var(--surface);
+  /* The themed background was here without a matching color, so the text kept
+     whatever the browser defaults a select to -- black, unreadable against the
+     dark and gray surfaces. Matches the other selects in the app. */
+  color: var(--text);
+}
+
+/* Some browsers render the dropdown list from the option's own colors rather
+   than the select's, so the placeholder and each entry need them too. */
+.templateSelect option {
+  background: var(--surface);
+  color: var(--text);
 }
 
 .visuallyHidden {
