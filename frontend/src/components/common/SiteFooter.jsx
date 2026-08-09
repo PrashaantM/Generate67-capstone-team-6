@@ -69,15 +69,15 @@ export default function SiteFooter({ className = '' }) {
         <span className={styles.teamLabel}>Developed by</span>
         {TEAM_ROWS.map((row, rowIndex) => (
           <div className={styles.teamRow} key={rowIndex}>
-            {row.map(({ name, github }, i) => (
-              <React.Fragment key={github}>
+            {row.map(({ name, linkedin }, i) => (
+              <React.Fragment key={linkedin}>
                 {i > 0 && <span className={styles.sep} aria-hidden="true">·</span>}
                 <a
                   className={styles.link}
-                  href={`https://github.com/${github}`}
+                  href={linkedin}
                   target="_blank"
                   rel="noreferrer"
-                  title={`@${github} on GitHub`}
+                  title={`${name} on LinkedIn`}
                 >
                   {name}
                 </a>
