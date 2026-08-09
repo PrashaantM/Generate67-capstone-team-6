@@ -1,9 +1,13 @@
 .page {
-  width: min(1480px, calc(100% - 48px));
+  width: 100%;
   margin: 0 auto;
-  padding: 30px 0 56px;
-  color: var(--text);
+  padding: 0 0 5rem;
+  color: var(--legacy-slate-900);
 }
+
+/* ------------------------------------------------------------------ */
+/* Breadcrumb                                                         */
+/* ------------------------------------------------------------------ */
 
 .breadcrumb {
   display: flex;
@@ -29,6 +33,10 @@
   color: var(--text-3);
 }
 
+/* ------------------------------------------------------------------ */
+/* Context filters                                                    */
+/* ------------------------------------------------------------------ */
+
 .contextToolbar {
   display: grid;
   grid-template-columns:
@@ -39,19 +47,19 @@
     minmax(170px, 0.9fr);
   align-items: end;
   gap: 10px;
-  margin-bottom: 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.15rem;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px var(--legacy-shadow-04);
 }
 
 .contextField {
   min-width: 0;
   display: grid;
   gap: 5px;
-  color: var(--text-2);
+  color: var(--legacy-slate-600);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.025em;
@@ -64,27 +72,33 @@
   height: 38px;
   padding: 7px 30px 7px 10px;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: 600 12px/1.2 inherit;
+  color: var(--legacy-slate-900);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 0.5rem;
 }
 
 .contextField select:hover:not(:disabled),
 .contextField select:focus-visible {
-  border-color: var(--primary);
-  outline: 2px solid transparent;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+  border-color: var(--legacy-indigo-600);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
 }
 
 .contextField select:disabled {
+  color: var(--legacy-slate-400);
+  background: var(--legacy-slate-50);
   cursor: not-allowed;
-  background: var(--surface-hover);
-  color: var(--text-3);
 }
+
+/* ------------------------------------------------------------------ */
+/* Standalone page header                                             */
+/* ------------------------------------------------------------------ */
 
 .header {
   display: flex;
@@ -112,8 +126,13 @@
 
 .visualEyebrow {
   margin-bottom: 4px;
-  font-size: 11px;
+  color: var(--legacy-slate-500);
+  font-size: 0.72rem;
 }
+
+/* ------------------------------------------------------------------ */
+/* Help popover                                                       */
+/* ------------------------------------------------------------------ */
 
 .headingWithHelp,
 .metricLabel {
@@ -132,127 +151,201 @@
   display: inline-flex;
 }
 
-.helpPopover summary {
+.helpButton {
+  display: inline-flex;
   width: 22px;
   height: 22px;
-  display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--primary);
+  color: var(--legacy-indigo-700);
+  font: inherit;
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
-  cursor: pointer;
-  list-style: none;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 999px;
+  cursor: help;
 }
 
-.helpPopover summary::-webkit-details-marker {
-  display: none;
+.helpButton:hover,
+.helpButton:focus-visible {
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-500);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
 }
 
-.helpPopover summary:hover,
-.helpPopover summary:focus-visible,
-.helpPopover[open] summary {
-  border-color: var(--primary);
-  background: var(--surface-hover);
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
-}
-
-.helpPopoverPanel {
+.helpContent {
   position: absolute;
   top: calc(100% + 9px);
   left: 50%;
   width: min(320px, 72vw);
   padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text-2);
-  box-shadow: var(--shadow);
+  color: var(--legacy-slate-600);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.45;
-  transform: translateX(-50%) translateY(-4px);
-  opacity: 0;
-  visibility: hidden;
   pointer-events: none;
-  transition: opacity 120ms ease, transform 120ms ease;
+  visibility: hidden;
+  opacity: 0;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.625rem;
+  box-shadow: 0 8px 24px var(--legacy-shadow-10);
+  transform: translateX(-50%) translateY(-4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
 }
 
-.helpPopover:hover .helpPopoverPanel,
-.helpPopover:focus-within .helpPopoverPanel,
-.helpPopover[open] .helpPopoverPanel {
-  opacity: 1;
+.helpPopover:hover .helpContent,
+.helpPopover:focus-within .helpContent {
   visibility: visible;
+  opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
 
-.summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(150px, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
-}
+/* ------------------------------------------------------------------ */
+/* Cohort summary cards                                               */
+/* ------------------------------------------------------------------ */
 
-.summaryCard,
-.visualCard,
-.reportCard,
-.emptyCard {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+.summaryGrid {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  width: 100%;
+  margin: 0 auto 2.5rem;
+  padding: 0 2rem;
+  box-sizing: border-box;
 }
 
 .summaryCard {
-  min-height: 112px;
-  padding: 20px;
-  display: grid;
-  align-content: center;
-  gap: 8px;
-}
-
-.metricLabel {
-  color: var(--text-3);
-  font-size: 13px;
-  font-weight: 700;
+  position: relative;
+  display: flex;
+  flex: 0 0 210px;
+  width: 210px;
+  min-width: 210px;
+  max-width: 210px;
+  min-height: 8rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 1.1rem 2.7rem;
+  text-align: center;
+  box-sizing: border-box;
+  background: var(--legacy-indigo-50);
+  border: 2px solid var(--legacy-indigo-500);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 2px 5px var(--legacy-shadow-04),
+    0 8px 20px var(--legacy-shadow-045);
 }
 
 .summaryCard strong {
-  font-size: 24px;
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  color: var(--legacy-indigo-700);
+  font-size: 2rem;
+  font-weight: 800;
   line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.summaryCard > span,
+.metricLabel {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.8rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--legacy-slate-600);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.metricLabel span {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.rangeSummaryCard {
+  flex: 0 0 280px;
+  width: 280px;
+  min-width: 280px;
+  max-width: 280px;
+}
+
+.rangeSummaryCard strong {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 1.55rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Main report cards                                                  */
+/* ------------------------------------------------------------------ */
+
+.visualCard,
+.reportCard,
+.emptyCard {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.9rem;
+  box-shadow: 0 2px 6px var(--legacy-shadow-05);
 }
 
 .visualCard {
-  margin-bottom: 20px;
-  padding: 22px 24px 18px;
+  margin-bottom: 1.25rem;
+  margin-top: 1.5rem;
 }
+
+.reportCard {
+  margin-bottom: 1.25rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Distribution card header                                          */
+/* ------------------------------------------------------------------ */
 
 .visualHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 1rem 1.2rem;
+  background: var(--legacy-white);
+  border-bottom: 1px solid var(--legacy-slate-200);
 }
 
 .visualHeader h2 {
-  font-size: 22px;
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: 1.08rem;
+  font-weight: 800;
   line-height: 1.2;
 }
 
 .visualDescription {
   max-width: 760px;
-  margin: 8px 0 0;
-  color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.45;
+  margin: 0.3rem 0 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  line-height: 1.4;
 }
 
 .visualActions {
@@ -265,46 +358,52 @@
 
 .cohortSize,
 .activeScoreBand {
-  min-height: 36px;
+  min-height: 34px;
   display: inline-flex;
   align-items: center;
-  padding: 8px 13px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 13px;
+  padding: 7px 12px;
+  color: var(--legacy-slate-600);
+  font-size: 0.75rem;
   font-weight: 800;
   white-space: nowrap;
+  background: var(--legacy-slate-50);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 999px;
 }
 
 .activeScoreBand {
-  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
-  color: var(--primary-h);
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-300);
 }
 
 .clearScoreFilter {
-  min-height: 36px;
-  padding: 8px 13px;
-  border: 1px solid var(--border-strong);
+  min-height: 34px;
+  padding: 7px 12px;
+  color: var(--legacy-slate-700);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font: 750 13px/1 inherit;
   cursor: pointer;
 }
 
 .clearScoreFilter:hover,
 .clearScoreFilter:focus-visible {
-  border-color: var(--primary);
-  color: var(--primary);
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--legacy-indigo-700);
+  border-color: var(--legacy-indigo-500);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
 }
 
+/* ------------------------------------------------------------------ */
+/* Distribution chart                                                */
+/* ------------------------------------------------------------------ */
+
 .chartSurface {
-  margin-top: 18px;
+  padding: 1rem 1.2rem 0;
 }
 
 .chartMeta {
@@ -317,9 +416,9 @@
 }
 
 .chartMetaLabel {
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 750;
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .chartLegend {
@@ -334,9 +433,9 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 800;
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -347,11 +446,11 @@
 }
 
 .legendMean {
-  border-color: var(--text);
+  border-color: var(--legacy-slate-900);
 }
 
 .legendMedian {
-  border-color: var(--text-2);
+  border-color: var(--legacy-slate-500);
   border-top-style: dashed;
 }
 
@@ -359,65 +458,65 @@
   position: relative;
   min-width: 0;
   overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.75rem;
 }
 
 .distributionSvg {
+  display: block;
   width: 100%;
   min-width: 1080px;
   height: auto;
-  display: block;
   overflow: visible;
   font-family: inherit;
 }
 
 .svgYAxisTitle,
 .svgXAxisTitle {
-  fill: var(--text-2);
+  fill: var(--legacy-slate-600);
   font-size: 17px;
-  font-weight: 850;
+  font-weight: 800;
   letter-spacing: 0.02em;
 }
 
 .svgYAxisTick {
-  fill: var(--text-2);
+  fill: var(--legacy-slate-600);
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .svgXAxisLabel {
-  fill: var(--text-2);
+  fill: var(--legacy-slate-600);
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .svgXAxisLabelActive {
-  fill: var(--primary-h);
+  fill: var(--legacy-indigo-700);
   font-weight: 900;
 }
 
 .svgBarValue {
-  fill: var(--text);
+  fill: var(--legacy-slate-900);
   font-size: 17px;
-  font-weight: 850;
+  font-weight: 800;
 }
 
 .svgGridLine {
-  stroke: var(--border);
+  stroke: var(--legacy-slate-200);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
 }
 
 .svgVerticalGridLine {
-  stroke: color-mix(in srgb, var(--border) 72%, white 28%);
+  stroke: var(--legacy-slate-100);
   stroke-width: 1.15;
   vector-effect: non-scaling-stroke;
 }
 
 .svgAxisLine {
-  stroke: var(--border-strong);
+  stroke: var(--legacy-slate-300);
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
@@ -427,28 +526,28 @@
 }
 
 .svgBandHighlightHover {
-  fill: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  fill: var(--legacy-indigo-50);
 }
 
 .svgBandHighlightActive {
-  fill: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  fill: var(--legacy-indigo-100);
 }
 
 .svgBar {
-  fill: var(--primary);
+  fill: var(--legacy-indigo-600);
   opacity: 0.86;
 }
 
 .svgBarActive {
-  fill: var(--primary-h);
+  fill: var(--legacy-indigo-700);
   opacity: 1;
-  stroke: color-mix(in srgb, var(--primary-h) 72%, var(--text));
+  stroke: var(--legacy-indigo-900);
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
 
 .svgReferenceHalo {
-  stroke: var(--surface);
+  stroke: var(--legacy-white);
   stroke-width: 8;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
@@ -465,11 +564,11 @@
 }
 
 .svgMeanLine {
-  stroke: var(--text);
+  stroke: var(--legacy-slate-900);
 }
 
 .svgMedianLine {
-  stroke: var(--text-2);
+  stroke: var(--legacy-slate-500);
   stroke-dasharray: 9 7;
 }
 
@@ -482,73 +581,96 @@
 
 .histogramHitButton {
   min-width: 0;
+  background: transparent;
   border: 2px solid transparent;
   border-radius: 8px;
-  background: transparent;
   cursor: pointer;
 }
 
 .histogramHitButton:focus-visible {
-  border-color: var(--primary);
+  border-color: var(--legacy-indigo-600);
   outline: none;
-  box-shadow: inset 0 0 0 3px var(--surface);
+  box-shadow: inset 0 0 0 3px var(--legacy-white);
 }
 
 .histogramHitButton:disabled {
   cursor: default;
 }
 
+/* ------------------------------------------------------------------ */
+/* Distribution insight cards                                        */
+/* ------------------------------------------------------------------ */
+
 .distributionInsights {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 14px;
+  gap: 1rem;
+  padding: 1rem 1.2rem 1.2rem;
 }
 
 .distributionInsights > div {
-  min-height: 64px;
+  position: relative;
   display: flex;
+  min-width: 0;
+  min-height: 6.5rem;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 13px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-hover);
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+  background: var(--legacy-indigo-50);
+  border: 2px solid var(--legacy-indigo-500);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 2px 5px var(--legacy-shadow-04),
+    0 8px 20px var(--legacy-shadow-045);
 }
 
 .distributionInsights span {
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 750;
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.7rem;
+  left: 0.75rem;
+  color: var(--legacy-slate-600);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .distributionInsights strong {
-  color: var(--text);
-  font-size: 19px;
+  color: var(--legacy-indigo-700);
+  font-size: 1.6rem;
+  font-weight: 800;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
-.reportCard {
-  overflow: hidden;
-}
+/* ------------------------------------------------------------------ */
+/* Student roster card                                               */
+/* ------------------------------------------------------------------ */
 
 .cardHeader {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 24px;
-  padding: 20px 24px 17px;
-  border-bottom: 1px solid var(--border);
+  padding: 1rem 1.2rem;
+  background: var(--legacy-white);
+  border-bottom: 1px solid var(--legacy-slate-200);
 }
 
 .cardHeader h2 {
-  font-size: 23px;
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: 1.08rem;
+  font-weight: 800;
 }
 
 .cardHeader p {
-  margin: 5px 0 0;
-  color: var(--text-3);
+  margin: 0.3rem 0 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  line-height: 1.4;
 }
 
 .exportOptions {
@@ -556,8 +678,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 14px 20px;
-  color: var(--text-2);
-  font-size: 13px;
+  color: var(--legacy-slate-600);
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
@@ -568,17 +690,25 @@
   white-space: nowrap;
 }
 
+.exportOptions input {
+  accent-color: var(--legacy-indigo-600);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulk export bar                                                    */
+/* ------------------------------------------------------------------ */
+
 .bulkBar {
   min-height: 62px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 10px 24px;
-  background: var(--surface-hover);
-  border-bottom: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: 13px;
+  padding: 10px 1.2rem;
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  background: var(--legacy-slate-50);
+  border-bottom: 1px solid var(--legacy-slate-200);
 }
 
 .bulkButtons,
@@ -587,6 +717,10 @@
   align-items: center;
   gap: 9px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                            */
+/* ------------------------------------------------------------------ */
 
 .primaryButton,
 .secondaryButton,
@@ -597,44 +731,60 @@
   align-items: center;
   justify-content: center;
   padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  font-size: 13px;
+  font: inherit;
+  font-size: 0.8rem;
   font-weight: 700;
-  text-decoration: none;
   white-space: nowrap;
+  text-decoration: none;
+  border-radius: 0.5rem;
   cursor: pointer;
 }
 
 .primaryButton,
 .viewButton {
-  background: var(--primary);
-  color: var(--on-primary);
+  color: var(--legacy-white);
+  background: var(--legacy-indigo-600);
+  border: 1px solid var(--legacy-indigo-600);
 }
 
 .primaryButton:hover:not(:disabled),
 .viewButton:hover {
-  background: var(--primary-h);
+  background: var(--legacy-indigo-700);
+  border-color: var(--legacy-indigo-700);
 }
 
 .secondaryButton,
 .exportButton {
-  border-color: var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  color: var(--legacy-slate-700);
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
 }
 
 .secondaryButton:hover:not(:disabled),
 .exportButton:hover:not(:disabled) {
-  background: var(--surface-hover);
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-500);
 }
 
 .primaryButton:disabled,
 .secondaryButton:disabled,
 .exportButton:disabled {
-  cursor: not-allowed;
   opacity: 0.55;
+  cursor: not-allowed;
 }
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.viewButton:focus-visible,
+.exportButton:focus-visible {
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Student table                                                      */
+/* ------------------------------------------------------------------ */
 
 .tableScroll {
   width: 100%;
@@ -649,18 +799,33 @@
 
 .table th,
 .table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 0.72rem 0.8rem;
   text-align: left;
   vertical-align: middle;
+  border-bottom: 1px solid var(--legacy-slate-100);
 }
 
 .table th {
-  background: var(--surface-hover);
-  color: var(--text-2);
-  font-size: 12px;
-  letter-spacing: 0.03em;
+  color: var(--legacy-slate-600);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   text-transform: uppercase;
+  background: var(--legacy-slate-50);
+}
+
+.table td {
+  color: var(--legacy-slate-700);
+  font-size: 0.78rem;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--legacy-slate-50);
 }
 
 .sortButton {
@@ -670,40 +835,36 @@
   justify-content: flex-start;
   gap: 7px;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
   text-align: left;
   text-transform: inherit;
+  background: transparent;
+  border: 0;
   cursor: pointer;
 }
 
 .sortButton:hover,
 .sortButton:focus-visible {
-  color: var(--primary);
+  color: var(--legacy-indigo-700);
   outline: none;
 }
 
 .sortIndicator {
   min-width: 14px;
-  color: var(--primary);
+  color: var(--legacy-indigo-700);
   font-size: 14px;
   line-height: 1;
-}
-
-.table tbody tr:hover {
-  background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
-}
-
-.table tbody tr:last-child td {
-  border-bottom: 0;
 }
 
 .checkboxCell {
   width: 44px;
   text-align: center !important;
+}
+
+.checkboxCell input {
+  accent-color: var(--legacy-indigo-600);
 }
 
 .actionsHeader {
@@ -713,47 +874,75 @@
 .studentEmail {
   display: block;
   margin-top: 3px;
-  color: var(--text-3);
-  font-size: 12px;
+  color: var(--legacy-slate-400);
+  font-size: 0.72rem;
 }
 
+/* ------------------------------------------------------------------ */
+/* Empty / loading / error                                            */
+/* ------------------------------------------------------------------ */
+
 .emptyCard {
-  padding: 40px;
+  min-height: 12rem;
+  padding: 2rem;
   text-align: center;
 }
 
 .emptyCard h2 {
   margin: 0 0 8px;
+  color: var(--legacy-slate-900);
+  font-size: 1.25rem;
 }
 
 .emptyCard p,
 .tableEmpty {
-  color: var(--text-2);
+  color: var(--legacy-slate-500);
 }
 
 .tableEmpty {
-  padding: 30px;
+  margin: 0;
+  padding: 2rem 1rem;
   text-align: center;
+  background: var(--legacy-slate-50);
+  border-top: 1px solid var(--legacy-slate-100);
 }
 
 .loading {
   padding: 36px;
-  color: var(--text-2);
+  color: var(--legacy-slate-500);
   text-align: center;
 }
 
 .error {
-  margin: 0 0 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--red-light);
-  border-radius: var(--radius);
-  background: var(--red-light);
-  color: var(--red);
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.15rem;
+  color: var(--legacy-red-800);
+  background: var(--legacy-red-50);
+  border: 1px solid var(--legacy-red-200);
+  border-radius: 0.75rem;
 }
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
 
 @media (max-width: 1180px) {
   .summaryGrid {
-    grid-template-columns: repeat(3, minmax(150px, 1fr));
+    padding-inline: 1rem;
+  }
+
+  .summaryCard {
+    flex: 0 0 200px;
+    width: 200px;
+    min-width: 200px;
+    max-width: 200px;
+  }
+
+  .rangeSummaryCard {
+    flex: 0 0 270px;
+    width: 270px;
+    min-width: 270px;
+    max-width: 270px;
   }
 
   .contextToolbar {
@@ -768,36 +957,34 @@
     flex-direction: column;
   }
 
-  .visualActions {
-    justify-content: flex-start;
-  }
-
+  .visualActions,
   .exportOptions {
     justify-content: flex-start;
   }
-
-  .histogramPlot {
-    grid-template-columns: 38px minmax(0, 1fr);
-    overflow-x: auto;
-  }
-
-  .histogramCanvas {
-    min-width: 680px;
-  }
-
-  .histogram {
-    grid-template-columns: repeat(10, minmax(58px, 1fr));
-  }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .page {
-    width: min(100% - 24px, 1480px);
-    padding-top: 20px;
+    padding-bottom: 4rem;
   }
 
   .summaryGrid {
-    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    padding-inline: 0;
+  }
+
+  .summaryCard {
+    flex: 1 1 190px;
+    width: auto;
+    min-width: 190px;
+    max-width: 240px;
+  }
+
+  .rangeSummaryCard {
+    flex: 1 1 260px;
+    width: auto;
+    min-width: 260px;
+    max-width: 300px;
   }
 
   .contextToolbar,
@@ -823,11 +1010,39 @@
     width: 100%;
   }
 
-  .visualCard {
-    padding: 18px;
+  .chartSurface {
+    padding: 0.8rem;
   }
 
-  .referenceMarker span {
-    font-size: 10px;
+  .distributionInsights {
+    padding: 0.8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .summaryGrid {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .summaryCard,
+  .rangeSummaryCard {
+    flex-basis: auto;
+    width: min(100%, 320px);
+    min-width: 0;
+    max-width: 320px;
+  }
+
+  .summaryCard {
+    min-height: 8rem;
+  }
+
+  .visualHeader,
+  .cardHeader {
+    padding: 0.9rem 1rem;
+  }
+
+  .bulkBar {
+    padding: 0.75rem 1rem;
   }
 }
