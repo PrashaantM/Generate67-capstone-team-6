@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import (
     admin,
+    admin_retention,
     analysis,
     auth,
     courses,
@@ -91,6 +92,7 @@ app.add_middleware(
 
 app.include_router(auth.router,      prefix="/api/v1")
 app.include_router(admin.router,     prefix="/api/v1")
+app.include_router(admin_retention.router, prefix="/api/v1")
 app.include_router(exams.router,     prefix="/api/v1")
 app.include_router(variant_assignments.router, prefix="/api/v1")
 app.include_router(exam_questions.router, prefix="/api/v1")
