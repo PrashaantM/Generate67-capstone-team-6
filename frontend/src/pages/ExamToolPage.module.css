@@ -19,6 +19,46 @@
   margin-bottom: 1.5rem;
 }
 
+.pageStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  width: 100%;
+}
+
+.pageStack .header {
+  margin-bottom: 0;
+}
+
+.selectedExamLine {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+}
+
+.selectedExamLabel {
+  font-weight: 700;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 0.95rem;
+}
+
+.selectedExamName {
+  font-weight: 700;
+  color: var(--primary-h);
+  font-size: 0.95rem;
+}
+
+.selectedExamOffering {
+  font-weight: 600;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
 .title {
   margin: 0;
   font-size: 1.5rem;

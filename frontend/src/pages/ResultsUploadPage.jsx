@@ -166,20 +166,22 @@ export default function ResultsUploadPage() {
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.pageStack}`}>
       <header className={styles.header}>
         <Breadcrumbs items={[{ label: backLabel, to: backTo }, { label: canUpload ? "Result Upload" : "Exam Results" }]} />
         <h1 className={styles.title}>{canUpload ? "Result Upload" : "Exam Results"}</h1>
       </header>
-      <section className={styles.card} aria-labelledby="selected-exam-heading">
-        <h2 id="selected-exam-heading">Selected Exam</h2>
-        <p><strong>{location.state?.examTitle || exam.exam_title}</strong></p>
-        {offeringLabel && <p><strong>Offering:</strong> {offeringLabel}</p>}
+      <section className={styles.card} aria-label="Selected Exam">
+        <p className={styles.selectedExamLine}>
+          <span className={styles.selectedExamLabel}>Selected Exam</span>
+          <span className={styles.selectedExamName}>{location.state?.examTitle || exam.exam_title}</span>
+          {offeringLabel && <span className={styles.selectedExamOffering}>Offering: {offeringLabel}</span>}
+        </p>
       </section>
       <div className={styles.grid}>
         {canUpload && <section className={styles.card}>
           <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.stepHeading}><span className={styles.stepNum}>1</span><h2>Upload the results CSV</h2></div>
+            <div className={styles.stepHeading}><h2>Upload the results CSV</h2></div>
             <label className={`${styles.fileDrop} ${isDragging ? styles.fileDropActive : ""}`} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
               <strong>Drop CSV file here or click to browse</strong>
               <small>q1...qN should contain selected answer labels such as A, B, C, or D</small>
