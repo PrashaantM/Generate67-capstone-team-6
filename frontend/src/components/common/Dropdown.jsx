@@ -27,7 +27,7 @@ function clamp (value, min, max) {
 // button markup (label, aria-expanded) and panel content, while this
 // component owns the shared behavior — outside-click to close, Escape to
 // close, and closing after an item inside calls the `close` it's handed.
-export default function Dropdown ({ trigger, children, align = 'left', placement = 'bottom', panelClassName }) {
+export default function Dropdown ({ trigger, children, align = 'left', placement = 'bottom', panelClassName, matchTriggerWidth = false }) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState(null)
   const rootRef = useRef(null)
@@ -95,7 +95,7 @@ export default function Dropdown ({ trigger, children, align = 'left', placement
       let left = align === 'right' ? triggerRect.right - panelRect.width : triggerRect.left
       left = clamp(left, VIEWPORT_MARGIN, Math.max(VIEWPORT_MARGIN, vw - panelRect.width - VIEWPORT_MARGIN))
 
-      setPosition({ top, left })
+      setPosition({ top, left, width: matchTriggerWidth ? triggerRect.width : undefined })
     }
 
     reposition()
@@ -105,7 +105,7 @@ export default function Dropdown ({ trigger, children, align = 'left', placement
       window.removeEventListener('scroll', reposition, true)
       window.removeEventListener('resize', reposition)
     }
-  }, [open, align, placement])
+  }, [open, align, placement, matchTriggerWidth])
 
   function close () {
     setOpen(false)
@@ -118,7 +118,7 @@ export default function Dropdown ({ trigger, children, align = 'left', placement
         <div
           ref={panelRef}
           className={`${styles.panel} ${panelClassName || ''}`}
-          style={position ? { top: position.top, left: position.left } : { top: -9999, left: -9999 }}
+          style={position ? { top: position.top, left: position.left, width: position.width } : { top: -9999, left: -9999 }}
         >
           {typeof children === 'function' ? children({ close }) : children}
         </div>,

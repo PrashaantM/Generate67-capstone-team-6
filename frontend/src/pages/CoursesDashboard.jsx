@@ -1534,6 +1534,7 @@ export default function CoursesDashboard() {
                   <div className={styles.offeringCards}>
                     <Dropdown
                       panelClassName={styles.offeringSelectPanel}
+                      matchTriggerWidth
                       trigger={({ open, toggle }) => (
                         <div className={`${styles.offeringSelectTrigger}${currentOffering ? ' ' + styles.hasSelection : ''}`}>
                           <button
