@@ -230,7 +230,10 @@ it('admin nav links visible for admin users', () => {
   expect(within(primaryNav).getByRole('link', { name: 'Overview' })).toBeInTheDocument()
   expect(within(primaryNav).getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
   expect(within(primaryNav).getByRole('link', { name: 'Audit Logs' })).toBeInTheDocument()
-  expect(within(primaryNav).queryByRole('link', { name: 'Privacy & Retention' })).toBeNull()
+  expect(within(primaryNav).getByRole('link', { name: 'Privacy & Retention' })).toHaveAttribute(
+    'href',
+    '/admin/retention',
+  )
   expect(within(primaryNav).queryByRole('link', { name: 'Admin Accounts' })).toBeNull()
   expect(within(primaryNav).queryByRole('link', { name: 'Courses' })).toBeNull()
 })
