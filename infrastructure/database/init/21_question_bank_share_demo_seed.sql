@@ -118,7 +118,6 @@ DECLARE
     inst2_course_id INTEGER;
     collab_course_id INTEGER;
     loser_id INTEGER;
-    exam_count INTEGER;
 BEGIN
     SELECT user_id INTO instructor1_id FROM "user" WHERE email = 'instructor@example.com';
     SELECT user_id INTO instructor2_id FROM "user" WHERE email = 'instructor2@example.com';
@@ -129,7 +128,8 @@ BEGIN
     END IF;
 
     -- Instructor 2 needs their own course to create banks and share back.
-    -- Prefer rows that already hold exams/results, then banks, then normalized code.
+    -- Prefer rows that already hold exams/results, then offerings (roster/TA),
+    -- then banks, then the normalized code.
     SELECT course_id INTO inst2_course_id
     FROM course
     WHERE created_by_user_id = instructor2_id
@@ -139,6 +139,9 @@ BEGIN
         FROM course_offering co
         JOIN exam e ON e.offering_id = co.offering_id
         WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM course_offering co WHERE co.course_id = course.course_id
     ) DESC,
     (
         SELECT COUNT(*) FROM question_bank qb WHERE qb.course_id = course.course_id
@@ -181,7 +184,8 @@ BEGIN
         WHERE course_id = inst2_course_id;
     END IF;
 
-    -- Merge duplicates onto the keeper. Never cascade-delete exam/result state.
+    -- Merge duplicates onto the keeper. Move offerings (roster/TA/exams stay
+    -- attached via offering_id) instead of deleting non-empty offerings.
     FOR loser_id IN
         SELECT course_id
         FROM course
@@ -205,23 +209,13 @@ BEGIN
 
         DELETE FROM course_member WHERE course_id = loser_id;
 
-        SELECT COUNT(*) INTO exam_count
-        FROM course_offering co
-        JOIN exam e ON e.offering_id = co.offering_id
-        WHERE co.course_id = loser_id;
+        UPDATE course_offering
+        SET course_id = inst2_course_id
+        WHERE course_id = loser_id;
 
-        IF exam_count > 0 THEN
-            UPDATE course
-            SET course_code = 'OLD' || LPAD((loser_id % 1000)::text, 3, '0'),
-                course_name = course_name || ' (legacy duplicate)'
-            WHERE course_id = loser_id;
-            RAISE NOTICE
-                'Preserved INST duplicate course_id=% with % exam(s); parked as non-demo code',
-                loser_id, exam_count;
-        ELSE
-            DELETE FROM course_offering WHERE course_id = loser_id;
-            DELETE FROM course WHERE course_id = loser_id;
-        END IF;
+        DELETE FROM course WHERE course_id = loser_id;
+        RAISE NOTICE 'Merged INST duplicate course_id=% into keeper course_id=%',
+            loser_id, inst2_course_id;
     END LOOP;
 
     -- UR2.20 collab course: instructor1 owns, instructor2 is co-instructor.
@@ -234,6 +228,9 @@ BEGIN
         FROM course_offering co
         JOIN exam e ON e.offering_id = co.offering_id
         WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM course_offering co WHERE co.course_id = course.course_id
     ) DESC,
     (
         SELECT COUNT(*) FROM course_member cm WHERE cm.course_id = course.course_id
@@ -302,23 +299,13 @@ BEGIN
 
         DELETE FROM course_member WHERE course_id = loser_id;
 
-        SELECT COUNT(*) INTO exam_count
-        FROM course_offering co
-        JOIN exam e ON e.offering_id = co.offering_id
-        WHERE co.course_id = loser_id;
+        UPDATE course_offering
+        SET course_id = collab_course_id
+        WHERE course_id = loser_id;
 
-        IF exam_count > 0 THEN
-            UPDATE course
-            SET course_code = 'OLD' || LPAD((loser_id % 1000)::text, 3, '0'),
-                course_name = course_name || ' (legacy duplicate)'
-            WHERE course_id = loser_id;
-            RAISE NOTICE
-                'Preserved COLL duplicate course_id=% with % exam(s); parked as non-demo code',
-                loser_id, exam_count;
-        ELSE
-            DELETE FROM course_offering WHERE course_id = loser_id;
-            DELETE FROM course WHERE course_id = loser_id;
-        END IF;
+        DELETE FROM course WHERE course_id = loser_id;
+        RAISE NOTICE 'Merged COLL duplicate course_id=% into keeper course_id=%',
+            loser_id, collab_course_id;
     END LOOP;
 
     IF NOT EXISTS (
