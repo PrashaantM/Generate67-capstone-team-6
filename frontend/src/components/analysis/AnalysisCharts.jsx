@@ -42,8 +42,13 @@ function questionLabel(question, index) {
   return `Q${question.question_number ?? index + 1}`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Score distribution                                                 */
+/* ------------------------------------------------------------------ */
+
 export function ScoreHistogram({ buckets }) {
   const values = buckets ?? [];
+
   const maximum = Math.max(
     1,
     ...values.map((bucket) => numeric(bucket.count))
@@ -70,7 +75,10 @@ export function ScoreHistogram({ buckets }) {
         </div>
 
         <div className={styles.plot}>
-          <div className={styles.gridLines} aria-hidden="true">
+          <div
+            className={styles.gridLines}
+            aria-hidden="true"
+          >
             <span />
             <span />
             <span />
@@ -79,9 +87,13 @@ export function ScoreHistogram({ buckets }) {
           <div className={styles.bars}>
             {values.map((bucket) => {
               const count = numeric(bucket.count);
+
               const height =
                 count > 0
-                  ? Math.max(8, (count / maximum) * 100)
+                  ? Math.max(
+                      8,
+                      (count / maximum) * 100
+                    )
                   : 0;
 
               return (
@@ -96,7 +108,9 @@ export function ScoreHistogram({ buckets }) {
                   <div className={styles.barTrack}>
                     <div
                       className={styles.histogramBar}
-                      style={{ height: `${height}%` }}
+                      style={{
+                        height: `${height}%`,
+                      }}
                       title={`${bucket.label}: ${count} students`}
                     />
                   </div>
@@ -112,11 +126,16 @@ export function ScoreHistogram({ buckets }) {
       </div>
 
       <p className={styles.chartCaption}>
-        Taller bars represent score ranges containing more students.
+        Taller bars represent score ranges containing more
+        students.
       </p>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Variant performance                                                */
+/* ------------------------------------------------------------------ */
 
 export function VariantPerformanceChart({ variants }) {
   const values = variants ?? [];
@@ -139,7 +158,10 @@ export function VariantPerformanceChart({ variants }) {
       {values.map((variant) => {
         const average = Math.min(
           100,
-          Math.max(0, numeric(variant.average_percentage))
+          Math.max(
+            0,
+            numeric(variant.average_percentage)
+          )
         );
 
         return (
@@ -157,7 +179,9 @@ export function VariantPerformanceChart({ variants }) {
             >
               <div
                 className={styles.variantBar}
-                style={{ width: `${average}%` }}
+                style={{
+                  width: `${average}%`,
+                }}
               />
 
               <span
@@ -183,22 +207,30 @@ export function VariantPerformanceChart({ variants }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Difficulty / discrimination                                       */
+/* ------------------------------------------------------------------ */
+
 export function DifficultyDiscriminationScatter({
   questions,
 }) {
-  const values = (questions ?? []).filter((question) => {
-    const difficulty = Number(
-      question.difficulty ?? question.correct_rate
-    );
-    const discrimination = Number(
-      question.discrimination_index
-    );
+  const values = (questions ?? []).filter(
+    (question) => {
+      const difficulty = Number(
+        question.difficulty ??
+          question.correct_rate
+      );
 
-    return (
-      Number.isFinite(difficulty) &&
-      Number.isFinite(discrimination)
-    );
-  });
+      const discrimination = Number(
+        question.discrimination_index
+      );
+
+      return (
+        Number.isFinite(difficulty) &&
+        Number.isFinite(discrimination)
+      );
+    }
+  );
 
   if (values.length === 0) {
     return (
@@ -206,10 +238,13 @@ export function DifficultyDiscriminationScatter({
         className={styles.scatterEmpty}
         data-testid="difficulty-discrimination-empty"
       >
-        <strong>No question statistics available</strong>
+        <strong>
+          No question statistics available
+        </strong>
+
         <p>
-          Difficulty and discrimination data will appear after
-          student results have been processed.
+          Difficulty and discrimination data will appear
+          after student results have been processed.
         </p>
       </div>
     );
@@ -217,20 +252,31 @@ export function DifficultyDiscriminationScatter({
 
   const chartWidth = 720;
   const chartHeight = 380;
+
   const margin = {
     top: 28,
     right: 36,
     bottom: 58,
     left: 66,
   };
+
   const plotWidth =
-    chartWidth - margin.left - margin.right;
+    chartWidth -
+    margin.left -
+    margin.right;
+
   const plotHeight =
-    chartHeight - margin.top - margin.bottom;
+    chartHeight -
+    margin.top -
+    margin.bottom;
 
   const xPosition = (difficulty) =>
     margin.left +
-    Math.min(1, Math.max(0, difficulty)) * plotWidth;
+    Math.min(
+      1,
+      Math.max(0, difficulty)
+    ) *
+      plotWidth;
 
   const yPosition = (discrimination) => {
     const bounded = Math.min(
@@ -240,18 +286,34 @@ export function DifficultyDiscriminationScatter({
 
     return (
       margin.top +
-      ((1 - bounded) / 2) * plotHeight
+      ((1 - bounded) / 2) *
+        plotHeight
     );
   };
 
-  const xTicks = [0, 0.25, 0.5, 0.75, 1];
-  const yTicks = [-1, -0.5, 0, 0.5, 1];
+  const xTicks = [
+    0,
+    0.25,
+    0.5,
+    0.75,
+    1,
+  ];
+
+  const yTicks = [
+    -1,
+    -0.5,
+    0,
+    0.5,
+    1,
+  ];
 
   const description = values
     .map((question, index) => {
       const difficulty = numeric(
-        question.difficulty ?? question.correct_rate
+        question.difficulty ??
+          question.correct_rate
       );
+
       const discrimination = numeric(
         question.discrimination_index
       );
@@ -268,10 +330,7 @@ export function DifficultyDiscriminationScatter({
     .join("; ");
 
   return (
-    <div
-      className={styles.scatterShell}
-      data-testid="difficulty-discrimination-scatter"
-    >
+    <div className={styles.scatterShell}>
       <div className={styles.scatterChart}>
         <svg
           className={styles.scatterSvg}
@@ -289,89 +348,154 @@ export function DifficultyDiscriminationScatter({
 
           <g aria-hidden="true">
             {xTicks.map((tick) => {
-              const x = xPosition(tick);
+              const x =
+                xPosition(tick);
 
               return (
                 <g key={`x-${tick}`}>
                   <line
-                    className={styles.scatterGridLine}
+                    className={
+                      styles.scatterGridLine
+                    }
                     x1={x}
                     x2={x}
                     y1={margin.top}
-                    y2={margin.top + plotHeight}
+                    y2={
+                      margin.top +
+                      plotHeight
+                    }
                   />
+
                   <text
-                    className={styles.scatterTick}
+                    className={
+                      styles.scatterTick
+                    }
                     x={x}
-                    y={margin.top + plotHeight + 24}
+                    y={
+                      margin.top +
+                      plotHeight +
+                      24
+                    }
                     textAnchor="middle"
                   >
-                    {Math.round(tick * 100)}%
+                    {Math.round(
+                      tick * 100
+                    )}
+                    %
                   </text>
                 </g>
               );
             })}
 
             {yTicks.map((tick) => {
-              const y = yPosition(tick);
+              const y =
+                yPosition(tick);
 
               return (
                 <g key={`y-${tick}`}>
                   <line
-                    className={styles.scatterGridLine}
+                    className={
+                      styles.scatterGridLine
+                    }
                     x1={margin.left}
-                    x2={margin.left + plotWidth}
+                    x2={
+                      margin.left +
+                      plotWidth
+                    }
                     y1={y}
                     y2={y}
                   />
+
                   <text
-                    className={styles.scatterTick}
-                    x={margin.left - 14}
+                    className={
+                      styles.scatterTick
+                    }
+                    x={
+                      margin.left -
+                      14
+                    }
                     y={y + 4}
                     textAnchor="end"
                   >
-                    {tick.toFixed(1)}
+                    {tick.toFixed(
+                      1
+                    )}
                   </text>
                 </g>
               );
             })}
 
             <line
-              className={styles.scatterAxis}
+              className={
+                styles.scatterAxis
+              }
               x1={margin.left}
-              x2={margin.left + plotWidth}
-              y1={margin.top + plotHeight}
-              y2={margin.top + plotHeight}
+              x2={
+                margin.left +
+                plotWidth
+              }
+              y1={
+                margin.top +
+                plotHeight
+              }
+              y2={
+                margin.top +
+                plotHeight
+              }
             />
 
             <line
-              className={styles.scatterAxis}
+              className={
+                styles.scatterAxis
+              }
               x1={margin.left}
               x2={margin.left}
               y1={margin.top}
-              y2={margin.top + plotHeight}
+              y2={
+                margin.top +
+                plotHeight
+              }
             />
 
             <line
-              className={styles.scatterReferenceLine}
+              className={
+                styles.scatterReferenceLine
+              }
               x1={margin.left}
-              x2={margin.left + plotWidth}
+              x2={
+                margin.left +
+                plotWidth
+              }
               y1={yPosition(0.2)}
               y2={yPosition(0.2)}
             />
 
             <text
-              className={styles.scatterReferenceLabel}
-              x={margin.left + plotWidth - 4}
-              y={yPosition(0.2) - 8}
+              className={
+                styles.scatterReferenceLabel
+              }
+              x={
+                margin.left +
+                plotWidth -
+                4
+              }
+              y={
+                yPosition(0.2) -
+                8
+              }
               textAnchor="end"
             >
               0.20 acceptable discrimination
             </text>
 
             <text
-              className={styles.scatterAxisLabel}
-              x={margin.left + plotWidth / 2}
+              className={
+                styles.scatterAxisLabel
+              }
+              x={
+                margin.left +
+                plotWidth / 2
+              }
               y={chartHeight - 10}
               textAnchor="middle"
             >
@@ -379,116 +503,187 @@ export function DifficultyDiscriminationScatter({
             </text>
 
             <text
-              className={styles.scatterAxisLabel}
+              className={
+                styles.scatterAxisLabel
+              }
               x={18}
-              y={margin.top + plotHeight / 2}
+              y={
+                margin.top +
+                plotHeight / 2
+              }
               textAnchor="middle"
               transform={`rotate(-90 18 ${
-                margin.top + plotHeight / 2
+                margin.top +
+                plotHeight / 2
               })`}
             >
               Discrimination index
             </text>
           </g>
 
-          {values.map((question, index) => {
-            const difficulty = numeric(
-              question.difficulty ??
-                question.correct_rate
-            );
-            const discrimination = numeric(
-              question.discrimination_index
-            );
-            const label = questionLabel(question, index);
-            const x = xPosition(difficulty);
-            const y = yPosition(discrimination);
+          {values.map(
+            (question, index) => {
+              const difficulty =
+                numeric(
+                  question.difficulty ??
+                    question.correct_rate
+                );
 
-            return (
-              <g
-                className={styles.scatterPoint}
-                key={questionIdentifier(question, index)}
-                data-testid={`scatter-point-${label}`}
-                tabIndex="0"
-                role="graphics-symbol"
-                aria-label={`${label}: ${percent(
+              const discrimination =
+                numeric(
+                  question.discrimination_index
+                );
+
+              const label =
+                questionLabel(
+                  question,
+                  index
+                );
+
+              const x =
+                xPosition(
                   difficulty
-                )} difficulty, ${discrimination.toFixed(
-                  3
-                )} discrimination index`}
-              >
-                <circle cx={x} cy={y} r="9">
-                  <title>
-                    {`${label}: ${percent(
-                      difficulty
-                    )} difficulty, ${discrimination.toFixed(
-                      3
-                    )} discrimination`}
-                  </title>
-                </circle>
+                );
 
-                <text
-                  x={x}
-                  y={y - 15}
-                  textAnchor="middle"
+              const y =
+                yPosition(
+                  discrimination
+                );
+
+              return (
+                <g
+                  className={
+                    styles.scatterPoint
+                  }
+                  key={questionIdentifier(
+                    question,
+                    index
+                  )}
+                  data-testid={`scatter-point-${label}`}
+                  tabIndex="0"
+                  role="graphics-symbol"
+                  aria-label={`${label}: ${percent(
+                    difficulty
+                  )} difficulty, ${discrimination.toFixed(
+                    3
+                  )} discrimination index`}
                 >
-                  {label}
-                </text>
-              </g>
-            );
-          })}
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r="9"
+                  >
+                    <title>
+                      {`${label}: ${percent(
+                        difficulty
+                      )} difficulty, ${discrimination.toFixed(
+                        3
+                      )} discrimination`}
+                    </title>
+                  </circle>
+
+                  <text
+                    x={x}
+                    y={y - 15}
+                    textAnchor="middle"
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            }
+          )}
         </svg>
       </div>
 
       <p className={styles.chartCaption}>
         Questions higher on the chart distinguish more
         effectively between stronger and weaker overall exam
-        performance. Points below the reference line may require
-        review.
+        performance. Points below the reference line may
+        require review.
       </p>
 
+      {/*
+       * Keep the semantic table for accessibility.
+       * AnalysisCharts.module.css can visually hide this in
+       * the quadrant because ExamAnalysisPage already renders
+       * the visible scrollable item-statistics table.
+       */}
       <div
-        className={styles.scatterDataWrapper}
+        className={
+          styles.scatterDataWrapper
+        }
         aria-label="Difficulty and discrimination data"
       >
-        <table className={styles.scatterDataTable}>
+        <table
+          className={
+            styles.scatterDataTable
+          }
+        >
           <caption>
             Accessible question difficulty and discrimination
             values
           </caption>
+
           <thead>
             <tr>
-              <th scope="col">Question</th>
-              <th scope="col">Difficulty</th>
-              <th scope="col">Discrimination index</th>
+              <th scope="col">
+                Question
+              </th>
+
+              <th scope="col">
+                Difficulty
+              </th>
+
+              <th scope="col">
+                Discrimination index
+              </th>
             </tr>
           </thead>
-          <tbody>
-            {values.map((question, index) => {
-              const difficulty = numeric(
-                question.difficulty ??
-                  question.correct_rate
-              );
-              const discrimination = numeric(
-                question.discrimination_index
-              );
 
-              return (
-                <tr
-                  key={`data-${questionIdentifier(
-                    question,
-                    index
-                  )}`}
-                >
-                  <th scope="row">
-                    {questionLabel(question, index)}
-                  </th>
-                  <td>{percent(difficulty)}</td>
-                  <td>
-                    {discrimination.toFixed(3)}
-                  </td>
-                </tr>
-              );
-            })}
+          <tbody>
+            {values.map(
+              (question, index) => {
+                const difficulty =
+                  numeric(
+                    question.difficulty ??
+                      question.correct_rate
+                  );
+
+                const discrimination =
+                  numeric(
+                    question.discrimination_index
+                  );
+
+                return (
+                  <tr
+                    key={`data-${questionIdentifier(
+                      question,
+                      index
+                    )}`}
+                  >
+                    <th scope="row">
+                      {questionLabel(
+                        question,
+                        index
+                      )}
+                    </th>
+
+                    <td>
+                      {percent(
+                        difficulty
+                      )}
+                    </td>
+
+                    <td>
+                      {discrimination.toFixed(
+                        3
+                      )}
+                    </td>
+                  </tr>
+                );
+              }
+            )}
           </tbody>
         </table>
       </div>
@@ -496,7 +691,13 @@ export function DifficultyDiscriminationScatter({
   );
 }
 
-export function SimilarityOverview({ questions }) {
+/* ------------------------------------------------------------------ */
+/* Similarity                                                         */
+/* ------------------------------------------------------------------ */
+
+export function SimilarityOverview({
+  questions,
+}) {
   const values = questions ?? [];
 
   const description = values
@@ -511,16 +712,40 @@ export function SimilarityOverview({ questions }) {
   return (
     <div className={styles.similarityChart}>
       <div
-        className={styles.similarityLegend}
+        className={
+          styles.similarityLegend
+        }
         aria-hidden="true"
       >
-        <span className={styles.warning}>Review</span>
-        <span className={styles.neutral}>Watch</span>
-        <span className={styles.positive}>Consistent</span>
+        <span
+          className={
+            styles.warning
+          }
+        >
+          Review
+        </span>
+
+        <span
+          className={
+            styles.neutral
+          }
+        >
+          Watch
+        </span>
+
+        <span
+          className={
+            styles.positive
+          }
+        >
+          Consistent
+        </span>
       </div>
 
       <div
-        className={styles.similarityTiles}
+        className={
+          styles.similarityTiles
+        }
         role="img"
         aria-label={`Question similarity across variants. ${description}`}
       >
@@ -539,68 +764,100 @@ export function SimilarityOverview({ questions }) {
               question.similarity_score
             )} similarity`}
           >
-            <span>Q{question.question_number}</span>
+            <span>
+              Q
+              {
+                question.question_number
+              }
+            </span>
+
             <strong>
-              {percent(question.similarity_score)}
+              {percent(
+                question.similarity_score
+              )}
             </strong>
           </div>
         ))}
       </div>
 
-      <p className={styles.chartCaption}>
-        Lower similarity can reveal a variant-specific wording,
-        ordering, or answer-mapping issue that deserves review.
+      <p
+        className={
+          styles.chartCaption
+        }
+      >
+        Lower similarity can reveal a variant-specific
+        wording, ordering, or answer-mapping issue that
+        deserves review.
       </p>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Automatic analysis insights                                       */
+/* ------------------------------------------------------------------ */
 
 export function AnalysisInsights({
   questions,
   similarityQuestions,
 }) {
   const items = questions ?? [];
-  const similarities = similarityQuestions ?? [];
+  const similarities =
+    similarityQuestions ?? [];
 
   const difficult = items.filter(
     (question) =>
       numeric(
-        question.difficulty ?? question.correct_rate
+        question.difficulty ??
+          question.correct_rate
       ) < 0.5
   ).length;
 
   const weak = items.filter(
     (question) =>
-      numeric(question.point_biserial) < 0.1 ||
-      numeric(question.discrimination_index) < 0.2
+      numeric(
+        question.point_biserial
+      ) < 0.1 ||
+      numeric(
+        question.discrimination_index
+      ) < 0.2
   ).length;
 
-  const inconsistent = similarities.filter(
-    (question) =>
-      numeric(question.similarity_score) < 0.75
-  ).length;
+  const inconsistent =
+    similarities.filter(
+      (question) =>
+        numeric(
+          question.similarity_score
+        ) < 0.75
+    ).length;
 
   const insights = [
     {
-      label: "Difficult questions",
+      label:
+        "Difficult questions",
       value: difficult,
-      detail: "Below 50% average awarded credit",
+      detail:
+        "Below 50% average awarded credit",
       tone: difficult
         ? styles.warningAccent
         : styles.positiveAccent,
     },
     {
-      label: "Questions to review",
+      label:
+        "Questions to review",
       value: weak,
-      detail: "Weak correlation or discrimination",
+      detail:
+        "Weak correlation or discrimination",
       tone: weak
         ? styles.warningAccent
         : styles.positiveAccent,
     },
     {
-      label: "Variant inconsistencies",
+      label:
+        "Variant inconsistencies",
       value: inconsistent,
-      detail: "Below 75% cross-variant similarity",
+      detail:
+        "Below 75% cross-variant similarity",
       tone: inconsistent
         ? styles.warningAccent
         : styles.positiveAccent,
@@ -612,47 +869,77 @@ export function AnalysisInsights({
       className={styles.insights}
       aria-label="Automatic analysis insights"
     >
-      {insights.map((insight) => (
-        <article
-          className={`${styles.insight} ${insight.tone}`}
-          key={insight.label}
-        >
-          <div>
-            <span>{insight.label}</span>
-            <small>{insight.detail}</small>
-          </div>
+      {insights.map(
+        (insight) => (
+          <article
+            className={`${styles.insight} ${insight.tone}`}
+            key={insight.label}
+          >
+            <div>
+              <span>
+                {insight.label}
+              </span>
 
-          <strong>{insight.value}</strong>
-        </article>
-      ))}
+              <small>
+                {insight.detail}
+              </small>
+            </div>
+
+            <strong>
+              {insight.value}
+            </strong>
+          </article>
+        )
+      )}
     </section>
   );
 }
 
-export function CoursePerformanceTrend({ exams }) {
+/* ------------------------------------------------------------------ */
+/* Course performance trend                                           */
+/* ------------------------------------------------------------------ */
+
+export function CoursePerformanceTrend({
+  exams,
+}) {
   const values = (exams ?? [])
     .filter((exam) => {
-      const average = Number(exam.average_percentage);
-      const studentCount = Number(exam.student_count);
+      const average = Number(
+        exam.average_percentage
+      );
+
+      const studentCount = Number(
+        exam.student_count
+      );
 
       return (
         Number.isFinite(average) &&
-        Number.isFinite(studentCount) &&
+        Number.isFinite(
+          studentCount
+        ) &&
         studentCount > 0
       );
     })
-    .sort((first, second) => {
-      const firstDate = new Date(
-        first.exam_date ??
-          `${first.year ?? 0}-01-01`
-      ).getTime();
-      const secondDate = new Date(
-        second.exam_date ??
-          `${second.year ?? 0}-01-01`
-      ).getTime();
+    .sort(
+      (first, second) => {
+        const firstDate =
+          new Date(
+            first.exam_date ??
+              `${first.year ?? 0}-01-01`
+          ).getTime();
 
-      return firstDate - secondDate;
-    });
+        const secondDate =
+          new Date(
+            second.exam_date ??
+              `${second.year ?? 0}-01-01`
+          ).getTime();
+
+        return (
+          firstDate -
+          secondDate
+        );
+      }
+    );
 
   if (values.length < 2) {
     return (
@@ -660,10 +947,13 @@ export function CoursePerformanceTrend({ exams }) {
         className={styles.trendEmpty}
         data-testid="course-performance-trend-insufficient"
       >
-        <strong>Not enough data for a trend</strong>
+        <strong>
+          Not enough data for a trend
+        </strong>
+
         <p>
-          At least two exams with processed results are needed
-          to compare performance over time.
+          At least two exams with processed results are
+          needed to compare performance over time.
         </p>
       </div>
     );
@@ -671,16 +961,23 @@ export function CoursePerformanceTrend({ exams }) {
 
   const chartWidth = 760;
   const chartHeight = 380;
+
   const margin = {
     top: 34,
     right: 34,
     bottom: 88,
     left: 66,
   };
+
   const plotWidth =
-    chartWidth - margin.left - margin.right;
+    chartWidth -
+    margin.left -
+    margin.right;
+
   const plotHeight =
-    chartHeight - margin.top - margin.bottom;
+    chartHeight -
+    margin.top -
+    margin.bottom;
 
   const averageFor = (exam) =>
     Math.min(
@@ -696,22 +993,31 @@ export function CoursePerformanceTrend({ exams }) {
 
   const xPosition = (index) => {
     if (values.length === 1) {
-      return margin.left + plotWidth / 2;
+      return (
+        margin.left +
+        plotWidth / 2
+      );
     }
 
     return (
       margin.left +
-      (index / (values.length - 1)) * plotWidth
+      (index /
+        (values.length - 1)) *
+        plotWidth
     );
   };
 
   const yPosition = (average) =>
     margin.top +
-    ((100 - average) / 100) * plotHeight;
+    ((100 - average) / 100) *
+      plotHeight;
 
   const labelFor = (exam) => {
     const title =
-      exam.exam_title ?? exam.title ?? "Exam";
+      exam.exam_title ??
+      exam.title ??
+      "Exam";
+
     const offering = [
       exam.term,
       exam.year,
@@ -737,29 +1043,41 @@ export function CoursePerformanceTrend({ exams }) {
 
   const points = values
     .map((exam, index) => {
-      const average = averageFor(exam);
+      const average =
+        averageFor(exam);
 
-      return `${xPosition(index)},${yPosition(average)}`;
+      return `${xPosition(
+        index
+      )},${yPosition(average)}`;
     })
     .join(" ");
 
-  const yTicks = [0, 25, 50, 75, 100];
+  const yTicks = [
+    0,
+    25,
+    50,
+    75,
+    100,
+  ];
 
   const description = values
     .map(
       (exam) =>
-        `${labelFor(exam)}: ${score(
+        `${labelFor(
+          exam
+        )}: ${score(
           averageFor(exam)
         )}`
     )
     .join("; ");
 
   return (
-    <div
-      className={styles.trendShell}
-      data-testid="course-performance-trend"
-    >
-      <div className={styles.trendChart}>
+    <div className={styles.trendShell}>
+      <div
+        className={
+          styles.trendChart
+        }
+      >
         <svg
           className={styles.trendSvg}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
@@ -776,21 +1094,32 @@ export function CoursePerformanceTrend({ exams }) {
 
           <g aria-hidden="true">
             {yTicks.map((tick) => {
-              const y = yPosition(tick);
+              const y =
+                yPosition(tick);
 
               return (
                 <g key={tick}>
                   <line
-                    className={styles.trendGridLine}
+                    className={
+                      styles.trendGridLine
+                    }
                     x1={margin.left}
-                    x2={margin.left + plotWidth}
+                    x2={
+                      margin.left +
+                      plotWidth
+                    }
                     y1={y}
                     y2={y}
                   />
 
                   <text
-                    className={styles.trendTick}
-                    x={margin.left - 14}
+                    className={
+                      styles.trendTick
+                    }
+                    x={
+                      margin.left -
+                      14
+                    }
                     y={y + 4}
                     textAnchor="end"
                   >
@@ -801,45 +1130,85 @@ export function CoursePerformanceTrend({ exams }) {
             })}
 
             <line
-              className={styles.trendAxis}
+              className={
+                styles.trendAxis
+              }
               x1={margin.left}
-              x2={margin.left + plotWidth}
-              y1={margin.top + plotHeight}
-              y2={margin.top + plotHeight}
+              x2={
+                margin.left +
+                plotWidth
+              }
+              y1={
+                margin.top +
+                plotHeight
+              }
+              y2={
+                margin.top +
+                plotHeight
+              }
             />
 
             <line
-              className={styles.trendAxis}
+              className={
+                styles.trendAxis
+              }
               x1={margin.left}
               x2={margin.left}
               y1={margin.top}
-              y2={margin.top + plotHeight}
+              y2={
+                margin.top +
+                plotHeight
+              }
             />
 
             <line
-              className={styles.trendReferenceLine}
+              className={
+                styles.trendReferenceLine
+              }
               x1={margin.left}
-              x2={margin.left + plotWidth}
-              y1={yPosition(70)}
-              y2={yPosition(70)}
+              x2={
+                margin.left +
+                plotWidth
+              }
+              y1={
+                yPosition(70)
+              }
+              y2={
+                yPosition(70)
+              }
             />
 
             <text
-              className={styles.trendReferenceLabel}
-              x={margin.left + plotWidth - 4}
-              y={yPosition(70) - 8}
+              className={
+                styles.trendReferenceLabel
+              }
+              x={
+                margin.left +
+                plotWidth -
+                4
+              }
+              y={
+                yPosition(70) -
+                8
+              }
               textAnchor="end"
             >
               70% reference
             </text>
 
             <text
-              className={styles.trendAxisLabel}
+              className={
+                styles.trendAxisLabel
+              }
               x={18}
-              y={margin.top + plotHeight / 2}
+              y={
+                margin.top +
+                plotHeight / 2
+              }
               textAnchor="middle"
               transform={`rotate(-90 18 ${
-                margin.top + plotHeight / 2
+                margin.top +
+                plotHeight / 2
               })`}
             >
               Average score
@@ -847,122 +1216,183 @@ export function CoursePerformanceTrend({ exams }) {
           </g>
 
           <polyline
-            className={styles.trendLine}
+            className={
+              styles.trendLine
+            }
             points={points}
             fill="none"
           />
 
-          {values.map((exam, index) => {
-            const average = averageFor(exam);
-            const x = xPosition(index);
-            const y = yPosition(average);
-            const label = labelFor(exam);
+          {values.map(
+            (exam, index) => {
+              const average =
+                averageFor(exam);
 
-            return (
-              <g
-                className={styles.trendPoint}
-                key={
-                  exam.exam_id ??
-                  `${label}-${index}`
-                }
-                data-testid={`trend-point-${
-                  exam.exam_id ?? index
-                }`}
-                tabIndex="0"
-                role="graphics-symbol"
-                aria-label={`${label}: ${score(
-                  average
-                )} average score`}
-              >
-                <circle cx={x} cy={y} r="8">
-                  <title>
-                    {`${label}: ${score(
+              const x =
+                xPosition(index);
+
+              const y =
+                yPosition(average);
+
+              const label =
+                labelFor(exam);
+
+              return (
+                <g
+                  className={
+                    styles.trendPoint
+                  }
+                  key={
+                    exam.exam_id ??
+                    `${label}-${index}`
+                  }
+                  data-testid={`trend-point-${
+                    exam.exam_id ??
+                    index
+                  }`}
+                  tabIndex="0"
+                  role="graphics-symbol"
+                  aria-label={`${label}: ${score(
+                    average
+                  )} average score`}
+                >
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r="8"
+                  >
+                    <title>
+                      {`${label}: ${score(
+                        average
+                      )} average score`}
+                    </title>
+                  </circle>
+
+                  <text
+                    className={
+                      styles.trendValue
+                    }
+                    x={x}
+                    y={y - 16}
+                    textAnchor="middle"
+                  >
+                    {score(
                       average
-                    )} average score`}
-                  </title>
-                </circle>
+                    )}
+                  </text>
 
-                <text
-                  className={styles.trendValue}
-                  x={x}
-                  y={y - 16}
-                  textAnchor="middle"
-                >
-                  {score(average)}
-                </text>
-
-                <text
-                  className={styles.trendExamLabel}
-                  x={x}
-                  y={margin.top + plotHeight + 26}
-                  textAnchor="middle"
-                >
-                  {shortLabelFor(exam)}
-                </text>
-              </g>
-            );
-          })}
+                  <text
+                    className={
+                      styles.trendExamLabel
+                    }
+                    x={x}
+                    y={
+                      margin.top +
+                      plotHeight +
+                      26
+                    }
+                    textAnchor="middle"
+                  >
+                    {shortLabelFor(
+                      exam
+                    )}
+                  </text>
+                </g>
+              );
+            }
+          )}
         </svg>
       </div>
 
-      <p className={styles.chartCaption}>
+      <p
+        className={
+          styles.chartCaption
+        }
+      >
         The trend compares average performance across course
         offerings and years. Use the filters to narrow the
         comparison.
       </p>
 
       <div
-        className={styles.trendDataWrapper}
+        className={
+          styles.trendDataWrapper
+        }
         aria-label="Course performance comparison data"
       >
-        <table className={styles.trendDataTable}>
+        <table
+          className={
+            styles.trendDataTable
+          }
+        >
           <caption>
             Accessible course exam performance values
           </caption>
 
           <thead>
             <tr>
-              <th scope="col">Exam</th>
-              <th scope="col">Offering</th>
-              <th scope="col">Students</th>
-              <th scope="col">Average score</th>
+              <th scope="col">
+                Exam
+              </th>
+
+              <th scope="col">
+                Offering
+              </th>
+
+              <th scope="col">
+                Students
+              </th>
+
+              <th scope="col">
+                Average score
+              </th>
             </tr>
           </thead>
 
           <tbody>
-            {values.map((exam, index) => (
-              <tr
-                key={`trend-data-${
-                  exam.exam_id ?? index
-                }`}
-              >
-                <th scope="row">
-                  {exam.exam_title ??
-                    exam.title ??
-                    "Exam"}
-                </th>
+            {values.map(
+              (exam, index) => (
+                <tr
+                  key={`trend-data-${
+                    exam.exam_id ??
+                    index
+                  }`}
+                >
+                  <th scope="row">
+                    {exam.exam_title ??
+                      exam.title ??
+                      "Exam"}
+                  </th>
 
-                <td>
-                  {[
-                    exam.term,
-                    exam.year,
-                    exam.section
-                      ? `Section ${exam.section}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Not specified"}
-                </td>
+                  <td>
+                    {[
+                      exam.term,
+                      exam.year,
+                      exam.section
+                        ? `Section ${exam.section}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      "Not specified"}
+                  </td>
 
-                <td>
-                  {numeric(exam.student_count)}
-                </td>
+                  <td>
+                    {numeric(
+                      exam.student_count
+                    )}
+                  </td>
 
-                <td>
-                  {score(averageFor(exam))}
-                </td>
-              </tr>
-            ))}
+                  <td>
+                    {score(
+                      averageFor(
+                        exam
+                      )
+                    )}
+                  </td>
+                </tr>
+              )
+            )}
           </tbody>
         </table>
       </div>
