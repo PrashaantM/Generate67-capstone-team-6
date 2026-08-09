@@ -126,7 +126,6 @@ export default function QuestionBankSelect ({
                 className={styles.menuItemLabel}
                 onClick={() => {
                   onChange(String(bank.bank_id))
-                  setOpen(false)
                 }}
               >
                 <span className={styles.bankName}>{bank.bank_name}</span>
@@ -140,7 +139,6 @@ export default function QuestionBankSelect ({
                     aria-label={`Unlink ${bank.bank_name}`}
                     disabled={unlinkingBankId === bank.bank_id}
                     onClick={() => {
-                      setOpen(false)
                       onUnlink(bank.bank_id)
                     }}
                   >
