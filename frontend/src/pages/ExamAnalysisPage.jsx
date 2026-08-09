@@ -311,75 +311,74 @@ export default function ExamAnalysisPage() {
     setIsFiltering(false);
 
     async function loadAnalysis() {
-      try {
-        if (!exam) {
-          setIsLoading(true);
-        } else {
-          setIsRefreshing(true);
-        }
+  try {
+    if (!exam) {
+      setIsLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
 
-        setErrorMessage("");
-        setFilterErrorMessage("");
-        setCoursePerformanceErrorMessage("");
+    setErrorMessage("");
+    setFilterErrorMessage("");
+    setCoursePerformanceErrorMessage("");
 
-        const numericExamId = Number(examId);
+    const numericExamId = Number(examId);
 
-        const [examData, similarityData, summaryData] =
-          await Promise.all([
-            fetchExam(examId),
-            getExamSimilarity(numericExamId),
-            getExamSummary(numericExamId),
-          ]);
+    const [examData, similarityData, summaryData] =
+      await Promise.all([
+        fetchExam(examId),
+        getExamSimilarity(numericExamId),
+        getExamSummary(numericExamId),
+      ]);
 
-        if (ignore) {
-          return;
-        }
+    if (ignore) {
+      return;
+    }
 
-        setExam(examData);
-        setSimilarity(similarityData);
-        setSummary(summaryData);
-        setVariantOptions(summaryData.variants ?? []);
-        setSelectedVariantId("");
+    setExam(examData);
+    setSimilarity(similarityData);
+    setSummary(summaryData);
+    setVariantOptions(summaryData.variants ?? []);
+    setSelectedVariantId("");
 
-        try {
-          const coursePerformanceData =
-            await getCoursePerformance(
-              examData.course_id,
-              {
-                examTitle: examData.exam_title,
-              }
-            );
+    try {
+      const coursePerformanceData =
+        await getCoursePerformance(
+          examData.course_id
+        );
 
-          if (!ignore) {
-            setCoursePerformance(coursePerformanceData);
-          }
-        } catch (error) {
-          if (!ignore) {
-            setCoursePerformance(null);
-            setCoursePerformanceErrorMessage(
-              getBackendErrorMessage(
-                error,
-                "Unable to load course performance."
-              )
-            );
-          }
-        }
-      } catch (error) {
-        if (!ignore) {
-          setErrorMessage(
-            getBackendErrorMessage(
-              error,
-              "Unable to load exam analysis."
-            )
-          );
-        }
-      } finally {
-        if (!ignore) {
-          setIsLoading(false);
-          setIsRefreshing(false);
-        }
+      if (!ignore) {
+        setCoursePerformance(
+          coursePerformanceData
+        );
+      }
+    } catch (error) {
+      if (!ignore) {
+        setCoursePerformance(null);
+        setCoursePerformanceErrorMessage(
+          getBackendErrorMessage(
+            error,
+            "Unable to load course performance."
+          )
+        );
       }
     }
+  } catch (error) {
+    if (!ignore) {
+      setErrorMessage(
+        getBackendErrorMessage(
+          error,
+          "Unable to load exam analysis."
+        )
+      );
+    }
+  } finally {
+    if (!ignore) {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }
+}
 
     loadAnalysis();
 
