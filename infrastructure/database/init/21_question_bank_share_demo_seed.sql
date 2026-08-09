@@ -130,7 +130,7 @@ BEGIN
     SELECT course_id INTO inst2_course_id
     FROM course
     WHERE created_by_user_id = instructor2_id
-      AND course_code = 'INST2-101'
+      AND course_code = 'INST101'
     LIMIT 1;
 
     IF inst2_course_id IS NULL THEN
@@ -140,7 +140,7 @@ BEGIN
         VALUES (
             instructor2_id,
             'Instructor Two Course',
-            'INST2-101',
+            'INST101',
             'Owned by instructor2@example.com for UR2.27 share demos.',
             'active'
         )
@@ -164,7 +164,7 @@ BEGIN
     SELECT course_id INTO collab_course_id
     FROM course
     WHERE created_by_user_id = instructor1_id
-      AND course_code = 'COLLAB101'
+      AND course_code = 'COLL101'
     LIMIT 1;
 
     IF collab_course_id IS NULL THEN
@@ -174,7 +174,7 @@ BEGIN
         VALUES (
             instructor1_id,
             'Collab Demo Course',
-            'COLLAB101',
+            'COLL101',
             'Course collaboration demo (UR2.20).',
             'active'
         )
@@ -205,15 +205,15 @@ BEGIN
     -- Stable question banks with sample questions for UR2.27 manual + smoke testing.
     PERFORM _seed_share_workflow_bank(
         instructor1_id,
-        'DEMO 101',
+        'DEMO101',
         'Share Workflow Demo',
-        'Pre-seeded bank on DEMO 101 for share testing (instructor1 → instructor2).'
+        'Pre-seeded bank on DEMO101 for share testing (instructor1 → instructor2).'
     );
     PERFORM _seed_share_workflow_bank(
         instructor2_id,
-        'INST2-101',
+        'INST101',
         'Instructor Two Demo Bank',
-        'Pre-seeded bank on INST2-101 for share testing (instructor2 → instructor1).'
+        'Pre-seeded bank on INST101 for share testing (instructor2 → instructor1).'
     );
 
     -- Pre-share demo banks so both instructors can test immediately.
