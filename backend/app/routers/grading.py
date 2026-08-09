@@ -9,7 +9,7 @@ change).
 """
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -342,7 +342,14 @@ async def claim_responses(
                 detail="No responses are awaiting grading for this question",
             )
 
-        expires_at = datetime.now() + timedelta(minutes=CLAIM_MINUTES)
+        # Aware in UTC, so the browser reads the instant the server meant. The
+        # column is timestamp without time zone and Postgres compares it against
+        # now() in UTC, so the stored value stays naive; only what goes over the
+        # wire carries the offset. A naive timestamp in JSON is parsed as local
+        # time by Date(), which turned a sixty-minute claim into "480 minutes
+        # remaining" for a grader seven hours behind UTC.
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=CLAIM_MINUTES)
+        stored_expires_at = expires_at.replace(tzinfo=None)
 
         session_row = await db.fetchrow(
             """
@@ -368,7 +375,7 @@ async def claim_responses(
             """,
             response_ids,
             grading_session_id,
-            expires_at,
+            stored_expires_at,
         )
 
         responses = await _load_claimed_responses(db, response_ids)

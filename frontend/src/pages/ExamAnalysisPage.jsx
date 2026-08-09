@@ -923,7 +923,7 @@ export default function ExamAnalysisPage() {
       {activeWorkspace === "grading" && (
         <section
           className={
-            styles.analyticsQuadrantWide
+            styles.gradingWorkspace
           }
         >
           <div
@@ -938,10 +938,16 @@ export default function ExamAnalysisPage() {
             </div>
           </div>
 
-          <ManualGradingPanel
-            examId={examId}
-            onGraded={handleRetry}
-          />
+          <div
+            className={
+              styles.gradingWorkspaceBody
+            }
+          >
+            <ManualGradingPanel
+              examId={examId}
+              onGraded={handleRetry}
+            />
+          </div>
         </section>
       )}
 

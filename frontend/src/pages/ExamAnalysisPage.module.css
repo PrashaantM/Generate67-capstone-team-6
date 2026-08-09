@@ -483,6 +483,24 @@
   min-height: 29rem;
 }
 
+/* The grading tab's card. Not .analyticsQuadrant: that is a fixed 42rem box with
+   overflow hidden, sized to hold one chart, and grading is a table that grows
+   with the exam. Borrowing it clipped the queue with no way to scroll; borrowing
+   only .analyticsQuadrantWide dropped the card's background and border along
+   with the height. */
+.gradingWorkspace {
+  min-width: 0;
+  overflow: visible;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.9rem;
+  box-shadow: 0 2px 6px var(--legacy-shadow-05);
+}
+
+.gradingWorkspaceBody {
+  padding: 1rem 1.2rem 1.2rem;
+}
+
 .quadrantHeader {
   flex: 0 0 auto;
   padding: 1rem 1.2rem;

@@ -1,12 +1,61 @@
 /* Manual grading: the queue, the batch grid, and the per-student regrade.
    Buttons and fields follow the same tokens the rest of the exam screens use
    (see ExamVariantPanel.module.css) so this panel does not read as a different
-   application. Tables keep borrowing ExamAnalysisPage.module.css, which owns the
-   quadrant shell this panel sits inside. */
+   application. Status badges and empty-state text still come from
+   ExamAnalysisPage.module.css, which owns the card this panel sits inside. */
 
 .panel {
   display: grid;
   gap: 1rem;
+}
+
+/* Tables grow with their content. The analysis page's .quadrantFixed, which this
+   used before the panel moved onto a tab of its own, is a chart box: 22rem tall
+   with overflow hidden, so a queue of more than a few questions was cut off with
+   no way to scroll to the rest. Horizontal scrolling stays, because
+   .quadrantTable carries a 44rem min-width. */
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* Copied from ExamListView.module.css's .table, which is the exam list's own
+   table and the convention for a full-width list in this app: body text at the
+   inherited 1rem, an upper-cased 0.85rem header, 0.8rem padding. The analysis
+   page's .quadrantTable that this borrowed before is a different convention --
+   0.7rem headers and 0.78rem cells, for a statistic squeezed into a quarter of
+   the page -- and reads small next to every other list.
+
+   Theme tokens rather than the --legacy-slate-* values the analysis page uses,
+   so the table follows light and dark mode like the rest of the app. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.8rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.table th {
+  color: var(--text-2);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--surface);
+}
+
+.table td {
+  color: var(--text);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 /* Queue row actions: stacked rather than in a line, because three labels of

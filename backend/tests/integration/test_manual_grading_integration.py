@@ -5,6 +5,7 @@ concurrent graders never receive the same response, and every mark change
 rewrites the stored score that analytics and grade exports read.
 """
 
+from datetime import datetime, timezone
 import uuid
 
 import pytest
@@ -899,3 +900,32 @@ class TestGradingFeedsAnalytics:
         )
         assert manual_after["is_fully_graded"] is True
         assert manual_after["difficulty"] == 0.0
+
+
+class TestClaimExpiry:
+    def test_expiry_carries_a_timezone(
+        self, api_client, db_connection, instructor_user
+    ):
+        """
+        A naive timestamp in JSON is read as local time by the browser's Date(),
+        so a sixty-minute claim showed as "480 minutes remaining" to a grader
+        seven hours behind UTC. The instant has to survive the trip.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user)
+        headers = auth_headers(instructor_user)
+
+        claimed = api_client.post(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/claims",
+            headers=headers,
+            json={"scope": "batch", "batch_size": 1},
+        )
+        assert claimed.status_code == 201, claimed.text
+
+        expires_at = datetime.fromisoformat(claimed.json()["expires_at"])
+        assert expires_at.tzinfo is not None, "expires_at has no offset"
+
+        minutes_left = (
+            expires_at - datetime.now(timezone.utc)
+        ).total_seconds() / 60
+        assert 55 <= minutes_left <= 60, minutes_left

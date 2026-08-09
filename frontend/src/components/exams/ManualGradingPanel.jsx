@@ -46,13 +46,12 @@ const COPY = {
   confirmBatch: 'Confirm batch',
   confirm: 'Confirm',
   releaseBatch: 'Release batch',
-  blankRecordedAsZero: 'Responses left blank are recorded as 0.',
-  batchReserved: minutes => `Batch reserved for ${minutes} more minutes`,
+  blankRecordedAsZero: 'Unanswered questions will receive 0 points.',
+  timeRemaining: minutes => `Time remaining: ${minutes} minutes`,
   studentAnswer: "Student's answer",
   answerMatched: 'Accepted',
   answerUnmatched: 'No match',
-  autoFillHint:
-    'Marks fill in automatically when the answer matches an accepted answer.',
+  autoFillHint: 'Answers matching the key are graded automatically.',
   acceptedAnswers: 'Accepted answers',
   blankLabel: key => `Blank (${key})`,
   outOf: total => `of ${total}`,
@@ -410,8 +409,8 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
       {queue.length === 0
         ? <p className={styles.sectionEmpty}>{COPY.sectionEmpty}</p>
         : (
-          <div className={styles.quadrantFixed}>
-            <table className={styles.quadrantTable}>
+          <div className={panel.tableWrap}>
+            <table className={panel.table}>
               <thead>
                 <tr>
                   <th>{COPY.columnQuestion}</th>
@@ -499,8 +498,8 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
       )}
 
       {searchResults?.length > 0 && (
-        <div className={styles.quadrantFixed}>
-          <table className={styles.quadrantTable}>
+        <div className={panel.tableWrap}>
+          <table className={panel.table}>
             <thead>
               <tr>
                 <th>{COPY.columnStudent}</th>
@@ -539,7 +538,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
       >
         {session && (
           <div className={panel.dialogBody}>
-            <p className={panel.hint}>{COPY.batchReserved(reservedMinutes)}</p>
+            <p className={panel.hint}>{COPY.timeRemaining(reservedMinutes)}</p>
             <p className={panel.hint}>{COPY.autoFillHint}</p>
             <p className={panel.hint}>{COPY.blankRecordedAsZero}</p>
 
@@ -564,8 +563,8 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
               </div>
             )}
 
-            <div className={styles.quadrantFixed}>
-              <table className={styles.quadrantTable}>
+            <div className={panel.tableWrap}>
+              <table className={panel.table}>
                 <thead>
                   <tr>
                     <th>{COPY.columnStudent}</th>
@@ -761,7 +760,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
 
             {history?.entries?.length > 0
               ? (
-                <table className={styles.quadrantTable}>
+                <table className={panel.table}>
                   <thead>
                     <tr>
                       <th>{COPY.historyChangedBy}</th>

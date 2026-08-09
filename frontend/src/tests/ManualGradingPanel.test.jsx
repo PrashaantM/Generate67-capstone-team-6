@@ -137,7 +137,7 @@ describe('ManualGradingPanel', () => {
     })
     expect(await screen.findByText(/S001/)).toBeInTheDocument()
     expect(screen.getByText(/S002/)).toBeInTheDocument()
-    expect(screen.getByText('Responses left blank are recorded as 0.')).toBeInTheDocument()
+    expect(screen.getByText('Unanswered questions will receive 0 points.')).toBeInTheDocument()
   })
 
   it('sends only the responses a grader typed a mark for', async () => {
