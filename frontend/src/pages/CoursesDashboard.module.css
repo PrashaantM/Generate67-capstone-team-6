@@ -219,17 +219,23 @@
 
 /* Offering (left) and the Analytics/Student Roster rail (right) share one
    row so the feature cards don't add a whole extra full-width band to the
-   Course Details panel's height. */
+   Course Details panel's height. Uses the exact same grid-template-columns
+   as .bottomSplit below (same 1fr/1fr split, same 24px column gap) so the
+   offering column's right edge lines up with the Exams column's right
+   edge one section down -- that's what keeps New Offering and Create Exam
+   on the same column despite living in separate panels. This only works
+   because .detailsPanel and .workspaceContent share the same horizontal
+   padding (20px). */
 .detailsBodyRow {
   border-top: 1px solid var(--border);
   padding-top: 12px;
-  display: flex;
-  align-items: flex-start;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 0 24px;
 }
 
 .offeringRow {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -246,28 +252,129 @@
 .offeringCards {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
-.offeringCard {
+/* The offering picker: a single dropdown that fills the row, stretching
+   all the way to New Offering's right edge above it. Outline-only (no
+   fill) so it doesn't compete with the actual primary-filled buttons on
+   the page -- the only solid color anywhere on it is the chevron box,
+   which exists purely to signal "this opens a dropdown". */
+.offeringSelectTrigger {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  align-items: stretch;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.offeringSelectTrigger:hover {
+  border-color: var(--primary);
+}
+.offeringSelectTrigger.hasSelection {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.offeringSelectTriggerMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font);
+  color: inherit;
+  text-align: left;
+}
+
+/* The dropdown's one and only fill -- a big, unmissable blue chevron
+   button anchoring the left edge of the trigger. */
+.offeringSelectCaretBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 48px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.offeringSelectCaretBox svg {
+  width: 24px;
+  height: 24px;
+}
+.offeringSelectTrigger:hover .offeringSelectCaretBox {
+  background: var(--primary-h);
+}
+
+.offeringSelectMainBody {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 14px 9px 0;
+}
+
+.offeringSelectInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.offeringSelectPlaceholder {
+  font-size: 0.82rem;
+  color: var(--text-3);
+}
+
+.offeringSelectTrigger.hasSelection .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringSelectActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 3px 3px 3px 0;
+}
+
+.offeringSelectPanel {
+  min-width: 600px;
+  max-width: 90vw;
+}
+
+.offeringSelectList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.offeringSelectRow {
   position: relative;
+  width: 100%;
   border: 1.5px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  min-width: 150px;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
-.offeringCard:hover {
+.offeringSelectRow:hover {
   border-color: var(--border-strong);
 }
-.offeringCard.selected {
+.offeringSelectRow.selected {
   border-color: var(--primary);
   background: var(--surface-selected);
 }
 
-/* The card's own clickable region -- the overflow menu sits in the
-   top-right corner (see .offeringCardMenu) so it needs room on that side. */
-.offeringCardMain {
+/* The row's own clickable region -- the overflow menu sits in the
+   top-right corner (see the sibling button rendered after it) so it needs
+   room on that side, same as the old card row used to. */
+.offeringSelectRowMain {
   display: block;
   width: 100%;
   border: none;
@@ -280,44 +387,48 @@
   border-radius: var(--radius);
 }
 
-.offeringCardMenu {
+.offeringSelectRow.selected .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringSelectRowMenu {
   position: absolute;
   top: 3px;
   right: 3px;
 }
 
 .offeringCardTerm {
+  display: block;
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--text);
 }
-.offeringCard.selected .offeringCardTerm {
-  color: var(--primary-h);
-}
 
 .offeringCardSection {
+  display: block;
   font-size: 0.76rem;
   color: var(--text-2);
   margin-top: 2px;
 }
 
+/* Sized to match .createExamBtn in the Exams column below (same
+   border/radius/padding/font-size), so the two primary "add" actions read
+   as the same button across the panel -- this one just keeps the primary
+   fill it always had. */
 .offeringCardNew {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 9px 14px;
-  cursor: pointer;
-  border-color: var(--primary);
+  border: none;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: var(--on-primary);
   font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  min-width: 130px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .offeringCardNew:hover:not(:disabled) {
-  border-color: var(--primary-h);
   background: var(--primary-h);
 }
 .offeringCardNew:disabled {
@@ -390,17 +501,20 @@
 /* Side by side, each 1.5x the width and 2x the height of the previous
    compact rail card (190px/~51px), docked to the right of the offering row. */
 .featureCards {
-  flex-shrink: 0;
+  min-width: 0;
   display: flex;
   flex-direction: row;
   gap: 12px;
+  justify-content: flex-end;
 }
 
 .featureCard {
   display: flex;
   align-items: center;
   gap: 14px;
-  width: 285px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 285px;
   height: 102px;
   border: 1.5px solid var(--border);
   border-radius: var(--radius);
@@ -1018,14 +1132,14 @@
     padding-top: 20px;
   }
   .detailsBodyRow {
-    flex-direction: column;
+    grid-template-columns: 1fr;
+    gap: 20px 0;
   }
   .featureCards {
     width: 100%;
   }
   .featureCard {
-    flex: 1;
-    width: auto;
+    max-width: none;
   }
 }
 
@@ -1034,6 +1148,6 @@
     flex-direction: column;
   }
   .featureCard {
-    width: 100%;
+    max-width: none;
   }
 }

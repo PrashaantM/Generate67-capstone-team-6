@@ -36,6 +36,7 @@ import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
+import { formatOfferingYearRange } from '../utils/offering'
 import styles from './CoursesDashboard.module.css'
 
 const VISIBLE_COLLABORATOR_COUNT = 5
@@ -428,6 +429,10 @@ export default function CoursesDashboard() {
   // Keep the selected offering pointed at a usable offering for the current
   // workspace. Normal course actions require an active offering, but Student
   // Reports must be allowed to stay on an archived historical offering.
+  // Instructors/owners manage offerings themselves via the Offering dropdown
+  // and must pick one manually -- it's never auto-selected for them. TAs have
+  // no offering-management UI and are normally scoped to a single assigned
+  // offering, so they keep the old auto-select behavior.
   useEffect(() => {
     if (pendingReportContext != null) return
 
@@ -438,10 +443,11 @@ export default function CoursesDashboard() {
       const stillSelectable =
         selected && (activeView === 'reports' || selected.status !== 'archived')
       if (stillSelectable) return current
+      if (!isTa) return null
       const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
       return best ? best.offering_id : null
     })
-  }, [activeView, offerings, pendingReportContext])
+  }, [activeView, offerings, pendingReportContext, isTa])
 
   useEffect(() => {
     if (pendingReportContext == null || offeringsLoading) return
@@ -1521,51 +1527,113 @@ export default function CoursesDashboard() {
               <div className={styles.offeringRow}>
                 <div className={styles.offeringRowTopLine}>
                   <span className={styles.collaboratorsLabel}>Offering</span>
+                  {!isTa && (
+                    <button
+                      type="button"
+                      className={styles.offeringCardNew}
+                      onClick={openCreateOfferingModal}
+                      disabled={isCourseArchived}
+                    >
+                      New Offering
+                    </button>
+                  )}
                 </div>
                 {offeringsLoading ? (
                   <span className={styles.collaboratorsHint}>Loading offerings...</span>
                 ) : (
                   <div className={styles.offeringCards}>
-                    {offerings.length === 0 && (
-                      <span className={styles.collaboratorsHint}>No offerings yet.</span>
-                    )}
-                    {activeOfferings.map((offering) => {
-                      const isSelected = String(offering.offering_id) === String(selectedOfferingId)
-                      return (
-                        <div
-                          key={offering.offering_id}
-                          className={`${styles.offeringCard}${isSelected ? ' ' + styles.selected : ''}`}
-                        >
+                    <Dropdown
+                      panelClassName={styles.offeringSelectPanel}
+                      trigger={({ open, toggle }) => (
+                        <div className={`${styles.offeringSelectTrigger}${currentOffering ? ' ' + styles.hasSelection : ''}`}>
                           <button
                             type="button"
-                            className={styles.offeringCardMain}
-                            aria-pressed={isSelected}
-                            onClick={() => setSelectedOfferingId(offering.offering_id)}
+                            className={styles.offeringSelectTriggerMain}
+                            aria-haspopup="listbox"
+                            aria-expanded={open}
+                            aria-label="Course offering"
+                            onClick={toggle}
                           >
-                            <div className={styles.offeringCardTerm}>
-                              {offering.term} {offering.year}
-                            </div>
-                            <div className={styles.offeringCardSection}>
-                              Section {offering.section}
-                            </div>
+                            <span className={styles.offeringSelectCaretBox} aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="6 9 12 15 18 9" />
+                              </svg>
+                            </span>
+                            <span className={styles.offeringSelectMainBody}>
+                              {currentOffering ? (
+                                <span className={styles.offeringSelectInfo}>
+                                  <span className={styles.offeringCardTerm}>
+                                    {currentOffering.term} {currentOffering.year}
+                                  </span>
+                                  <span className={styles.offeringCardSection}>
+                                    Section {currentOffering.section}
+                                    {' · '}
+                                    {formatOfferingYearRange(currentOffering)}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className={styles.offeringSelectPlaceholder}>
+                                  {activeOfferings.length === 0 ? 'No offerings yet' : 'Select a Course Offering'}
+                                </span>
+                              )}
+                            </span>
                           </button>
-                          {!isTa && <div className={styles.offeringCardMenu}>
-                            <OverflowMenu
-                              label={`${offering.term} ${offering.year} offering actions`}
-                              items={getOfferingMenuItems(offering)}
-                            />
-                          </div>}
+                          {!isTa && currentOffering && (
+                            <span className={styles.offeringSelectActions}>
+                              <OverflowMenu
+                                label={`${currentOffering.term} ${currentOffering.year} offering actions`}
+                                items={getOfferingMenuItems(currentOffering)}
+                              />
+                            </span>
+                          )}
                         </div>
-                      )
-                    })}
-                    {!isTa && <button
-                      type="button"
-                      className={`${styles.offeringCard} ${styles.offeringCardNew}`}
-                      onClick={openCreateOfferingModal}
-                      disabled={isCourseArchived}
+                      )}
                     >
-                      New Offering
-                    </button>}
+                      {({ close }) => (
+                        <div className={styles.offeringSelectList} role="listbox">
+                          {activeOfferings.length === 0 && (
+                            <span className={styles.collaboratorsHint}>No offerings yet.</span>
+                          )}
+                          {activeOfferings.map((offering) => {
+                            const isSelected = String(offering.offering_id) === String(selectedOfferingId)
+                            return (
+                              <div
+                                key={offering.offering_id}
+                                role="option"
+                                aria-selected={isSelected}
+                                className={`${styles.offeringSelectRow}${isSelected ? ' ' + styles.selected : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className={styles.offeringSelectRowMain}
+                                  onClick={() => {
+                                    setSelectedOfferingId(offering.offering_id)
+                                    close()
+                                  }}
+                                >
+                                  <span className={styles.offeringCardTerm}>
+                                    {offering.term} {offering.year}
+                                  </span>
+                                  <span className={styles.offeringCardSection}>
+                                    Section {offering.section}
+                                    {' · '}
+                                    {formatOfferingYearRange(offering)}
+                                  </span>
+                                </button>
+                                {!isTa && (
+                                  <div className={styles.offeringSelectRowMenu}>
+                                    <OverflowMenu
+                                      label={`${offering.term} ${offering.year} offering actions`}
+                                      items={getOfferingMenuItems(offering)}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </Dropdown>
                     {!isTa && archivedOfferings.length > 0 && (
                       <Dropdown
                         trigger={({ open, toggle }) => (
@@ -1672,10 +1740,22 @@ export default function CoursesDashboard() {
                 />
               ) : (
                 <EmptyState
-                  title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                  description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                  actionLabel={offeringsLoading ? undefined : 'New Offering'}
-                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                  title={
+                    offeringsLoading
+                      ? 'Loading offerings…'
+                      : activeOfferings.length === 0
+                        ? 'No offerings yet'
+                        : 'Select a course offering'
+                  }
+                  description={
+                    offeringsLoading
+                      ? undefined
+                      : activeOfferings.length === 0
+                        ? 'Create a course offering to manage its student roster.'
+                        : 'Choose a course offering above to manage its student roster.'
+                  }
+                  actionLabel={offeringsLoading || activeOfferings.length > 0 ? undefined : 'New Offering'}
+                  onAction={offeringsLoading || activeOfferings.length > 0 ? undefined : openCreateOfferingModal}
                 />
               )}
             </>
@@ -1692,10 +1772,22 @@ export default function CoursesDashboard() {
               />
             ) : (
               <EmptyState
-                title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
-                actionLabel={offeringsLoading ? undefined : 'New Offering'}
-                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                title={
+                  offeringsLoading
+                    ? 'Loading offerings…'
+                    : activeOfferings.length === 0
+                      ? 'No offerings yet'
+                      : 'Select a course offering'
+                }
+                description={
+                  offeringsLoading
+                    ? undefined
+                    : activeOfferings.length === 0
+                      ? 'Create a course offering before viewing student reports.'
+                      : 'Choose a course offering above before viewing student reports.'
+                }
+                actionLabel={offeringsLoading || activeOfferings.length > 0 ? undefined : 'New Offering'}
+                onAction={offeringsLoading || activeOfferings.length > 0 ? undefined : openCreateOfferingModal}
               />
             )
           ) : activeView === 'analytics' ? (
@@ -1727,7 +1819,9 @@ export default function CoursesDashboard() {
                     <p className={styles.collaboratorsHint}>
                       {offeringsLoading
                         ? 'Loading offerings…'
-                        : 'Create a course offering first to add exams.'}
+                        : activeOfferings.length === 0
+                          ? 'Create a course offering first to add exams.'
+                          : 'Select a course offering above to add exams.'}
                     </p>
                   ) : null}
                 </div>
