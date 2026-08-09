@@ -3,6 +3,8 @@ from fastapi.testclient import TestClient
 from jose import jwt
 import os
 
+import pytest
+
 from app.routers.courses import router
 from app.database import get_db
 
@@ -508,6 +510,47 @@ def test_create_course_rejects_blank_code():
             "course_name": "Software Engineering",
             "course_code": "",
         },
+    )
+
+    assert response.status_code == 422
+
+
+def test_create_course_normalizes_spaced_lowercase_code():
+    response = client.post(
+        "/api/v1/courses",
+        headers=auth_headers(),
+        json={
+            "course_name": "Biology I",
+            "course_code": "bio 110",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["course_code"] == "BIO110"
+
+
+@pytest.mark.parametrize(
+    "course_code",
+    ["EN 101", "ENGLX101", "COSC", "COSC 12", "COSC 1234"],
+)
+def test_create_course_rejects_invalid_course_code_shape(course_code):
+    response = client.post(
+        "/api/v1/courses",
+        headers=auth_headers(),
+        json={
+            "course_name": "Invalid Code Course",
+            "course_code": course_code,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_update_course_rejects_invalid_course_code_shape():
+    response = client.patch(
+        "/api/v1/courses/1",
+        headers=auth_headers(),
+        json={"course_code": "EN 101"},
     )
 
     assert response.status_code == 422
