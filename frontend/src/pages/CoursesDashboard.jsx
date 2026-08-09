@@ -1569,7 +1569,7 @@ export default function CoursesDashboard() {
                               )}
                             </span>
                           </button>
-                          {!isTa && currentOffering && (
+                          {!isTa && currentOffering && !open && (
                             <span className={styles.offeringSelectActions}>
                               <OverflowMenu
                                 label={`${currentOffering.term} ${currentOffering.year} offering actions`}
@@ -1580,7 +1580,7 @@ export default function CoursesDashboard() {
                         </div>
                       )}
                     >
-                      {({ close }) => (
+                      {() => (
                         <div className={styles.offeringSelectList} role="listbox">
                           {activeOfferings.length === 0 && (
                             <span className={styles.collaboratorsHint}>No offerings yet.</span>
@@ -1598,8 +1598,7 @@ export default function CoursesDashboard() {
                                   type="button"
                                   className={styles.offeringSelectRowMain}
                                   onClick={() => {
-                                    setSelectedOfferingId(offering.offering_id)
-                                    close()
+                                    setSelectedOfferingId(isSelected ? null : offering.offering_id)
                                   }}
                                 >
                                   <span className={styles.offeringCardTerm}>

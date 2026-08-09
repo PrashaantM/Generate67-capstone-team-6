@@ -1168,6 +1168,34 @@ it('shows nothing selected by default with multiple offerings, and lets the user
   expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '11')
 })
 
+it('keeps the offering dropdown open after picking so the user can keep managing offerings, and lets them deselect by clicking the selected row again', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const trigger = await screen.findByRole('button', { name: 'Course offering' })
+  await user.click(trigger)
+  await user.click((await screen.findByText('Fall 2026')).closest('button'))
+
+  // The panel is still open -- both offerings remain visible instead of
+  // the dropdown snapping shut after the pick.
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('Winter Term 1 2027')).toBeInTheDocument()
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  // Clicking the already-selected row again deselects it.
+  const listbox = screen.getByRole('listbox')
+  await user.click(within(listbox).getByText('Fall 2026').closest('button'))
+  expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+})
+
 it('mentions the offering\'s year range on its card, derived from start/end date', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
