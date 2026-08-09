@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
+import { createExamPreset, fetchExamPresets, fetchExamQuestionPools, fetchQuestions, getBackendErrorMessage, linkExamQuestionPool, unlinkExamQuestionPool } from '../../api/client'
 import { fetchQuestionBanks } from '../../api/question_bank'
 import IconButton, { ICONS } from '../common/IconButton'
 import Tooltip from '../common/Tooltip'
@@ -8,6 +8,7 @@ import Dropdown from '../common/Dropdown'
 import useDragReorder from '../../hooks/useDragReorder'
 import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
+import ExamTemplatesCard from './ExamTemplatesCard'
 import { isIncludedQuestion } from './autoGenerationUtils'
 import QuestionBankSelect from './QuestionBankSelect'
 import BankPreviewPopover from './BankPreviewPopover'
@@ -15,13 +16,19 @@ import QuestionOptionsPopover from './QuestionOptionsPopover'
 import QuestionLabelBadge from '../questions/QuestionLabelBadge'
 import DifficultyBadge from '../questions/DifficultyBadge'
 import styles from '../../pages/ExamDetailPage.module.css'
+import autoStyles from './ExamAutoGenerationPanel.module.css'
 
-// Question marks are summed as floats (e.g. 0.5 + 3.43), which can land on
-// values like 3.9299999999999997 -- round for display only, never for the
-// underlying finalization-requirement comparisons (those already use an
-// epsilon tolerance).
-function roundMarks (value) {
-  return Math.round(Number(value || 0) * 100) / 100
+function normalizedQuestionText (text) {
+  return (text || '').trim()
+}
+
+function dedupeByQuestionId (questions) {
+  const seen = new Set()
+  return questions.filter((question) => {
+    if (seen.has(question.question_id)) return false
+    seen.add(question.question_id)
+    return true
+  })
 }
 
 const DEFAULT_QUESTION_COLUMN_WIDTHS = {
@@ -43,9 +50,9 @@ export default function ExamQuestionSelectionPanel ({
   questionsLoading,
   saving,
   finalizing,
-  draftDirty,
+  draftDirty: _draftDirty,
   targetTotalMarks,
-  totalMarks,
+  totalMarks: _totalMarks,
   canFinalize,
   onAddQuestion,
   onAddSelectedQuestions,
@@ -80,14 +87,31 @@ export default function ExamQuestionSelectionPanel ({
   const [linkedPools, setLinkedPools] = useState([])
   const [poolsRevision, setPoolsRevision] = useState(0)
   const [unlinkingBankId, setUnlinkingBankId] = useState(null)
-  // The bank Manual Selection's dropdown is actually linked to right now
-  // (null when none is linked yet) -- distinct from `selectedBankId`, which
-  // tracks whatever the dropdown is showing, including a pending pick that
-  // hasn't been saved. Comparing the two is how bankSelectionDirty knows a
-  // select/change/clear is still waiting to autosave, the same way marks/
-  // mandatory/exclude/order edits already do.
-  const [manualLinkedBankId, setManualLinkedBankId] = useState(null)
-  const [bankReconciling, setBankReconciling] = useState(false)
+  // True while a Manual Selection link POST is in flight (additive — never
+  // unlinks sibling pools when the instructor switches the viewing bank).
+  const [bankLinking, setBankLinking] = useState(false)
+  // Empty = show every linked bank's questions. Non-empty = union of the
+  // explicitly selected linked-bank chips (multi-select, additive).
+  const [filterBankIds, setFilterBankIds] = useState(() => new Set())
+  const [poolAvailableQuestions, setPoolAvailableQuestions] = useState([])
+  // Yellow notice when the instructor re-selects a bank that is already
+  // linked — clarifying that those questions are already in the pool
+  // rather than silently no-oping (or looking like a failed add).
+  const [sameBankPoolWarning, setSameBankPoolWarning] = useState('')
+  // Yellow notice when a question just added to the pool has the exact
+  // same question text as one already attached to the exam -- surfaced
+  // rather than blocked, since a legitimate reused question can share
+  // wording with another bank's question.
+  const [duplicateQuestionWarning, setDuplicateQuestionWarning] = useState('')
+  const previousSelectedBankIdRef = useRef(null)
+
+  // Shared Exam Templates card (Manual + Auto). Auto panel owns the live
+  // generation config; we snapshot it here for Save and push applies via
+  // pendingTemplateConfig when the shared card is used.
+  const [templates, setTemplates] = useState([])
+  const [selectedTemplateId, setSelectedTemplateId] = useState('')
+  const [pendingTemplateConfig, setPendingTemplateConfig] = useState(null)
+  const autoConfigSnapshotRef = useRef(null)
 
   const [selectedAvailableIds, setSelectedAvailableIds] = useState(() => new Set())
   const [selectedLabelFilterIds, setSelectedLabelFilterIds] = useState(() => new Set())
@@ -134,8 +158,16 @@ export default function ExamQuestionSelectionPanel ({
     setLinkedPools([])
     setPoolsRevision(0)
     setUnlinkingBankId(null)
-    setManualLinkedBankId(null)
-    setBankReconciling(false)
+    setBankLinking(false)
+    setFilterBankIds(new Set())
+    setPoolAvailableQuestions([])
+    setSameBankPoolWarning('')
+    setDuplicateQuestionWarning('')
+    previousSelectedBankIdRef.current = null
+    setTemplates([])
+    setSelectedTemplateId('')
+    setPendingTemplateConfig(null)
+    autoConfigSnapshotRef.current = null
     setAvailableBanks([])
     setBankQuestionDetails(new Map())
     setOptionsPopover({ question: null, anchor: null })
@@ -152,6 +184,14 @@ export default function ExamQuestionSelectionPanel ({
     return () => { cancelled = true }
   }, [courseId])
 
+  useEffect(() => {
+    let cancelled = false
+    fetchExamPresets()
+      .then(response => { if (!cancelled) setTemplates(response.data || []) })
+      .catch(() => { if (!cancelled) setTemplates([]) })
+    return () => { cancelled = true }
+  }, [examId])
+
   // The persisted source of truth for which bank(s) are linked to this exam
   // -- fetched independently of attachedQuestions so a bank that's selected
   // but has no questions attached from it yet still survives leaving and
@@ -164,19 +204,22 @@ export default function ExamQuestionSelectionPanel ({
     return () => { cancelled = true }
   }, [examId])
 
-  // Restore the bank context: prefer an already-linked pool (the persisted
-  // selection), falling back to inferring it from already-attached questions
-  // for older exams that have attachments but no recorded link. Never pick
-  // an arbitrary first bank for a new exam -- this keeps existing drafts
-  // readable while requiring instructors to choose a bank when no context
-  // exists.
+  // Restore the bank viewing context: prefer an already-linked pool (the
+  // persisted multi-bank links), falling back to inferring it from
+  // already-attached questions for older exams that have attachments but no
+  // recorded link. Never pick an arbitrary first bank for a new exam -- this
+  // keeps existing drafts readable while requiring instructors to choose a
+  // bank when no context exists. Selecting a bank here is viewing-only;
+  // linking is additive and never removes sibling pools.
   useEffect(() => {
     if (bankSelectionTouchedRef.current || selectedBankId || availableBanks.length === 0) return
     if (linkedPools.length > 0) {
-      const linkedBank = availableBanks.find(bank => bank.bank_id === linkedPools[0].bank_id)
+      const linkedBank = availableBanks.find(bank =>
+        linkedPools.some(pool => pool.bank_id === bank.bank_id)
+      )
       if (linkedBank) {
         setSelectedBankId(String(linkedBank.bank_id))
-        setManualLinkedBankId(linkedBank.bank_id)
+        previousSelectedBankIdRef.current = String(linkedBank.bank_id)
         return
       }
     }
@@ -187,28 +230,54 @@ export default function ExamQuestionSelectionPanel ({
       : availableBanks.find(bank => attachedBankIds.has(String(bank.bank_id)))
     if (matchingBank) {
       setSelectedBankId(String(matchingBank.bank_id))
-      // No exam_question_pool row backs this pick (it's inferred from
-      // already-attached questions on an older exam), so there's nothing to
-      // reconcile against yet -- treat it as the clean baseline rather than
-      // an unsaved change, matching manualLinkedBankId's meaning above.
-      setManualLinkedBankId(matchingBank.bank_id)
+      previousSelectedBankIdRef.current = String(matchingBank.bank_id)
     }
   }, [attachedQuestions, availableBanks, selectedBankId, linkedPools])
 
-  // Only updates the dropdown's local selection -- in Manual Selection mode
-  // this is a pending change like any other in this panel (marks,
-  // mandatory, exclude, order) and autosaves the same way, via the debounced
-  // effect below that calls reconcileBankSelection. Auto-generation mode is
-  // unaffected: ExamAutoGenerationPanel links additively and immediately on
-  // its own.
-  function handleBankSelectionChange (value) {
+  // Updates the dropdown's viewing bank. Manual Selection and Auto-generation
+  // both link additively: picking an unlinked bank queues a link POST without
+  // unlinking any already-pooled banks. Unlink remains an explicit × action.
+  function applyBankView (value, { warnIfAlreadyLinked = false } = {}) {
     bankSelectionTouchedRef.current = true
+    const previousValue = previousSelectedBankIdRef.current
+    previousSelectedBankIdRef.current = value
     setSelectedBankId(value)
     setSelectedAvailableIds(new Set())
     setSelectedLabelFilterIds(new Set())
     lastClickedAvailableIndexRef.current = null
     setSelectedAttachedIds(new Set())
     lastClickedAttachedIndexRef.current = null
+
+    const numericBankId = value ? Number(value) : null
+    const alreadyLinked = numericBankId != null &&
+      linkedPools.some(pool => pool.bank_id === numericBankId)
+    const selectionChanged = previousValue != null && String(previousValue) !== String(value)
+    if (warnIfAlreadyLinked && alreadyLinked && selectionChanged) {
+      const bank = availableBanks.find(item => item.bank_id === numericBankId)
+      const bankName = bank?.bank_name || 'This question bank'
+      setSameBankPoolWarning(
+        `${bankName} is already linked. Its questions are already in the question pool.`
+      )
+    } else {
+      setSameBankPoolWarning('')
+    }
+  }
+
+  function handleBankSelectionChange (value) {
+    applyBankView(value, { warnIfAlreadyLinked: true })
+  }
+
+  function handleLinkedBankChipClick (bankId) {
+    const numericBankId = Number(bankId)
+    setFilterBankIds((current) => {
+      const next = new Set(current)
+      if (next.has(numericBankId)) next.delete(numericBankId)
+      else next.add(numericBankId)
+      return next
+    })
+    // Keep the dropdown on the most recently toggled bank so Edit / link
+    // context stay aligned with what the instructor just clicked.
+    applyBankView(String(bankId))
   }
 
   const ORDER_MODE_LABELS = { original: 'Original Order', mandatory: 'Mandatory On Top', excluded: 'Excluded On Top' }
@@ -227,45 +296,38 @@ export default function ExamQuestionSelectionPanel ({
     })
   }
 
-  // Whether Manual Selection's bank picker has a pending select/change/clear
-  // that still needs to autosave (or that Finalize, which saves first,
-  // still needs to persist).
+  // Pending Manual Selection link: the viewed bank is not yet in the exam's
+  // question pools. Switching between already-linked banks is never dirty —
+  // viewing context and pool membership are separate.
   const bankSelectionDirty = selectionMode === 'manual' &&
-    String(selectedBankId || '') !== String(manualLinkedBankId ?? '')
+    Boolean(selectedBankId) &&
+    !linkedPools.some(pool => String(pool.bank_id) === String(selectedBankId))
 
-  // Persists a pending Manual Selection bank pick: unlinks whatever bank
-  // this dropdown was last linked to (if any) and links the newly-picked
-  // one (if any), so "select", "change", and "clear down to no bank" are
-  // all the same operation -- reconcile the one pool this dropdown owns
-  // against whatever it's currently showing. Pools are re-fetched fresh
-  // right before acting (rather than trusting local `linkedPools`) so a
-  // bank the Auto-generation tab linked in the meantime doesn't trigger
-  // a redundant, 409-raising link call here.
-  async function reconcileBankSelection () {
+  // Links the currently viewed bank additively. Never unlinks sibling pools —
+  // that stays an explicit × action in the picker / linked-banks chips.
+  async function ensureSelectedBankLinked () {
     const targetBankId = selectedBankId ? Number(selectedBankId) : null
-    if (targetBankId === manualLinkedBankId) return true
+    if (targetBankId == null) return true
+    if (linkedPools.some(pool => pool.bank_id === targetBankId)) return true
     try {
-      let unlinkedPool = false
       const poolsResponse = await fetchExamQuestionPools(examId)
       const freshPools = poolsResponse.data || []
-      if (manualLinkedBankId != null && manualLinkedBankId !== targetBankId) {
-        const pool = freshPools.find(item => item.bank_id === manualLinkedBankId)
-        if (pool) {
-          if (!(await unlinkPoolWithMandatoryConfirmation(pool.pool_id))) return false
-          unlinkedPool = true
-        }
-      }
-      if (targetBankId != null && !freshPools.some(item => item.bank_id === targetBankId)) {
+      if (!freshPools.some(item => item.bank_id === targetBankId)) {
         await linkExamQuestionPool(examId, { bank_id: targetBankId })
       }
       const finalPoolsResponse = await fetchExamQuestionPools(examId)
       setLinkedPools(finalPoolsResponse.data || [])
-      setManualLinkedBankId(targetBankId)
+      setFilterBankIds((current) => {
+        if (current.size === 0) return current
+        const next = new Set(current)
+        next.add(targetBankId)
+        return next
+      })
+      setPoolsRevision(current => current + 1)
       onPoolsChanged()
-      if (unlinkedPool) await onQuestionsChanged()
       return true
     } catch (error) {
-      onError(getBackendErrorMessage(error, 'Unable to update the linked question bank.'))
+      onError(getBackendErrorMessage(error, 'Unable to link the selected question bank.'))
       return false
     }
   }
@@ -302,23 +364,40 @@ export default function ExamQuestionSelectionPanel ({
     }
   }
 
+  function selectFallbackLinkedBank (remainingPools, removedBankId) {
+    if (String(selectedBankId) !== String(removedBankId)) return
+    bankSelectionTouchedRef.current = true
+    const nextPool = remainingPools[0]
+    if (nextPool) {
+      setSelectedBankId(String(nextPool.bank_id))
+      previousSelectedBankIdRef.current = String(nextPool.bank_id)
+    } else {
+      setSelectedBankId('')
+      previousSelectedBankIdRef.current = null
+    }
+  }
+
   async function handleUnlinkBank (bankId) {
     if (unlinkingBankId != null) return
 
     setUnlinkingBankId(bankId)
     onError('')
+    setSameBankPoolWarning('')
     try {
       const currentResponse = await fetchExamQuestionPools(examId)
       const pool = (currentResponse.data || []).find(item => item.bank_id === bankId)
       if (pool && !(await unlinkPoolWithMandatoryConfirmation(pool.pool_id))) return
 
       const finalResponse = await fetchExamQuestionPools(examId)
-      setLinkedPools(finalResponse.data || [])
-      if (String(selectedBankId) === String(bankId)) {
-        bankSelectionTouchedRef.current = true
-        setSelectedBankId('')
-      }
-      if (manualLinkedBankId === bankId) setManualLinkedBankId(null)
+      const remainingPools = finalResponse.data || []
+      setLinkedPools(remainingPools)
+      setFilterBankIds((current) => {
+        if (current.size === 0) return current
+        const next = new Set(current)
+        next.delete(Number(bankId))
+        return next
+      })
+      selectFallbackLinkedBank(remainingPools, bankId)
       setPoolsRevision(current => current + 1)
       onPoolsChanged()
       await onQuestionsChanged()
@@ -335,67 +414,89 @@ export default function ExamQuestionSelectionPanel ({
       return
     }
     bankSelectionTouchedRef.current = true
+    setSameBankPoolWarning('')
     setSelectedBankId('')
+    previousSelectedBankIdRef.current = null
   }
 
   // Shared by the autosave effect below and Finalize Exam (which saves the
-  // draft as its first step) -- a pending bank change must be persisted
-  // before Finalize can proceed, the same way draftDirty edits already are.
+  // draft as its first step) -- a pending additive bank link must be
+  // persisted before Finalize can proceed, the same way draftDirty edits
+  // already are.
   async function saveBankSelectionIfDirty () {
     if (!bankSelectionDirty) return true
-    setBankReconciling(true)
-    const ok = await reconcileBankSelection()
-    setBankReconciling(false)
+    setBankLinking(true)
+    const ok = await ensureSelectedBankLinked()
+    setBankLinking(false)
     return ok
   }
 
-  // Autosaves a pending Manual Selection bank pick shortly after the last
-  // change, the same way marks/mandatory/exclude/order edits autosave in
-  // the parent — no more waiting for a separate Save Draft click. Debounced
-  // so switching between a few banks in quick succession settles into a
-  // single link/unlink reconciliation once the picks stop.
+  // Autosaves a pending Manual Selection bank link shortly after the last
+  // change. Debounced so switching between a few banks in quick succession
+  // settles into linking only the final pick — never unlinking siblings.
   useEffect(() => {
-    if (!bankSelectionDirty || bankReconciling) return undefined
+    if (!bankSelectionDirty || bankLinking) return undefined
     const timer = setTimeout(() => {
       saveBankSelectionIfDirty()
     }, 500)
     return () => clearTimeout(timer)
-  }, [bankSelectionDirty, bankReconciling, selectedBankId])
-
-  const isSavingNow = saving || bankReconciling
-  const hasUnsavedChanges = draftDirty || bankSelectionDirty
-
-  // Pulses the "Saved" label green for 3s right after a save completes, then
-  // reverts to the plain muted style -- only on an actual saving -> saved
-  // transition observed in this session, not just because the status happens
-  // to already read "Saved" on mount.
-  const [justSaved, setJustSaved] = useState(false)
-  const wasSavingRef = useRef(false)
-  useEffect(() => {
-    if (wasSavingRef.current && !isSavingNow && !hasUnsavedChanges) {
-      setJustSaved(true)
-    }
-    wasSavingRef.current = isSavingNow
-  }, [isSavingNow, hasUnsavedChanges])
-
-  useEffect(() => {
-    if (!justSaved) return undefined
-    const timer = setTimeout(() => setJustSaved(false), 3000)
-    return () => clearTimeout(timer)
-  }, [justSaved])
-
-  const draftStatusLabel = isSavingNow ? 'Saving...' : (hasUnsavedChanges ? 'Unsaved changes' : 'Saved')
-  const draftStatusClass = isSavingNow
-    ? styles.draftStatusSaving
-    : hasUnsavedChanges
-      ? styles.draftStatusUnsaved
-      : (justSaved ? styles.draftStatusSaved : '')
+  }, [bankSelectionDirty, bankLinking, selectedBankId])
 
   async function handleFinalizeClick () {
-    if (saving || finalizing || bankReconciling || !canFinalize) return
+    if (saving || finalizing || bankLinking || !canFinalize) return
     if (!(await saveBankSelectionIfDirty())) return
     await onOpenFinalizePreview()
   }
+
+  function handleSharedTemplateSelect (presetId) {
+    setSelectedTemplateId(presetId)
+    setAutoModeVisited(true)
+    if (!presetId) {
+      setPendingTemplateConfig(null)
+      return
+    }
+    const template = templates.find(item => String(item.preset_id) === String(presetId))
+    if (!template) return
+    setPendingTemplateConfig({
+      presetId: template.preset_id,
+      configuration: template.configuration || {},
+    })
+  }
+
+  async function handleSharedTemplateSave () {
+    setAutoModeVisited(true)
+    const snapshot = autoConfigSnapshotRef.current
+    if (!snapshot) {
+      onError('Open Auto-generation once so the current configuration can be saved as a template.')
+      return
+    }
+    const name = window.prompt('Save the current Questions per exam and difficulty counts as a template. Enter a name:')
+    if (!name?.trim()) return
+    try {
+      await createExamPreset({
+        name: name.trim(),
+        configuration: {
+          number_of_versions: 1,
+          questions_per_exam: snapshot.questions_per_exam,
+          shuffle_strategy: snapshot.shuffle_strategy || 'both',
+          randomization_seed: null,
+          difficulty_distribution: snapshot.difficulty_distribution,
+        },
+      })
+      const response = await fetchExamPresets()
+      setTemplates(response.data || [])
+    } catch (error) {
+      onError(getBackendErrorMessage(error, 'Unable to save this template.'))
+    }
+  }
+
+  const handleAutoConfigSnapshot = React.useCallback((snapshot) => {
+    autoConfigSnapshotRef.current = snapshot
+  }, [])
+
+  const handlePendingTemplateConsumed = React.useCallback(() => {
+    setPendingTemplateConfig(null)
+  }, [])
 
   useEffect(() => {
     if (!selectedBankId) return undefined
@@ -433,13 +534,90 @@ export default function ExamQuestionSelectionPanel ({
   )
 
   const linkedBankIds = useMemo(
-    () => new Set(linkedPools.map(pool => pool.bank_id)),
+    () => new Set(linkedPools.map(pool => Number(pool.bank_id))),
     [linkedPools]
   )
 
+  // Which banks' questions appear in the Manual table. Empty chip filter =
+  // every linked bank (plus the dropdown selection if it is pending link).
+  // Non-empty filter = union of pressed chips.
+  const visibleBankIdList = useMemo(() => {
+    const candidateIds = new Set(linkedBankIds)
+    if (selectedBankId) candidateIds.add(Number(selectedBankId))
+    if (filterBankIds.size > 0) {
+      return [...filterBankIds]
+        .map(Number)
+        .filter(id => candidateIds.has(id) || linkedBankIds.has(id))
+    }
+    return [...candidateIds]
+  }, [filterBankIds, linkedBankIds, selectedBankId])
+
+  const visibleBankIds = useMemo(
+    () => new Set(visibleBankIdList),
+    [visibleBankIdList]
+  )
+
+  const editBank = useMemo(() => {
+    if (filterBankIds.size === 1) {
+      const onlyId = Number([...filterBankIds][0])
+      return availableBanks.find(bank => Number(bank.bank_id) === onlyId) || selectedBank
+    }
+    return selectedBank
+  }, [availableBanks, filterBankIds, selectedBank])
+
+  // Load questions directly from each visible bank so the pool stays in sync
+  // with linked/selected banks (the course-wide available-questions list can
+  // lag or mismatch bank_id typing after multi-link changes).
+  const attachedQuestionIdsKey = useMemo(
+    () => attachedQuestions.map(question => question.question_id).sort((left, right) => left - right).join(','),
+    [attachedQuestions]
+  )
+  const visibleBankIdsKey = visibleBankIdList.slice().sort((left, right) => left - right).join(',')
+
+  useEffect(() => {
+    if (visibleBankIdList.length === 0) {
+      setPoolAvailableQuestions([])
+      return undefined
+    }
+
+    let cancelled = false
+    const attachedIds = new Set(
+      attachedQuestionIdsKey
+        ? attachedQuestionIdsKey.split(',').map(Number)
+        : []
+    )
+
+    Promise.all(
+      visibleBankIdList.map((bankId) =>
+        fetchQuestions(bankId)
+          .then((response) =>
+            (response.data || []).map((question) => ({
+              ...question,
+              bank_id: Number(question.bank_id || bankId),
+            }))
+          )
+          .catch(() => [])
+      )
+    ).then((results) => {
+      if (cancelled) return
+      const merged = dedupeByQuestionId(
+        results.flat().filter((question) => {
+          if (attachedIds.has(Number(question.question_id))) return false
+          if (question.exam_eligible === false) return false
+          if (question.status && question.status !== 'active') return false
+          const type = question.question_type || 'mc'
+          return type !== 'short_answer' && type !== 'cloze'
+        })
+      )
+      setPoolAvailableQuestions(merged)
+    })
+
+    return () => { cancelled = true }
+  }, [attachedQuestionIdsKey, visibleBankIdsKey])
+
   const allBankAttachedQuestions = useMemo(
-    () => attachedQuestions.filter(question => String(question.bank_id) === String(selectedBankId)),
-    [attachedQuestions, selectedBankId]
+    () => attachedQuestions.filter(question => visibleBankIds.has(Number(question.bank_id))),
+    [attachedQuestions, visibleBankIds]
   )
 
   const bankAttachedQuestions = useMemo(() => {
@@ -466,15 +644,17 @@ export default function ExamQuestionSelectionPanel ({
     return [...bankAttachedQuestions].sort((left, right) => rank(left) - rank(right))
   }, [bankAttachedQuestions, orderMode])
 
-  const allBankAvailableQuestions = useMemo(
-    () => availableQuestions.filter((question) => {
-      if (String(question.bank_id) !== String(selectedBankId)) return false
+  const allBankAvailableQuestions = useMemo(() => {
+    const fromParent = availableQuestions.filter((question) => {
+      if (!visibleBankIds.has(Number(question.bank_id))) return false
       if (question.exam_eligible === false) return false
       const type = question.question_type || 'mc'
       return type !== 'short_answer' && type !== 'cloze'
-    }),
-    [availableQuestions, selectedBankId]
-  )
+    })
+    // Prefer bank fetches when present; always union with the parent list so
+    // freshly linked banks appear even before/without a successful fetch.
+    return dedupeByQuestionId([...fromParent, ...poolAvailableQuestions])
+  }, [availableQuestions, poolAvailableQuestions, visibleBankIds])
 
   const availableLabelOptions = useMemo(() => {
     const byId = new Map()
@@ -491,10 +671,21 @@ export default function ExamQuestionSelectionPanel ({
     )
   }, [allBankAvailableQuestions, selectedLabelFilterIds])
 
-  const includedAttachedCount = useMemo(
-    () => attachedQuestions.filter(isIncludedQuestion).length,
-    [attachedQuestions]
-  )
+  // Total addable questions across every linked bank (ignores chip filters),
+  // so the header count stays a true pool size for the exam.
+  const linkedBanksAvailableCount = useMemo(() => {
+    if (linkedBankIds.size === 0) return 0
+    const fromParent = availableQuestions.filter((question) => {
+      if (!linkedBankIds.has(Number(question.bank_id))) return false
+      if (question.exam_eligible === false) return false
+      const type = question.question_type || 'mc'
+      return type !== 'short_answer' && type !== 'cloze'
+    })
+    const fromFetched = poolAvailableQuestions.filter((question) =>
+      linkedBankIds.has(Number(question.bank_id))
+    )
+    return dedupeByQuestionId([...fromParent, ...fromFetched]).length
+  }, [availableQuestions, linkedBankIds, poolAvailableQuestions])
 
   // A question can leave the available list without going through the
   // batch "Add Selected" flow (e.g. the per-row + button, or someone else's
@@ -620,9 +811,26 @@ export default function ExamQuestionSelectionPanel ({
     })
   }
 
+  // Flags (does not block) adding a question whose text exactly matches one
+  // already attached to the exam -- a legitimate reused question can share
+  // wording with another bank's question, so this only surfaces awareness.
+  function warnOnDuplicateQuestionText (questionsBeingAdded) {
+    const existingTexts = new Set(attachedQuestions.map(item => normalizedQuestionText(item.question_text)))
+    const duplicateCount = questionsBeingAdded.filter(question => {
+      const text = normalizedQuestionText(question.question_text)
+      return text && existingTexts.has(text)
+    }).length
+    setDuplicateQuestionWarning(duplicateCount === 0
+      ? ''
+      : duplicateCount === 1
+        ? 'The question just added has the exact same question text as a question already in the exam.'
+        : `${duplicateCount} of the questions just added share the exact same question text as a question already in the exam.`)
+  }
+
   async function handleAddSelectedQuestions () {
     if (saving || selectedAvailableIds.size === 0) return
     const questionsToAdd = bankAvailableQuestions.filter(question => selectedAvailableIds.has(question.question_id))
+    warnOnDuplicateQuestionText(questionsToAdd)
     const succeeded = await onAddSelectedQuestions(questionsToAdd)
     // Only clear the selection once the add is confirmed to have gone
     // through — otherwise a failed batch (network error, etc.) would force
@@ -792,13 +1000,30 @@ export default function ExamQuestionSelectionPanel ({
           )}
         </div>
 
+        {editBank && (
+          <div className={styles.bankMetaCluster}>
+            <h3 className={styles.tableHeading}>Edit question bank</h3>
+            <IconButton
+              icon="edit"
+              label="Edit this question bank"
+              to={`/banks/${editBank.bank_id}`}
+              state={{ backExamId: examId }}
+            />
+          </div>
+        )}
+
+        <div className={styles.headerSpacer} aria-hidden="true" />
+
         <div className={styles.modeToggle} role="tablist" aria-label="Question selection mode">
           <button
             type="button"
             role="tab"
             aria-selected={selectionMode === 'manual'}
             className={selectionMode === 'manual' ? styles.modeActive : styles.modeButton}
-            onClick={() => setSelectionMode('manual')}
+            onClick={() => {
+              setSameBankPoolWarning('')
+              setSelectionMode('manual')
+            }}
           >
             Manual Selection
           </button>
@@ -815,41 +1040,86 @@ export default function ExamQuestionSelectionPanel ({
             Auto-generation
           </button>
         </div>
-
-        <div className={styles.headerSpacer} aria-hidden="true" />
       </div>
+
+      {linkedPools.length > 0 && (
+        <div className={styles.linkedBanksRow} aria-label="Linked question banks">
+          <span className={styles.linkedBanksAvailableCount}>
+            {linkedBanksAvailableCount} available question{linkedBanksAvailableCount === 1 ? '' : 's'}
+          </span>
+          <span className={styles.linkedBanksLabel}>Linked:</span>
+          <ul className={styles.linkedBanksList}>
+            {linkedPools.map((pool) => {
+              const bankName = availableBanks.find(bank => bank.bank_id === pool.bank_id)?.bank_name
+                || pool.bank_name
+                || `Bank #${pool.bank_id}`
+              const isPressed = filterBankIds.has(Number(pool.bank_id))
+              const showAsActive = filterBankIds.size === 0 || isPressed
+              return (
+                <li key={pool.pool_id}>
+                  <button
+                    type="button"
+                    className={showAsActive ? styles.linkedBankChipActive : styles.linkedBankChip}
+                    onClick={() => handleLinkedBankChipClick(pool.bank_id)}
+                    aria-pressed={isPressed}
+                    title={filterBankIds.size === 0
+                      ? 'Click to filter to this bank only'
+                      : (isPressed ? 'Click to remove from filter' : 'Click to add to filter')}
+                  >
+                    {bankName}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.linkedBankUnlink}
+                    aria-label={`Unlink ${bankName}`}
+                    disabled={unlinkingBankId === pool.bank_id}
+                    onClick={() => handleUnlinkBank(pool.bank_id)}
+                  >
+                    ×
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {filterBankIds.size > 0 && (
+            <button
+              type="button"
+              className={styles.clearBankFilter}
+              onClick={() => setFilterBankIds(new Set())}
+            >
+              Show all linked
+            </button>
+          )}
+        </div>
+      )}
+
+      {sameBankPoolWarning && (
+        <div className={styles.sameBankWarning} role="status">
+          <span aria-hidden="true">⚠</span>
+          <p>{sameBankPoolWarning}</p>
+        </div>
+      )}
+
+      {duplicateQuestionWarning && (
+        <div className={styles.sameBankWarning} role="status">
+          <span aria-hidden="true">⚠</span>
+          <p>{duplicateQuestionWarning}</p>
+        </div>
+      )}
 
       {!panelCollapsed && (
         <>
-        <div className={styles.questionActionGuide} role="note" aria-label="Question action guide">
-          <span><strong>Add:</strong> attach a bank question to this exam.</span>
-          <span><strong>Mandatory:</strong> include it in every generated variant.</span>
-          <span><strong>Exclude:</strong> keep it attached but leave it out; this is reversible.</span>
-          <span><strong>Remove:</strong> detach it from the exam; it can be added again later.</span>
+        <div className={autoStyles.page} style={{ marginTop: '0.85rem' }}>
+          <ExamTemplatesCard
+            templates={templates}
+            selectedTemplateId={selectedTemplateId}
+            onSelect={handleSharedTemplateSelect}
+            onSave={handleSharedTemplateSave}
+          />
         </div>
+
         <div className={selectionMode === 'manual' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'manual'} hidden={selectionMode !== 'manual'}>
           <div className={styles.tableToolbar}>
-            <div className={styles.tableHeadingRow}>
-              <h3 className={styles.tableHeading}>
-                {selectedBank ? selectedBank.bank_name : 'Available Questions'}
-              </h3>
-              {selectedBank && (
-                <>
-                  <IconButton
-                    icon="edit"
-                    label="Edit this question bank"
-                    to={`/banks/${selectedBank.bank_id}`}
-                    state={{ backExamId: examId }}
-                  />
-                  <span className={styles.muted}>{bankAvailableQuestions.length} questions available</span>
-                </>
-              )}
-              <span className={styles.tableMeta}>
-                {includedAttachedCount} attached · {roundMarks(totalMarks)} / {roundMarks(targetTotalMarks)} marks ·{' '}
-                <span className={draftStatusClass}>{draftStatusLabel}</span>
-              </span>
-            </div>
-
             <div className={styles.tableToolbarActions}>
               {bankAvailableQuestions.length > 0 && (
                 <>
@@ -908,9 +1178,9 @@ export default function ExamQuestionSelectionPanel ({
             </div>
           </div>
 
-          {questionsLoading ? (
+          {questionsLoading && visibleBankIdList.length === 0 ? (
             <p className={styles.muted}>Loading questions...</p>
-          ) : !selectedBankId ? (
+          ) : visibleBankIdList.length === 0 ? (
             <p className={styles.muted}>Choose a question bank above to see its questions.</p>
           ) : (
               <div className={styles.tableWrap}>
@@ -1161,7 +1431,10 @@ export default function ExamQuestionSelectionPanel ({
                               type="button"
                               className={styles.addButton}
                               aria-label={`Add ${question.question_text}`}
-                              onClick={() => onAddQuestion(question)}
+                              onClick={() => {
+                                warnOnDuplicateQuestionText([question])
+                                onAddQuestion(question)
+                              }}
                               disabled={saving}
                               data-row-selection-ignore
                             >
@@ -1174,7 +1447,7 @@ export default function ExamQuestionSelectionPanel ({
 
                     {bankAttachedQuestions.length === 0 && bankAvailableQuestions.length === 0 && (
                       <tr>
-                        <td colSpan={8} className={styles.emptyCell}>No questions in this bank.</td>
+                        <td colSpan={8} className={styles.emptyCell}>No questions in the selected question bank(s).</td>
                       </tr>
                     )}
                   </tbody>
@@ -1182,9 +1455,10 @@ export default function ExamQuestionSelectionPanel ({
               </div>
           )}
         </div>
-        {autoModeVisited && (
+        {(autoModeVisited || selectionMode === 'auto' || pendingTemplateConfig) && (
         <div className={selectionMode === 'auto' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'auto'} hidden={selectionMode !== 'auto'}>
-        {/* Pass the full (unfiltered) list here: ExamAutoGenerationPanel filters
+        {/* Mount when Auto is used (or a shared template apply needs it). Pass
+            the full (unfiltered) list here: ExamAutoGenerationPanel filters
             internally wherever exclusion actually matters. Shared question-number
             callbacks prevent collisions with locally compacted draft numbering. */}
         <ExamAutoGenerationPanel
@@ -1203,6 +1477,10 @@ export default function ExamQuestionSelectionPanel ({
           onCommitQuestionNumbers={onCommitQuestionNumbers}
           onContinueToFinalize={handleFinalizeClick}
           canFinalize={canFinalize}
+          showTemplates={false}
+          pendingTemplateConfig={pendingTemplateConfig}
+          onPendingTemplateConsumed={handlePendingTemplateConsumed}
+          onConfigSnapshot={handleAutoConfigSnapshot}
         />
         </div>
         )}

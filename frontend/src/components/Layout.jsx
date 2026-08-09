@@ -318,133 +318,133 @@ export default function Layout() {
 
   return (
     <>
-    <div className={styles.shell}>
-      {/* -------------------------- top bar -------------------------- */}
-      <header className={styles.topbar}>
-        <div className={styles.brand}>
-          <div className={styles.brandIcon}>C</div>
-          <span className={styles.brandText}>Capstone</span>
-        </div>
+      <div className={styles.shell}>
+        {/* -------------------------- top bar -------------------------- */}
+        <header className={styles.topbar}>
+          <div className={styles.brand}>
+            <div className={styles.brandIcon}>C</div>
+            <span className={styles.brandText}>Capstone</span>
+          </div>
 
-        <div className={styles.topbarRight}>
-          <nav aria-label="Primary" className={styles.topNavInline}>
-            {role !== 'admin' && (
-              <Link
-                to="/"
-                aria-current={coursesActive ? 'page' : undefined}
-                className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
-              >
-                Courses
-              </Link>
-            )}
-            {menuLinks.map(({ label, to }) => {
-              const active = isNavItemActive(location.pathname, to)
-              return (
+          <div className={styles.topbarRight}>
+            <nav aria-label="Primary" className={styles.topNavInline}>
+              {role !== 'admin' && (
                 <Link
-                  key={to}
-                  to={to}
-                  aria-current={active ? 'page' : undefined}
-                  className={`${styles.navItem}${active ? ' ' + styles.active : ''}`}
+                  to="/"
+                  aria-current={coursesActive ? 'page' : undefined}
+                  className={`${styles.navItem}${coursesActive ? ' ' + styles.active : ''}`}
                 >
-                  {label}
+                  Courses
                 </Link>
-              )
-            })}
-          </nav>
+              )}
+              {menuLinks.map(({ label, to }) => {
+                const active = isNavItemActive(location.pathname, to)
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    aria-current={active ? 'page' : undefined}
+                    className={`${styles.navItem}${active ? ' ' + styles.active : ''}`}
+                  >
+                    {label}
+                  </Link>
+                )
+              })}
+            </nav>
 
-          <button
-            type="button"
-            className={styles.profileTrigger}
-            onClick={() => setShowProfile(true)}
-            aria-haspopup="dialog"
-          >
-            <div className={styles.userAvatar}>{initials}</div>
-            <div className={styles.userInfo}>
-              <div className={styles.userName}>{displayName}</div>
-              <div className={styles.userRole}>{roleLabel}</div>
-            </div>
-          </button>
-
-          <button className={styles.logoutBtn} onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
-      </header>
-
-      {showProfile && (
-        <ProfilePopup
-          user={user}
-          roleLabel={roleLabel}
-          showHelp={role !== 'admin'}
-          onHelp={handleHelpAndOnboarding}
-          onClose={() => setShowProfile(false)}
-        />
-      )}
-
-      {/* --------------------------- body ----------------------------- */}
-      <div className={styles.body}>
-        {showSidebar && (
-          <aside className={styles.sidebar} aria-label="Section navigation">
-            <button type="button" className={styles.backBtn} onClick={() => navigate(-1)}>
-              <NavIcon path="M12 15l-5-5 5-5M7 10h8" />
-              Back
+            <button
+              type="button"
+              className={styles.profileTrigger}
+              onClick={() => setShowProfile(true)}
+              aria-haspopup="dialog"
+            >
+              <div className={styles.userAvatar}>{initials}</div>
+              <div className={styles.userInfo}>
+                <div className={styles.userName}>{displayName}</div>
+                <div className={styles.userRole}>{roleLabel}</div>
+              </div>
             </button>
 
-            {breadcrumb.length > 0 && (
-              <nav className={styles.breadcrumbBox} aria-label="Breadcrumb">
-                {breadcrumb.map((crumb, i) => (
-                  <div key={i} className={styles.breadcrumbItem}>
-                    {crumb.to ? (
-                      <Link to={crumb.to} className={styles.breadcrumbBtn}>
-                        {crumb.label}
-                      </Link>
-                    ) : (
-                      <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
-                    )}
-                  </div>
-                ))}
-              </nav>
-            )}
+            <button className={styles.logoutBtn} onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
+        </header>
 
-            {sidebarItems.length > 0 && (
-              <div className={styles.sidebarSection}>
-                <div className={styles.navSectionLabel}>{pageMeta?.sidebarTitle ?? 'On this page'}</div>
-                {sidebarItems.map(({ label, to, icon, onClick }) => (
-                  onClick ? (
-                    <button key={label} type="button" className={styles.sidebarNavItem} onClick={onClick}>
-                      {icon && <NavIcon path={icon} />}
-                      {label}
-                    </button>
-                  ) : (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      className={({ isActive }) =>
-                        `${styles.sidebarNavItem}${isActive ? ' ' + styles.active : ''}`
-                      }
-                    >
-                      {icon && <NavIcon path={icon} />}
-                      {label}
-                    </NavLink>
-                  )
-                ))}
-              </div>
-            )}
-          </aside>
+        {showProfile && (
+          <ProfilePopup
+            user={user}
+            roleLabel={roleLabel}
+            showHelp={role !== 'admin'}
+            onHelp={handleHelpAndOnboarding}
+            onClose={() => setShowProfile(false)}
+          />
         )}
 
-        <main className={`${styles.contentArea}${showSidebar ? '' : ' ' + styles.contentAreaFull}`}>
-          <PageMetaContext.Provider value={setPageMeta}>
-            <Outlet context={outletContext} />
-          </PageMetaContext.Provider>
-        </main>
-      </div>
-    </div>
+        {/* --------------------------- body ----------------------------- */}
+        <div className={styles.body}>
+          {showSidebar && (
+            <aside className={styles.sidebar} aria-label="Section navigation">
+              <button type="button" className={styles.backBtn} onClick={() => navigate(-1)}>
+                <NavIcon path="M12 15l-5-5 5-5M7 10h8" />
+                Back
+              </button>
 
-    {/* Deliberately a sibling of .shell rather than a child: .shell stays
-        exactly 100vh, so nothing above loses a pixel and the strip lives just
-        below the fold. Scrolling the document brings it up, top bar included. */}
-    <SiteFooter className={styles.appFooter} />
+              {breadcrumb.length > 0 && (
+                <nav className={styles.breadcrumbBox} aria-label="Breadcrumb">
+                  {breadcrumb.map((crumb, i) => (
+                    <div key={i} className={styles.breadcrumbItem}>
+                      {crumb.to ? (
+                        <Link to={crumb.to} className={styles.breadcrumbBtn}>
+                          {crumb.label}
+                        </Link>
+                      ) : (
+                        <span className={styles.breadcrumbCurrent}>{crumb.label}</span>
+                      )}
+                    </div>
+                  ))}
+                </nav>
+              )}
+
+              {sidebarItems.length > 0 && (
+                <div className={styles.sidebarSection}>
+                  <div className={styles.navSectionLabel}>{pageMeta?.sidebarTitle ?? 'On this page'}</div>
+                  {sidebarItems.map(({ label, to, icon, onClick }) => (
+                    onClick ? (
+                      <button key={label} type="button" className={styles.sidebarNavItem} onClick={onClick}>
+                        {icon && <NavIcon path={icon} />}
+                        {label}
+                      </button>
+                    ) : (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        className={({ isActive }) =>
+                          `${styles.sidebarNavItem}${isActive ? ' ' + styles.active : ''}`
+                        }
+                      >
+                        {icon && <NavIcon path={icon} />}
+                        {label}
+                      </NavLink>
+                    )
+                  ))}
+                </div>
+              )}
+            </aside>
+          )}
+
+          <main className={`${styles.contentArea}${showSidebar ? '' : ' ' + styles.contentAreaFull}`}>
+            <PageMetaContext.Provider value={setPageMeta}>
+              <Outlet context={outletContext} />
+            </PageMetaContext.Provider>
+          </main>
+        </div>
+      </div>
+
+      {/* Deliberately a sibling of .shell rather than a child: .shell stays
+          exactly 100vh, so nothing above loses a pixel and the strip lives just
+          below the fold. Scrolling the document brings it up, top bar included. */}
+      <SiteFooter className={styles.appFooter} />
     </>
   )
 }
