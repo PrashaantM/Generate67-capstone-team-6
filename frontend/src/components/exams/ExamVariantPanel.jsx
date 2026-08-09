@@ -106,6 +106,26 @@ function displayLabelFor(data, isOriginal) {
   return isOriginal ? 'V0' : formatVariantDisplayLabel(data)
 }
 
+/**
+ * A fill in the blank question's prompt is not editable here.
+ *
+ * Its blanks are stored twice over: the (a)/(b) markers sit in the prompt,
+ * while which blanks exist sits on the hidden accepted-answer rows. Editing one
+ * without the other prints a paper whose sentence and answer slots disagree,
+ * and this view has no way to keep the two in step. The question bank's form
+ * does -- typing a marker there adds the matching blank -- so that is where
+ * such a question is edited.
+ *
+ * Short answer questions have no blanks and so no such pairing: their prompt
+ * stays editable, like any other question's.
+ */
+const FILL_IN_THE_BLANK_LOCK_NOTE =
+  'Fill in the blank questions can only be edited in the question bank.'
+
+function isFillInTheBlank(question) {
+  return question?.question_type === 'cloze'
+}
+
 function hasEditedContent(editState) {
   return Object.keys(editState.questions).length > 0 ||
     editState.exam_title !== null ||
@@ -855,25 +875,34 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         </span>
                       </div>
 
-                      <textarea
-                        readOnly={readOnly}
-                        aria-label={`Question ${question.question_number}`}
-                        className={styles.paperEditText}
-                        value={question.question_text}
-                        onChange={(e) => {
-                          const value = e.target.value
-                          const questionKey = question.exam_question_id ?? question.question_number
-                          updateQuestionEdit(questionKey, { question_text: value })
-                          setAnswerKey({
-                            ...answerKey,
-                            questions: answerKey.questions.map((q) => (
-                              (q.exam_question_id ?? q.question_number) === questionKey
-                                ? { ...q, question_text: value }
-                                : q
-                            )),
-                          })
-                        }}
-                      />
+                      {isFillInTheBlank(question) ? (
+                        <>
+                          <p className={styles.paperStaticText}>{question.question_text}</p>
+                          {!readOnly && (
+                            <p className={styles.editLockNote}>{FILL_IN_THE_BLANK_LOCK_NOTE}</p>
+                          )}
+                        </>
+                      ) : (
+                        <textarea
+                          readOnly={readOnly}
+                          aria-label={`Question ${question.question_number}`}
+                          className={styles.paperEditText}
+                          value={question.question_text}
+                          onChange={(e) => {
+                            const value = e.target.value
+                            const questionKey = question.exam_question_id ?? question.question_number
+                            updateQuestionEdit(questionKey, { question_text: value })
+                            setAnswerKey({
+                              ...answerKey,
+                              questions: answerKey.questions.map((q) => (
+                                (q.exam_question_id ?? q.question_number) === questionKey
+                                  ? { ...q, question_text: value }
+                                  : q
+                              )),
+                            })
+                          }}
+                        />
+                      )}
 
                       <div className={styles.paperOptionStack}>
                         {(question.answer_options || question.correct_options || []).map((option, index) => (
@@ -1019,7 +1048,16 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      {isFillInTheBlank(question) ? (
+                        <>
+                          <p className={styles.paperStaticText}>{question.question_text}</p>
+                          {!readOnly && (
+                            <p className={styles.editLockNote}>{FILL_IN_THE_BLANK_LOCK_NOTE}</p>
+                          )}
+                        </>
+                      ) : (
+                        <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      )}
 
                       <div className={styles.paperOptionStack}>
                         {question.answer_options.map((option, index) => (

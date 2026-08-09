@@ -382,12 +382,36 @@
   font-weight: 700;
 }
 
+/* :not(:read-only) on focus as well as hover -- a read-only prompt can still be
+   clicked into, and highlighting it the way an editable one is highlighted
+   would promise an edit that is never accepted. */
 .paperEditText:hover:not(:read-only),
 .paperEditInput:hover:not(:read-only),
-.paperEditText:focus,
-.paperEditInput:focus {
+.paperEditText:focus:not(:read-only),
+.paperEditInput:focus:not(:read-only) {
   border-color: rgba(0, 0, 0, 0.25);
   background: rgba(0, 0, 0, 0.03);
+}
+
+/* A locked prompt renders as text rather than a read-only input. A read-only
+   input still takes focus and draws the browser's focus ring, which reads as an
+   invitation to type. Padding and margin match .paperEditText so a locked
+   prompt sits in the same place on the paper as an editable one. */
+.paperStaticText {
+  margin: 0 -0.3rem;
+  padding: 0.2rem 0.3rem;
+  color: #1a1a1a;
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+
+/* Why a prompt on this page cannot be edited. Sits on the paper, so it takes
+   the same ink colour as the rest of the sheet rather than a theme variable. */
+.editLockNote {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #555;
 }
 
 .paperOptionStack {
