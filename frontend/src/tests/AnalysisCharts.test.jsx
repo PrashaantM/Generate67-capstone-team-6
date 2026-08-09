@@ -364,6 +364,64 @@ describe("AnalysisCharts", () => {
       ).toBeInTheDocument();
     });
 
+    it("can hide visual point labels while preserving accessible point names", () => {
+      render(
+        <DifficultyDiscriminationScatter
+          hidePointLabels
+          questions={[
+            {
+              exam_question_id: 101,
+              question_number: 1,
+              difficulty: 0.75,
+              discrimination_index: 0.42,
+            },
+          ]}
+        />
+      );
+
+      expect(
+        screen.getByTestId(
+          "scatter-point-Q1"
+        )
+      ).toHaveAccessibleName(
+        "Q1: 75% difficulty, 0.420 discrimination index"
+      );
+
+      const point =
+        screen.getByTestId(
+          "scatter-point-Q1"
+        );
+
+      expect(
+        point.querySelector("text")
+      ).toBeNull();
+    });
+
+    it("can move the discrimination reference label to the left for export", () => {
+      render(
+        <DifficultyDiscriminationScatter
+          referenceLabelAtStart
+          questions={[
+            {
+              exam_question_id: 101,
+              question_number: 1,
+              difficulty: 0.75,
+              discrimination_index: 0.42,
+            },
+          ]}
+        />
+      );
+
+      expect(
+        screen.getByText(
+          "0.20 acceptable discrimination"
+        )
+      ).toHaveAttribute(
+        "text-anchor",
+        "start"
+      );
+    });
+
     it("uses correct_rate when difficulty is not present", () => {
       render(
         <DifficultyDiscriminationScatter
@@ -842,6 +900,100 @@ describe("AnalysisCharts", () => {
           /the trend compares average performance across course offerings and years/i
         )
       ).toBeInTheDocument();
+    });
+
+    it("includes offering section in short chart labels", () => {
+      render(
+        <CoursePerformanceTrend
+          exams={exams}
+        />
+      );
+
+      expect(
+        screen.getByText(
+          "Fall 2024 Sec. A"
+        )
+      ).toBeInTheDocument();
+
+      expect(
+        screen.getByText(
+          "Fall 2025 Sec. B"
+        )
+      ).toBeInTheDocument();
+
+      const firstLabel =
+        screen.getByText(
+          "Fall 2024 Sec. A"
+        );
+
+      const lastLabel =
+        screen.getByText(
+          "Fall 2026 Sec. A"
+        );
+
+      expect(
+        lastLabel
+      ).toBeInTheDocument();
+
+      expect(
+        firstLabel
+      ).toHaveAttribute(
+        "text-anchor",
+        "start"
+      );
+
+      expect(
+        lastLabel
+      ).toHaveAttribute(
+        "text-anchor",
+        "end"
+      );
+
+      expect(
+        screen.getByText(
+          "70% reference"
+        )
+      ).toHaveAttribute(
+        "text-anchor",
+        "start"
+      );
+    });
+
+    it("can hide trend circle markers for export while keeping labels and accessibility", () => {
+      render(
+        <CoursePerformanceTrend
+          exams={exams}
+          hidePointMarkers
+        />
+      );
+
+      const firstPoint =
+        screen.getByTestId(
+          "trend-point-1"
+        );
+
+      /*
+       * The concrete exam bound to trend-point-1 can change as shared
+       * fixtures evolve. The export contract is that accessibility/text
+       * remain while only the rasterization-problematic circle is hidden.
+       */
+      expect(
+        firstPoint
+      ).toHaveAccessibleName(
+        /average score$/
+      );
+
+      expect(
+        firstPoint.querySelector(
+          "circle"
+        )
+      ).toBeNull();
+
+      expect(
+        firstPoint.querySelectorAll(
+          "text"
+        ).length
+      ).toBeGreaterThan(0);
     });
 
     it("sorts the accessible comparison table chronologically", () => {
