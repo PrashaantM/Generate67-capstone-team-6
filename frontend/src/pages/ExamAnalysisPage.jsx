@@ -29,6 +29,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import Modal from "../components/common/Modal";
 import StudentReportsPage from "./StudentReportsPage";
+import ManualGradingPanel from "../components/exams/ManualGradingPanel";
 
 const ANALYSIS_SECTIONS = [
   {
@@ -42,6 +43,10 @@ const ANALYSIS_SECTIONS = [
   {
     id: "questions",
     label: "Question Analysis",
+  },
+  {
+    id: "grading",
+    label: "Manual Grading",
   },
   {
     id: "variants",
@@ -1555,6 +1560,35 @@ export default function ExamAnalysisPage() {
                         </table>
                       )}
                     </div>
+                  </section>
+
+                  {/* MANUAL GRADING */}
+                  <section
+                    className={
+                      styles.analyticsQuadrant
+                    }
+                    data-analysis-section="grading"
+                  >
+                    <div
+                      className={
+                        styles.quadrantHeader
+                      }
+                    >
+                      <div>
+                        <h2>
+                          Manual Grading
+                        </h2>
+                        <p>
+                          Short answer and fill
+                          in the blank responses
+                        </p>
+                      </div>
+                    </div>
+
+                    <ManualGradingPanel
+                      examId={examId}
+                      onGraded={handleRetry}
+                    />
                   </section>
 
                   {/* VARIANT PERFORMANCE */}

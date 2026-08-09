@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getStoredToken } from '../utils/jwt'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -66,12 +67,6 @@ export function getBackendValidationSummary(error) {
   return null
 }
 
-// "Remember me" persists the session in localStorage instead of the default
-// sessionStorage — check both so a remembered session still authenticates
-// requests (see AuthContext's matching readStored helper).
-function getStoredToken() {
-  return localStorage.getItem('token') ?? sessionStorage.getItem('token')
-}
 
 client.interceptors.request.use((config) => {
   const token = getStoredToken()

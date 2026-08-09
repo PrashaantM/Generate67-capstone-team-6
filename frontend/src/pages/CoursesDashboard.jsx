@@ -46,7 +46,16 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_roster', 'Roster'],
   ['can_view_results', 'Results'],
   ['can_view_analytics', 'Analytics'],
+  ['can_grade', 'Grading'],
 ]
+
+// Grading is the one permission that writes, and it is useless without sight of
+// the results being graded, so turning it on turns Results on too. Turning
+// Results back off is left alone: the backend checks can_grade on its own, so
+// the pair is a convenience rather than an invariant to enforce here.
+const TA_PERMISSION_IMPLICATIONS = {
+  can_grade: ['can_view_results'],
+}
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
@@ -845,6 +854,11 @@ export default function CoursesDashboard() {
       const assignment = currentForTa[offeringKey] || { offering_id: Number(offeringId) }
       const nextValue = !assignment[permission]
       const nextAssignment = { ...assignment, [permission]: nextValue }
+      if (nextValue) {
+        for (const implied of TA_PERMISSION_IMPLICATIONS[permission] ?? []) {
+          nextAssignment[implied] = true
+        }
+      }
       return {
         ...current,
         [taUserId]: {
@@ -1336,6 +1350,9 @@ export default function CoursesDashboard() {
                                       {label}
                                     </label>
                                   ))}
+                                  <p className={styles.taAccessHint}>
+                                    Turning on Grading also turns on Results.
+                                  </p>
                                 </fieldset>
                               ))}
                               <button

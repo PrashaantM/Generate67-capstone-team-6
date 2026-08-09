@@ -1564,6 +1564,7 @@ async def list_ta_assignments(
             ota.can_view_roster,
             ota.can_view_results,
             ota.can_view_analytics,
+            ota.can_grade,
             co.section,
             co.term,
             co.year
@@ -1632,6 +1633,7 @@ async def replace_ta_assignments(
                 assignment.can_view_roster,
                 assignment.can_view_results,
                 assignment.can_view_analytics,
+                assignment.can_grade,
             )
         )
     ]
@@ -1688,9 +1690,10 @@ async def replace_ta_assignments(
                     can_view_exams,
                     can_view_roster,
                     can_view_results,
-                    can_view_analytics
+                    can_view_analytics,
+                    can_grade
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 """,
                 assignment.offering_id,
                 ta_user_id,
@@ -1699,6 +1702,7 @@ async def replace_ta_assignments(
                 assignment.can_view_roster,
                 assignment.can_view_results,
                 assignment.can_view_analytics,
+                assignment.can_grade,
             )
 
     await write_audit_log(

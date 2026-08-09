@@ -611,6 +611,13 @@
   margin-bottom: 4px;
 }
 
+/* Explains the Grading/Results pairing that toggleTaPermission applies. */
+.taAccessHint {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  margin: 2px 0 0;
+}
+
 .taAccessOffering label {
   align-items: center;
   display: flex;

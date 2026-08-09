@@ -246,6 +246,10 @@ class TAOfferingPermission(BaseModel):
     can_view_roster: bool = False
     can_view_results: bool = False
     can_view_analytics: bool = False
+    #: The one permission here that grants a write. Kept separate from
+    #: can_view_results so showing a TA the results does not by itself let them
+    #: change scores, and so grading can be withdrawn on its own.
+    can_grade: bool = False
 
 
 class TAOfferingPermissionResponse(TAOfferingPermission):
