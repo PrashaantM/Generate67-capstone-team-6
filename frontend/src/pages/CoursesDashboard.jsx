@@ -30,7 +30,7 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
-import CollaboratorInviteForm from '../components/courses/CollaboratorInviteForm'
+import AddCollaboratorForm from '../components/courses/AddCollaboratorForm'
 import ColumnResizer from '../components/common/ColumnResizer'
 import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
@@ -237,6 +237,7 @@ export default function CoursesDashboard() {
   const [taAssignments, setTaAssignments] = useState({})
   const [savingTaId, setSavingTaId] = useState(null)
   const [removingMemberId, setRemovingMemberId] = useState(null)
+  const [accessMemberId, setAccessMemberId] = useState(null)
   const [historyAnchor, setHistoryAnchor] = useState(null)
   const [addCollaboratorAnchor, setAddCollaboratorAnchor] = useState(null)
   const detailsPanelRef = useRef(null)
@@ -568,6 +569,7 @@ export default function CoursesDashboard() {
     setShowMemberHistory(false)
     setMemberHistory([])
     setShowAddForm(false)
+    setAccessMemberId(null)
     setActiveView(
       preserveReportsOnCourseChangeRef.current
         ? 'reports'
@@ -798,47 +800,31 @@ export default function CoursesDashboard() {
     }
   }
 
-  async function handleCollaboratorsInvited (payload) {
+  async function handleCollaboratorsAdded (payload) {
     setShowAddForm(false)
     await loadMembers()
     if (showMemberHistory) await loadMemberHistory()
 
-    if (payload?.new_ta) {
-      if (payload.activation_email_sent === false) {
-        notify.warning('Teaching assistant added, but the activation email could not be sent.')
-      } else if (payload.activation_email_sent) {
-        notify.success('Invitation sent. The teaching assistant will receive an activation email.')
-      } else {
-        notify.success('Teaching assistant added to this course.')
-      }
-      return
-    }
-
-    if (payload?.new_instructor) {
-      if (payload.activation_email_sent === false) {
-        notify.warning('Instructor added, but the activation email could not be sent.')
-      } else if (payload.activation_email_sent) {
-        notify.success('Invitation sent. The instructor will receive an activation email.')
-      } else {
-        notify.success('Instructor collaborator added to this course.')
-      }
-      return
-    }
-
-    const addedCount = Number(payload?.added_count || 0)
+    const added = (payload?.results || []).filter((result) => result.status === 'added')
     const errorCount = Number(payload?.error_count || 0)
-    if (addedCount > 0 && errorCount === 0) {
-      notify.success(
-        addedCount === 1
-          ? 'Invitation sent successfully.'
-          : `${addedCount} invitations sent successfully.`
-      )
-    } else if (addedCount > 0) {
-      notify.warning(`${addedCount} invitation(s) sent; ${errorCount} could not be sent.`)
+    if (added.length > 0) {
+      const names = added.map((person) => (
+        `${person.first_name || ''} ${person.last_name || ''}`.trim() || person.email || 'collaborator'
+      ))
+      const list = names.length <= 3
+        ? names.join(', ')
+        : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
+      const message = added.length === 1
+        ? `Added collaborator: ${list}`
+        : `Added collaborators: ${list}`
+      if (errorCount > 0) notify.warning(`${message}. ${errorCount} could not be added.`)
+      else notify.success(message)
+    } else if (errorCount > 0) {
+      notify.error('No collaborators were added.')
     }
   }
 
-  const handleCollaboratorInviteError = useCallback((message) => {
+  const handleCollaboratorAddError = useCallback((message) => {
     setMembersError(message || '')
   }, [])
 
@@ -898,6 +884,9 @@ export default function CoursesDashboard() {
     ? members
     : members.slice(0, VISIBLE_COLLABORATOR_COUNT)
   const hiddenMemberCount = members.length - VISIBLE_COLLABORATOR_COUNT
+  const accessMember = members.find(
+    (member) => String(member.user_id) === String(accessMemberId)
+  ) || null
 
   function openCreateOfferingModal() {
     setEditingOffering(null)
@@ -1289,12 +1278,26 @@ export default function CoursesDashboard() {
                   <span className={styles.collaboratorsHint}>No collaborators yet.</span>
                 ) : (
                   <div className={styles.chipRow}>
-                    {visibleMembers.map((member) => (
+                    {visibleMembers.map((member) => {
+                      const isAccessOpen = String(accessMemberId) === String(member.user_id)
+                      return (
                       <div key={`${member.role}-${member.user_id}`} className={styles.memberAccessGroup}>
-                        <span className={styles.chip}>
-                          <span className={styles.chipAvatar}>{getInitials(member)}</span>
-                          {member.first_name} {member.last_name}
-                          {member.role === 'ta' && <span className={styles.memberRole}>TA</span>}
+                        <span className={`${styles.chip}${isAccessOpen ? ` ${styles.chipSelected}` : ''}`}>
+                          <button
+                            type="button"
+                            className={styles.chipSelect}
+                            aria-pressed={isAccessOpen}
+                            aria-expanded={isAccessOpen}
+                            aria-label={`${member.first_name} ${member.last_name}`}
+                            onClick={() => setAccessMemberId((current) => (
+                              String(current) === String(member.user_id) ? null : member.user_id
+                            ))}
+                          >
+                            <span className={styles.chipAvatar}>{getInitials(member)}</span>
+                            {member.first_name} {member.last_name}
+                            {member.role === 'ta' && <span className={styles.memberRole}>TA</span>}
+                            {member.role === 'co_instructor' && <span className={styles.memberRole}>Co-instructor</span>}
+                          </button>
                         {isCourseOwner && member.role !== 'owner' && (
                           <button
                             type="button"
@@ -1307,54 +1310,9 @@ export default function CoursesDashboard() {
                           </button>
                         )}
                         </span>
-                        {member.role === 'ta' && isCourseOwner && (
-                          <Dropdown
-                            trigger={({ open, toggle }) => (
-                              <button
-                                type="button"
-                                className={styles.taAccessTrigger}
-                                aria-expanded={open}
-                                onClick={toggle}
-                              >
-                                Offering access
-                              </button>
-                            )}
-                          >
-                            <div className={styles.taAccessContent}>
-                              {offerings.map((offering) => (
-                                <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
-                                  <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
-                                  {TA_PERMISSION_OPTIONS.map(([permission, label]) => (
-                                    <label key={permission}>
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(
-                                          taAssignments[member.user_id]?.[String(offering.offering_id)]?.[permission]
-                                        )}
-                                        onChange={() => toggleTaPermission(
-                                          member.user_id,
-                                          offering.offering_id,
-                                          permission
-                                        )}
-                                      />
-                                      {label}
-                                    </label>
-                                  ))}
-                                </fieldset>
-                              ))}
-                              <button
-                                type="button"
-                                className={styles.addCollaboratorBtn}
-                                disabled={savingTaId === member.user_id}
-                                onClick={() => saveTaPermissions(member.user_id)}
-                              >
-                                {savingTaId === member.user_id ? 'Saving...' : 'Save access'}
-                              </button>
-                            </div>
-                          </Dropdown>
-                        )}
                       </div>
-                    ))}
+                      )
+                    })}
                     {!collaboratorsExpanded && hiddenMemberCount > 0 && (
                       <button
                         type="button"
@@ -1374,6 +1332,67 @@ export default function CoursesDashboard() {
                       </button>
                     )}
                   </div>
+                )}
+
+                {accessMember && (
+                    <div
+                      className={styles.taAccessContent}
+                      aria-label={`${accessMember.first_name} ${accessMember.last_name} offering access`}
+                    >
+                      <p className={styles.taAccessTitle}>
+                        Resource access · {accessMember.first_name} {accessMember.last_name}
+                        {accessMember.role === 'ta' ? ' (TA)' : ''}
+                        {accessMember.role === 'co_instructor' ? ' (Co-instructor)' : ''}
+                      </p>
+                      {accessMember.role === 'co_instructor' || accessMember.role === 'owner' ? (
+                        <p className={styles.collaboratorsHint}>
+                          Full course access (all offerings and workflows).
+                        </p>
+                      ) : (
+                        <>
+                          {offerings.length === 0 ? (
+                            <p className={styles.collaboratorsHint}>No offerings yet.</p>
+                          ) : offerings.map((offering) => (
+                            <fieldset key={offering.offering_id} className={styles.taAccessOffering}>
+                              <legend>{offering.term} {offering.year} · Section {offering.section}</legend>
+                              {TA_PERMISSION_OPTIONS.map(([permission, label]) => {
+                                const checked = Boolean(
+                                  taAssignments[accessMember.user_id]?.[String(offering.offering_id)]?.[permission]
+                                )
+                                return (
+                                  <label key={permission}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={!isCourseOwner}
+                                      onChange={() => {
+                                        if (!isCourseOwner) return
+                                        toggleTaPermission(
+                                          accessMember.user_id,
+                                          offering.offering_id,
+                                          permission
+                                        )
+                                      }}
+                                    />
+                                    {label}
+                                  </label>
+                                )
+                              })}
+                            </fieldset>
+                          ))}
+                          {isCourseOwner && (
+                            <button
+                              type="button"
+                              className={styles.addCollaboratorBtn}
+                              disabled={savingTaId === accessMember.user_id}
+                              onClick={() => saveTaPermissions(accessMember.user_id)}
+                            >
+                              {savingTaId === accessMember.user_id ? 'Saving...' : 'Save access'}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                 )}
 
                 <button
@@ -1408,11 +1427,11 @@ export default function CoursesDashboard() {
             anchorEl={addCollaboratorAnchor}
             className={styles.addCollaboratorPopover}
           >
-            <CollaboratorInviteForm
+            <AddCollaboratorForm
               courseId={selectedCourseId}
               offerings={offerings}
-              onInvited={handleCollaboratorsInvited}
-              onError={handleCollaboratorInviteError}
+              onAdded={handleCollaboratorsAdded}
+              onError={handleCollaboratorAddError}
             />
           </PopoverCard>
 
@@ -1443,24 +1462,33 @@ export default function CoursesDashboard() {
                   No collaborator changes recorded yet.
                 </p>
               ) : (
-                <ul className={styles.memberHistoryList}>
-                  {memberHistory.map((entry) => (
-                    <li key={entry.audit_id} className={styles.memberHistoryItem}>
-                      <span className={styles.memberHistoryAction}>
-                        {entry.action === 'course.member.add' ? 'Added' : 'Removed'}
-                      </span>
-                      <span className={styles.memberHistoryDetails}>
-                        {entry.details || 'collaborator'}
-                        {entry.actor_email ? ` by ${entry.actor_email}` : ''}
-                      </span>
-                      <span className={styles.memberHistoryTime}>
-                        {entry.created_at
-                          ? new Date(entry.created_at).toLocaleString()
-                          : ''}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {(['course.member.add', 'course.member.remove']).map((action) => {
+                    const entries = memberHistory.filter((entry) => entry.action === action)
+                    if (entries.length === 0) return null
+                    const title = action === 'course.member.add' ? 'Added' : 'Removed'
+                    return (
+                      <section key={action} className={styles.memberHistorySection} aria-label={title}>
+                        <h4 className={styles.memberHistorySectionTitle}>{title}</h4>
+                        <ul className={styles.memberHistoryList}>
+                          {entries.map((entry) => (
+                            <li key={entry.audit_id} className={styles.memberHistoryItem}>
+                              <span className={styles.memberHistoryDetails}>
+                                {entry.details || 'collaborator'}
+                                {entry.actor_email ? ` by ${entry.actor_email}` : ''}
+                              </span>
+                              <span className={styles.memberHistoryTime}>
+                                {entry.created_at
+                                  ? new Date(entry.created_at).toLocaleString()
+                                  : ''}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )
+                  })}
+                </>
               )}
             </div>
             {historyBox && (

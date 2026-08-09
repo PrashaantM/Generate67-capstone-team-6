@@ -22,8 +22,6 @@ import {
   fetchTermTemplates,
   fetchTaAssignments,
   inviteCollaboratorsBatch,
-  inviteInstructorCollaborator,
-  inviteTeachingAssistant,
   removeCourseMember,
   replaceTaAssignments,
   unarchiveCourse,
@@ -51,8 +49,6 @@ vi.mock('../api/courses', () => ({
   fetchTaAssignments: vi.fn(),
   fetchCollaboratorCandidates: vi.fn(),
   inviteCollaboratorsBatch: vi.fn(),
-  inviteInstructorCollaborator: vi.fn(),
-  inviteTeachingAssistant: vi.fn(),
   replaceTaAssignments: vi.fn(),
   addCourseMember: vi.fn(),
   removeCourseMember: vi.fn(),
@@ -281,10 +277,6 @@ beforeEach(() => {
   inviteCollaboratorsBatch.mockResolvedValue({
     data: { results: [], added_count: 1, error_count: 0 },
   })
-  inviteInstructorCollaborator.mockResolvedValue({
-    data: { activation_email_sent: true },
-  })
-  inviteTeachingAssistant.mockResolvedValue({ data: {} })
   replaceTaAssignments.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
   updateCourseOffering.mockResolvedValue({ data: {} })
@@ -421,7 +413,7 @@ it('shows a prompt to select a course before any course is chosen', async () => 
   expect(within(workspace).getByText('Select a course to get started')).toBeInTheDocument()
 })
 
-it('shows collaborators for the selected course and lets the owner invite from the directory', async () => {
+it('shows collaborators for the selected course and lets the owner add from the directory', async () => {
   fetchCourseMembers.mockResolvedValue({
     data: [{ user_id: 2, first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com', role: 'co_instructor' }],
   })
@@ -449,55 +441,24 @@ it('shows collaborators for the selected course and lets the owner invite from t
 
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   const collaboratorDialog = await screen.findByRole('dialog')
-  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite collaborators' })).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite new instructor by email' })).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite new teaching assistant by email' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Add collaborator' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).queryByText(/Search instructors and teaching assistants already in the system/i)).not.toBeInTheDocument()
+  expect(within(collaboratorDialog).queryByText(/Applied to teaching assistants/i)).not.toBeInTheDocument()
+  expect(within(collaboratorDialog).queryByRole('heading', { name: /Invite new instructor by email/i })).not.toBeInTheDocument()
+  expect(within(collaboratorDialog).queryByRole('heading', { name: /Invite new teaching assistant by email/i })).not.toBeInTheDocument()
   expect(within(collaboratorDialog).getByLabelText('Search collaborators')).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByLabelText('Instructor first name')).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByLabelText('TA first name')).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('group', { name: 'Resource access' })).toBeInTheDocument()
 
   await user.click(within(collaboratorDialog).getByLabelText('Search collaborators'))
   await user.click(await screen.findByRole('option', { name: /Alex Instructor/i }))
-  await user.click(screen.getByRole('button', { name: /Send invite/i }))
+  await user.click(screen.getByRole('button', { name: /Confirm collaborator/i }))
 
   await waitFor(() =>
     expect(inviteCollaboratorsBatch).toHaveBeenCalledWith('1', expect.objectContaining({
       user_ids: [9],
     }))
   )
-})
-
-it('lets the owner invite a new instructor by email with activation feedback', async () => {
-  inviteInstructorCollaborator.mockResolvedValue({
-    data: {
-      user_id: 77,
-      first_name: 'Pat',
-      last_name: 'Lee',
-      email: 'pat.lee@example.com',
-      role: 'co_instructor',
-      activation_email_sent: true,
-    },
-  })
-
-  const user = userEvent.setup()
-  renderDashboard()
-  await screen.findByText('COSC111')
-  await user.click(screen.getByText('COSC111'))
-  await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
-
-  await user.type(screen.getByLabelText('Instructor first name'), 'Pat')
-  await user.type(screen.getByLabelText('Instructor last name'), 'Lee')
-  await user.type(screen.getByLabelText('Instructor email'), 'pat.lee@example.com')
-  await user.click(screen.getByRole('button', { name: 'Invite new instructor' }))
-
-  await waitFor(() =>
-    expect(inviteInstructorCollaborator).toHaveBeenCalledWith('1', {
-      first_name: 'Pat',
-      last_name: 'Lee',
-      email: 'pat.lee@example.com',
-    })
-  )
-  expect(await screen.findByText(/instructor will receive an activation email/i)).toBeInTheDocument()
+  expect(await screen.findByText(/Added collaborator: Alex Instructor/i)).toBeInTheDocument()
 })
 
 it('lets the owner remove a co-instructor', async () => {
@@ -530,10 +491,11 @@ it('lets the owner assign granular offering access to a teaching assistant', asy
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await user.click(await screen.findByText('Offering access'))
-  await user.click(screen.getByRole('checkbox', { name: 'Results' }))
-  await user.click(screen.getByRole('checkbox', { name: 'Roster' }))
-  await user.click(screen.getByRole('button', { name: 'Save access' }))
+  await user.click(await screen.findByRole('button', { name: 'Taylor Assistant' }))
+  const accessPanel = screen.getByLabelText('Taylor Assistant offering access')
+  await user.click(within(accessPanel).getByRole('checkbox', { name: 'Results' }))
+  await user.click(within(accessPanel).getByRole('checkbox', { name: 'Roster' }))
+  await user.click(within(accessPanel).getByRole('button', { name: 'Save access' }))
 
   await waitFor(() => expect(replaceTaAssignments).toHaveBeenCalledWith('1', 44, [
     expect.objectContaining({
@@ -576,6 +538,14 @@ it('loads collaborator history when History is toggled open', async () => {
         success: true,
         created_at: '2026-08-04T12:00:00Z',
       },
+      {
+        audit_id: 8,
+        action: 'course.member.remove',
+        actor_email: 'owner@example.com',
+        details: 'removed oldta@example.com',
+        success: true,
+        created_at: '2026-08-03T09:00:00Z',
+      },
     ],
   })
 
@@ -591,7 +561,10 @@ it('loads collaborator history when History is toggled open', async () => {
     expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
   )
   expect(await screen.findByText(/added jane@example.com/)).toBeInTheDocument()
-  expect(screen.getByText(/by owner@example.com/)).toBeInTheDocument()
+  expect(screen.getAllByText(/by owner@example.com/).length).toBeGreaterThanOrEqual(1)
+  expect(screen.getByRole('heading', { name: 'Added' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Removed' })).toBeInTheDocument()
+  expect(screen.getByText(/removed oldta@example.com/)).toBeInTheDocument()
 
   // Opening the Add Collaborator popover dismisses the History popover
   // (it's an outside click as far as History's popover is concerned).
@@ -628,7 +601,7 @@ it('loads collaborator history when History is toggled open', async () => {
       },
     ],
   })
-  await user.click(screen.getByRole('button', { name: /Send invite/i }))
+  await user.click(screen.getByRole('button', { name: /Confirm collaborator/i }))
 
   await waitFor(() => expect(inviteCollaboratorsBatch).toHaveBeenCalled())
 
@@ -638,6 +611,7 @@ it('loads collaborator history when History is toggled open', async () => {
     expect(fetchCourseMemberHistory).toHaveBeenCalledWith('1', { limit: 25 })
   )
   expect(await screen.findByText(/added newperson@example.com/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Added' })).toBeInTheDocument()
 })
 
 it('collapses collaborators beyond the visible count behind read more / show less', async () => {

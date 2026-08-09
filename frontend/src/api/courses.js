@@ -82,14 +82,6 @@ export function inviteCollaboratorsBatch(courseId, data) {
   return client.post(`/courses/${courseId}/collaborator-invites`, data)
 }
 
-export function inviteInstructorCollaborator(courseId, data) {
-  return client.post(`/courses/${courseId}/instructor-invites`, data)
-}
-
-export function inviteTeachingAssistant(courseId, data) {
-  return client.post(`/courses/${courseId}/ta-invites`, data)
-}
-
 export function fetchTaAssignments(courseId, taUserId) {
   return client.get(`/courses/${courseId}/tas/${taUserId}/assignments`)
 }

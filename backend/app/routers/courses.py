@@ -1625,11 +1625,7 @@ async def invite_collaborators_batch(
 
             await write_audit_log(
                 db,
-                action=(
-                    "course.member.add"
-                    if member_role == "co_instructor"
-                    else "course.ta.invite"
-                ),
+                action="course.member.add",
                 success=True,
                 actor_user_id=owner_id,
                 actor_email=actor["email"] if actor else None,

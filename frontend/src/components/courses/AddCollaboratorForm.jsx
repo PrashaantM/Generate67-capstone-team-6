@@ -1,10 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  fetchCollaboratorCandidates,
-  inviteCollaboratorsBatch,
-  inviteInstructorCollaborator,
-  inviteTeachingAssistant,
-} from '../../api/courses'
+import { fetchCollaboratorCandidates, inviteCollaboratorsBatch } from '../../api/courses'
 import { getBackendErrorMessage } from '../../api/client'
 import styles from '../../pages/CoursesDashboard.module.css'
 
@@ -15,8 +10,6 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_analytics', 'Analytics'],
 ]
 
-const EMPTY_PERSON = { first_name: '', last_name: '', email: '' }
-
 function displayName (person) {
   return `${person.first_name} ${person.last_name}`.trim() || person.email
 }
@@ -25,10 +18,10 @@ function roleLabel (role) {
   return role === 'ta' ? 'TA' : 'Instructor'
 }
 
-export default function CollaboratorInviteForm ({
+export default function AddCollaboratorForm ({
   courseId,
   offerings = [],
-  onInvited,
+  onAdded,
   onError,
 }) {
   const [query, setQuery] = useState('')
@@ -37,11 +30,7 @@ export default function CollaboratorInviteForm ({
   const [selected, setSelected] = useState([])
   const [menuOpen, setMenuOpen] = useState(true)
   const [permissions, setPermissions] = useState({})
-  const [sending, setSending] = useState(false)
-  const [instructorInvite, setInstructorInvite] = useState(EMPTY_PERSON)
-  const [taInvite, setTaInvite] = useState(EMPTY_PERSON)
-  const [invitingNewInstructor, setInvitingNewInstructor] = useState(false)
-  const [invitingNewTa, setInvitingNewTa] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const wrapRef = useRef(null)
   const searchRef = useRef(null)
 
@@ -134,10 +123,10 @@ export default function CollaboratorInviteForm ({
       ))
   }
 
-  async function handleSendInvites (event) {
+  async function handleConfirm (event) {
     event.preventDefault()
     if (!courseId || selected.length === 0) return
-    setSending(true)
+    setConfirming(true)
     onError?.('')
     try {
       const response = await inviteCollaboratorsBatch(courseId, {
@@ -149,77 +138,19 @@ export default function CollaboratorInviteForm ({
       setPermissions({})
       setQuery('')
       setMenuOpen(false)
-      onInvited?.(data)
+      onAdded?.(data)
     } catch (err) {
-      onError?.(getBackendErrorMessage(err, 'Failed to send collaborator invites.'))
+      onError?.(getBackendErrorMessage(err, 'Failed to add collaborators.'))
     } finally {
-      setSending(false)
-    }
-  }
-
-  async function handleInviteNewInstructor (event) {
-    event.preventDefault()
-    if (!courseId) return
-    setInvitingNewInstructor(true)
-    onError?.('')
-    try {
-      const response = await inviteInstructorCollaborator(courseId, instructorInvite)
-      setInstructorInvite(EMPTY_PERSON)
-      onInvited?.({
-        results: [{
-          ...response.data,
-          status: 'added',
-          role: 'co_instructor',
-        }],
-        added_count: 1,
-        error_count: 0,
-        activation_email_sent: response.data?.activation_email_sent,
-        new_instructor: true,
-      })
-    } catch (err) {
-      onError?.(getBackendErrorMessage(err, 'Failed to invite instructor collaborator.'))
-    } finally {
-      setInvitingNewInstructor(false)
-    }
-  }
-
-  async function handleInviteNewTa (event) {
-    event.preventDefault()
-    if (!courseId) return
-    setInvitingNewTa(true)
-    onError?.('')
-    try {
-      const response = await inviteTeachingAssistant(courseId, {
-        ...taInvite,
-        assignments: buildAssignments(),
-      })
-      setTaInvite(EMPTY_PERSON)
-      onInvited?.({
-        results: [{
-          ...response.data,
-          status: 'added',
-          role: 'ta',
-        }],
-        added_count: 1,
-        error_count: 0,
-        activation_email_sent: response.data?.activation_email_sent,
-        new_ta: true,
-      })
-    } catch (err) {
-      onError?.(getBackendErrorMessage(err, 'Failed to invite teaching assistant.'))
-    } finally {
-      setInvitingNewTa(false)
+      setConfirming(false)
     }
   }
 
   return (
     <div className={styles.collaboratorInviteForm}>
-      <h3 className={styles.addCollaboratorHeading}>Invite collaborators</h3>
-      <p className={styles.collaboratorsHint}>
-        Search instructors and teaching assistants already in the system. Select one or more, set TA page access, then send invites.
-      </p>
+      <h3 className={styles.addCollaboratorHeading}>Add collaborator</h3>
 
-      <form className={styles.addCollaboratorForm} onSubmit={handleSendInvites}>
+      <form className={styles.addCollaboratorForm} onSubmit={handleConfirm}>
         <div className={styles.collaboratorSearchWrap} ref={wrapRef}>
           <div className={styles.collaboratorSelectedChips} aria-label="Selected collaborators">
             {selected.map((person) => (
@@ -228,7 +159,7 @@ export default function CollaboratorInviteForm ({
                 type="button"
                 className={styles.collaboratorChip}
                 onClick={() => removePerson(person.user_id)}
-                aria-label={`Remove ${displayName(person)}`}
+                aria-label={`Remove ${displayName(person)} from selection`}
               >
                 {displayName(person)}
                 <span className={styles.collaboratorChipRole}>{roleLabel(person.role)}</span>
@@ -258,6 +189,7 @@ export default function CollaboratorInviteForm ({
               className={styles.collaboratorCandidateList}
               role="listbox"
               aria-label="Collaborator candidates"
+              onWheel={(event) => event.stopPropagation()}
             >
               {loadingCandidates && (
                 <li className={styles.collaboratorCandidateEmpty}>Searching…</li>
@@ -289,10 +221,7 @@ export default function CollaboratorInviteForm ({
 
         {activeOfferings.length > 0 && (
           <fieldset className={styles.invitePermissions}>
-            <legend>TA page access</legend>
-            <p className={styles.collaboratorsHint}>
-              Applied to invited teaching assistants. Co-instructors keep full course access.
-            </p>
+            <legend>Resource access</legend>
             {activeOfferings.map((offering) => {
               const key = String(offering.offering_id)
               const assignment = permissions[key] || {}
@@ -322,69 +251,11 @@ export default function CollaboratorInviteForm ({
         <button
           type="submit"
           className={styles.addCollaboratorAction}
-          disabled={sending || selected.length === 0}
+          disabled={confirming || selected.length === 0}
         >
-          {sending
-            ? 'Sending invites…'
-            : `Send invite${selected.length === 1 ? '' : 's'}${selected.length ? ` (${selected.length})` : ''}`}
-        </button>
-      </form>
-
-      <h3 className={styles.addCollaboratorHeading}>Invite new instructor by email</h3>
-      <form className={styles.addCollaboratorForm} onSubmit={handleInviteNewInstructor}>
-        <input
-          value={instructorInvite.first_name}
-          onChange={(event) => setInstructorInvite({ ...instructorInvite, first_name: event.target.value })}
-          placeholder="Instructor first name"
-          aria-label="Instructor first name"
-          required
-        />
-        <input
-          value={instructorInvite.last_name}
-          onChange={(event) => setInstructorInvite({ ...instructorInvite, last_name: event.target.value })}
-          placeholder="Instructor last name"
-          aria-label="Instructor last name"
-          required
-        />
-        <input
-          type="email"
-          value={instructorInvite.email}
-          onChange={(event) => setInstructorInvite({ ...instructorInvite, email: event.target.value })}
-          placeholder="instructor@example.com"
-          aria-label="Instructor email"
-          required
-        />
-        <button type="submit" className={styles.addCollaboratorAction} disabled={invitingNewInstructor}>
-          {invitingNewInstructor ? 'Inviting…' : 'Invite new instructor'}
-        </button>
-      </form>
-
-      <h3 className={styles.addCollaboratorHeading}>Invite new teaching assistant by email</h3>
-      <form className={styles.addCollaboratorForm} onSubmit={handleInviteNewTa}>
-        <input
-          value={taInvite.first_name}
-          onChange={(event) => setTaInvite({ ...taInvite, first_name: event.target.value })}
-          placeholder="TA first name"
-          aria-label="TA first name"
-          required
-        />
-        <input
-          value={taInvite.last_name}
-          onChange={(event) => setTaInvite({ ...taInvite, last_name: event.target.value })}
-          placeholder="TA last name"
-          aria-label="TA last name"
-          required
-        />
-        <input
-          type="email"
-          value={taInvite.email}
-          onChange={(event) => setTaInvite({ ...taInvite, email: event.target.value })}
-          placeholder="ta@example.com"
-          aria-label="TA email"
-          required
-        />
-        <button type="submit" className={styles.addCollaboratorAction} disabled={invitingNewTa}>
-          {invitingNewTa ? 'Inviting…' : 'Invite new TA'}
+          {confirming
+            ? 'Adding…'
+            : `Confirm collaborator${selected.length === 1 ? '' : 's'}${selected.length ? ` (${selected.length})` : ''}`}
         </button>
       </form>
     </div>
