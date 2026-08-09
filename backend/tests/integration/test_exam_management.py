@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from tests.integration.conftest import auth_headers, create_exam_via_api
 
@@ -336,3 +337,144 @@ def test_edited_duplicate_clones_question_options_and_bank_membership(
             (bank_id, copied_question["question_id"]),
         )
         assert cursor.fetchone()[0] == 1
+
+
+def test_edited_duplicate_keeps_a_fill_in_the_blank_question_hand_graded(
+    api_client, db_connection, instructor_user, offering_id
+):
+    """
+    A cloned fill in the blank question must stay one.
+
+    Its accepted answers live on is_displayed = FALSE answer_option rows, keyed
+    to a blank by blank_key. A clone that drops question_type, is_displayed or
+    blank_key takes the table defaults ('mc' and TRUE), which turns those
+    accepted answers into displayed, lettered choices: the export then prints
+    the answers on the students' copy and draws no write-in area, since both are
+    keyed off the question having no displayed choices.
+    """
+    headers = auth_headers(instructor_user)
+    source_exam = create_exam_via_api(
+        api_client,
+        headers,
+        offering_id,
+        f"Fill In Copy Source {uuid.uuid4().hex[:8]}",
+    )
+
+    try:
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO question (
+                    question_text, question_type, difficulty, status,
+                    points, general_feedback_correct
+                )
+                VALUES (%s, 'cloze', 'easy', 'active', 4, 'Well spotted')
+                RETURNING question_id
+                """,
+                (
+                    "Tokyo is a capital of (a) , and (b) is a capital of "
+                    f"France. {uuid.uuid4().hex[:8]}",
+                ),
+            )
+            source_question_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                INSERT INTO answer_option (
+                    question_id, option_text, default_label, is_correct,
+                    is_displayed, blank_key, feedback
+                )
+                VALUES
+                    (%s, 'Japan', 'A', TRUE, FALSE, 'a', 'Accepts Nippon too'),
+                    (%s, 'Paris', 'B', TRUE, FALSE, 'b', NULL)
+                """,
+                (source_question_id, source_question_id),
+            )
+            # Bank membership in the exam's own course is what makes a question
+            # eligible to attach.
+            cursor.execute(
+                """
+                WITH created AS (
+                    INSERT INTO question_bank (
+                        course_id, created_by_user_id, bank_name, status
+                    )
+                    SELECT course_id, %s, %s, 'active'
+                    FROM course_offering WHERE offering_id = %s
+                    RETURNING bank_id
+                )
+                INSERT INTO question_bank_question (bank_id, question_id)
+                SELECT bank_id, %s FROM created
+                """,
+                (
+                    instructor_user,
+                    f"Fill In Copy Bank {uuid.uuid4().hex[:8]}",
+                    offering_id,
+                    source_question_id,
+                ),
+            )
+        db_connection.commit()
+    except Exception:
+        db_connection.rollback()
+        raise
+
+    attach_response = api_client.post(
+        f"/api/v1/exams/{source_exam['exam_id']}/questions/bulk",
+        headers=headers,
+        json={
+            "questions": [
+                {
+                    "question_id": source_question_id,
+                    "question_number": 1,
+                    "marks": 2,
+                }
+            ]
+        },
+    )
+    assert attach_response.status_code == 201, attach_response.text
+    source_exam_question_id = attach_response.json()[0]["exam_question_id"]
+
+    # Editing only the prompt is the realistic edit for a hand-graded question:
+    # it has no displayed choices for the caller to send back.
+    duplicate_response = api_client.post(
+        f"/api/v1/exams/{source_exam['exam_id']}/duplicate",
+        headers=headers,
+        json={
+            "edited_questions": {
+                str(source_exam_question_id): {
+                    "question_text": "Tokyo is a capital of (a) , and (b) is a capital of Spain.",
+                }
+            }
+        },
+    )
+    assert duplicate_response.status_code == 201, duplicate_response.text
+
+    copied_questions_response = api_client.get(
+        f"/api/v1/exams/{duplicate_response.json()['exam_id']}/questions",
+        headers=headers,
+    )
+    assert copied_questions_response.status_code == 200
+    copied_question_id = copied_questions_response.json()[0]["question_id"]
+    assert copied_question_id != source_question_id
+
+    with db_connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT question_type, points, general_feedback_correct
+            FROM question WHERE question_id = %s
+            """,
+            (copied_question_id,),
+        )
+        assert cursor.fetchone() == ("cloze", Decimal("4.00"), "Well spotted")
+
+        cursor.execute(
+            """
+            SELECT option_text, is_displayed, blank_key, feedback
+            FROM answer_option
+            WHERE question_id = %s
+            ORDER BY default_label
+            """,
+            (copied_question_id,),
+        )
+        assert cursor.fetchall() == [
+            ("Japan", False, "a", "Accepts Nippon too"),
+            ("Paris", False, "b", None),
+        ]

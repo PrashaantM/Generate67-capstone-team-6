@@ -1465,6 +1465,23 @@ async def duplicate_exam(
                             or edit.answer_options is not None
                         )
                     ]
+                    # Every column an edited question carries has to be listed
+                    # explicitly below, or the clone silently takes the table
+                    # default instead. question_type, answer_option.is_displayed
+                    # and answer_option.blank_key were missing, which turned a
+                    # cloned short answer / fill in the blank question into an
+                    # 'mc' whose hidden accepted answers became displayed,
+                    # lettered choices -- the export then printed the answers on
+                    # the students' copy and dropped the write-in area, because
+                    # both are keyed off the question having no displayed
+                    # choices. points, the two general_feedback columns and
+                    # answer_option.feedback were dropped the same way, just
+                    # without a visible symptom. Add new question /
+                    # answer_option columns here.
+                    #
+                    # usage_count and last_used_in_exam_id are deliberately not
+                    # carried over: they count this question's own use, and a
+                    # fresh clone has none yet.
                     await db.execute(
                         """
                         WITH edit_data AS (
@@ -1484,9 +1501,13 @@ async def duplicate_exam(
                                 eq.is_mandatory,
                                 eq.is_excluded,
                                 q.question_text,
+                                q.question_type,
                                 q.difficulty,
                                 q.topic,
-                                q.learning_outcome
+                                q.learning_outcome,
+                                q.points,
+                                q.general_feedback_correct,
+                                q.general_feedback_incorrect
                             FROM exam_question eq
                             JOIN question q ON q.question_id = eq.question_id
                             WHERE eq.exam_id = $2
@@ -1506,17 +1527,25 @@ async def duplicate_exam(
                             INSERT INTO question (
                                 question_id,
                                 question_text,
+                                question_type,
                                 difficulty,
                                 topic,
                                 learning_outcome,
+                                points,
+                                general_feedback_correct,
+                                general_feedback_incorrect,
                                 status
                             )
                             SELECT
                                 new_question_id,
                                 COALESCE(edited_question_text, question_text),
+                                question_type,
                                 difficulty,
                                 topic,
                                 learning_outcome,
+                                points,
+                                general_feedback_correct,
+                                general_feedback_incorrect,
                                 'active'
                             FROM clones
                             RETURNING question_id
@@ -1526,18 +1555,28 @@ async def duplicate_exam(
                                 question_id,
                                 option_text,
                                 default_label,
-                                is_correct
+                                is_correct,
+                                is_displayed,
+                                blank_key,
+                                feedback
                             )
                             SELECT
                                 clones.new_question_id,
                                 COALESCE(replacement.option_text, ao.option_text),
                                 ao.default_label,
-                                ao.is_correct
+                                ao.is_correct,
+                                ao.is_displayed,
+                                ao.blank_key,
+                                ao.feedback
                             FROM clones
                             JOIN inserted_questions
                               ON inserted_questions.question_id = clones.new_question_id
                             JOIN answer_option ao
                               ON ao.question_id = clones.source_question_id
+                            -- Matches on answer_option_id, so the hidden
+                            -- accepted-answer rows -- which never reach the
+                            -- caller, and so are never in this payload --
+                            -- fall through to ao.option_text unchanged.
                             LEFT JOIN LATERAL (
                                 SELECT edited_option.option_text
                                 FROM jsonb_to_recordset(
