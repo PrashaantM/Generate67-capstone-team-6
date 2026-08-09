@@ -102,6 +102,907 @@ function getSafeFilename(value) {
     .toLowerCase();
 }
 
+const EXPORT_CAPTURE_WIDTH = 960;
+const EXPORT_CAPTURE_SCALE = 1.5;
+
+function getPdfPageLayout(pdf) {
+  const pageWidth =
+    pdf.internal.pageSize.getWidth();
+  const pageHeight =
+    pdf.internal.pageSize.getHeight();
+  const margin = 10;
+  const headerHeight = 20;
+  const imageY = margin + headerHeight;
+
+  return {
+    pageWidth,
+    pageHeight,
+    margin,
+    imageY,
+    availableWidth:
+      pageWidth - margin * 2,
+    availableHeight:
+      pageHeight - imageY - margin,
+  };
+}
+
+function drawPdfPageChrome(
+  pdf,
+  {
+    title,
+    subtitle,
+    pageNumber,
+    totalPages,
+  }
+) {
+  const {
+    pageWidth,
+    pageHeight,
+    margin,
+    availableWidth,
+  } = getPdfPageLayout(pdf);
+
+  const titleLines = pdf.splitTextToSize(
+    title,
+    availableWidth - 35
+  );
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(13);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(
+    titleLines,
+    margin,
+    margin + 5
+  );
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(
+    subtitle,
+    margin,
+    margin + 15
+  );
+  pdf.text(
+    `Page ${pageNumber} of ${totalPages}`,
+    pageWidth - margin,
+    margin + 15,
+    {
+      align: "right",
+    }
+  );
+  pdf.text(
+    "ExamForge analytics export",
+    margin,
+    pageHeight - 3
+  );
+}
+
+function addOverviewSummaryPage(
+  pdf,
+  {
+    summary,
+    questionsToReview,
+    title,
+    subtitle,
+    addPageBefore,
+  }
+) {
+  if (addPageBefore) {
+    pdf.addPage();
+  }
+
+  const {
+    margin,
+    imageY,
+    availableWidth,
+  } = getPdfPageLayout(pdf);
+
+  const metrics = [
+    {
+      label: "Students",
+      value: String(
+        summary.student_count ?? 0
+      ),
+    },
+    {
+      label: "Average",
+      value: formatScore(
+        summary.average_percentage
+      ),
+    },
+    {
+      label: "Median",
+      value: formatScore(
+        summary.median_percentage
+      ),
+    },
+    {
+      label: "Standard Deviation",
+      value: formatScore(
+        summary.standard_deviation
+      ),
+    },
+    {
+      label: "Lowest",
+      value: formatScore(
+        summary.min_percentage
+      ),
+    },
+    {
+      label: "Highest",
+      value: formatScore(
+        summary.max_percentage
+      ),
+    },
+    {
+      label: "Questions to Review",
+      value: String(
+        questionsToReview ?? 0
+      ),
+    },
+  ];
+
+  const columns = 4;
+  const gap = 5;
+  const rowGap = 5;
+  const cardWidth =
+    (availableWidth -
+      gap * (columns - 1)) /
+    columns;
+  const cardHeight = 32;
+  const startY = imageY + 5;
+
+  metrics.forEach(
+    (metric, index) => {
+      const column =
+        index % columns;
+      const row =
+        Math.floor(
+          index / columns
+        );
+      const x =
+        margin +
+        column *
+          (cardWidth + gap);
+      const y =
+        startY +
+        row *
+          (cardHeight + rowGap);
+
+      pdf.setFillColor(
+        238,
+        242,
+        255
+      );
+      pdf.setDrawColor(
+        99,
+        102,
+        241
+      );
+      pdf.setLineWidth(0.5);
+      pdf.roundedRect(
+        x,
+        y,
+        cardWidth,
+        cardHeight,
+        4,
+        4,
+        "FD"
+      );
+
+      pdf.setFont(
+        "helvetica",
+        "bold"
+      );
+      pdf.setFontSize(18);
+      pdf.setTextColor(
+        67,
+        56,
+        202
+      );
+      pdf.text(
+        metric.value,
+        x + cardWidth / 2,
+        y + 14,
+        {
+          align: "center",
+        }
+      );
+
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(
+        71,
+        85,
+        105
+      );
+      pdf.text(
+        metric.label,
+        x + cardWidth / 2,
+        y + 25,
+        {
+          align: "center",
+        }
+      );
+    }
+  );
+
+  drawPdfPageChrome(
+    pdf,
+    {
+      title,
+      subtitle,
+      pageNumber: 1,
+      totalPages: 1,
+    }
+  );
+}
+
+
+function normalizePdfText(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractSimpleTableData(tableElement) {
+  if (!tableElement) {
+    return { headers: [], rows: [] };
+  }
+
+  const headers = Array.from(
+    tableElement.querySelectorAll("thead th")
+  ).map((cell) =>
+    normalizePdfText(cell.textContent)
+  );
+
+  const rows = Array.from(
+    tableElement.querySelectorAll("tbody > tr")
+  ).map((row) =>
+    Array.from(row.children).map((cell) =>
+      normalizePdfText(cell.textContent)
+    )
+  );
+
+  return { headers, rows };
+}
+
+function extractSimilarityTableData(tableElement) {
+  if (!tableElement) {
+    return { headers: [], rows: [] };
+  }
+
+  const headers = [
+    "Question",
+    "Similarity",
+    "Variant Performance",
+  ];
+
+  const rows = Array.from(
+    tableElement.querySelectorAll("tbody > tr")
+  ).map((row) => {
+    const cells = Array.from(row.children);
+
+    const variantLines = Array.from(
+      cells[2]?.querySelectorAll(
+        `.${styles.variantList} > span`
+      ) ?? []
+    ).map((card) => {
+      const label = normalizePdfText(
+        card.querySelector("strong")?.textContent
+      );
+      const detail = normalizePdfText(
+        card.querySelector(":scope > span")?.textContent
+      );
+      const count = normalizePdfText(
+        card.querySelector("small")?.textContent
+      );
+
+      return [label, detail, count]
+        .filter(Boolean)
+        .join(" — ");
+    });
+
+    return [
+      normalizePdfText(cells[0]?.textContent),
+      normalizePdfText(cells[1]?.textContent),
+      variantLines.join("\n"),
+    ];
+  });
+
+  return { headers, rows };
+}
+
+function getPdfColumnWidths(availableWidth, weights) {
+  const total = weights.reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  return weights.map(
+    (weight) =>
+      (availableWidth * weight) / total
+  );
+}
+
+function drawNativePdfTable(
+  pdf,
+  {
+    headers,
+    rows,
+    columnWeights,
+    startY,
+    rowHeight,
+    fontSize = 8,
+    headerHeight = 10,
+  }
+) {
+  const { margin, availableWidth } =
+    getPdfPageLayout(pdf);
+  const widths = getPdfColumnWidths(
+    availableWidth,
+    columnWeights
+  );
+
+  let x = margin;
+
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.setLineWidth(0.3);
+  pdf.roundedRect(
+    margin,
+    startY,
+    availableWidth,
+    headerHeight,
+    1.5,
+    1.5,
+    "FD"
+  );
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(fontSize);
+  pdf.setTextColor(51, 65, 85);
+
+  headers.forEach((header, index) => {
+    pdf.text(
+      pdf.splitTextToSize(
+        header,
+        widths[index] - 4
+      ),
+      x + 2,
+      startY + 6
+    );
+    x += widths[index];
+  });
+
+  let y = startY + headerHeight;
+
+  rows.forEach((row) => {
+    const linesByCell = row.map(
+      (value, index) =>
+        String(value ?? "")
+          .split("\n")
+          .flatMap((line) =>
+            pdf.splitTextToSize(
+              normalizePdfText(line),
+              widths[index] - 4
+            )
+          )
+    );
+
+    const maxLines = Math.max(
+      1,
+      ...linesByCell.map((lines) => lines.length)
+    );
+    const effectiveHeight = Math.max(
+      rowHeight,
+      maxLines * 4 + 5
+    );
+
+    pdf.setFillColor(255, 255, 255);
+    pdf.setDrawColor(226, 232, 240);
+    pdf.roundedRect(
+      margin,
+      y,
+      availableWidth,
+      effectiveHeight,
+      1,
+      1,
+      "FD"
+    );
+
+    x = margin;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(fontSize);
+    pdf.setTextColor(51, 65, 85);
+
+    linesByCell.forEach((lines, index) => {
+      pdf.text(lines, x + 2, y + 5);
+      x += widths[index];
+    });
+
+    y += effectiveHeight;
+  });
+
+  return y;
+}
+
+function addCanvasWithinPage(
+  pdf,
+  canvas,
+  { y, maxHeight }
+) {
+  const { margin, availableWidth } =
+    getPdfPageLayout(pdf);
+  const ratio = Math.min(
+    availableWidth / canvas.width,
+    maxHeight / canvas.height
+  );
+  const width = canvas.width * ratio;
+  const height = canvas.height * ratio;
+
+  pdf.addImage(
+    canvas.toDataURL("image/png", 0.95),
+    "PNG",
+    margin + (availableWidth - width) / 2,
+    y,
+    width,
+    height,
+    undefined,
+    "FAST"
+  );
+
+  return y + height;
+}
+
+function addScoreDistributionPage(
+  pdf,
+  canvas,
+  {
+    summary,
+    title,
+    subtitle,
+    addPageBefore,
+  }
+) {
+  if (addPageBefore) {
+    pdf.addPage();
+  }
+
+  const { margin, imageY, availableWidth } =
+    getPdfPageLayout(pdf);
+
+  const imageBottom = addCanvasWithinPage(
+    pdf,
+    canvas,
+    { y: imageY, maxHeight: 78 }
+  );
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(
+    "Taller bars represent score ranges containing more students.",
+    margin,
+    imageBottom + 7
+  );
+
+  const metrics = [
+    ["Class Average", formatScore(summary.average_percentage)],
+    ["Median", formatScore(summary.median_percentage)],
+    ["Lowest", formatScore(summary.min_percentage)],
+    ["Highest", formatScore(summary.max_percentage)],
+    ["Standard Deviation", formatScore(summary.standard_deviation)],
+    ["Students", String(summary.student_count ?? 0)],
+  ];
+
+  const columnGap = 8;
+  const cardWidth =
+    (availableWidth - columnGap) / 2;
+  const startY = imageBottom + 13;
+
+  metrics.forEach(([label, value], index) => {
+    const column = index % 2;
+    const row = Math.floor(index / 2);
+    const x =
+      margin + column * (cardWidth + columnGap);
+    const y = startY + row * 14;
+
+    pdf.setFillColor(248, 250, 252);
+    pdf.setDrawColor(226, 232, 240);
+    pdf.roundedRect(
+      x,
+      y,
+      cardWidth,
+      11,
+      1.5,
+      1.5,
+      "FD"
+    );
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8);
+    pdf.setTextColor(71, 85, 105);
+    pdf.text(label, x + 3, y + 7);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(value, x + cardWidth - 3, y + 7, {
+      align: "right",
+    });
+  });
+
+  drawPdfPageChrome(pdf, {
+    title,
+    subtitle,
+    pageNumber: 1,
+    totalPages: 1,
+  });
+}
+
+function addChartAndNativeTablePage(
+  pdf,
+  canvas,
+  {
+    tableData,
+    columnWeights,
+    title,
+    subtitle,
+    tableLabel,
+    chartHeight,
+    rowHeight,
+    addPageBefore,
+  }
+) {
+  if (addPageBefore) {
+    pdf.addPage();
+  }
+
+  const { margin, imageY } =
+    getPdfPageLayout(pdf);
+  const imageBottom = addCanvasWithinPage(
+    pdf,
+    canvas,
+    { y: imageY, maxHeight: chartHeight }
+  );
+
+  let tableY = imageBottom + 6;
+  if (tableLabel) {
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(71, 85, 105);
+    pdf.text(tableLabel, margin, tableY);
+    tableY += 4;
+  }
+
+  drawNativePdfTable(pdf, {
+    ...tableData,
+    columnWeights,
+    startY: tableY,
+    rowHeight,
+  });
+
+  drawPdfPageChrome(pdf, {
+    title,
+    subtitle,
+    pageNumber: 1,
+    totalPages: 1,
+  });
+}
+
+function addSimilarityNativePages(
+  pdf,
+  overviewCanvas,
+  {
+    tableData,
+    title,
+    subtitle,
+    addPageBefore,
+  }
+) {
+  const rowsPerPage = 6;
+  const tablePageCount = Math.max(
+    1,
+    Math.ceil(tableData.rows.length / rowsPerPage)
+  );
+  const totalPages = 1 + tablePageCount;
+
+  addCanvasPage(pdf, overviewCanvas, {
+    title,
+    subtitle,
+    pageNumber: 1,
+    totalPages,
+    addPageBefore,
+  });
+
+  for (
+    let startIndex = 0;
+    startIndex < tableData.rows.length;
+    startIndex += rowsPerPage
+  ) {
+    pdf.addPage();
+
+    drawNativePdfTable(pdf, {
+      headers: tableData.headers,
+      rows: tableData.rows.slice(
+        startIndex,
+        startIndex + rowsPerPage
+      ),
+      columnWeights: [12, 15, 73],
+      startY: getPdfPageLayout(pdf).imageY + 2,
+      rowHeight: 21,
+      fontSize: 7.5,
+    });
+
+    drawPdfPageChrome(pdf, {
+      title,
+      subtitle,
+      pageNumber:
+        2 + Math.floor(startIndex / rowsPerPage),
+      totalPages,
+    });
+  }
+}
+
+async function captureSvgOnly(
+  svgElement,
+  html2canvasImpl
+) {
+  const host = document.createElement("div");
+  host.className = [
+    styles.analysisContentExport,
+    styles.exportCaptureHost,
+  ].join(" ");
+
+  const clone = svgElement.cloneNode(true);
+  clone.style.width = "100%";
+  clone.style.height = "auto";
+  clone.style.display = "block";
+
+  host.appendChild(clone);
+  document.body.appendChild(host);
+
+  try {
+    await waitForRender();
+    return await captureExportElement(
+      host,
+      html2canvasImpl
+    );
+  } finally {
+    host.remove();
+  }
+}
+
+function addCanvasPage(
+  pdf,
+  canvas,
+  {
+    title,
+    subtitle,
+    pageNumber,
+    totalPages,
+    addPageBefore,
+  }
+) {
+  if (addPageBefore) {
+    pdf.addPage();
+  }
+
+  const {
+    margin,
+    imageY,
+    availableWidth,
+    availableHeight,
+  } = getPdfPageLayout(pdf);
+
+  const imageRatio = Math.min(
+    availableWidth / canvas.width,
+    availableHeight / canvas.height
+  );
+
+  const renderedWidth =
+    canvas.width * imageRatio;
+  const renderedHeight =
+    canvas.height * imageRatio;
+
+  pdf.addImage(
+    canvas.toDataURL(
+      "image/png",
+      0.95
+    ),
+    "PNG",
+    margin,
+    imageY,
+    renderedWidth,
+    renderedHeight,
+    undefined,
+    "FAST"
+  );
+
+  drawPdfPageChrome(
+    pdf,
+    {
+      title,
+      subtitle,
+      pageNumber,
+      totalPages,
+    }
+  );
+}
+
+async function captureExportElement(
+  element,
+  html2canvasImpl
+) {
+  return html2canvasImpl(
+    element,
+    {
+      scale: EXPORT_CAPTURE_SCALE,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+      windowWidth:
+        element.scrollWidth ||
+        EXPORT_CAPTURE_WIDTH,
+      windowHeight:
+        element.scrollHeight,
+    }
+  );
+}
+
+async function captureTableChunks(
+  tableElement,
+  sectionId,
+  html2canvasImpl
+) {
+  const rows = Array.from(
+    tableElement.querySelectorAll(
+      "tbody > tr"
+    )
+  );
+
+  if (rows.length === 0) {
+    return [
+      await captureExportElement(
+        tableElement,
+        html2canvasImpl
+      ),
+    ];
+  }
+
+  const rowsPerPage =
+    sectionId === "similarity"
+      ? 7
+      : 10;
+
+  const host =
+    document.createElement("div");
+
+  host.className = [
+    styles.analysisContentExport,
+    styles.exportCaptureHost,
+  ].join(" ");
+
+  host.dataset.exportSection =
+    sectionId;
+
+  document.body.appendChild(host);
+
+  try {
+    const canvases = [];
+
+    for (
+      let startIndex = 0;
+      startIndex < rows.length;
+      startIndex += rowsPerPage
+    ) {
+      const tableClone =
+        tableElement.cloneNode(false);
+
+      if (tableElement.tHead) {
+        tableClone.appendChild(
+          tableElement.tHead.cloneNode(
+            true
+          )
+        );
+      }
+
+      const bodyClone =
+        document.createElement("tbody");
+
+      rows
+        .slice(
+          startIndex,
+          startIndex + rowsPerPage
+        )
+        .forEach((row) => {
+          bodyClone.appendChild(
+            row.cloneNode(true)
+          );
+        });
+
+      tableClone.appendChild(
+        bodyClone
+      );
+
+      host.replaceChildren(
+        tableClone
+      );
+
+      await waitForRender();
+
+      canvases.push(
+        await captureExportElement(
+          host,
+          html2canvasImpl
+        )
+      );
+    }
+
+    return canvases;
+  } finally {
+    host.remove();
+  }
+}
+
+async function captureSectionPages(
+  sectionElement,
+  sectionId,
+  html2canvasImpl
+) {
+  if (
+    sectionId !== "questions"
+  ) {
+    return [
+      await captureExportElement(
+        sectionElement,
+        html2canvasImpl
+      ),
+    ];
+  }
+
+  const canvases = [];
+
+  const visual =
+    sectionElement.querySelector(
+      `.${styles.quadrantFixed}`
+    );
+
+  if (visual) {
+    canvases.push(
+      await captureExportElement(
+        visual,
+        html2canvasImpl
+      )
+    );
+  }
+
+  const table =
+    sectionElement.querySelector(
+      `.${styles.quadrantScrollable} table.${styles.quadrantTable}`
+    );
+
+  if (table) {
+    canvases.push(
+      ...(
+        await captureTableChunks(
+          table,
+          sectionId,
+          html2canvasImpl
+        )
+      )
+    );
+  }
+
+  return canvases.length > 0
+    ? canvases
+    : [
+        await captureExportElement(
+          sectionElement,
+          html2canvasImpl
+        ),
+      ];
+}
+
 function formatPercent(value) {
   const numericValue = Number(value);
 
@@ -552,8 +1453,15 @@ export default function ExamAnalysisPage() {
 
       if (activeWorkspace !== "overview") {
         setActiveWorkspace("overview");
-        await waitForRender();
       }
+
+      /*
+       * Export mode expands scrollable dashboard regions and switches
+       * the analysis grid to a deterministic single-column layout.
+       * Always wait for that layout to paint, even when Overview was
+       * already active before the export started.
+       */
+      await waitForRender();
 
       if (!isCurrentExport()) {
         return;
@@ -562,22 +1470,11 @@ export default function ExamAnalysisPage() {
       const pdf = new jsPDF({
         orientation: "landscape",
         unit: "mm",
-        format: "a4",
+        format: "letter",
         compress: true,
       });
 
-      const pageWidth =
-        pdf.internal.pageSize.getWidth();
-      const pageHeight =
-        pdf.internal.pageSize.getHeight();
-      const margin = 10;
-      const headerHeight = 13;
-      const availableWidth =
-        pageWidth - margin * 2;
-      const availableHeight =
-        pageHeight -
-        margin * 2 -
-        headerHeight;
+      let hasPdfPage = false;
 
       for (
         let index = 0;
@@ -591,6 +1488,36 @@ export default function ExamAnalysisPage() {
         const section =
           ANALYSIS_SECTIONS[index];
 
+        const sectionTitle =
+          `${examTitle} Analysis - ${section.label}`;
+
+        const sectionSubtitle =
+          selectedVariantId
+            ? "Filtered by selected exam variant"
+            : "All exam variants";
+
+        if (
+          section.id ===
+          "overview"
+        ) {
+          addOverviewSummaryPage(
+            pdf,
+            {
+              summary,
+              questionsToReview,
+              title:
+                sectionTitle,
+              subtitle:
+                sectionSubtitle,
+              addPageBefore:
+                hasPdfPage,
+            }
+          );
+
+          hasPdfPage = true;
+          continue;
+        }
+
         const sectionElement =
           analysisContentRef.current?.querySelector(
             `[data-analysis-section="${section.id}"]`
@@ -602,98 +1529,131 @@ export default function ExamAnalysisPage() {
           );
         }
 
-        const restoreScrollableRegions =
-          expandScrollableRegionsForCapture(
-            sectionElement
+        if (section.id === "scores") {
+          const visual = sectionElement.querySelector(
+            `.${styles.quadrantFixed}`
           );
-        let canvas;
-        try {
-          canvas = await html2canvas(
-            sectionElement,
-            {
-              scale: 1.5,
-              useCORS: true,
-              backgroundColor: "#f8fafc",
-              logging: false,
-              windowWidth:
-                sectionElement.scrollWidth,
-              windowHeight:
-                sectionElement.scrollHeight,
-            }
+          const canvas = await captureExportElement(
+            visual ?? sectionElement,
+            html2canvas
           );
-        } finally {
-          restoreScrollableRegions();
+
+          addScoreDistributionPage(pdf, canvas, {
+            summary,
+            title: sectionTitle,
+            subtitle: sectionSubtitle,
+            addPageBefore: hasPdfPage,
+          });
+
+          hasPdfPage = true;
+          continue;
         }
+
+        if (section.id === "variants") {
+          const visual = sectionElement.querySelector(
+            `.${styles.quadrantFixed}`
+          );
+          const table = sectionElement.querySelector(
+            `.${styles.quadrantScrollable} table.${styles.quadrantTable}`
+          );
+          const canvas = await captureExportElement(
+            visual ?? sectionElement,
+            html2canvas
+          );
+
+          addChartAndNativeTablePage(pdf, canvas, {
+            tableData: extractSimpleTableData(table),
+            columnWeights: [14, 14, 18, 18, 18, 18],
+            title: sectionTitle,
+            subtitle: sectionSubtitle,
+            chartHeight: 43,
+            rowHeight: 11,
+            addPageBefore: hasPdfPage,
+          });
+
+          hasPdfPage = true;
+          continue;
+        }
+
+        if (section.id === "similarity") {
+          const visual = sectionElement.querySelector(
+            `.${styles.quadrantFixed}`
+          );
+          const table = sectionElement.querySelector(
+            `.${styles.quadrantScrollable} table.${styles.quadrantTable}`
+          );
+          const canvas = await captureExportElement(
+            visual ?? sectionElement,
+            html2canvas
+          );
+
+          addSimilarityNativePages(pdf, canvas, {
+            tableData: extractSimilarityTableData(table),
+            title: sectionTitle,
+            subtitle: sectionSubtitle,
+            addPageBefore: hasPdfPage,
+          });
+
+          hasPdfPage = true;
+          continue;
+        }
+
+        if (section.id === "course-performance") {
+          const svg = sectionElement.querySelector("svg");
+          const table = sectionElement.querySelector("table");
+          const canvas = svg
+            ? await captureSvgOnly(svg, html2canvas)
+            : await captureExportElement(
+                sectionElement,
+                html2canvas
+              );
+
+          addChartAndNativeTablePage(pdf, canvas, {
+            tableData: extractSimpleTableData(table),
+            columnWeights: [44, 25, 13, 18],
+            title: sectionTitle,
+            subtitle: sectionSubtitle,
+            tableLabel:
+              "Accessible course exam performance values",
+            chartHeight: 86,
+            rowHeight: 12,
+            addPageBefore: hasPdfPage,
+          });
+
+          hasPdfPage = true;
+          continue;
+        }
+
+        const sectionCanvases =
+          await captureSectionPages(
+            sectionElement,
+            section.id,
+            html2canvas
+          );
 
         if (!isCurrentExport()) {
           return;
         }
 
-        if (index > 0) {
-          pdf.addPage();
+        for (
+          let pageIndex = 0;
+          pageIndex < sectionCanvases.length;
+          pageIndex += 1
+        ) {
+          addCanvasPage(
+            pdf,
+            sectionCanvases[pageIndex],
+            {
+              title: sectionTitle,
+              subtitle: sectionSubtitle,
+              pageNumber: pageIndex + 1,
+              totalPages: sectionCanvases.length,
+              addPageBefore: hasPdfPage,
+            }
+          );
+
+          hasPdfPage = true;
         }
-
-        pdf.setFont(
-          "helvetica",
-          "bold"
-        );
-        pdf.setFontSize(15);
-        pdf.setTextColor(15, 23, 42);
-
-        pdf.text(
-          `${examTitle} Analysis - ${section.label}`,
-          margin,
-          margin + 5
-        );
-
-        pdf.setFont(
-          "helvetica",
-          "normal"
-        );
-        pdf.setFontSize(8);
-        pdf.setTextColor(100, 116, 139);
-
-        pdf.text(
-          selectedVariantId
-            ? "Filtered by selected exam variant"
-            : "All exam variants",
-          margin,
-          margin + 10
-        );
-
-        const imageData = canvas.toDataURL(
-          "image/png",
-          0.95
-        );
-
-        const imageRatio = Math.min(
-          availableWidth / canvas.width,
-          availableHeight / canvas.height
-        );
-
-        const renderedWidth =
-          canvas.width * imageRatio;
-        const renderedHeight =
-          canvas.height * imageRatio;
-
-        const imageX =
-          margin +
-          (availableWidth - renderedWidth) /
-            2;
-
-        const imageY =
-          margin + headerHeight;
-
-        pdf.addImage(
-          imageData,
-          "PNG",
-          imageX,
-          imageY,
-          renderedWidth,
-          renderedHeight,
-          undefined,
-          "FAST"
-        );
       }
 
       if (!isCurrentExport()) {
@@ -1075,12 +2035,18 @@ export default function ExamAnalysisPage() {
             ) : (
               <div
                 ref={analysisContentRef}
-                className={
+                className={[
+                  styles.analysisContent,
                   isRefreshing ||
                   isFiltering
-                    ? `${styles.analysisContent} ${styles.refreshing}`
-                    : styles.analysisContent
-                }
+                    ? styles.refreshing
+                    : "",
+                  isExporting
+                    ? styles.analysisContentExport
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 aria-busy={
                   isRefreshing ||
                   isFiltering
@@ -1368,6 +2334,12 @@ export default function ExamAnalysisPage() {
                         <DifficultyDiscriminationScatter
                           questions={
                             questions
+                          }
+                          hidePointLabels={
+                            isExporting
+                          }
+                          referenceLabelAtStart={
+                            isExporting
                           }
                         />
                       )}
@@ -1933,6 +2905,9 @@ export default function ExamAnalysisPage() {
                           exams={
                             coursePerformance?.exams ??
                             []
+                          }
+                          hidePointMarkers={
+                            isExporting
                           }
                         />
                       )}
