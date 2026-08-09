@@ -71,19 +71,34 @@ _VARIANT_DETAIL_SELECT = """
     WHERE variant_id = $1 AND exam_id = $2
 """
 
-_VARIANT_DETAIL_ROWS_SELECT = """
+_BLANK_KEYS_SUBQUERY = """
+        (
+            SELECT ARRAY_AGG(DISTINCT hidden.blank_key ORDER BY hidden.blank_key)
+            FROM answer_option hidden
+            WHERE hidden.question_id = q.question_id
+              AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+              AND hidden.blank_key IS NOT NULL
+        ) AS blank_keys
+"""
+
+_VARIANT_DETAIL_ROWS_SELECT = f"""
     SELECT
         vq.exam_question_id AS exam_question_id,
         vq.question_number AS question_number,
         q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         vao.answer_option_id AS answer_option_id,
         vao.option_label AS option_label,
-        ao.option_text AS option_text
+        ao.option_text AS option_text,
+{_BLANK_KEYS_SUBQUERY}
     FROM variant_question vq
     JOIN exam_question eq ON eq.exam_question_id = vq.exam_question_id
     JOIN question q ON q.question_id = eq.question_id
-    JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
-    JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
+    LEFT JOIN variant_answer_option vao
+        ON vao.variant_question_id = vq.variant_question_id
+    LEFT JOIN answer_option ao
+        ON ao.answer_option_id = vao.answer_option_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE vq.variant_id = $1
       AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
@@ -139,20 +154,23 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = f"""
 # join the two selects above use -- same row shape otherwise, so both
 # endpoints below reuse the exact same grouping logic as their variant
 # counterparts.
-_ORIGINAL_EXAM_DETAIL_ROWS_SELECT = """
+_ORIGINAL_EXAM_DETAIL_ROWS_SELECT = f"""
     SELECT
         eq.exam_question_id AS exam_question_id,
         eq.question_number AS question_number,
         q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         ao.answer_option_id AS answer_option_id,
         ao.default_label AS option_label,
-        ao.option_text AS option_text
+        ao.option_text AS option_text,
+{_BLANK_KEYS_SUBQUERY}
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
-    JOIN answer_option ao ON ao.question_id = q.question_id
+    LEFT JOIN answer_option ao
+        ON ao.question_id = q.question_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE eq.exam_id = $1
       AND eq.is_excluded = FALSE
-      AND COALESCE(ao.is_displayed, TRUE) = TRUE
     ORDER BY eq.question_number, ao.default_label
 """
 
@@ -297,6 +315,45 @@ def _group_answer_key_rows(rows, *, question_noun: str) -> tuple[list[dict], lis
         )
 
     return answer_key_questions, issues
+
+
+def _group_paper_rows(rows) -> list[dict]:
+    """Collapse one-row-per-option preview rows into one entry per question.
+
+    Shared by the variant and original-exam previews, which return the same row
+    shape. A question with no displayed option arrives as a single row whose
+    option columns are NULL and becomes an entry with no options -- the paper
+    draws a write-in area for those, so it must not be dropped.
+    """
+    questions: list[dict] = []
+    by_number: dict[int, dict] = {}
+
+    for row in rows:
+        question = by_number.get(row["question_number"])
+        if question is None:
+            question = {
+                "exam_question_id": row.get("exam_question_id"),
+                "question_number": row["question_number"],
+                "question_text": row["question_text"],
+                "question_type": row["question_type"],
+                "blank_keys": list(row["blank_keys"] or []),
+                "answer_options": [],
+            }
+            by_number[row["question_number"]] = question
+            questions.append(question)
+
+        if row["option_label"] is None:
+            continue
+
+        question["answer_options"].append(
+            {
+                "answer_option_id": row.get("answer_option_id"),
+                "option_label": row["option_label"],
+                "option_text": row["option_text"],
+            }
+        )
+
+    return questions
 
 
 async def _require_owned_offering(
@@ -1819,26 +1876,7 @@ async def get_exam_variant_detail(
     rows = await db.fetch(_VARIANT_DETAIL_ROWS_SELECT, variant_id)
     version_by_id = await fetch_variant_version_map(db, exam_id)
 
-    questions: list[dict] = []
-    by_number: dict[int, dict] = {}
-    for row in rows:
-        question = by_number.get(row["question_number"])
-        if question is None:
-            question = {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": row["question_number"],
-                "question_text": row["question_text"],
-                "answer_options": [],
-            }
-            by_number[row["question_number"]] = question
-            questions.append(question)
-        question["answer_options"].append(
-            {
-                "answer_option_id": row.get("answer_option_id"),
-                "option_label": row["option_label"],
-                "option_text": row["option_text"],
-            }
-        )
+    questions = _group_paper_rows(rows)
 
     return VariantDetailResponse(
         variant_id=variant_row["variant_id"],
@@ -1945,26 +1983,7 @@ async def get_original_exam_detail(
 
     rows = await db.fetch(_ORIGINAL_EXAM_DETAIL_ROWS_SELECT, exam_id)
 
-    questions: list[dict] = []
-    by_number: dict[int, dict] = {}
-    for row in rows:
-        question = by_number.get(row["question_number"])
-        if question is None:
-            question = {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": row["question_number"],
-                "question_text": row["question_text"],
-                "answer_options": [],
-            }
-            by_number[row["question_number"]] = question
-            questions.append(question)
-        question["answer_options"].append(
-            {
-                "answer_option_id": row.get("answer_option_id"),
-                "option_label": row["option_label"],
-                "option_text": row["option_text"],
-            }
-        )
+    questions = _group_paper_rows(rows)
 
     return OriginalExamDetailResponse(
         exam_id=exam_id,

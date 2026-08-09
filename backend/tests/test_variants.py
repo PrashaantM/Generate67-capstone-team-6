@@ -752,10 +752,13 @@ class TestVariantDetail:
         mock_db.fetchrow.side_effect = self._detail_side_effect(2)
         detail_rows = [
             {"question_number": 1, "question_text": "What is a loop?",
+             "question_type": "mc", "blank_keys": None,
              "option_label": "A", "option_text": "A control structure"},
             {"question_number": 1, "question_text": "What is a loop?",
+             "question_type": "mc", "blank_keys": None,
              "option_label": "B", "option_text": "A variable"},
             {"question_number": 2, "question_text": "What is a list?",
+             "question_type": "mc", "blank_keys": None,
              "option_label": "A", "option_text": "An ordered collection"},
         ]
         mock_db.fetch.side_effect = [detail_rows, _variant_rows_for_version_map()]
@@ -1051,10 +1054,13 @@ class TestOriginalExamDetail:
         mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
         mock_db.fetch.return_value = [
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is a loop?",
+             "question_type": "mc", "blank_keys": None,
              "answer_option_id": 701, "option_label": "A", "option_text": "A control structure"},
             {"exam_question_id": 55, "question_number": 1, "question_text": "What is a loop?",
+             "question_type": "mc", "blank_keys": None,
              "answer_option_id": 702, "option_label": "B", "option_text": "A variable"},
             {"exam_question_id": 56, "question_number": 2, "question_text": "What is a list?",
+             "question_type": "mc", "blank_keys": None,
              "answer_option_id": 703, "option_label": "A", "option_text": "An ordered collection"},
         ]
 
@@ -1284,3 +1290,92 @@ class TestManuallyGradedAnswerKey:
             {"blank_key": "a", "answers": ["0C", "zero"]},
             {"blank_key": "b", "answers": ["100C"]},
         ]
+
+class TestManuallyGradedPreview:
+    """A hand-graded question has to survive into the previewed paper.
+
+    Its only answer_option rows are hidden accepted answers, so the preview
+    queries used to inner-join it away entirely -- the question simply was not
+    on the paper the instructor was shown, while the exported PDF (fixed
+    separately) did include it.
+    """
+
+    def _manual_row(self, question_type="short_answer", blank_keys=None):
+        return {
+            "exam_question_id": 60,
+            "question_number": 1,
+            "question_text": "Explain photosynthesis.",
+            "question_type": question_type,
+            "blank_keys": blank_keys,
+            "answer_option_id": None,
+            "option_label": None,
+            "option_text": None,
+        }
+
+    def test_original_preview_keeps_a_short_answer_question(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [self._manual_row()]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200, response.text
+        questions = response.json()["questions"]
+        assert len(questions) == 1
+        assert questions[0]["question_text"] == "Explain photosynthesis."
+        assert questions[0]["question_type"] == "short_answer"
+        assert questions[0]["answer_options"] == []
+        assert questions[0]["blank_keys"] == []
+
+    def test_original_preview_reports_the_blanks_to_label(self, client):
+        mock_db = AsyncMock()
+        mock_db.fetchrow.side_effect = _exam_row_side_effect(2)
+        mock_db.fetch.return_value = [
+            self._manual_row(question_type="cloze", blank_keys=["a", "b"])
+        ]
+
+        with db_override(mock_db):
+            response = client.get("/api/v1/exams/10/original", headers=INSTRUCTOR_HEADERS)
+
+        assert response.status_code == 200, response.text
+        # The preview draws one write-in line per blank, the same way the
+        # exported paper does, so both label them identically.
+        assert response.json()["questions"][0]["blank_keys"] == ["a", "b"]
+
+    def test_variant_preview_keeps_a_hand_graded_question(self, client):
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = self._variant_side_effect()
+        mock_db.fetch.side_effect = [
+            [self._manual_row(question_type="cloze", blank_keys=["a"])],
+            _variant_rows_for_version_map(),
+        ]
+
+        with db_override(mock_db):
+            response = client.get(
+                "/api/v1/exams/10/variants/1", headers=INSTRUCTOR_HEADERS
+            )
+
+        assert response.status_code == 200, response.text
+        questions = response.json()["questions"]
+        assert len(questions) == 1
+        assert questions[0]["answer_options"] == []
+        assert questions[0]["blank_keys"] == ["a"]
+
+    def _variant_side_effect(self):
+        async def side(query, *args):
+            if "FROM exam" in query and (
+                "created_by_user_id" in query or "user_can_access_course" in query
+            ):
+                return {**READY_EXAM, "created_by_user_id": 2, "course_id": 1}
+            if "FROM exam_variant" in query and "variant_id" in query:
+                return {
+                    "variant_id": 1,
+                    "exam_id": 10,
+                    "variant_label": "1",
+                    "status": "generated",
+                    "generated_at": datetime(2026, 6, 25, 12, 0, 0),
+                }
+            return None
+
+        return side

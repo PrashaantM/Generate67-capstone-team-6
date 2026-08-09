@@ -253,6 +253,20 @@ async def _fetch_exam_question_rows(
             q.learning_outcome,
             q.status,
             COALESCE(q.question_type, 'mc') AS question_type,
+            -- The blanks a fill in the blank question has, so a preview can
+            -- label one write-in line per blank the way the paper does.
+            -- COALESCE: ARRAY_AGG over no rows is NULL, and the response
+            -- model expects a list.
+            COALESCE(
+                (
+                    SELECT ARRAY_AGG(DISTINCT hidden.blank_key ORDER BY hidden.blank_key)
+                    FROM answer_option hidden
+                    WHERE hidden.question_id = q.question_id
+                      AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+                      AND hidden.blank_key IS NOT NULL
+                ),
+                '{{}}'
+            ) AS blank_keys,
             qb.bank_id,
             qb.bank_name,
             ARRAY(

@@ -639,6 +639,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "learning_outcome": "Understand iteration",
             "status": "active",
             "question_type": "mc",
+            "blank_keys": [],
             "bank_id": 3,
             "bank_name": "COSC 121 Midterm Bank",
             "answer_options": [],

@@ -34,6 +34,11 @@ class VariantQuestionDetail(BaseModel):
     exam_question_id: int | None = None
     question_number: int
     question_text: str
+    question_type: str = "mc"
+    #: The blanks a fill in the blank question has, read off its accepted
+    #: answers. The preview labels one write-in line per blank, the same way the
+    #: exported paper does, so the two agree.
+    blank_keys: list[str] = Field(default_factory=list)
     answer_options: list[VariantAnswerOptionDetail]
 
 

@@ -94,6 +94,9 @@ class ExamQuestionResponse(BaseModel):
     learning_outcome: str | None = None
     status: Literal["active", "draft", "archived"]
     question_type: str = "mc"
+    #: The blanks a fill in the blank question has, read off its accepted
+    #: answers. Drives the write-in lines a preview draws.
+    blank_keys: list[str] = Field(default_factory=list)
     bank_id: int | None = None
     bank_name: str | None = None
     #: Displayed choices only, so a hand-graded question reports an empty list
