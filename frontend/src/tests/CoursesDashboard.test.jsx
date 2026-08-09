@@ -9,11 +9,11 @@ import CoursesDashboard from '../pages/CoursesDashboard'
 import { NotificationProvider } from '../context/NotificationContext'
 import NotificationViewport from '../components/common/NotificationViewport'
 import {
-  addCourseMember,
   archiveCourse,
   archiveCourseOffering,
   createCourse,
   createCourseOffering,
+  fetchCollaboratorCandidates,
   fetchCourse,
   fetchCourseMemberHistory,
   fetchCourseMembers,
@@ -21,6 +21,7 @@ import {
   fetchCourses,
   fetchTermTemplates,
   fetchTaAssignments,
+  inviteCollaboratorsBatch,
   inviteTeachingAssistant,
   removeCourseMember,
   replaceTaAssignments,
@@ -47,6 +48,8 @@ vi.mock('../api/courses', () => ({
   fetchCourseMembers: vi.fn(),
   fetchCourseMemberHistory: vi.fn(),
   fetchTaAssignments: vi.fn(),
+  fetchCollaboratorCandidates: vi.fn(),
+  inviteCollaboratorsBatch: vi.fn(),
   inviteTeachingAssistant: vi.fn(),
   replaceTaAssignments: vi.fn(),
   addCourseMember: vi.fn(),
@@ -262,6 +265,20 @@ beforeEach(() => {
     },
   })
   fetchTaAssignments.mockResolvedValue({ data: [] })
+  fetchCollaboratorCandidates.mockResolvedValue({
+    data: [
+      {
+        user_id: 9,
+        first_name: 'Alex',
+        last_name: 'Instructor',
+        email: 'newperson@example.com',
+        role: 'instructor',
+      },
+    ],
+  })
+  inviteCollaboratorsBatch.mockResolvedValue({
+    data: { results: [], added_count: 1, error_count: 0 },
+  })
   inviteTeachingAssistant.mockResolvedValue({ data: {} })
   replaceTaAssignments.mockResolvedValue({ data: [] })
   createCourseOffering.mockResolvedValue({ data: { offering_id: 99 } })
@@ -399,11 +416,24 @@ it('shows a prompt to select a course before any course is chosen', async () => 
   expect(within(workspace).getByText('Select a course to get started')).toBeInTheDocument()
 })
 
-it('shows collaborators for the selected course and lets the owner add one', async () => {
+it('shows collaborators for the selected course and lets the owner invite from the directory', async () => {
   fetchCourseMembers.mockResolvedValue({
     data: [{ user_id: 2, first_name: 'Jane', last_name: 'Doe', email: 'jane@example.com', role: 'co_instructor' }],
   })
-  addCourseMember.mockResolvedValue({})
+  inviteCollaboratorsBatch.mockResolvedValue({
+    data: {
+      results: [{
+        user_id: 9,
+        email: 'newperson@example.com',
+        first_name: 'Alex',
+        last_name: 'Instructor',
+        role: 'co_instructor',
+        status: 'added',
+      }],
+      added_count: 1,
+      error_count: 0,
+    },
+  })
 
   const user = userEvent.setup()
   renderDashboard()
@@ -414,16 +444,19 @@ it('shows collaborators for the selected course and lets the owner add one', asy
 
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   const collaboratorDialog = await screen.findByRole('dialog')
-  expect(within(collaboratorDialog).getByRole('heading', { name: 'Add instructor collaborator' })).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite teaching assistant' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite collaborators' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByRole('heading', { name: 'Invite new teaching assistant by email' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).getByLabelText('Search collaborators')).toBeInTheDocument()
   expect(within(collaboratorDialog).getByLabelText('TA first name')).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByLabelText('TA last name')).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByLabelText('TA email')).toBeInTheDocument()
-  await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
-  await user.click(screen.getByRole('button', { name: 'Add' }))
+
+  await user.click(within(collaboratorDialog).getByLabelText('Search collaborators'))
+  await user.click(await screen.findByRole('option', { name: /Alex Instructor/i }))
+  await user.click(screen.getByRole('button', { name: /Send invite/i }))
 
   await waitFor(() =>
-    expect(addCourseMember).toHaveBeenCalledWith('1', 'newperson@example.com')
+    expect(inviteCollaboratorsBatch).toHaveBeenCalledWith('1', expect.objectContaining({
+      user_ids: [9],
+    }))
   )
 })
 
@@ -525,8 +558,23 @@ it('loads collaborator history when History is toggled open', async () => {
   await user.click(screen.getByRole('button', { name: 'Add Collaborator' }))
   expect(screen.queryByText(/added jane@example.com/)).not.toBeInTheDocument()
 
-  await user.type(screen.getByLabelText('Collaborator email'), 'newperson@example.com')
-  addCourseMember.mockResolvedValue({})
+  const collaboratorDialog = await screen.findByRole('dialog')
+  await user.click(within(collaboratorDialog).getByLabelText('Search collaborators'))
+  await user.click(await screen.findByRole('option', { name: /Alex Instructor/i }))
+  inviteCollaboratorsBatch.mockResolvedValue({
+    data: {
+      results: [{
+        user_id: 9,
+        email: 'newperson@example.com',
+        first_name: 'Alex',
+        last_name: 'Instructor',
+        role: 'co_instructor',
+        status: 'added',
+      }],
+      added_count: 1,
+      error_count: 0,
+    },
+  })
   fetchCourseMemberHistory.mockClear()
   fetchCourseMemberHistory.mockResolvedValue({
     data: [
@@ -540,9 +588,9 @@ it('loads collaborator history when History is toggled open', async () => {
       },
     ],
   })
-  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await user.click(screen.getByRole('button', { name: /Send invite/i }))
 
-  await waitFor(() => expect(addCourseMember).toHaveBeenCalled())
+  await waitFor(() => expect(inviteCollaboratorsBatch).toHaveBeenCalled())
 
   // Re-opening History picks up the refreshed member list.
   await user.click(screen.getByRole('button', { name: 'History' }))

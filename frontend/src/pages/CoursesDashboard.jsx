@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  addCourseMember,
   archiveCourse,
   archiveCourseOffering,
   createCourse,
@@ -12,7 +11,6 @@ import {
   fetchCourseOfferings,
   fetchCourses,
   fetchTaAssignments,
-  inviteTeachingAssistant,
   removeCourseMember,
   replaceTaAssignments,
   unarchiveCourse,
@@ -22,6 +20,7 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
+import { useNotify } from '../context/NotificationContext'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
 import IconButton from '../components/common/IconButton'
@@ -31,6 +30,7 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
+import CollaboratorInviteForm from '../components/courses/CollaboratorInviteForm'
 import ColumnResizer from '../components/common/ColumnResizer'
 import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
@@ -178,6 +178,7 @@ const emptyForm = { course_code: '', course_name: '' }
 
 export default function CoursesDashboard() {
   const { user, role } = useAuth()
+  const notify = useNotify()
   const isTa = role === 'ta'
   const navigate = useNavigate()
   const location = useLocation()
@@ -233,10 +234,6 @@ export default function CoursesDashboard() {
   const [memberHistoryLoading, setMemberHistoryLoading] = useState(false)
   const [memberHistoryError, setMemberHistoryError] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
-  const [memberEmail, setMemberEmail] = useState('')
-  const [addingMember, setAddingMember] = useState(false)
-  const [taInvite, setTaInvite] = useState({ first_name: '', last_name: '', email: '' })
-  const [invitingTa, setInvitingTa] = useState(false)
   const [taAssignments, setTaAssignments] = useState({})
   const [savingTaId, setSavingTaId] = useState(null)
   const [removingMemberId, setRemovingMemberId] = useState(null)
@@ -801,40 +798,36 @@ export default function CoursesDashboard() {
     }
   }
 
-  async function handleAddMember(event) {
-    event.preventDefault()
-    if (!memberEmail.trim() || !selectedCourseId) return
-    setAddingMember(true)
-    setMembersError('')
-    try {
-      await addCourseMember(selectedCourseId, memberEmail.trim())
-      setMemberEmail('')
-      setShowAddForm(false)
-      await loadMembers()
-      if (showMemberHistory) await loadMemberHistory()
-    } catch (err) {
-      setMembersError(getBackendErrorMessage(err, 'Failed to add collaborator.'))
-    } finally {
-      setAddingMember(false)
+  async function handleCollaboratorsInvited (payload) {
+    setShowAddForm(false)
+    await loadMembers()
+    if (showMemberHistory) await loadMemberHistory()
+
+    if (payload?.new_ta) {
+      if (payload.activation_email_sent === false) {
+        notify.warning('Teaching assistant added, but the activation email could not be sent.')
+      } else {
+        notify.success('Invitation sent. The teaching assistant will receive an activation email.')
+      }
+      return
+    }
+
+    const addedCount = Number(payload?.added_count || 0)
+    const errorCount = Number(payload?.error_count || 0)
+    if (addedCount > 0 && errorCount === 0) {
+      notify.success(
+        addedCount === 1
+          ? 'Invitation sent successfully.'
+          : `${addedCount} invitations sent successfully.`
+      )
+    } else if (addedCount > 0) {
+      notify.warning(`${addedCount} invitation(s) sent; ${errorCount} could not be sent.`)
     }
   }
 
-  async function handleInviteTa(event) {
-    event.preventDefault()
-    if (!selectedCourseId) return
-    setInvitingTa(true)
-    setMembersError('')
-    try {
-      await inviteTeachingAssistant(selectedCourseId, taInvite)
-      setTaInvite({ first_name: '', last_name: '', email: '' })
-      await loadMembers()
-      if (showMemberHistory) await loadMemberHistory()
-    } catch (err) {
-      setMembersError(getBackendErrorMessage(err, 'Failed to invite teaching assistant.'))
-    } finally {
-      setInvitingTa(false)
-    }
-  }
+  const handleCollaboratorInviteError = useCallback((message) => {
+    setMembersError(message || '')
+  }, [])
 
   function toggleTaPermission(taUserId, offeringId, permission) {
     setTaAssignments((current) => {
@@ -1402,33 +1395,12 @@ export default function CoursesDashboard() {
             anchorEl={addCollaboratorAnchor}
             className={styles.addCollaboratorPopover}
           >
-            <h3 className={styles.addCollaboratorHeading}>Add instructor collaborator</h3>
-            <form className={styles.addCollaboratorForm} onSubmit={handleAddMember}>
-              <input
-                type="email"
-                placeholder="instructor2@example.com"
-                aria-label="Collaborator email"
-                value={memberEmail}
-                onChange={(event) => setMemberEmail(event.target.value)}
-                required
-              />
-              <button
-                type="submit"
-                className={styles.addCollaboratorAction}
-                disabled={addingMember || !memberEmail.trim()}
-              >
-                {addingMember ? 'Adding...' : 'Add'}
-              </button>
-            </form>
-            <h3 className={styles.addCollaboratorHeading}>Invite teaching assistant</h3>
-            <form className={styles.addCollaboratorForm} onSubmit={handleInviteTa}>
-              <input value={taInvite.first_name} onChange={(event) => setTaInvite({ ...taInvite, first_name: event.target.value })} placeholder="TA first name" aria-label="TA first name" required />
-              <input value={taInvite.last_name} onChange={(event) => setTaInvite({ ...taInvite, last_name: event.target.value })} placeholder="TA last name" aria-label="TA last name" required />
-              <input type="email" value={taInvite.email} onChange={(event) => setTaInvite({ ...taInvite, email: event.target.value })} placeholder="ta@example.com" aria-label="TA email" required />
-              <button type="submit" className={styles.addCollaboratorAction} disabled={invitingTa}>
-                {invitingTa ? 'Inviting...' : 'Invite TA'}
-              </button>
-            </form>
+            <CollaboratorInviteForm
+              courseId={selectedCourseId}
+              offerings={offerings}
+              onInvited={handleCollaboratorsInvited}
+              onError={handleCollaboratorInviteError}
+            />
           </PopoverCard>
 
           <PopoverCard

@@ -56,7 +56,7 @@ async def verify_and_lock_otp(
             f"""
             SELECT t.token_id, t.token_hash, t.expires_at, t.used_at,
                    t.attempt_count, u.user_id, u.role, u.is_active,
-                   u.activated_at
+                   u.activated_at, u.password_hash
             FROM {table} t
             JOIN "user" u ON u.user_id = t.user_id
             WHERE u.email = $1

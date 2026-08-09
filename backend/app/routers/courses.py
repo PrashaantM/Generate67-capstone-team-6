@@ -17,6 +17,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.schemas.courses import (
+    CollaboratorBatchInvite,
+    CollaboratorBatchInviteResponse,
+    CollaboratorCandidate,
+    CollaboratorInviteResult,
     CourseCreate,
     CourseMemberAdd,
     CourseMemberHistoryEntry,
@@ -31,6 +35,7 @@ from app.schemas.courses import (
     TAInviteCreate,
     TAInviteResponse,
     TAAssignmentsUpdate,
+    TAOfferingPermission,
     TAOfferingPermissionResponse,
 )
 from app.security.passwords import hash_password
@@ -78,6 +83,112 @@ async def _write_activation_code(db, user_id: int) -> str:
         activation_code_expires_at(),
     )
     return otp_code
+
+
+def _active_ta_assignments(
+    assignments: list[TAOfferingPermission],
+) -> list[TAOfferingPermission]:
+    """Drop assignments where no page permission is enabled."""
+    return [
+        assignment
+        for assignment in assignments
+        if any(
+            (
+                assignment.can_view_exams,
+                assignment.can_view_roster,
+                assignment.can_view_results,
+                assignment.can_view_analytics,
+            )
+        )
+    ]
+
+
+async def _validate_offering_assignments(
+    db,
+    course_id: int,
+    assignments: list[TAOfferingPermission],
+) -> list[TAOfferingPermission]:
+    """Ensure every assignment targets an offering that belongs to the course."""
+    active = _active_ta_assignments(assignments)
+    offering_ids = [assignment.offering_id for assignment in active]
+    if not offering_ids:
+        return []
+
+    valid_ids = set(
+        await db.fetchval(
+            """
+            SELECT COALESCE(
+                array_agg(offering_id),
+                ARRAY[]::integer[]
+            )
+            FROM course_offering
+            WHERE course_id = $1
+              AND offering_id = ANY($2::int[])
+            """,
+            course_id,
+            offering_ids,
+        )
+        or []
+    )
+    if valid_ids != set(offering_ids):
+        raise HTTPException(
+            status_code=404,
+            detail="Course offering not found",
+        )
+    return active
+
+
+async def _write_ta_assignments(
+    db,
+    *,
+    course_id: int,
+    ta_user_id: int,
+    actor_id: int,
+    assignments: list[TAOfferingPermission],
+    replace_existing: bool = False,
+) -> None:
+    """Persist TA offering permissions (optionally clearing prior rows)."""
+    if replace_existing:
+        await db.execute(
+            """
+            DELETE FROM offering_ta_assignment ota
+            USING course_offering co
+            WHERE ota.offering_id = co.offering_id
+              AND co.course_id = $1
+              AND ota.ta_user_id = $2
+            """,
+            course_id,
+            ta_user_id,
+        )
+
+    for assignment in assignments:
+        await db.execute(
+            """
+            INSERT INTO offering_ta_assignment (
+                offering_id,
+                ta_user_id,
+                assigned_by_user_id,
+                can_view_exams,
+                can_view_roster,
+                can_view_results,
+                can_view_analytics
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (offering_id, ta_user_id) DO UPDATE SET
+                assigned_by_user_id = EXCLUDED.assigned_by_user_id,
+                can_view_exams = EXCLUDED.can_view_exams,
+                can_view_roster = EXCLUDED.can_view_roster,
+                can_view_results = EXCLUDED.can_view_results,
+                can_view_analytics = EXCLUDED.can_view_analytics
+            """,
+            assignment.offering_id,
+            ta_user_id,
+            actor_id,
+            assignment.can_view_exams,
+            assignment.can_view_roster,
+            assignment.can_view_results,
+            assignment.can_view_analytics,
+        )
 
 
 async def get_owned_course_or_404(course_id: int, user_id: int, db):
@@ -1327,6 +1438,245 @@ async def list_course_member_history(
     ]
 
 
+@router.get(
+    "/{course_id}/collaborator-candidates",
+    response_model=list[CollaboratorCandidate],
+)
+async def list_collaborator_candidates(
+    course_id: int,
+    q: str = Query(default="", max_length=200),
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Searchable directory of active instructors and activated TAs that can still
+    be invited onto this course (owner only).
+    """
+    user_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, user_id, db)
+    ensure_course_owner(course, user_id)
+
+    query = q.strip()
+    pattern = f"%{query}%" if query else "%"
+
+    rows = await db.fetch(
+        """
+        SELECT
+            u.user_id,
+            u.email,
+            u.first_name,
+            u.last_name,
+            u.role
+        FROM "user" u
+        WHERE u.is_active = TRUE
+          AND u.role IN ('instructor', 'ta')
+          AND u.user_id <> $1
+          AND u.activated_at IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1
+              FROM course_member cm
+              WHERE cm.course_id = $2
+                AND cm.user_id = u.user_id
+          )
+          AND (
+              u.email ILIKE $3
+              OR u.first_name ILIKE $3
+              OR u.last_name ILIKE $3
+              OR (u.first_name || ' ' || u.last_name) ILIKE $3
+          )
+        ORDER BY u.role, u.last_name, u.first_name, u.email
+        LIMIT 50
+        """,
+        user_id,
+        course_id,
+        pattern,
+    )
+    return [dict(row) for row in rows]
+
+
+@router.post(
+    "/{course_id}/collaborator-invites",
+    response_model=CollaboratorBatchInviteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def invite_collaborators_batch(
+    course_id: int,
+    payload: CollaboratorBatchInvite,
+    current_user: dict = Depends(require_instructor),
+    db=Depends(get_db),
+):
+    """
+    Invite one or more existing instructors (as co-instructors) and/or TAs
+    onto this course. TA invites also apply the optional page permissions.
+    """
+    owner_id = get_current_user_id(current_user)
+    course = await get_owned_course_or_404(course_id, owner_id, db)
+    ensure_course_owner(course, owner_id)
+
+    assignments = await _validate_offering_assignments(
+        db,
+        course_id,
+        payload.assignments,
+    )
+
+    candidates = await db.fetch(
+        """
+        SELECT user_id, email, first_name, last_name, role, is_active, activated_at
+        FROM "user"
+        WHERE user_id = ANY($1::int[])
+        """,
+        payload.user_ids,
+    )
+    by_id = {row["user_id"]: row for row in candidates}
+
+    actor = await db.fetchrow(
+        'SELECT email FROM "user" WHERE user_id = $1',
+        owner_id,
+    )
+
+    results: list[CollaboratorInviteResult] = []
+    added_count = 0
+    error_count = 0
+
+    for user_id in payload.user_ids:
+        invitee = by_id.get(user_id)
+        if invitee is None:
+            results.append(
+                CollaboratorInviteResult(
+                    user_id=user_id,
+                    email="",
+                    first_name="",
+                    last_name="",
+                    role="ta",
+                    status="error",
+                    detail="User not found",
+                )
+            )
+            error_count += 1
+            continue
+
+        base = {
+            "user_id": invitee["user_id"],
+            "email": invitee["email"],
+            "first_name": invitee["first_name"],
+            "last_name": invitee["last_name"],
+        }
+
+        try:
+            if invitee["user_id"] == owner_id:
+                raise HTTPException(status_code=400, detail="You already own this course")
+            if not invitee["is_active"]:
+                raise HTTPException(status_code=400, detail="Account is inactive")
+            if invitee["activated_at"] is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Account is pending activation",
+                )
+            if invitee["role"] not in ("instructor", "ta"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Only instructors and teaching assistants can be invited",
+                )
+
+            existing = await db.fetchrow(
+                """
+                SELECT 1
+                FROM course_member
+                WHERE course_id = $1
+                  AND user_id = $2
+                """,
+                course_id,
+                invitee["user_id"],
+            )
+            if existing is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Already a collaborator on this course",
+                )
+
+            member_role = (
+                "co_instructor" if invitee["role"] == "instructor" else "ta"
+            )
+
+            async with db.transaction():
+                await db.execute(
+                    """
+                    INSERT INTO course_member (
+                        course_id,
+                        user_id,
+                        role
+                    )
+                    VALUES ($1, $2, $3)
+                    """,
+                    course_id,
+                    invitee["user_id"],
+                    member_role,
+                )
+                if member_role == "ta" and assignments:
+                    await _write_ta_assignments(
+                        db,
+                        course_id=course_id,
+                        ta_user_id=invitee["user_id"],
+                        actor_id=owner_id,
+                        assignments=assignments,
+                    )
+
+            await write_audit_log(
+                db,
+                action=(
+                    "course.member.add"
+                    if member_role == "co_instructor"
+                    else "course.ta.invite"
+                ),
+                success=True,
+                actor_user_id=owner_id,
+                actor_email=actor["email"] if actor else None,
+                target_type="course",
+                target_id=course_id,
+                target_label=course["course_code"],
+                details=f"added {invitee['email']}",
+            )
+
+            results.append(
+                CollaboratorInviteResult(
+                    **base,
+                    role=member_role,
+                    status="added",
+                )
+            )
+            added_count += 1
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, str) else "Invite failed"
+            results.append(
+                CollaboratorInviteResult(
+                    **base,
+                    role=(
+                        "co_instructor"
+                        if invitee["role"] == "instructor"
+                        else "ta"
+                    ),
+                    status="error",
+                    detail=detail,
+                )
+            )
+            error_count += 1
+
+    if added_count == 0 and error_count > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "No collaborators were invited",
+                "results": [result.model_dump() for result in results],
+            },
+        )
+
+    return CollaboratorBatchInviteResponse(
+        results=results,
+        added_count=added_count,
+        error_count=error_count,
+    )
+
+
 @router.post(
     "/{course_id}/members",
     response_model=CourseMemberResponse,
@@ -1577,6 +1927,20 @@ async def invite_teaching_assistant(
         details=f"ta_user_id={invitee['user_id']}",
     )
 
+    assignments = await _validate_offering_assignments(
+        db,
+        course_id,
+        payload.assignments,
+    )
+    if assignments:
+        await _write_ta_assignments(
+            db,
+            course_id=course_id,
+            ta_user_id=invitee["user_id"],
+            actor_id=owner_id,
+            assignments=assignments,
+        )
+
     return {
         **dict(invitee),
         "role": "ta",
@@ -1670,83 +2034,23 @@ async def replace_ta_assignments(
             detail="Teaching assistant not found",
         )
 
-    assignments = [
-        assignment
-        for assignment in payload.assignments
-        if any(
-            (
-                assignment.can_view_exams,
-                assignment.can_view_roster,
-                assignment.can_view_results,
-                assignment.can_view_analytics,
-            )
-        )
-    ]
-
-    offering_ids = [
-        assignment.offering_id
-        for assignment in assignments
-    ]
-
-    if offering_ids:
-        valid_ids = set(
-            await db.fetchval(
-                """
-                SELECT COALESCE(
-                    array_agg(offering_id),
-                    ARRAY[]::integer[]
-                )
-                FROM course_offering
-                WHERE course_id = $1
-                  AND offering_id = ANY($2::int[])
-                """,
-                course_id,
-                offering_ids,
-            )
-            or []
-        )
-
-        if valid_ids != set(offering_ids):
-            raise HTTPException(
-                status_code=404,
-                detail="Course offering not found",
-            )
+    assignments = await _validate_offering_assignments(
+        db,
+        course_id,
+        payload.assignments,
+    )
 
     async with db.transaction():
-        await db.execute(
-            """
-            DELETE FROM offering_ta_assignment ota
-            USING course_offering co
-            WHERE ota.offering_id = co.offering_id
-              AND co.course_id = $1
-              AND ota.ta_user_id = $2
-            """,
-            course_id,
-            ta_user_id,
+        await _write_ta_assignments(
+            db,
+            course_id=course_id,
+            ta_user_id=ta_user_id,
+            actor_id=actor_id,
+            assignments=assignments,
+            replace_existing=True,
         )
 
-        for assignment in assignments:
-            await db.execute(
-                """
-                INSERT INTO offering_ta_assignment (
-                    offering_id,
-                    ta_user_id,
-                    assigned_by_user_id,
-                    can_view_exams,
-                    can_view_roster,
-                    can_view_results,
-                    can_view_analytics
-                )
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
-                """,
-                assignment.offering_id,
-                ta_user_id,
-                actor_id,
-                assignment.can_view_exams,
-                assignment.can_view_roster,
-                assignment.can_view_results,
-                assignment.can_view_analytics,
-            )
+    offering_ids = [assignment.offering_id for assignment in assignments]
 
     await write_audit_log(
         db,
