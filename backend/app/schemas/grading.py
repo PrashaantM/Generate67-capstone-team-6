@@ -21,7 +21,8 @@ class GradingQueueQuestion(BaseModel):
     #: Responses another grader currently has reserved.
     claimed_count: int
     status: Literal["Not started", "In progress", "Complete"]
-    #: Graders with an open session on this question, for the Grader column.
+    #: Names of graders with an open session on this question, for the
+    #: Grader column.
     graders: list[str] = Field(default_factory=list)
 
 
@@ -125,6 +126,9 @@ class GradeHistoryEntry(BaseModel):
     previous_marks: float | None = None
     new_marks: float
     reason: str | None = None
+    changed_by_name: str | None = None
+    #: Captured when the change was made, so the row stays answerable even if
+    #: the account is later removed and changed_by_name comes back empty.
     changed_by_email: str | None = None
     changed_at: datetime
 

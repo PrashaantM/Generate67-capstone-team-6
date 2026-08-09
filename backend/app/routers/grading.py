@@ -196,9 +196,12 @@ async def list_grading_queue(
                 WHERE sqr.grading_status = 'pending'
             )::int AS awaiting_count,
             COUNT(gc.student_question_response_id)::int AS claimed_count,
+            -- Composed here rather than returned as separate name columns
+            -- (the convention elsewhere) because this is an aggregate: one
+            -- row carries every grader currently holding work on the question.
             COALESCE(
-                ARRAY_AGG(DISTINCT u.email) FILTER (
-                    WHERE u.email IS NOT NULL AND gs.ended_at IS NULL
+                ARRAY_AGG(DISTINCT u.first_name || ' ' || u.last_name) FILTER (
+                    WHERE u.user_id IS NOT NULL AND gs.ended_at IS NULL
                 ),
                 '{}'
             ) AS graders
@@ -997,15 +1000,20 @@ async def get_response_grade_history(
     rows = await db.fetch(
         """
         SELECT
-            grade_history_id,
-            previous_marks,
-            new_marks,
-            reason,
-            changed_by_email_snapshot AS changed_by_email,
-            changed_at
-        FROM student_response_grade_history
-        WHERE student_question_response_id = $1
-        ORDER BY changed_at DESC, grade_history_id DESC
+            h.grade_history_id,
+            h.previous_marks,
+            h.new_marks,
+            h.reason,
+            -- Live name when the account still exists, falling back to the
+            -- email captured at the time. The snapshot is what makes the row
+            -- answerable after an account is removed.
+            u.first_name || ' ' || u.last_name AS changed_by_name,
+            h.changed_by_email_snapshot AS changed_by_email,
+            h.changed_at
+        FROM student_response_grade_history h
+        LEFT JOIN "user" u ON u.user_id = h.changed_by_user_id
+        WHERE h.student_question_response_id = $1
+        ORDER BY h.changed_at DESC, h.grade_history_id DESC
         """,
         response_id,
     )

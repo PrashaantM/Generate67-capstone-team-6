@@ -294,6 +294,30 @@ class TestGradingQueue:
         assert question["graded_count"] == 0
         assert question["status"] == "Not started"
         assert question["claimed_count"] == 0
+        assert question["graders"] == []
+
+    def test_queue_names_the_grader_holding_work(
+        self, api_client, db_connection, instructor_user
+    ):
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
+        headers = auth_headers(instructor_user)
+
+        api_client.post(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/claims",
+            headers=headers,
+            json={"scope": "batch", "batch_size": 1},
+        )
+
+        question = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}/questions",
+            headers=headers,
+        ).json()["questions"][0]
+
+        assert question["claimed_count"] == 1
+        assert len(question["graders"]) == 1
+        # A name, not an email address.
+        assert "@" not in question["graders"][0]
 
 
 class TestClaimAndConfirm:
@@ -682,6 +706,9 @@ class TestRegrade:
         assert entries[0]["previous_marks"] == 3.0
         assert entries[0]["new_marks"] == 4.0
         assert entries[0]["reason"] == "Second reader agreed with the appeal."
+        # A name reads better than an address in the history table; the email
+        # snapshot stays so the row survives the account being removed.
+        assert entries[0]["changed_by_name"]
         assert entries[0]["changed_by_email"] is not None
 
     def test_regrade_without_a_reason_is_rejected(
