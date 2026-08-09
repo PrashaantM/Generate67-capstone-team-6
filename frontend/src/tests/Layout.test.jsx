@@ -119,6 +119,59 @@ it('shows the Generate67 brand, never the old product name', () => {
   expect(screen.queryByText('Capstone')).toBeNull()
 })
 
+it('brand logo link returns instructors to the Courses home page', () => {
+  renderLayout('/exams', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: {
+      first_name: 'Instructor',
+      last_name: 'User',
+      email: 'instructor@example.com',
+      role: 'instructor',
+    },
+  })
+
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+})
+
+it('brand logo link returns teaching assistants to the Courses home page', () => {
+  renderLayout('/exams', {
+    token: makeJwt({ sub: '9', role: 'ta' }),
+    role: 'ta',
+    user: {
+      first_name: 'Teaching',
+      last_name: 'Assistant',
+      email: 'ta@example.com',
+      role: 'ta',
+    },
+  })
+
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+})
+
+it('brand logo link returns admins to the admin dashboard', () => {
+  renderLayout('/admin/instructors', {
+    token: makeJwt({ sub: '2', role: 'admin' }),
+    role: 'admin',
+    user: {
+      first_name: 'Admin',
+      last_name: 'User',
+      email: 'admin@example.com',
+      role: 'admin',
+    },
+  })
+
+  // Admin instructors path is not registered in this harness; still assert home href.
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/dashboard')
+})
+
 // --- contextual sidebar: hidden by default, shown when a page opts in ---
 
 it('no contextual sidebar on top-level pages with no page meta', () => {
