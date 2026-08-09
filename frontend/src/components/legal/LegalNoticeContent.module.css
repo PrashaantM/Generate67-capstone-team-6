@@ -1,0 +1,57 @@
+.article {
+  color: var(--text);
+  line-height: 1.6;
+  max-width: 720px;
+}
+
+.header h1 {
+  margin: 0 0 8px;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.meta {
+  margin: 0 0 16px;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.section {
+  margin-top: 28px;
+}
+
+.section h2 {
+  margin: 0 0 12px;
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+.subsection {
+  margin-top: 16px;
+}
+
+.subsection h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.article p {
+  margin: 0 0 12px;
+}
+
+.article ul {
+  margin: 0 0 12px;
+  padding-left: 1.25rem;
+}
+
+.article li {
+  margin-bottom: 6px;
+}
+
+.acceptanceNote {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border, color-mix(in srgb, var(--text) 12%, transparent));
+  font-weight: 500;
+}
