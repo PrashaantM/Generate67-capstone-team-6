@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  fireEvent,
   render,
   screen,
   within,
@@ -52,7 +51,7 @@ const SUMMARY_RESPONSE = {
   student_count: 3,
   average_percentage: 80,
   median_percentage: 80,
-  standard_deviation_percentage: 16.33,
+  standard_deviation: 16.33,
   min_percentage: 60,
   max_percentage: 100,
   score_distribution: [
@@ -87,7 +86,7 @@ const SUMMARY_RESPONSE = {
       student_count: 2,
       average_percentage: 70,
       median_percentage: 70,
-      standard_deviation_percentage: 10,
+      standard_deviation: 10,
       min_percentage: 60,
       max_percentage: 80,
     },
@@ -117,15 +116,55 @@ const SIMILARITY_RESPONSE = {
   ],
 };
 
+const COURSE_PERFORMANCE_RESPONSE = {
+  exams: [
+    {
+      exam_id: 9,
+      exam_title: "Midterm A",
+      exam_date: "2025-10-10",
+      section: "A",
+      term: "Fall",
+      year: 2025,
+      student_count: 25,
+      average_percentage: 75,
+      median_percentage: 76,
+      standard_deviation: 9,
+      min_percentage: 50,
+      max_percentage: 95,
+    },
+    {
+      exam_id: 10,
+      exam_title: "Midterm A",
+      exam_date: "2026-10-10",
+      section: "A",
+      term: "Fall",
+      year: 2026,
+      student_count: 3,
+      average_percentage: 80,
+      median_percentage: 80,
+      standard_deviation: 16.33,
+      min_percentage: 60,
+      max_percentage: 100,
+    },
+  ],
+};
+
 function renderPage(examId = "10") {
   return render(
     <MemoryRouter
-      initialEntries={[`/exams/${examId}/analysis`]}
+      initialEntries={[
+        `/exams/${examId}/analysis`,
+      ]}
     >
       <Routes>
         <Route
           path="/exams/:examId/analysis"
           element={<ExamAnalysisPage />}
+        />
+
+        <Route
+          path="/"
+          element={<div>Course Analytics Page</div>}
         />
       </Routes>
     </MemoryRouter>
@@ -133,8 +172,8 @@ function renderPage(examId = "10") {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
 describe("analysis api", () => {
@@ -143,12 +182,16 @@ describe("analysis api", () => {
       data: SIMILARITY_RESPONSE,
     });
 
-    const result = await analysisApi.getExamSimilarity(1);
+    const result =
+      await analysisApi.getExamSimilarity(1);
 
     expect(api.get).toHaveBeenCalledWith(
       "/analysis/exams/1/similarity"
     );
-    expect(result).toEqual(SIMILARITY_RESPONSE);
+
+    expect(result).toEqual(
+      SIMILARITY_RESPONSE
+    );
   });
 
   it("fetches exam summary results for an exam", async () => {
@@ -156,7 +199,8 @@ describe("analysis api", () => {
       data: SUMMARY_RESPONSE,
     });
 
-    const result = await analysisApi.getExamSummary(1);
+    const result =
+      await analysisApi.getExamSummary(1);
 
     expect(api.get).toHaveBeenCalledWith(
       "/analysis/exams/1/summary",
@@ -164,22 +208,46 @@ describe("analysis api", () => {
         params: {},
       }
     );
-    expect(result).toEqual(SUMMARY_RESPONSE);
+
+    expect(result).toEqual(
+      SUMMARY_RESPONSE
+    );
   });
 });
 
 describe("ExamAnalysisPage", () => {
   beforeEach(() => {
-    vi.spyOn(analysisApi, "getExamSimilarity");
-    vi.spyOn(analysisApi, "getExamSummary");
+    examsApi.fetchExam.mockResolvedValue(
+      EXAM_RESPONSE
+    );
 
-    examsApi.fetchExam.mockResolvedValue(EXAM_RESPONSE);
+    vi.spyOn(
+      analysisApi,
+      "getExamSimilarity"
+    ).mockResolvedValue(
+      SIMILARITY_RESPONSE
+    );
+
+    vi.spyOn(
+      analysisApi,
+      "getExamSummary"
+    ).mockResolvedValue(
+      SUMMARY_RESPONSE
+    );
+
+    vi.spyOn(
+      analysisApi,
+      "getCoursePerformance"
+    ).mockResolvedValue(
+      COURSE_PERFORMANCE_RESPONSE
+    );
   });
 
   it("shows loading state while analysis data is fetched", () => {
     analysisApi.getExamSimilarity.mockImplementation(
       () => new Promise(() => {})
     );
+
     analysisApi.getExamSummary.mockImplementation(
       () => new Promise(() => {})
     );
@@ -187,7 +255,9 @@ describe("ExamAnalysisPage", () => {
     renderPage();
 
     expect(
-      screen.getByText("Loading exam analysis...")
+      screen.getByText(
+        "Loading exam analysis..."
+      )
     ).toBeInTheDocument();
   });
 
@@ -195,6 +265,7 @@ describe("ExamAnalysisPage", () => {
     analysisApi.getExamSimilarity.mockRejectedValue(
       new Error("network error")
     );
+
     analysisApi.getExamSummary.mockRejectedValue(
       new Error("network error")
     );
@@ -258,68 +329,75 @@ describe("ExamAnalysisPage", () => {
 
     expect(
       screen.getByRole("button", {
-        name: "Export",
+        name: "Export Analysis",
       })
     ).toBeDisabled();
   });
 
   it("renders breadcrumbs back through Course Details and Analytics", async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(
-      SIMILARITY_RESPONSE
-    );
-    analysisApi.getExamSummary.mockResolvedValue(
-      SUMMARY_RESPONSE
-    );
-
     renderPage();
 
     await screen.findByRole("heading", {
       name: "Midterm A Analysis",
     });
 
-    const breadcrumb = screen.getByRole("navigation", {
-      name: "Breadcrumb",
-    });
+    const breadcrumb =
+      screen.getByRole("navigation", {
+        name: "Breadcrumb",
+      });
 
-    const courseDetailsLink = within(breadcrumb).getByRole("link", {
-      name: "Back to Course Details",
-    });
+    const courseDetailsLink =
+      within(breadcrumb).getByRole("link", {
+        name: "Back to Course Details",
+      });
 
-    expect(courseDetailsLink).toBeInTheDocument();
-    expect(courseDetailsLink).toHaveAttribute(
+    expect(
+      courseDetailsLink
+    ).toBeInTheDocument();
+
+    expect(
+      courseDetailsLink
+    ).toHaveAttribute(
       "href",
       "/?course=3"
     );
 
-    const analyticsLink = within(breadcrumb).getByRole("link", {
-      name: "Analytics",
-    });
+    const analyticsLink =
+      within(breadcrumb).getByRole("link", {
+        name: "Analytics",
+      });
 
-    expect(analyticsLink).toBeInTheDocument();
-    expect(analyticsLink).toHaveAttribute(
+    expect(
+      analyticsLink
+    ).toBeInTheDocument();
+
+    expect(
+      analyticsLink
+    ).toHaveAttribute(
       "href",
       "/?course=3&view=analytics"
     );
 
     expect(
-      within(breadcrumb).getByText("Midterm A Analysis")
-    ).toHaveAttribute("aria-current", "page");
+      within(breadcrumb).getByText(
+        "Midterm A Analysis"
+      )
+    ).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
 
     expect(
-      within(breadcrumb).queryByRole("link", {
-        name: "Back to Exam Details",
-      })
+      within(breadcrumb).queryByRole(
+        "link",
+        {
+          name: "Back to Exam Details",
+        }
+      )
     ).not.toBeInTheDocument();
   });
 
   it("renders analysis sections when data is available", async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(
-      SIMILARITY_RESPONSE
-    );
-    analysisApi.getExamSummary.mockResolvedValue(
-      SUMMARY_RESPONSE
-    );
-
     renderPage();
 
     expect(
@@ -328,33 +406,105 @@ describe("ExamAnalysisPage", () => {
       })
     ).toBeInTheDocument();
 
-    expect(
+    const summary =
       screen.getByRole("region", {
         name: "Overall exam statistics",
-      })
-    ).toBeInTheDocument();
+      });
+
+    expect(summary).toBeInTheDocument();
+
+    const studentsCard =
+      within(summary)
+        .getByText("Students")
+        .closest("article");
+
+    expect(studentsCard).not.toBeNull();
 
     expect(
-      screen.getByText("Performance Overview")
+      within(studentsCard).getByText("3")
     ).toBeInTheDocument();
 
+    const averageCard =
+      within(summary)
+        .getByText("Average")
+        .closest("article");
+
+    expect(averageCard).not.toBeNull();
+
     expect(
-      screen.getByText("Average")
+      within(averageCard).getByText(
+        "80.0%"
+      )
     ).toBeInTheDocument();
 
-    expect(
-      screen.getAllByText("80.0%").length
-    ).toBeGreaterThanOrEqual(1);
+    const medianCard =
+      within(summary)
+        .getByText("Median")
+        .closest("article");
+
+    expect(medianCard).not.toBeNull();
 
     expect(
-      screen.getByText("Overall Similarity")
+      within(medianCard).getByText(
+        "80.0%"
+      )
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Scores Score distribution/i,
-      })
-    );
+    const standardDeviationCard =
+      within(summary)
+        .getByText(
+          "Standard Deviation"
+        )
+        .closest("article");
+
+    expect(
+      standardDeviationCard
+    ).not.toBeNull();
+
+    expect(
+      within(
+        standardDeviationCard
+      ).getByText("16.3%")
+    ).toBeInTheDocument();
+
+    const lowestCard =
+      within(summary)
+        .getByText("Lowest")
+        .closest("article");
+
+    expect(lowestCard).not.toBeNull();
+
+    expect(
+      within(lowestCard).getByText(
+        "60.0%"
+      )
+    ).toBeInTheDocument();
+
+    const highestCard =
+      within(summary)
+        .getByText("Highest")
+        .closest("article");
+
+    expect(highestCard).not.toBeNull();
+
+    expect(
+      within(highestCard).getByText(
+        "100.0%"
+      )
+    ).toBeInTheDocument();
+
+    const reviewCard =
+      within(summary)
+        .getByText(
+          "Questions to Review"
+        )
+        .closest("article");
+
+    expect(reviewCard).not.toBeNull();
+
+    expect(
+      within(reviewCard).getByText("0")
+    ).toBeInTheDocument();
 
     expect(
       screen.getByRole("heading", {
@@ -362,11 +512,11 @@ describe("ExamAnalysisPage", () => {
       })
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Questions Item quality/i,
+    expect(
+      screen.getByRole("img", {
+        name: /score distribution/i,
       })
-    );
+    ).toBeInTheDocument();
 
     expect(
       screen.getByRole("heading", {
@@ -375,26 +525,14 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("heading", {
-        name: "Difficulty and Discrimination",
-      })
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole("heading", {
-        name: "Item Statistics",
+      screen.getByRole("img", {
+        name: /question difficulty versus discrimination/i,
       })
     ).toBeInTheDocument();
 
     expect(
       screen.getAllByText("67%").length
     ).toBeGreaterThanOrEqual(1);
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Variants Variant performance/i,
-      })
-    );
 
     expect(
       screen.getByRole("heading", {
@@ -403,16 +541,10 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("heading", {
-        name: "Variant Statistics",
+      screen.getByRole("img", {
+        name: /average score by variant/i,
       })
     ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Similarity Cross-variant consistency/i,
-      })
-    );
 
     expect(
       screen.getByRole("heading", {
@@ -421,24 +553,268 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("heading", {
-        name: "Question Details",
+      screen.getByRole("img", {
+        name: /question similarity across variants/i,
       })
     ).toBeInTheDocument();
 
     expect(
       screen.getAllByText("90%").length
     ).toBeGreaterThanOrEqual(1);
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Course Performance Trend",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("img", {
+        name: /course exam performance over time/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("renders question item statistics in the Question Analysis quadrant", async () => {
+    renderPage();
+
+    await screen.findByRole("heading", {
+      name: "Midterm A Analysis",
+    });
+
+    const questionHeading =
+      screen.getByRole("heading", {
+        name: "Question Analysis",
+      });
+
+    const questionSection =
+      questionHeading.closest("section");
+
+    expect(
+      questionSection
+    ).not.toBeNull();
+
+    const tables =
+      within(
+        questionSection
+      ).getAllByRole("table");
+
+    const itemStatisticsTable =
+      tables.find((table) =>
+        within(table).queryByRole(
+          "columnheader",
+          {
+            name: "Point Biserial",
+          }
+        )
+      );
+
+    expect(
+      itemStatisticsTable
+    ).toBeDefined();
+
+    const rows =
+      within(
+        itemStatisticsTable
+      ).getAllByRole("row");
+
+    expect(rows).toHaveLength(2);
+
+    expect(
+      within(rows[1]).getByText("Q1")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText("67%")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        "Moderate"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        "0.420"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getAllByText(
+        "Strong"
+      )
+    ).toHaveLength(2);
+
+    expect(
+      within(rows[1]).getByText(
+        "0.500"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText("2")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText("3")
+    ).toBeInTheDocument();
+  });
+
+  it("renders variant statistics in the Variant Performance quadrant", async () => {
+    renderPage();
+
+    await screen.findByRole("heading", {
+      name: "Midterm A Analysis",
+    });
+
+    const variantHeading =
+      screen.getByRole("heading", {
+        name: "Variant Performance",
+      });
+
+    const variantSection =
+      variantHeading.closest("section");
+
+    expect(
+      variantSection
+    ).not.toBeNull();
+
+    const table =
+      within(
+        variantSection
+      ).getByRole("table");
+
+    const rows =
+      within(table).getAllByRole(
+        "row"
+      );
+
+    expect(rows).toHaveLength(2);
+
+    expect(
+      within(rows[1]).getByText(
+        "Variant 1"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText("2")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getAllByText(
+        "70.0%"
+      ).length
+    ).toBeGreaterThanOrEqual(2);
+
+    expect(
+      within(rows[1]).getByText(
+        "10.0%"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        /60\.0%/
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        /80\.0%/
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("renders question similarity details in the Question Similarity quadrant", async () => {
+    renderPage();
+
+    await screen.findByRole("heading", {
+      name: "Midterm A Analysis",
+    });
+
+    const similarityHeading =
+      screen.getByRole("heading", {
+        name: "Question Similarity",
+      });
+
+    const similaritySection =
+      similarityHeading.closest("section");
+
+    expect(
+      similaritySection
+    ).not.toBeNull();
+
+    const table =
+      within(
+        similaritySection
+      ).getByRole("table");
+
+    const rows =
+      within(table).getAllByRole(
+        "row"
+      );
+
+    expect(rows).toHaveLength(2);
+
+    expect(
+      within(rows[1]).getByText("Q1")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText("90%")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        "Variant 1"
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        /90%\s*awarded credit/
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[1]).getByText(
+        /9\s*\/\s*10\s*fully correct/
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("renders the course performance trend", async () => {
+    renderPage();
+
+    await screen.findByRole("heading", {
+      name: "Midterm A Analysis",
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Course Performance Trend",
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("img", {
+        name: /course exam performance over time/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      analysisApi.getCoursePerformance
+    ).toHaveBeenCalledWith(
+      3,
+      {
+        examTitle: "Midterm A",
+      }
+    );
   });
 
   it("loads analysis for the exam id from the route", async () => {
-    analysisApi.getExamSimilarity.mockResolvedValue(
-      SIMILARITY_RESPONSE
-    );
-    analysisApi.getExamSummary.mockResolvedValue(
-      SUMMARY_RESPONSE
-    );
-
     renderPage("42");
 
     await screen.findByRole("heading", {
