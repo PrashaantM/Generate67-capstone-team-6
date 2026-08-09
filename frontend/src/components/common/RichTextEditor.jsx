@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -22,6 +22,14 @@ export default function RichTextEditor ({
   disabled = false,
   className = '',
 }) {
+  // Tiptap fires one `update` for the very first non-empty content it
+  // parses at construction (e.g. a corrective transaction normalizing a
+  // bare `<li>` into `<li><p>`) even with no user interaction -- this
+  // swallows exactly that one call so a seeded (e.g. default) initial
+  // value isn't mistaken for a real edit. Declared before useEditor since
+  // that first update can fire synchronously during construction itself.
+  const skipNextUpdateRef = useRef(true)
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -39,7 +47,19 @@ export default function RichTextEditor ({
     content: value || '',
     editable: !disabled,
     autofocus: autoFocus,
+    // This app is client-rendered only (no SSR hydration to protect
+    // against), so opt back into tiptap's old default of setting initial
+    // content synchronously at construction. With the v3 default
+    // (`immediatelyRender: false`), the initial content is applied via a
+    // real transaction on mount, which fires `onUpdate` once with no user
+    // interaction at all -- turning a merely-displayed (e.g. seeded
+    // default) value into a spurious "edit".
+    immediatelyRender: true,
     onUpdate: ({ editor: instance }) => {
+      if (skipNextUpdateRef.current) {
+        skipNextUpdateRef.current = false
+        return
+      }
       onChange?.(instance.isEmpty ? '' : instance.getHTML())
     },
     editorProps: {

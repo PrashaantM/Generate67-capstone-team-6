@@ -173,7 +173,7 @@ export default function ExamFrontPage ({
         {editable ? (
           <RichTextEditor
             className={styles.richTextEditable}
-            value={standardRules ?? ''}
+            value={standardRules ?? DEFAULT_STANDARD_RULES_HTML}
             onChange={onStandardRulesChange}
             ariaLabel="Standard Rules"
             placeholder={DEFAULT_STANDARD_RULES_HTML.replace(/<[^>]+>/g, ' ').trim()}
@@ -193,7 +193,7 @@ export default function ExamFrontPage ({
         {editable ? (
           <RichTextEditor
             className={styles.richTextEditable}
-            value={integrityStatement ?? ''}
+            value={integrityStatement ?? DEFAULT_INTEGRITY_STATEMENT_HTML}
             onChange={onIntegrityStatementChange}
             ariaLabel="Academic Integrity Statement"
             placeholder={DEFAULT_INTEGRITY_STATEMENT_HTML.replace(/<[^>]+>/g, ' ').trim()}

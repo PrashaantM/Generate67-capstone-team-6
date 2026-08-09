@@ -50,6 +50,11 @@ export default function ExamSelectDropdown ({
     function handlePointerDown (event) {
       if (wrapRef.current?.contains(event.target)) return
       if (menuRef.current?.contains(event.target)) return
+      // Interacting with the filters above the dropdown (course/term/sort/
+      // status) narrows which exams are listed rather than dismissing the
+      // picker -- those controls opt out of the outside-click close via
+      // data-preserve-dropdown.
+      if (event.target.closest?.('[data-preserve-dropdown]')) return
       setOpen(false)
     }
     function handleEscape (event) {

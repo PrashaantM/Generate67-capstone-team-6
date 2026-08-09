@@ -61,8 +61,12 @@ export default function ExamMetadataForm ({
   function startEditingFrontPage () {
     setFrontPageDraft({
       instructions: form.instructions || '',
-      standard_rules: exam?.standard_rules || '',
-      integrity_statement: exam?.integrity_statement || '',
+      // Left as null/undefined (not '') when unset so ExamFrontPage seeds
+      // the editor with the same default HTML the read-only preview
+      // already falls back to -- otherwise the editor opens empty instead
+      // of showing the text the instructor is meant to be editing.
+      standard_rules: exam?.standard_rules,
+      integrity_statement: exam?.integrity_statement,
     })
     setFrontPageError('')
     setEditingFrontPage(true)
@@ -221,8 +225,13 @@ export default function ExamMetadataForm ({
             standardRules={editingFrontPage ? frontPageDraft.standard_rules : exam?.standard_rules}
             integrityStatement={editingFrontPage ? frontPageDraft.integrity_statement : exam?.integrity_statement}
             editable={editingFrontPage}
-            titleEditable={editingFrontPage && isDraftExam}
-            onExamTitleChange={value => onFieldChange('exam_title', value)}
+            // The title itself is never editable here -- it's covered by
+            // the dedicated Exam Title field above, which is the only
+            // source of truth. Editing it in this modal too would bypass
+            // Save Front Page/Cancel (which only persist the three
+            // rich-text fields), so a change made here couldn't be undone
+            // by Cancel or reliably captured by Save.
+            titleEditable={false}
             onInstructionsChange={value => setFrontPageDraft(current => ({ ...current, instructions: value }))}
             onStandardRulesChange={value => setFrontPageDraft(current => ({ ...current, standard_rules: value }))}
             onIntegrityStatementChange={value => setFrontPageDraft(current => ({ ...current, integrity_statement: value }))}

@@ -234,7 +234,7 @@ export default function ExportsPage() {
       {error && <div className={toolStyles.alertError}>{error}</div>}
 
       <section className={toolStyles.card}>
-        <div className={styles.topFilterRow}>
+        <div className={styles.topFilterRow} data-preserve-dropdown>
           <div className={styles.filterCluster}>
             <label className={toolStyles.inlineFilter}>
               <span>Course</span>
