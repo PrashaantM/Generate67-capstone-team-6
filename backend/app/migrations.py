@@ -76,11 +76,17 @@ async def run_pending_migrations(pool: asyncpg.Pool) -> None:
                 logger.info("Applying database migration: %s", migration_file.name)
                 sql = migration_file.read_text()
 
-                async with connection.transaction():
-                    await connection.execute(sql)
-                    await connection.execute(
-                        "INSERT INTO schema_migrations (filename) VALUES ($1)",
-                        migration_file.name,
+                try:
+                    async with connection.transaction():
+                        await connection.execute(sql)
+                        await connection.execute(
+                            "INSERT INTO schema_migrations (filename) VALUES ($1)",
+                            migration_file.name,
+                        )
+                except Exception:
+                    logger.exception(
+                        "Migration failed: %s", migration_file.name
                     )
+                    raise
         finally:
             await connection.execute("SELECT pg_advisory_unlock($1)", _MIGRATION_ADVISORY_LOCK_KEY)

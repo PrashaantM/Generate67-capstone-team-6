@@ -27,7 +27,7 @@ beforeEach(() => {
 
 describe('exams api client', () => {
   it('fetchExam calls the exam detail endpoint', async () => {
-    mockGet.mockResolvedValueOnce({ data: { exam_id: 5, status: 'finalized' } })
+    mockGet.mockResolvedValueOnce({ data: { exam_id: 5, status: 'ready' } })
     const result = await fetchExam(5)
     expect(mockGet).toHaveBeenCalledWith('/exams/5')
     expect(result.exam_id).toBe(5)

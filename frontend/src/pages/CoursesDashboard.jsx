@@ -22,7 +22,6 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
-import { useNotify } from '../context/NotificationContext'
 import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -180,7 +179,6 @@ const emptyForm = { course_code: '', course_name: '' }
 export default function CoursesDashboard() {
   const { user, role } = useAuth()
   const isTa = role === 'ta'
-  const notify = useNotify()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()

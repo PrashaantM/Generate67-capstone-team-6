@@ -1,4 +1,4 @@
-import React from "react"
+import React, { lazy } from "react"
 import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -11,24 +11,28 @@ import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
 import Layout from './components/Layout'
-import AdminDashboard from './pages/AdminDashboard'
-import InstructorAccounts from './pages/InstructorAccounts'
-import TaAccounts from './pages/TaAccounts'
-import AdminAccounts from './pages/AdminAccounts'
-import AuditLogs from './pages/AuditLogs'
-import CoursesDashboard from './pages/CoursesDashboard'
-import QuestionBankDetailPage from './pages/QuestionBankDetailPage'
-import QuestionBanksOverview from './pages/QuestionBanksOverview'
-import LabelManagementPage from './pages/LabelManagementPage'
-import OfferingRoster from './pages/OfferingRoster'
-import ExamListView from './pages/ExamListView'
-import NewExamPage from './pages/NewExamPage'
-import ExamDetailPage from './pages/ExamDetailPage'
-import ExportsPage from './pages/ExportsPage'
-import ExamAnalysisPage from "./pages/ExamAnalysisPage";
-import ResultsUploadPage from "./pages/ResultsUploadPage";
-import StudentReportsPage from "./pages/StudentReportsPage";
-import StudentReportPage from "./pages/StudentReportPage";
+
+// Everything below is on the authenticated side of the app -- lazy-loaded
+// so an unauthenticated visitor (login/forgot-password/activate-account)
+// only downloads the shell, not every page in the app.
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
+const InstructorAccounts = lazy(() => import('./pages/InstructorAccounts'))
+const TaAccounts = lazy(() => import('./pages/TaAccounts'))
+const AdminAccounts = lazy(() => import('./pages/AdminAccounts'))
+const AuditLogs = lazy(() => import('./pages/AuditLogs'))
+const CoursesDashboard = lazy(() => import('./pages/CoursesDashboard'))
+const QuestionBankDetailPage = lazy(() => import('./pages/QuestionBankDetailPage'))
+const QuestionBanksOverview = lazy(() => import('./pages/QuestionBanksOverview'))
+const LabelManagementPage = lazy(() => import('./pages/LabelManagementPage'))
+const OfferingRoster = lazy(() => import('./pages/OfferingRoster'))
+const ExamListView = lazy(() => import('./pages/ExamListView'))
+const NewExamPage = lazy(() => import('./pages/NewExamPage'))
+const ExamDetailPage = lazy(() => import('./pages/ExamDetailPage'))
+const ExportsPage = lazy(() => import('./pages/ExportsPage'))
+const ExamAnalysisPage = lazy(() => import('./pages/ExamAnalysisPage'))
+const ResultsUploadPage = lazy(() => import('./pages/ResultsUploadPage'))
+const StudentReportsPage = lazy(() => import('./pages/StudentReportsPage'))
+const StudentReportPage = lazy(() => import('./pages/StudentReportPage'))
 
 /* ------------------------------------------------------------------ */
 /*                        auth-related helpers                        */

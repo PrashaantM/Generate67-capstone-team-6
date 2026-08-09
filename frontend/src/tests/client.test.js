@@ -176,7 +176,7 @@ it('fetchExams sends connected workflow filters', async () => {
   const { fetchExams } = await import('../api/client')
 
   await fetchExams({
-    status: 'finalized',
+    status: 'ready',
     course_id: 7,
     offering_id: 9,
     limit: 25,
@@ -185,7 +185,7 @@ it('fetchExams sends connected workflow filters', async () => {
 
   expect(spy).toHaveBeenCalledWith('/exams', {
     params: {
-      status: 'finalized',
+      status: 'ready',
       course_id: 7,
       offering_id: 9,
       limit: 25,

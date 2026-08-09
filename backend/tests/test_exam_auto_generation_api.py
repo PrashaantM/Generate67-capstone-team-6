@@ -318,7 +318,7 @@ def test_auto_generate_returns_422_when_insufficient_questions():
 
 
 def test_auto_generate_requires_draft_exam():
-    db = FakeAutoGenerationDB(exam_status="finalized")
+    db = FakeAutoGenerationDB(exam_status="ready")
     client = build_test_client(db)
 
     response = client.post(
@@ -356,7 +356,7 @@ def test_another_instructor_cannot_access_auto_generation_endpoints():
 
 
 def test_preview_selection_requires_draft_exam():
-    db = FakeAutoGenerationDB(exam_status="finalized")
+    db = FakeAutoGenerationDB(exam_status="ready")
     client = build_test_client(db)
 
     response = client.post(
@@ -513,7 +513,7 @@ def test_reconcile_preview_returns_diff():
 
 
 def test_reconcile_preview_requires_draft_exam():
-    db = FakeAutoGenerationDB(exam_status="finalized")
+    db = FakeAutoGenerationDB(exam_status="ready")
     client = build_test_client(db)
 
     response = client.post(
@@ -638,7 +638,7 @@ def test_reconcile_apply_returns_structured_mandatory_conflict_on_422():
 
 
 def test_reconcile_apply_requires_draft_exam():
-    db = FakeAutoGenerationDB(exam_status="finalized")
+    db = FakeAutoGenerationDB(exam_status="ready")
     client = build_test_client(db)
 
     response = client.post(

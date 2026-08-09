@@ -5,7 +5,7 @@ time-sensitive as a live password reset in progress.
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 
@@ -21,7 +21,10 @@ def activation_code_expiry_minutes() -> int:
 
 
 def activation_code_expires_at(now: datetime | None = None) -> datetime:
-    current = now or datetime.utcnow()
+    # account_activation_token.expires_at is a naive TIMESTAMP column, so
+    # this must stay naive too -- datetime.now(UTC) with tzinfo stripped,
+    # not the deprecated utcnow().
+    current = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return current + timedelta(minutes=activation_code_expiry_minutes())
 
 

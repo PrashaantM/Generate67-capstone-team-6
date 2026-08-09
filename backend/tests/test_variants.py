@@ -193,12 +193,20 @@ class TestGenerateVariantsValidation:
         assert response.status_code == 422
 
     def test_accepts_count_without_strategy(self, client):
-        response = client.post(
-            "/api/v1/exams/10/generate-variants",
-            headers=INSTRUCTOR_HEADERS,
-            json={"count": 2},
-        )
-        assert response.status_code != 422
+        mock_db = _mock_transaction(AsyncMock())
+        mock_db.fetchrow.side_effect = _owner_side_effect(2)
+        mock_db.fetchval.return_value = 501
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/exams/10/generate-variants",
+                headers=INSTRUCTOR_HEADERS,
+                json={"count": 2},
+            )
+
+        assert response.status_code == 202
+        insert_args = mock_db.fetchval.await_args.args[1:]
+        assert insert_args[3] == "both"  # strategy defaults to "both"
 
 
 class TestGenerateVariantsAuth:

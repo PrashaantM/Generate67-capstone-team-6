@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   archiveQuestion,
@@ -196,7 +196,8 @@ export default function QuestionBankDetailPage () {
   // The same click/shift-click/drag multi-select used for the bank table
   // and bank cards, reused here so every selectable list on the platform
   // behaves identically instead of growing its own selection logic.
-  const selection = useMultiSelect(questions.map((q) => q.question_id))
+  const questionIds = useMemo(() => questions.map((q) => q.question_id), [questions])
+  const selection = useMultiSelect(questionIds)
 
   const validBankId = /^\d+$/.test(bankId || '')
   const bankName = bank?.bank_name ?? `Question Bank ${bankId}`

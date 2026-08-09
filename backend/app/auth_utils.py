@@ -1,4 +1,3 @@
-import os
 from typing import Any
 
 from dotenv import load_dotenv
@@ -6,9 +5,10 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
+from app.jwt_utils import secret_key
+
 load_dotenv()
 
-secret_key = os.getenv("JWT_SECRET_KEY")
 security = HTTPBearer()
 
 

@@ -119,11 +119,11 @@ it('activate account route renders successfully', () => {
 
 // --- protected routes ---
 
-it('instructors visiting /dashboard are redirected to the Courses Dashboard', () => {
+it('instructors visiting /dashboard are redirected to the Courses Dashboard', async () => {
   // /dashboard now only serves admins — the Courses Dashboard at "/"
   // replaced the old instructor home page.
   renderAt('/dashboard', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('unauthenticated users are redirected to login', () => {
@@ -137,14 +137,14 @@ it('unauthenticated users are redirected to login', () => {
 // should still land somewhere useful instead of falling through to the
 // catch-all (which bounces unauthenticated-looking paths to /login).
 
-it('/courses redirects authenticated instructors to the Courses Dashboard', () => {
+it('/courses redirects authenticated instructors to the Courses Dashboard', async () => {
   renderAt('/courses', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
-it('/courses/:courseId redirects authenticated instructors to the Courses Dashboard with the course selected', () => {
+it('/courses/:courseId redirects authenticated instructors to the Courses Dashboard with the course selected', async () => {
   renderAt('/courses/1', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('unauthenticated access to /courses redirects to login', () => {
@@ -164,17 +164,17 @@ it('unauthenticated access to admin redirects to login', () => {
 
 // --- admin route ---
 
-it('admin users can access admin routes', () => {
+it('admin users can access admin routes', async () => {
   // AdminDashboard is rendered at /dashboard when role === 'admin'
   renderAt('/dashboard', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
-  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
-it('non-admin users are denied access to admin routes', () => {
+it('non-admin users are denied access to admin routes', async () => {
   // AdminRoute redirects non-admins from /admin/instructors to /dashboard,
   // which for non-admins now redirects again to the Courses Dashboard.
   renderAt('/admin/instructors', { token: makeJwt({ sub: '1', role: 'instructor' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('admin route with malformed JWT redirects to login', () => {
@@ -184,19 +184,19 @@ it('admin route with malformed JWT redirects to login', () => {
 
 // --- already-authenticated login redirect ---
 
-it('authenticated instructors visiting /login are redirected to the Courses Dashboard', () => {
+it('authenticated instructors visiting /login are redirected to the Courses Dashboard', async () => {
   renderAt('/login', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
-it('authenticated admins visiting /login are redirected to dashboard', () => {
+it('authenticated admins visiting /login are redirected to dashboard', async () => {
   renderAt('/login', { token: makeJwt({ sub: '1', role: 'admin' }), role: 'admin' })
-  expect(screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
 })
 
-it('unknown /banks route redirects authenticated instructors to the Courses Dashboard', () => {
+it('unknown /banks route redirects authenticated instructors to the Courses Dashboard', async () => {
   renderAt('/banks', { token: makeJwt({ sub: '1' }), role: 'instructor' })
-  expect(screen.getByRole('heading', { name: 'Courses' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Courses' })).toBeInTheDocument()
 })
 
 it('exam management route renders for authenticated instructors', async () => {
@@ -209,13 +209,13 @@ it('unauthenticated access to exams redirects to login', () => {
   expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
-it('/exams/new renders NewExamPage, not the :examId detail route', () => {
+it('/exams/new renders NewExamPage, not the :examId detail route', async () => {
   renderAt('/exams/new', {
     token: makeJwt({ sub: '1' }),
     role: 'instructor',
     state: { offeringId: 32, offeringLabel: 'MATH 101' },
   })
-  expect(screen.getByRole('heading', { name: 'New Exam' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'New Exam' })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Midterm A Details' })).not.toBeInTheDocument()
 })
 
@@ -224,7 +224,7 @@ it('offering roster route renders for authenticated instructors', async () => {
     token: makeJwt({ sub: '1' }),
     role: 'instructor',
   })
-  expect(screen.getByRole('heading', { name: 'Student Roster' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Student Roster' })).toBeInTheDocument()
   expect(await screen.findByText('Offering #5')).toBeInTheDocument()
 })
 

@@ -49,31 +49,30 @@ import pytest
 
 
 SCHEMA_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
-SCHEMA_FILES = (
-    "01_schema.sql",
-    "02_fk_dependencies.sql",
-    "02_seed.sql",
-    "03_exams_results.sql",
-    "04_question_bank.sql",
-    "05_offering_roster.sql",
-    "06_exam_question_pools.sql",
-    "07_student_variant_assignment.sql",
-    "08_password_reset_token.sql",
-    "09_audit_log.sql",
-    "10_question_tags.sql",
-    "11_password_reset_attempt_count.sql",
-    "11_variant_generation_versioning.sql",
-    "12_account_activation.sql",
-    "12_parametric_exam_enhancements.sql",
-    "13_parametric_controls.sql",
-    "15_exam_status_workflow.sql",
-    "18_course_member_and_anonymous_id.sql",
-    "26_exam_ready_status.sql",
-)
+# Derived from the directory listing (not hardcoded) so this can't drift out
+# of sync with infrastructure/database/init/ again. All filenames use
+# zero-padded two-digit numeric prefixes, so lexicographic sort matches
+# dependency order.
+SCHEMA_FILES = tuple(path.name for path in sorted(SCHEMA_DIR.glob("*.sql")))
 
 
 def _apply_schema(conn):
+    # infrastructure/database/init/*.sql is written like a Docker
+    # docker-entrypoint-initdb.d sequence: CREATE TABLE IF NOT EXISTS plus
+    # one-way ALTER TABLE migrations (e.g. exam_status_check getting
+    # progressively narrowed by 15_/17_/26_*.sql), meant to run exactly once
+    # against an empty database. Postgres only actually runs those scripts
+    # once, on an empty data directory -- but this fixture replays them
+    # every test session against whatever state the DB is already in. On a
+    # DB that already ran a prior session, the table-creation statements
+    # become no-ops while the ALTERs still fire, so a session started after
+    # 26_exam_ready_status.sql already ran elsewhere sees a constraint that
+    # no longer allows the intermediate values earlier files (like
+    # 07_demo_results_seed.sql) insert -- breaking every DB-backed test with
+    # a CheckViolation. Reset to a truly empty schema first so replay always
+    # matches the fresh-init assumption the SQL files are written for.
     with conn.cursor() as cur:
+        cur.execute("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;")
         for filename in SCHEMA_FILES:
             sql_path = SCHEMA_DIR / filename
             cur.execute(sql_path.read_text(encoding="utf-8"))

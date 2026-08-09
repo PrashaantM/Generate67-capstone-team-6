@@ -23,7 +23,12 @@ class ParsedQuestionBlock(NamedTuple):
     payload: Optional[QuestionCreate]
     source_meta: Optional[dict[str, object]]
     issues: list[str]
-    warnings: list[str] = []
+    # Shared mutable default (NamedTuple has no default_factory) -- safe only
+    # because every caller across the parser modules treats a block's
+    # warnings as read-only or copies it (`list(block.warnings)`); none ever
+    # append/extend in place. Do not mutate `.warnings` on a ParsedQuestionBlock
+    # instance -- that would leak across every other instance using the default.
+    warnings: list[str] = []  # noqa: RUF012
 
 
 # Every type code Blackboard's tab-delimited export format uses, whether or

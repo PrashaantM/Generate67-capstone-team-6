@@ -9,9 +9,13 @@ truthy (which it always is).
 """
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.services.otp import hash_otp_code, verify_and_lock_otp
+
+
+def _utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class _FakeTransaction:
@@ -41,7 +45,7 @@ def _make_row(**overrides):
     row = {
         "token_id": 1,
         "token_hash": hash_otp_code("123456"),
-        "expires_at": datetime.utcnow() + timedelta(minutes=15),
+        "expires_at": _utcnow() + timedelta(minutes=15),
         "used_at": None,
         "attempt_count": 0,
         "user_id": 42,
@@ -66,7 +70,7 @@ def test_sync_extra_valid_true_allows_match():
             table="password_reset_token",
             email="instructor@example.com",
             otp_code="123456",
-            now=datetime.utcnow(),
+            now=_utcnow(),
             extra_valid=lambda row: row["role"] == "instructor",
         )
     )
@@ -84,7 +88,7 @@ def test_sync_extra_valid_false_rejects_match():
             table="password_reset_token",
             email="instructor@example.com",
             otp_code="123456",
-            now=datetime.utcnow(),
+            now=_utcnow(),
             extra_valid=lambda row: row["role"] == "admin",
         )
     )
@@ -104,7 +108,7 @@ def test_async_extra_valid_true_is_awaited_and_allows_match():
             table="password_reset_token",
             email="instructor@example.com",
             otp_code="123456",
-            now=datetime.utcnow(),
+            now=_utcnow(),
             extra_valid=extra_valid,
         )
     )
@@ -124,7 +128,7 @@ def test_async_extra_valid_false_is_awaited_and_rejects_match():
             table="password_reset_token",
             email="instructor@example.com",
             otp_code="123456",
-            now=datetime.utcnow(),
+            now=_utcnow(),
             extra_valid=extra_valid,
         )
     )

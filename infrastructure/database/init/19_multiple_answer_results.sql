@@ -36,16 +36,27 @@ CREATE TABLE IF NOT EXISTS student_response_selected_option (
 );
 
 
-INSERT INTO student_response_selected_option (
-    student_question_response_id,
-    variant_answer_option_id
-)
-SELECT
-    student_question_response_id,
-    selected_variant_answer_option_id
-FROM student_question_response
-WHERE selected_variant_answer_option_id IS NOT NULL
-ON CONFLICT DO NOTHING;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'student_question_response'
+          AND column_name = 'selected_variant_answer_option_id'
+    ) THEN
+        INSERT INTO student_response_selected_option (
+            student_question_response_id,
+            variant_answer_option_id
+        )
+        SELECT
+            student_question_response_id,
+            selected_variant_answer_option_id
+        FROM student_question_response
+        WHERE selected_variant_answer_option_id IS NOT NULL
+        ON CONFLICT DO NOTHING;
 
-ALTER TABLE student_question_response
-    DROP COLUMN IF EXISTS selected_variant_answer_option_id;
+        ALTER TABLE student_question_response
+            DROP COLUMN selected_variant_answer_option_id;
+    END IF;
+END
+$$;
