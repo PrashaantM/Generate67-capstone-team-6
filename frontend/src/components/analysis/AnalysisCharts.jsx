@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { formatVariantDisplayLabel } from "../../api/variants";
 import styles from "./AnalysisCharts.module.css";
 
@@ -47,19 +47,23 @@ function questionLabel(question, index) {
 /* ------------------------------------------------------------------ */
 
 export function ScoreHistogram({ buckets }) {
-  const values = buckets ?? [];
+  const values = useMemo(() => buckets ?? [], [buckets]);
 
-  const maximum = Math.max(
-    1,
-    ...values.map((bucket) => numeric(bucket.count))
+  const maximum = useMemo(
+    () => Math.max(1, ...values.map((bucket) => numeric(bucket.count))),
+    [values]
   );
 
-  const description = values
-    .map(
-      (bucket) =>
-        `${bucket.label}: ${numeric(bucket.count)} students`
-    )
-    .join(", ");
+  const description = useMemo(
+    () =>
+      values
+        .map(
+          (bucket) =>
+            `${bucket.label}: ${numeric(bucket.count)} students`
+        )
+        .join(", "),
+    [values]
+  );
 
   return (
     <div className={styles.chartShell}>
@@ -138,16 +142,20 @@ export function ScoreHistogram({ buckets }) {
 /* ------------------------------------------------------------------ */
 
 export function VariantPerformanceChart({ variants }) {
-  const values = variants ?? [];
+  const values = useMemo(() => variants ?? [], [variants]);
 
-  const description = values
-    .map(
-      (variant) =>
-        `${formatVariantDisplayLabel(variant)}: ${score(
-          variant.average_percentage
-        )}`
-    )
-    .join(", ");
+  const description = useMemo(
+    () =>
+      values
+        .map(
+          (variant) =>
+            `${formatVariantDisplayLabel(variant)}: ${score(
+              variant.average_percentage
+            )}`
+        )
+        .join(", "),
+    [values]
+  );
 
   return (
     <div
@@ -214,22 +222,53 @@ export function VariantPerformanceChart({ variants }) {
 export function DifficultyDiscriminationScatter({
   questions,
 }) {
-  const values = (questions ?? []).filter(
-    (question) => {
-      const difficulty = Number(
-        question.difficulty ??
-          question.correct_rate
-      );
+  const values = useMemo(
+    () =>
+      (questions ?? []).filter((question) => {
+        const difficulty = Number(
+          question.difficulty ??
+            question.correct_rate
+        );
 
-      const discrimination = Number(
-        question.discrimination_index
-      );
+        const discrimination = Number(
+          question.discrimination_index
+        );
 
-      return (
-        Number.isFinite(difficulty) &&
-        Number.isFinite(discrimination)
-      );
-    }
+        return (
+          Number.isFinite(difficulty) &&
+          Number.isFinite(discrimination)
+        );
+      }),
+    [questions]
+  );
+
+  // Computed here (ahead of the empty-state early return below) rather than
+  // next to its original call site further down, so this useMemo call still
+  // runs unconditionally on every render per the Rules of Hooks.
+  const description = useMemo(
+    () =>
+      values
+        .map((question, index) => {
+          const difficulty = numeric(
+            question.difficulty ??
+              question.correct_rate
+          );
+
+          const discrimination = numeric(
+            question.discrimination_index
+          );
+
+          return `${questionLabel(
+            question,
+            index
+          )}: ${percent(
+            difficulty
+          )} difficulty and ${discrimination.toFixed(
+            3
+          )} discrimination`;
+        })
+        .join("; "),
+    [values]
   );
 
   if (values.length === 0) {
@@ -306,28 +345,6 @@ export function DifficultyDiscriminationScatter({
     0.5,
     1,
   ];
-
-  const description = values
-    .map((question, index) => {
-      const difficulty = numeric(
-        question.difficulty ??
-          question.correct_rate
-      );
-
-      const discrimination = numeric(
-        question.discrimination_index
-      );
-
-      return `${questionLabel(
-        question,
-        index
-      )}: ${percent(
-        difficulty
-      )} difficulty and ${discrimination.toFixed(
-        3
-      )} discrimination`;
-    })
-    .join("; ");
 
   return (
     <div className={styles.scatterShell}>
@@ -698,16 +715,20 @@ export function DifficultyDiscriminationScatter({
 export function SimilarityOverview({
   questions,
 }) {
-  const values = questions ?? [];
+  const values = useMemo(() => questions ?? [], [questions]);
 
-  const description = values
-    .map(
-      (question) =>
-        `Question ${question.question_number}: ${percent(
-          question.similarity_score
-        )}`
-    )
-    .join(", ");
+  const description = useMemo(
+    () =>
+      values
+        .map(
+          (question) =>
+            `Question ${question.question_number}: ${percent(
+              question.similarity_score
+            )}`
+        )
+        .join(", "),
+    [values]
+  );
 
   return (
     <div className={styles.similarityChart}>
@@ -801,68 +822,84 @@ export function AnalysisInsights({
   questions,
   similarityQuestions,
 }) {
-  const items = questions ?? [];
-  const similarities =
-    similarityQuestions ?? [];
+  const items = useMemo(() => questions ?? [], [questions]);
+  const similarities = useMemo(
+    () => similarityQuestions ?? [],
+    [similarityQuestions]
+  );
 
-  const difficult = items.filter(
-    (question) =>
-      numeric(
-        question.difficulty ??
-          question.correct_rate
-      ) < 0.5
-  ).length;
+  const difficult = useMemo(
+    () =>
+      items.filter(
+        (question) =>
+          numeric(
+            question.difficulty ??
+              question.correct_rate
+          ) < 0.5
+      ).length,
+    [items]
+  );
 
-  const weak = items.filter(
-    (question) =>
-      numeric(
-        question.point_biserial
-      ) < 0.1 ||
-      numeric(
-        question.discrimination_index
-      ) < 0.2
-  ).length;
+  const weak = useMemo(
+    () =>
+      items.filter(
+        (question) =>
+          numeric(
+            question.point_biserial
+          ) < 0.1 ||
+          numeric(
+            question.discrimination_index
+          ) < 0.2
+      ).length,
+    [items]
+  );
 
-  const inconsistent =
-    similarities.filter(
-      (question) =>
-        numeric(
-          question.similarity_score
-        ) < 0.75
-    ).length;
+  const inconsistent = useMemo(
+    () =>
+      similarities.filter(
+        (question) =>
+          numeric(
+            question.similarity_score
+          ) < 0.75
+      ).length,
+    [similarities]
+  );
 
-  const insights = [
-    {
-      label:
-        "Difficult questions",
-      value: difficult,
-      detail:
-        "Below 50% average awarded credit",
-      tone: difficult
-        ? styles.warningAccent
-        : styles.positiveAccent,
-    },
-    {
-      label:
-        "Questions to review",
-      value: weak,
-      detail:
-        "Weak correlation or discrimination",
-      tone: weak
-        ? styles.warningAccent
-        : styles.positiveAccent,
-    },
-    {
-      label:
-        "Variant inconsistencies",
-      value: inconsistent,
-      detail:
-        "Below 75% cross-variant similarity",
-      tone: inconsistent
-        ? styles.warningAccent
-        : styles.positiveAccent,
-    },
-  ];
+  const insights = useMemo(
+    () => [
+      {
+        label:
+          "Difficult questions",
+        value: difficult,
+        detail:
+          "Below 50% average awarded credit",
+        tone: difficult
+          ? styles.warningAccent
+          : styles.positiveAccent,
+      },
+      {
+        label:
+          "Questions to review",
+        value: weak,
+        detail:
+          "Weak correlation or discrimination",
+        tone: weak
+          ? styles.warningAccent
+          : styles.positiveAccent,
+      },
+      {
+        label:
+          "Variant inconsistencies",
+        value: inconsistent,
+        detail:
+          "Below 75% cross-variant similarity",
+        tone: inconsistent
+          ? styles.warningAccent
+          : styles.positiveAccent,
+      },
+    ],
+    [difficult, weak, inconsistent]
+  );
 
   return (
     <section
@@ -902,44 +939,48 @@ export function AnalysisInsights({
 export function CoursePerformanceTrend({
   exams,
 }) {
-  const values = (exams ?? [])
-    .filter((exam) => {
-      const average = Number(
-        exam.average_percentage
-      );
+  const values = useMemo(
+    () =>
+      (exams ?? [])
+        .filter((exam) => {
+          const average = Number(
+            exam.average_percentage
+          );
 
-      const studentCount = Number(
-        exam.student_count
-      );
+          const studentCount = Number(
+            exam.student_count
+          );
 
-      return (
-        Number.isFinite(average) &&
-        Number.isFinite(
-          studentCount
-        ) &&
-        studentCount > 0
-      );
-    })
-    .sort(
-      (first, second) => {
-        const firstDate =
-          new Date(
-            first.exam_date ??
-              `${first.year ?? 0}-01-01`
-          ).getTime();
+          return (
+            Number.isFinite(average) &&
+            Number.isFinite(
+              studentCount
+            ) &&
+            studentCount > 0
+          );
+        })
+        .sort(
+          (first, second) => {
+            const firstDate =
+              new Date(
+                first.exam_date ??
+                  `${first.year ?? 0}-01-01`
+              ).getTime();
 
-        const secondDate =
-          new Date(
-            second.exam_date ??
-              `${second.year ?? 0}-01-01`
-          ).getTime();
+            const secondDate =
+              new Date(
+                second.exam_date ??
+                  `${second.year ?? 0}-01-01`
+              ).getTime();
 
-        return (
-          firstDate -
-          secondDate
-        );
-      }
-    );
+            return (
+              firstDate -
+              secondDate
+            );
+          }
+        ),
+    [exams]
+  );
 
   if (values.length < 2) {
     return (
