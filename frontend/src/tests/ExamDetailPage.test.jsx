@@ -1532,4 +1532,176 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByText('Analysis page opened')).toBeInTheDocument()
     })
   })
+  describe('manually graded questions', () => {
+    /**
+     * Short answer and fill in the blank have no lettered choices, so the
+     * column that normally opens a choices popover shows the question's type
+     * instead of "0 options". Checked on both lists: the badge was originally
+     * only added to the available one.
+     */
+    const MANUAL_ATTACHED = {
+      ...ATTACHED_QUESTION,
+      question_text: 'Explain photosynthesis.',
+      question_type: 'short_answer',
+      answer_options: [],
+    }
+
+    const MANUAL_AVAILABLE = {
+      ...AVAILABLE_QUESTION,
+      question_id: 77,
+      question_text: 'Water freezes at (a).',
+      question_type: 'cloze',
+      option_count: 0,
+    }
+
+    it('shows the type instead of a choice count on an attached question', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [MANUAL_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(await screen.findByText('Short answer')).toBeInTheDocument()
+      expect(screen.queryByText('0 options')).not.toBeInTheDocument()
+    })
+
+    it('shows the type instead of a choice count on an available question', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [MANUAL_AVAILABLE] })
+
+      renderPage()
+
+      expect(await screen.findByText('Fill in the blank')).toBeInTheDocument()
+      expect(screen.queryByText('0 options')).not.toBeInTheDocument()
+    })
+
+    it('still shows a choice count for a lettered question', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...ATTACHED_QUESTION, question_type: 'mc' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(await screen.findByText('2 options')).toBeInTheDocument()
+    })
+  })
+  describe('answer choices popover', () => {
+    /**
+     * Question detail is only fetchable a bank at a time, but the attached list
+     * mixes every bank linked to the exam. It used to hold only the bank
+     * selected in the dropdown, so opening the choices for a question attached
+     * from any other bank showed "Loading answer choices..." forever with
+     * nothing on its way.
+     */
+    const OTHER_BANK_ATTACHED = {
+      ...ATTACHED_QUESTION,
+      exam_question_id: 950,
+      question_id: 21,
+      bank_id: 2,
+      bank_name: 'Question2',
+      question_text: 'Second bank question',
+      question_type: 'mc',
+      answer_options: ['A', 'B'],
+    }
+
+    beforeEach(() => {
+      fetchExamQuestionPools.mockResolvedValue({
+        data: [
+          { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+          { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+        ],
+      })
+    })
+
+    it('loads the choices for a question attached from another bank', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [OTHER_BANK_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Second bank question',
+                answer_options: [
+                  {
+                    answer_option_id: 5,
+                    default_label: 'A',
+                    option_text: 'Choice from bank two',
+                    is_correct: true,
+                    is_displayed: true,
+                  },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('Choice from bank two')).toBeInTheDocument()
+      expect(screen.queryByText('Loading answer choices...')).not.toBeInTheDocument()
+    })
+
+    it('says so when the choices cannot be loaded', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [OTHER_BANK_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Number(bankId) === 2
+          ? Promise.reject(new Error('boom'))
+          : Promise.resolve({ data: [] })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('Unable to load answer choices.')).toBeInTheDocument()
+    })
+
+    it('never lists a hand-graded question\'s accepted answers as choices', async () => {
+      /**
+       * The bank detail carries hidden accepted-answer rows alongside real
+       * choices. Those are not options a student picked between.
+       */
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...OTHER_BANK_ATTACHED, question_type: 'mc' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Second bank question',
+                answer_options: [
+                  {
+                    answer_option_id: 5,
+                    default_label: 'A',
+                    option_text: 'A real choice',
+                    is_correct: false,
+                    is_displayed: true,
+                  },
+                  {
+                    answer_option_id: 6,
+                    default_label: 'B',
+                    option_text: 'A hidden accepted answer',
+                    is_correct: true,
+                    is_displayed: false,
+                  },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('A real choice')).toBeInTheDocument()
+      expect(screen.queryByText('A hidden accepted answer')).not.toBeInTheDocument()
+    })
+  })
 })
