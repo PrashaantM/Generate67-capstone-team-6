@@ -1910,4 +1910,235 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("exports question and similarity tables as semantic whole-row pages", async () => {
+    const manyQuestions =
+      Array.from(
+        {
+          length: 11,
+        },
+        (_, index) => ({
+          exam_question_id:
+            1000 + index,
+          question_number:
+            index + 1,
+          difficulty: 0.6,
+          point_biserial: 0.3,
+          discrimination_index: 0.4,
+          correct_count: 12,
+          response_count: 20,
+        })
+      );
+
+    const manySimilarityQuestions =
+      Array.from(
+        {
+          length: 8,
+        },
+        (_, index) => ({
+          exam_question_id:
+            2000 + index,
+          question_number:
+            index + 1,
+          similarity_score: 0.8,
+          variant_stats: [],
+        })
+      );
+
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        questions:
+          manyQuestions,
+      },
+      similarity: {
+        ...similarityFixture,
+        questions:
+          manySimilarityQuestions,
+      },
+    });
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    /*
+     * The heading proves the exam shell is available, but this regression
+     * specifically depends on the enlarged fixtures having rendered before
+     * export begins. Wait for both logical data sets explicitly so the test
+     * measures pagination rather than React scheduling.
+     */
+    await waitFor(() => {
+      expect(
+        screen.getByTestId(
+          "difficulty-discrimination-scatter"
+        )
+      ).toHaveTextContent(
+        "Scatter questions: 11"
+      );
+
+      expect(
+        screen.getByTestId(
+          "similarity-overview"
+        )
+      ).toHaveTextContent(
+        "Similarity questions: 8"
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Export Analysis",
+      })
+    );
+
+    await screen.findByRole(
+      "dialog",
+      {
+        name: "Analysis PDF Preview",
+      }
+    );
+
+    expect(
+      jsPDF
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orientation: "landscape",
+        format: "letter",
+      })
+    );
+
+    /*
+     * Overview is now native jsPDF content, so html2canvas is used only
+     * for the remaining logical dashboard pages:
+     * scores chart 1
+     * questions: chart 1 + 2 raster table chunks
+     * variants chart 1
+     * similarity overview 1 (detail table is native PDF)
+     * course trend chart 1 (comparison table is native PDF)
+     */
+    expect(
+      html2canvas
+    ).toHaveBeenCalledTimes(7);
+
+    const capturedElements =
+      html2canvas.mock.calls.map(
+        ([element]) => element
+      );
+
+    const questionTableCaptures =
+      capturedElements.filter(
+        (element) =>
+          element?.dataset
+            ?.exportSection ===
+          "questions"
+      );
+
+    const similarityTableCaptures =
+      capturedElements.filter(
+        (element) =>
+          element?.dataset
+            ?.exportSection ===
+          "similarity"
+      );
+
+    expect(
+      questionTableCaptures
+    ).toHaveLength(2);
+
+    expect(
+      similarityTableCaptures
+    ).toHaveLength(0);
+
+    questionTableCaptures.forEach(
+      (capture) => {
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Point Biserial"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Fully Correct"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Responses"
+        );
+
+        expect(
+          capture
+        ).toHaveTextContent(
+          "Feedback"
+        );
+
+        expect(
+          capture
+        ).not.toHaveTextContent(
+          "Accessible question difficulty and discrimination values"
+        );
+      }
+    );
+
+    const pdf =
+      jsPDF.mock.results[0].value;
+
+    const nativePdfText =
+      pdf.text.mock.calls.map(
+        ([value]) =>
+          Array.isArray(value)
+            ? value.join(" ")
+            : value
+      );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Standard Deviation"
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Questions to Review"
+    );
+
+    expect(
+      pdf.roundedRect.mock.calls.length
+    ).toBeGreaterThanOrEqual(7);
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Taller bars represent score ranges containing more students."
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Class Average"
+    );
+
+    expect(
+      nativePdfText
+    ).toContain(
+      "Accessible course exam performance values"
+    );
+
+    expect(
+      pdf.addImage
+    ).toHaveBeenCalledTimes(7);
+
+    /*
+     * Total pages remain 10:
+     * one native Overview + nine raster/semantic pages.
+     */
+    expect(
+      pdf.addPage
+    ).toHaveBeenCalledTimes(9);
+  });
+
 });
