@@ -13,6 +13,7 @@ export default function ActivateAccountPage() {
   const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [acceptLegalNotice, setAcceptLegalNotice] = useState(false)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
@@ -33,6 +34,9 @@ export default function ActivateAccountPage() {
     if (password && confirmPassword && password !== confirmPassword) {
       newErrors.confirmPassword = 'Passwords do not match'
     }
+    if (!acceptLegalNotice) {
+      newErrors.acceptLegalNotice = 'You must accept the Legal & Privacy Notice'
+    }
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors)
       return
@@ -47,6 +51,7 @@ export default function ActivateAccountPage() {
         email: email.trim(),
         otp_code: otpCode.trim(),
         new_password: password,
+        accept_legal_notice: true,
       })
       setSuccessMessage(response.data.message)
       setTimeout(() => navigate('/login'), 1500)
@@ -64,7 +69,10 @@ export default function ActivateAccountPage() {
       } else if (err.response?.status === 422) {
         const detail = err.response.data?.detail
         const first = Array.isArray(detail) ? detail[0]?.msg : null
-        setServerError(first || `Please enter a valid email, code, and ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`)
+        setServerError(
+          first
+          || `Please enter a valid email, code, accept the Legal & Privacy Notice, and ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`,
+        )
       } else {
         setServerError('Server error. Please try again.')
       }
@@ -146,6 +154,26 @@ export default function ActivateAccountPage() {
             />
             {errors.confirmPassword && (
               <span role="alert" className={styles.fieldError}>{errors.confirmPassword}</span>
+            )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label className={styles.rememberLabel}>
+              <input
+                type="checkbox"
+                checked={acceptLegalNotice}
+                onChange={(e) => setAcceptLegalNotice(e.target.checked)}
+                aria-label="I agree to the Legal and Privacy Notice"
+              />
+              <span>
+                I agree to the{' '}
+                <Link to="/legal" target="_blank" rel="noreferrer">
+                  legal notice
+                </Link>
+              </span>
+            </label>
+            {errors.acceptLegalNotice && (
+              <span role="alert" className={styles.fieldError}>{errors.acceptLegalNotice}</span>
             )}
           </div>
 

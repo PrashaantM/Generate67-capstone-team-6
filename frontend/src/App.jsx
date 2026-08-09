@@ -10,6 +10,9 @@ import { decodeJwtPayload } from './utils/jwt'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
+import LegalNoticePage from './pages/LegalNoticePage'
+import AcceptLegalNoticePage from './pages/AcceptLegalNoticePage'
+import AdminLegalNoticePage from './pages/AdminLegalNoticePage'
 import Layout from './components/Layout'
 
 // Everything below is on the authenticated side of the app -- lazy-loaded
@@ -53,8 +56,12 @@ function AuthSetup() {
 }
 
 export function ProtectedRoute() {
-  const { token } = useAuth()
-  return token ? <Outlet /> : <Navigate to="/login" replace />
+  const { token, user } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  if (!user?.legal_notice_accepted) {
+    return <Navigate to="/accept-legal-notice" replace />
+  }
+  return <Outlet />
 }
 
 export function InstructorOnlyRoute() {
@@ -116,6 +123,10 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/activate-account" element={<ActivateAccountPage />} />
+      <Route path="/legal" element={<LegalNoticePage />} />
+
+      {/* authenticated, but may still need to accept the legal notice */}
+      <Route path="/accept-legal-notice" element={<AcceptLegalNoticePage />} />
 
       {/* protected */}
       <Route element={<ProtectedRoute />}>
@@ -154,7 +165,8 @@ export function AppRoutes() {
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
             <Route path="/admin/retention" element={<AdminRetention />} />
-            <Route path="/admin/privacy" element={<Navigate to="/dashboard" replace />} />
+            {/* FR12.2 legal notice lives at /admin/privacy; retention tools stay at /admin/retention. */}
+            <Route path="/admin/privacy" element={<AdminLegalNoticePage />} />
             <Route path="/admin/permissions" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Route>

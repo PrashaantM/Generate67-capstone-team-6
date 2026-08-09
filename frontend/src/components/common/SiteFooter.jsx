@@ -60,6 +60,9 @@ export default function SiteFooter({ className = '' }) {
         >
           MIT License
         </a>
+        <a className={styles.link} href="/legal">
+          Legal notice
+        </a>
         <a className={styles.link} href={REPO_URL} target="_blank" rel="noreferrer">
           Source
         </a>
