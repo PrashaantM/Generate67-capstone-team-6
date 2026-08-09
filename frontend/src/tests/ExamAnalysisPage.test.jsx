@@ -111,6 +111,43 @@ vi.mock(
     CoursePerformanceTrend: ({ exams }) => (
       <div data-testid="course-performance-trend">
         Course performance exams: {exams.length}
+        <table>
+          <caption>
+            Accessible course exam performance values
+          </caption>
+          <thead>
+            <tr>
+              <th>Exam</th>
+              <th>Offering</th>
+              <th>Students</th>
+              <th>Average score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exams.map((exam, index) => (
+              <tr key={exam.exam_id ?? index}>
+                <th>{exam.exam_title ?? "Exam"}</th>
+                <td>
+                  {[
+                    exam.term,
+                    exam.year,
+                    exam.section
+                      ? `Section ${exam.section}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </td>
+                <td>{exam.student_count}</td>
+                <td>
+                  {`${Number(
+                    exam.average_percentage ?? 0
+                  ).toFixed(1)}%`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     ),
 
@@ -2133,12 +2170,167 @@ describe("ExamAnalysisPage", () => {
     ).toHaveBeenCalledTimes(7);
 
     /*
-     * Total pages remain 10:
-     * one native Overview + nine raster/semantic pages.
+     * Dynamic native-table pagination fits these eight short
+     * similarity rows on one table page:
+     * overview 1 + scores 1 + questions 3 + variants 1
+     * + similarity 2 + course 1 = 9 total pages.
      */
     expect(
       pdf.addPage
-    ).toHaveBeenCalledTimes(9);
+    ).toHaveBeenCalledTimes(8);
+  });
+
+  it("paginates native tables by rendered height and repeats headers", async () => {
+    const manyVariants = Array.from(
+      { length: 25 },
+      (_, index) => ({
+        variant_id: 3000 + index,
+        display_label: `Variant Stress ${String(index + 1).padStart(2, "0")}`,
+        student_count: 8,
+        average_percentage: 60 + (index % 20),
+        median_percentage: 61 + (index % 20),
+        standard_deviation: 10 + (index % 5),
+        min_percentage: 30,
+        max_percentage: 95,
+      })
+    );
+
+    const similarityQuestions = Array.from(
+      { length: 7 },
+      (_, questionIndex) => ({
+        exam_question_id: 5000 + questionIndex,
+        question_number: questionIndex + 1,
+        similarity_score: 0.8,
+        variant_stats: Array.from(
+          { length: 8 },
+          (_, variantIndex) => ({
+            variant_id: 6000 + questionIndex * 100 + variantIndex,
+            display_label: `Variant Detail ${variantIndex + 1}`,
+            correct_rate: 0.5 + variantIndex * 0.05,
+            correct_count: 4 + variantIndex,
+            response_count: 12,
+          })
+        ),
+      })
+    );
+
+    const manyCourseExams = Array.from(
+      { length: 16 },
+      (_, index) => ({
+        exam_id: 7000 + index,
+        exam_title: `Course Exam ${String(index + 1).padStart(2, "0")}`,
+        exam_date: `2026-10-${String((index % 28) + 1).padStart(2, "0")}`,
+        section: "001",
+        term: "Fall",
+        year: 2026,
+        student_count: 25,
+        average_percentage: 60 + index,
+        median_percentage: 61 + index,
+        standard_deviation: 8,
+        min_percentage: 30,
+        max_percentage: 95,
+      })
+    );
+
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        variants: manyVariants,
+      },
+      similarity: {
+        ...similarityFixture,
+        questions: similarityQuestions,
+      },
+      coursePerformance: {
+        exams: manyCourseExams,
+      },
+    });
+
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("variant-performance-chart")).toHaveTextContent(
+        "Variant results: 25"
+      );
+      expect(screen.getByTestId("similarity-overview")).toHaveTextContent(
+        "Similarity questions: 7"
+      );
+      expect(screen.getByTestId("course-performance-trend")).toHaveTextContent(
+        "Course performance exams: 16"
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export Analysis" })
+    );
+
+    await screen.findByRole("dialog", { name: "Analysis PDF Preview" });
+
+    const pdf = jsPDF.mock.results[0].value;
+    const nativePdfText = pdf.text.mock.calls.map(([value]) =>
+      Array.isArray(value) ? value.join(" ") : value
+    );
+
+    manyVariants.forEach((variant) => {
+      expect(nativePdfText).toContain(variant.display_label);
+    });
+    manyCourseExams.forEach((exam) => {
+      expect(nativePdfText).toContain(exam.exam_title);
+    });
+    similarityQuestions.forEach((question) => {
+      expect(nativePdfText).toContain(`Q${question.question_number}`);
+    });
+
+    expect(nativePdfText.filter((value) => value === "Variant").length).toBe(2);
+    expect(nativePdfText.filter((value) => value === "Question").length).toBe(2);
+    expect(nativePdfText.filter((value) => value === "Exam").length).toBe(2);
+
+    pdf.roundedRect.mock.calls.forEach(([_x, y, _width, height]) => {
+      expect(y + height).toBeLessThanOrEqual(287);
+    });
+
+    const pageLabels = nativePdfText.filter((value) =>
+      /^Page \d+ of \d+$/.test(value)
+    );
+
+    expect(pageLabels).toEqual([
+      "Page 1 of 1",
+      "Page 1 of 1",
+      "Page 1 of 2",
+      "Page 2 of 2",
+      "Page 1 of 2",
+      "Page 2 of 2",
+      "Page 1 of 3",
+      "Page 2 of 3",
+      "Page 3 of 3",
+      "Page 1 of 2",
+      "Page 2 of 2",
+    ]);
+
+    expect(pdf.addPage).toHaveBeenCalledTimes(pageLabels.length - 1);
+  });
+
+  it("does not report a phantom similarity table page for empty data", async () => {
+    mockSuccessfulAnalysis({ similarity: emptySimilarityFixture });
+    renderPage();
+    await waitForAnalysisToLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export Analysis" })
+    );
+
+    await screen.findByRole("dialog", { name: "Analysis PDF Preview" });
+
+    const pdf = jsPDF.mock.results[0].value;
+    const nativePdfText = pdf.text.mock.calls.map(([value]) =>
+      Array.isArray(value) ? value.join(" ") : value
+    );
+    const similarityTitle = "Midterm Exam Analysis - Question Similarity";
+    const titleIndex = nativePdfText.indexOf(similarityTitle);
+
+    expect(titleIndex).toBeGreaterThanOrEqual(0);
+    expect(nativePdfText[titleIndex + 2]).toBe("Page 1 of 1");
   });
 
 });
