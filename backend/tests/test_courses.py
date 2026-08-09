@@ -736,6 +736,53 @@ def test_list_course_offerings():
     assert data[1]["offering_id"] == 2
 
 
+def test_list_course_offerings_bulk():
+    response = client.get(
+        "/api/v1/courses/offerings/bulk",
+        params={"course_ids": "1,2"},
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    # Two offerings per course_id (per the fake fetch()), for both course_ids.
+    assert len(data) == 4
+    assert [row["course_id"] for row in data] == [1, 1, 2, 2]
+
+
+def test_list_course_offerings_bulk_matches_single_course_route():
+    bulk_response = client.get(
+        "/api/v1/courses/offerings/bulk",
+        params={"course_ids": "1"},
+        headers=auth_headers(),
+    )
+    single_response = client.get("/api/v1/courses/1/offerings", headers=auth_headers())
+
+    assert bulk_response.status_code == single_response.status_code == 200
+    assert bulk_response.json() == single_response.json()
+
+
+def test_list_course_offerings_bulk_404s_on_a_course_not_owned():
+    response = client.get(
+        "/api/v1/courses/offerings/bulk",
+        params={"course_ids": "1,404"},
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Course not found"
+
+
+def test_list_course_offerings_bulk_rejects_non_integer_ids():
+    response = client.get(
+        "/api/v1/courses/offerings/bulk",
+        params={"course_ids": "1,not-a-number"},
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 400
+
+
 def test_get_course_offering():
     response = client.get("/api/v1/courses/1/offerings/1", headers=auth_headers())
 

@@ -28,6 +28,12 @@ export function fetchCourseOfferings(courseId) {
   return client.get(`/courses/${courseId}/offerings`)
 }
 
+export function fetchCourseOfferingsBulk(courseIds) {
+  return client.get('/courses/offerings/bulk', {
+    params: { course_ids: courseIds.join(',') },
+  })
+}
+
 export function fetchNextCourseOfferingSection(courseId, term, year) {
   return client.get(`/courses/${courseId}/offerings/next-section`, {
     params: { term, year },

@@ -28,7 +28,7 @@ vi.mock('../api/variants', async (importOriginal) => {
 
 vi.mock('../api/courses', () => ({
   fetchCourses: vi.fn(),
-  fetchCourseOfferings: vi.fn(),
+  fetchCourseOfferingsBulk: vi.fn(),
 }))
 
 const FINALIZED_EXAM = {
@@ -103,7 +103,7 @@ beforeEach(() => {
   api.downloadExport.mockResolvedValue(undefined)
   api.downloadOriginalExport.mockResolvedValue(undefined)
   coursesApi.fetchCourses.mockResolvedValue({ data: [] })
-  coursesApi.fetchCourseOfferings.mockResolvedValue({ data: [] })
+  coursesApi.fetchCourseOfferingsBulk.mockResolvedValue({ data: [] })
 })
 
 // ---------------------------------------------------------------------------
@@ -374,9 +374,9 @@ describe('ExportsPage — course, term, and sort filters', () => {
   const COURSE_A = { course_id: 1, course_name: 'Capstone Project', course_code: 'COSC499', status: 'active' }
   const COURSE_B = { course_id: 2, course_name: 'Data Structures', course_code: 'COSC211', status: 'active' }
 
-  const OFFERING_A1 = { offering_id: 100, term: 'Winter Term 1', year: 2024, section: '001' }
-  const OFFERING_A2 = { offering_id: 101, term: 'Fall Term 2', year: 2025, section: '002' }
-  const OFFERING_B1 = { offering_id: 200, term: 'Winter Term 1', year: 2024, section: '001' }
+  const OFFERING_A1 = { offering_id: 100, course_id: 1, term: 'Winter Term 1', year: 2024, section: '001' }
+  const OFFERING_A2 = { offering_id: 101, course_id: 1, term: 'Fall Term 2', year: 2025, section: '002' }
+  const OFFERING_B1 = { offering_id: 200, course_id: 2, term: 'Winter Term 1', year: 2024, section: '001' }
 
   const EXAM_A_OLD = {
     exam_id: 21,
@@ -403,11 +403,9 @@ describe('ExportsPage — course, term, and sort filters', () => {
   beforeEach(() => {
     api.fetchExams.mockResolvedValue({ data: [EXAM_A_OLD, EXAM_A_NEW, EXAM_B] })
     coursesApi.fetchCourses.mockResolvedValue({ data: [COURSE_A, COURSE_B] })
-    coursesApi.fetchCourseOfferings.mockImplementation((courseId) =>
-      Promise.resolve({
-        data: courseId === 1 ? [OFFERING_A1, OFFERING_A2] : [OFFERING_B1],
-      })
-    )
+    coursesApi.fetchCourseOfferingsBulk.mockResolvedValue({
+      data: [OFFERING_A1, OFFERING_A2, OFFERING_B1],
+    })
   })
 
   it('groups the exam dropdown options by course', async () => {
