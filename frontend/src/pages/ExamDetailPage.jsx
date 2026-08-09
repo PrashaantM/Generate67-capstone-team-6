@@ -181,7 +181,15 @@ export default function ExamDetailPage () {
   }, [examId])
 
   useEffect(() => { loadExam() }, [loadExam])
-  useEffect(() => { loadQuestionData() }, [loadQuestionData])
+  useEffect(() => {
+    if (!canManageExam) {
+      setAvailableQuestions([])
+      setAttachedQuestions([])
+      setQuestionsLoading(false)
+      return
+    }
+    loadQuestionData()
+  }, [canManageExam, loadQuestionData])
 
   // ExamDetailPage stays mounted across /exams/:examId navigations (no route
   // remount), so any UI-only state that isn't already re-derived by the two

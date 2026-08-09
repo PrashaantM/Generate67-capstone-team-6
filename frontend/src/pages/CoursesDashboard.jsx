@@ -1172,7 +1172,7 @@ export default function CoursesDashboard() {
           </button>
         </div>
 
-        {statusFilter === 'active' && (
+        {statusFilter === 'active' && !isTa && (
           <button
             type="button"
             className={styles.createCourseCard}
@@ -1686,9 +1686,13 @@ export default function CoursesDashboard() {
               ) : (
                 <EmptyState
                   title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                  description={offeringsLoading ? undefined : 'Create a course offering to manage its student roster.'}
-                  actionLabel={offeringsLoading ? undefined : 'New Offering'}
-                  onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                  description={offeringsLoading ? undefined : (
+                    isTa
+                      ? 'No course offerings are available for this course yet.'
+                      : 'Create a course offering to manage its student roster.'
+                  )}
+                  actionLabel={offeringsLoading || isTa ? undefined : 'New Offering'}
+                  onAction={offeringsLoading || isTa ? undefined : openCreateOfferingModal}
                 />
               )}
             </>
@@ -1706,9 +1710,13 @@ export default function CoursesDashboard() {
             ) : (
               <EmptyState
                 title={offeringsLoading ? 'Loading offerings…' : 'No offerings yet'}
-                description={offeringsLoading ? undefined : 'Create a course offering before viewing student reports.'}
-                actionLabel={offeringsLoading ? undefined : 'New Offering'}
-                onAction={offeringsLoading ? undefined : openCreateOfferingModal}
+                description={offeringsLoading ? undefined : (
+                  isTa
+                    ? 'No course offerings are available for this course yet.'
+                    : 'Create a course offering before viewing student reports.'
+                )}
+                actionLabel={offeringsLoading || isTa ? undefined : 'New Offering'}
+                onAction={offeringsLoading || isTa ? undefined : openCreateOfferingModal}
               />
             )
           ) : activeView === 'analytics' ? (

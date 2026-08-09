@@ -400,7 +400,7 @@ it('shows a TA only the workflow tabs granted for the selected offering', async 
   expect(screen.queryByRole('button', { name: 'Question Banks' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Student Reports' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '+ Create Course' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Create Course' })).not.toBeInTheDocument()
   expect(screen.queryByText('Collaborators')).not.toBeInTheDocument()
   expect(fetchCourseMembers).not.toHaveBeenCalled()
 })
