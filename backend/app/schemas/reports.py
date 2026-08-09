@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -112,6 +113,10 @@ class QuestionPerformance(BaseModel):
     selected_answer: AnswerDisplay | None = None
     correct_answers: list[AnswerDisplay] = Field(default_factory=list)
     is_correct: bool
+    #: How this question's marks were settled. "Correct"/"Incorrect" alone
+    #: cannot describe a hand-graded answer that earned some of its marks, and
+    #: would read as a wrong answer while grading is still outstanding.
+    outcome: Literal["Correct", "Incorrect", "Partial", "Not graded"] = "Incorrect"
     marks_awarded: float
     marks_possible: float
     general_feedback_correct: str | None = None

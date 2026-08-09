@@ -20,6 +20,7 @@ from app.schemas.results import (
 )
 from app.services.course_access import record_ta_access, require_exam_access
 from app.services.audit_log import write_audit_log
+from app.services.exam_analytics import request_exam_analytics_refresh
 from app.services.exam_history_lock import lock_exam_history
 
 
@@ -1372,41 +1373,10 @@ async def upload_exam_results(
                 exam_id,
             )
 
-            # Ask the worker's compute_analytics task to refresh this exam's
-            # cached summary (see analysis.py::get_exam_summary) instead of
-            # leaving every dashboard view to recompute it from scratch.
-            #
-            # This touches analytics_refresh_queue before exam_analytics_cache
-            # below, and delete_exam_results does the same. Match that order
-            # here rather than the more narratively obvious cache-then-queue
-            # one: compute_analytics (worker/worker_app/tasks.py) always
-            # claims a queue row before it can know which cache row to touch,
-            # so its lock order is fixed as queue-then-cache. If a request
-            # handler ever locked cache-then-queue for the same exam_id while
-            # the worker held queue-then-cache, a concurrent claim and
-            # request could deadlock (each transaction holding the lock the
-            # other one wants next). Keeping every writer's lock order
-            # consistent (queue, then cache) rules that out.
-            await db.execute(
-                """
-                INSERT INTO analytics_refresh_queue (exam_id)
-                VALUES ($1)
-                ON CONFLICT (exam_id) DO UPDATE SET requested_at = now()
-                """,
-                exam_id,
-            )
-
             # The just-uploaded results make any existing cached summary
-            # stale. Remove it now rather than waiting on the worker to
-            # overwrite it (mirrors delete_exam_results, which does the same)
-            # so a request that lands before the worker's next poll tick
-            # recomputes live instead of serving pre-upload numbers — if the
-            # worker never runs, this is a lost cache-warm optimization, not
-            # a correctness bug.
-            await db.execute(
-                "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
-                exam_id,
-            )
+            # stale. See request_exam_analytics_refresh for why the queue is
+            # always touched before the cache.
+            await request_exam_analytics_refresh(db, exam_id)
 
             await write_audit_log(
                 db,

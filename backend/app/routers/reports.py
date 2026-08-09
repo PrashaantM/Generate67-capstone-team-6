@@ -74,10 +74,43 @@ PDF_SUCCESS = colors.HexColor("#18794e")
 PDF_SUCCESS_BG = colors.HexColor("#e9f7ef")
 PDF_DANGER = colors.HexColor("#b42318")
 PDF_DANGER_BG = colors.HexColor("#fef0ef")
+PDF_CAUTION = colors.HexColor("#a15c07")
+PDF_CAUTION_BG = colors.HexColor("#fdf6e7")
+
+# Partial credit is not a wrong answer, and an ungraded question is not an
+# answer at all, so neither is coloured like one.
+PDF_OUTCOME_COLOURS = {
+    "Correct": (PDF_SUCCESS_BG, PDF_SUCCESS),
+    "Partial": (PDF_CAUTION_BG, PDF_CAUTION),
+    "Not graded": (PDF_SURFACE, PDF_MUTED),
+    "Incorrect": (PDF_DANGER_BG, PDF_DANGER),
+}
 
 
 def _to_float(value: Any) -> float:
     return float(value or 0)
+
+
+def question_outcome(question: dict[str, Any]) -> str:
+    """How one question's marks were settled, for a student-facing report.
+
+    A machine-scored question is only ever right or wrong, so it keeps the
+    Correct/Incorrect wording it has always had. A hand-graded one can earn
+    part of its marks, and while it is still awaiting a grader its zero marks
+    are simply an unfinished state -- reporting either of those as "Incorrect"
+    would tell the student their answer was wrong.
+    """
+    if question.get("grading_status") == "pending":
+        return "Not graded"
+
+    if question["is_correct"]:
+        return "Correct"
+
+    marks_awarded = question["marks_awarded"]
+    if 0 < marks_awarded < question["marks_possible"]:
+        return "Partial"
+
+    return "Incorrect"
 
 
 def _safe_filename(value: str) -> str:
@@ -300,6 +333,11 @@ async def _load_item_response_rows(db: Any, exam_id: int) -> list[dict[str, Any]
         JOIN exam_question eq
           ON eq.exam_question_id = vq.exam_question_id
         WHERE rr.result_rank = 1
+          -- Responses still awaiting a grader carry no marks yet. Counting
+          -- them would report an item difficulty that drops as more students
+          -- are left ungraded, which a student reading their own report would
+          -- take as a statement about the question.
+          AND sqr.grading_status <> 'pending'
         ORDER BY eq.exam_question_id, rr.student_exam_result_id
         """,
         exam_id,
@@ -385,6 +423,7 @@ async def _load_student_question_rows(
             ql.name AS label_name,
             eq.marks,
             sqr.is_correct,
+            sqr.grading_status,
             sqr.marks_awarded,
             selected.selected_option_label,
             selected.selected_option_text,
@@ -468,6 +507,7 @@ def _aggregate_question_rows(
                 ),
                 "correct_answers": {},
                 "is_correct": bool(row["is_correct"]),
+                "grading_status": row["grading_status"],
                 "marks_awarded": _to_float(row["marks_awarded"]),
                 "marks_possible": _to_float(row["marks"]),
                 "general_feedback_correct": row["general_feedback_correct"],
@@ -512,6 +552,7 @@ def _aggregate_question_rows(
                 for label in sorted(question["correct_answers"])
             ],
             "is_correct": question["is_correct"],
+            "outcome": question_outcome(question),
             "marks_awarded": question["marks_awarded"],
             "marks_possible": question["marks_possible"],
             "general_feedback_correct": question["general_feedback_correct"],
@@ -1715,6 +1756,9 @@ def _student_reports_pdf(
                 ) or "-"
             selected_answer = _format_answer(question["selected_answer"])
             is_correct = bool(question["is_correct"])
+            # Derived rather than read off the question so a caller that built
+            # its report payload by hand still renders a consistent outcome.
+            outcome = question.get("outcome") or question_outcome(question)
             if not include_answer_key:
                 answer_review = (
                     f"<b>Selected:</b> {escape(selected_answer)}"
@@ -1740,7 +1784,7 @@ def _student_reports_pdf(
                     Paragraph(escape(", ".join(question["topics"]) or "-"), cell_style),
                     Paragraph(escape(question["question_text"]), cell_style),
                     Paragraph(answer_review, cell_style),
-                    Paragraph("Correct" if is_correct else "Incorrect", compact_cell_style),
+                    Paragraph(outcome, compact_cell_style),
                     Paragraph(
                         f"{question['marks_awarded']:.2f} / {question['marks_possible']:.2f}",
                         compact_cell_style,
@@ -1765,19 +1809,20 @@ def _student_reports_pdf(
                     ),
                 ]
             )
+            outcome_bg, outcome_fg = PDF_OUTCOME_COLOURS[outcome]
             result_styles.extend(
                 [
                     (
                         "BACKGROUND",
                         (4, row_index),
                         (4, row_index),
-                        PDF_SUCCESS_BG if is_correct else PDF_DANGER_BG,
+                        outcome_bg,
                     ),
                     (
                         "TEXTCOLOR",
                         (4, row_index),
                         (4, row_index),
-                        PDF_SUCCESS if is_correct else PDF_DANGER,
+                        outcome_fg,
                     ),
                     ("FONTNAME", (4, row_index), (4, row_index), "Helvetica-Bold"),
                 ]

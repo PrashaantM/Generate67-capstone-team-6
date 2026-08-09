@@ -141,6 +141,9 @@ async def get_exam_similarity(
             eq.marks AS question_marks,
             COUNT(sqr.student_question_response_id) AS response_count,
             COUNT(*) FILTER (WHERE sqr.is_correct = TRUE) AS correct_count,
+            COUNT(*) FILTER (
+                WHERE sqr.grading_status = 'pending'
+            ) AS pending_count,
             COALESCE(SUM(sqr.marks_awarded), 0) AS marks_awarded
         FROM exam_variant ev
         JOIN variant_question vq
@@ -175,8 +178,21 @@ async def get_exam_similarity(
 
     variant_ids = set()
     questions_by_id = defaultdict(list)
+    # Questions with any response still awaiting grading are left out of the
+    # comparison entirely. Their awarded marks are all zero until a grader gets
+    # to them, which would make every variant's rate identical and report the
+    # question as perfectly consistent across variants.
+    awaiting_grading_question_ids = {
+        row["exam_question_id"]
+        for row in rows
+        if int(row["pending_count"]) > 0
+    }
 
     for row in rows:
+        if row["exam_question_id"] in awaiting_grading_question_ids:
+            variant_ids.add(row["variant_id"])
+            continue
+
         response_count = int(row["response_count"])
         correct_count = int(row["correct_count"])
         question_marks = float(row["question_marks"])
@@ -244,6 +260,7 @@ async def get_exam_similarity(
         "exam_id": exam_id,
         "variant_count": len(variant_ids),
         "question_count": len(questions),
+        "questions_awaiting_grading": len(awaiting_grading_question_ids),
         "overall_similarity_score": overall_similarity_score,
         "questions": questions,
     }
