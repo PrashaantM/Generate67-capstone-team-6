@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from datetime import date, datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from app.course_code_validation import normalize_course_code
 from app.name_validation import validate_display_name
 
 
@@ -24,10 +25,9 @@ class CourseCreate(BaseModel):
 
     @field_validator("course_code")
     @classmethod
-    def course_code_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("must not be blank")
-        return value.strip()
+    def course_code_format(cls, value: str) -> str:
+        """Require 3–4 letter subject + 3 digits; persist compact uppercase."""
+        return normalize_course_code(value)
 
     @field_validator("course_description")
     @classmethod
