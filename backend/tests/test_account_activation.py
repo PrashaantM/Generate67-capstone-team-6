@@ -3,7 +3,7 @@ Tests for instructor account activation OTP flow
 (POST /auth/account-activation/confirm).
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,7 +42,7 @@ def _create_pending_instructor(db_cursor, email, otp_code, expires_delta=timedel
         INSERT INTO account_activation_token (user_id, token_hash, expires_at)
         VALUES (%s, %s, %s)
         """,
-        (user_id, hash_otp_code(otp_code), datetime.utcnow() + expires_delta),
+        (user_id, hash_otp_code(otp_code), datetime.now(timezone.utc).replace(tzinfo=None) + expires_delta),
     )
     db_cursor.connection.commit()
     return user_id

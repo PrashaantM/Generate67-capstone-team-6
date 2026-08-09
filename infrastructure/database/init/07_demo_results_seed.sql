@@ -71,7 +71,7 @@ BEGIN
     RETURNING offering_id INTO demo_offering_id;
 
     INSERT INTO exam (offering_id, created_by_user_id, exam_title, exam_date, instructions, total_marks, status)
-    VALUES (demo_offering_id, 2, 'Demo Similarity Exam', CURRENT_DATE, 'Demo exam for result upload and analysis.', 5, 'finalized')
+    VALUES (demo_offering_id, 2, 'Demo Similarity Exam', CURRENT_DATE, 'Demo exam for result upload and analysis.', 5, 'ready')
     RETURNING exam_id INTO demo_exam_id;
 
     INSERT INTO question (question_text, difficulty, topic, learning_outcome, status)

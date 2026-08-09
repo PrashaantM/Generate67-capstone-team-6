@@ -3,7 +3,7 @@ Authentication endpoints
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -262,7 +262,10 @@ async def confirm_password_reset(
     form POST is rejected before it reaches OTP validation (see
     test_password_reset_confirm_rejects_non_json_form_encoded_request).
     """
-    now = datetime.utcnow()
+    # expires_at columns are naive TIMESTAMP (no tz), so `now` must stay
+    # naive too -- datetime.now(UTC) with tzinfo stripped, not utcnow()
+    # (deprecated) or an aware datetime (unorderable against a naive one).
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     invalid = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
@@ -345,7 +348,10 @@ async def confirm_account_activation(
     Complete activation of an invited account (instructor or admin): verify the
     emailed code and let the user set their own password.
     """
-    now = datetime.utcnow()
+    # expires_at columns are naive TIMESTAMP (no tz), so `now` must stay
+    # naive too -- datetime.now(UTC) with tzinfo stripped, not utcnow()
+    # (deprecated) or an aware datetime (unorderable against a naive one).
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     invalid = HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,

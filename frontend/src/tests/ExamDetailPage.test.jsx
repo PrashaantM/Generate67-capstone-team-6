@@ -208,10 +208,28 @@ beforeEach(() => {
     },
   })
   updateExam.mockResolvedValue({ data: DRAFT_EXAM })
-  updateExamQuestion.mockResolvedValue({ data: ATTACHED_QUESTION })
+  // Echoes back the row for whichever exam_question_id was actually
+  // patched (like the real PATCH endpoint does), instead of always
+  // returning ATTACHED_QUESTION's id — a mismatch here previously caused
+  // a real component to render two rows keyed `900` because the response
+  // for question 901's update looked like question 900's row.
+  const attachedById = new Map(
+    [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION].map(
+      question => [question.exam_question_id, question]
+    )
+  )
+  updateExamQuestion.mockImplementation((_examId, examQuestionId, payload) => Promise.resolve({
+    data: { ...(attachedById.get(examQuestionId) || ATTACHED_QUESTION), exam_question_id: examQuestionId, ...payload },
+  }))
   reorderExamQuestions.mockResolvedValue({ data: [] })
+  // A freshly-attached row always gets a brand-new exam_question_id from
+  // the real backend, so this must not collide with ATTACHED_QUESTION/
+  // SECOND_ATTACHED_QUESTION/THIRD_ATTACHED_QUESTION (900-902) — a
+  // colliding id here previously caused a real component to render two
+  // rows keyed `901` whenever a test attached to an exam that already had
+  // SECOND_ATTACHED_QUESTION (901) in place.
   bulkAttachExamQuestions.mockResolvedValue({
-    data: [{ ...AVAILABLE_QUESTION, exam_question_id: 901, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
+    data: [{ ...AVAILABLE_QUESTION, exam_question_id: 910, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
   })
   deleteExamQuestion.mockResolvedValue({})
   deleteExam.mockResolvedValue({})
