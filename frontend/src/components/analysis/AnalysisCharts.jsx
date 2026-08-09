@@ -984,10 +984,7 @@ export function CoursePerformanceTrend({
       100,
       Math.max(
         0,
-        numeric(
-          exam.mean_percentage ??
-            exam.average_percentage
-        )
+        numeric(exam.average_percentage)
       )
     );
 
