@@ -31,6 +31,7 @@ import Breadcrumbs from '../components/common/Breadcrumbs'
 import CourseOfferingModal from '../components/courseOffering/CourseOfferingModal'
 import CourseExamCards from '../components/dashboard/CourseExamCards'
 import CourseQuestionBanksPanel from '../components/dashboard/CourseQuestionBanksPanel'
+import OtherOfferingsSection from '../components/dashboard/OtherOfferingsSection'
 import ColumnResizer from '../components/common/ColumnResizer'
 import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
@@ -264,6 +265,13 @@ export default function CoursesDashboard() {
   const [offerings, setOfferings] = useState([])
   const [offeringsLoading, setOfferingsLoading] = useState(false)
   const [selectedOfferingId, setSelectedOfferingId] = useState(null)
+  // The Student Reports tab carries its own course/year/offering filter.
+  // Pointing that filter at another offering used to write straight to
+  // selectedOfferingId, which silently moved the sidebar selector -- and
+  // with it the Roster tab and Create Exam -- out from under the user. The
+  // report view now tracks its offering separately and only falls back to
+  // the main selection when it hasn't been steered anywhere.
+  const [reportOfferingId, setReportOfferingId] = useState(null)
   const [pendingReportContext, setPendingReportContext] = useState(null)
   const [offeringsCourseId, setOfferingsCourseId] = useState(null)
   const offeringsRequestRef = useRef(0)
@@ -483,6 +491,41 @@ export default function CoursesDashboard() {
       offerings.find((offering) => String(offering.offering_id) === String(selectedOfferingId)) ||
       null,
     [offerings, selectedOfferingId]
+  )
+
+  // Reports may target an archived offering the sidebar would never select,
+  // so this resolves against the full offering list rather than the active
+  // subset (see the "historical terms remain valid reporting cohorts" note
+  // on the pendingReportContext effect above).
+  const reportOffering = useMemo(
+    () =>
+      offerings.find((offering) => String(offering.offering_id) === String(reportOfferingId)) ||
+      currentOffering,
+    [offerings, reportOfferingId, currentOffering]
+  )
+
+  // The Exams tab shows the selected offering's own exams in the main grid
+  // and everything else in the course (past terms, sibling sections) in the
+  // "Other Offerings" section beneath it. With no offering selected there's
+  // nothing to split against, so the grid keeps showing the full course list
+  // and the secondary section stays empty rather than swallowing every exam.
+  const currentOfferingExams = useMemo(
+    () =>
+      currentOffering
+        ? courseExams.filter(
+            (exam) => String(exam.offering_id) === String(currentOffering.offering_id)
+          )
+        : courseExams,
+    [courseExams, currentOffering]
+  )
+  const otherOfferingExams = useMemo(
+    () =>
+      currentOffering
+        ? courseExams.filter(
+            (exam) => String(exam.offering_id) !== String(currentOffering.offering_id)
+          )
+        : [],
+    [courseExams, currentOffering]
   )
 
   // Archived offerings live in a compact "Archived (N)" dropdown next to New
@@ -722,6 +765,7 @@ export default function CoursesDashboard() {
     preserveReportsOnCourseChangeRef.current = false
     setSelectedReportStudent(null)
     setPendingReportContext(null)
+    setReportOfferingId(null)
     const next = new URLSearchParams(searchParams)
     next.set('course', courseId)
     next.delete('view')
@@ -735,13 +779,19 @@ export default function CoursesDashboard() {
     setActiveView('reports')
 
     if (String(courseId) === String(selectedCourseId)) {
+      // Same course: this really is just a filter, so it moves the report
+      // view alone and leaves the sidebar/Roster/Create Exam context put.
       setPendingReportContext(null)
-      setSelectedOfferingId(offeringId)
+      setReportOfferingId(offeringId)
       return
     }
 
+    // Switching courses is a genuine context switch rather than a filter, so
+    // the sidebar does follow along -- but the old course's report offering
+    // must not leak into the new one.
     preserveReportsOnCourseChangeRef.current = true
     setPendingReportContext({ courseId, offeringId })
+    setReportOfferingId(null)
     setSelectedOfferingId(null)
     setOfferings([])
     setOfferingsCourseId(null)
@@ -1755,10 +1805,10 @@ export default function CoursesDashboard() {
               )}
             </>
           ) : activeView === 'reports' ? (
-            currentOffering ? (
+            reportOffering ? (
               <StudentReportsPage
                 embedded
-                offeringId={currentOffering.offering_id}
+                offeringId={reportOffering.offering_id}
                 courseId={selectedCourseId}
                 onContextChange={handleReportContextChange}
                 selectedStudent={selectedReportStudent}
@@ -1821,7 +1871,7 @@ export default function CoursesDashboard() {
                   ) : null}
                 </div>
                 <CourseExamCards
-                  exams={courseExams}
+                  exams={currentOfferingExams}
                   loading={examsLoading}
                   error={examsError}
                   performanceMap={performanceMap}
@@ -1831,6 +1881,13 @@ export default function CoursesDashboard() {
                   order={examOrder[selectedCourseId] || []}
                   onReorder={isTa ? undefined : handleReorderExams}
                 />
+                {!isTa && !examsLoading && !examsError && (
+                  <OtherOfferingsSection
+                    exams={otherOfferingExams}
+                    currentOffering={currentOffering}
+                    onOpenExam={handleOpenExam}
+                  />
+                )}
               </div>
 
               {!isTa && (

@@ -57,6 +57,9 @@ vi.mock('../api/courses', () => ({
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   updateExam: vi.fn(),
+  // Reached through the Exams tab's "Other Offerings" rows; the section's own
+  // suite (OtherOfferingsSection.test.jsx) covers the duplicate flow itself.
+  duplicateExam: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
 }))
 
@@ -122,6 +125,21 @@ vi.mock('../pages/StudentReportsPage', () => ({
           },
           'Switch report context (stub)'
         ),
+      // Same-course variant: the report filter moving between offerings of
+      // the course already open is just a filter, not a context switch.
+      props.onContextChange &&
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              props.onContextChange({
+                courseId: 1,
+                offeringId: 11,
+              }),
+          },
+          'Switch report offering only (stub)'
+        ),
       props.onOpenStudent &&
         !props.selectedStudent &&
         React.createElement(
@@ -174,6 +192,20 @@ const courses = [
   },
 ]
 
+// Every exam row from GET /exams carries its offering's identity and the
+// name of whoever created it -- the Exams tab needs both to tell "this
+// offering's exams" apart from the other-offering ones beneath them.
+const DEFAULT_OFFERING_FIELDS = {
+  offering_id: 10,
+  offering_status: 'active',
+  offering_section: '001',
+  offering_term: 'Fall',
+  offering_year: 2026,
+  created_by_user_id: 1,
+  created_by_first_name: 'Alex',
+  created_by_last_name: 'Owner',
+}
+
 const COURSE_1_EXAMS = [
   {
     exam_id: 501,
@@ -183,6 +215,7 @@ const COURSE_1_EXAMS = [
     status: 'draft',
     question_count: 30,
     variant_count: 2,
+    ...DEFAULT_OFFERING_FIELDS,
   },
   {
     exam_id: 502,
@@ -192,6 +225,7 @@ const COURSE_1_EXAMS = [
     status: 'ready',
     question_count: 20,
     variant_count: 1,
+    ...DEFAULT_OFFERING_FIELDS,
   },
   {
     exam_id: 503,
@@ -201,6 +235,7 @@ const COURSE_1_EXAMS = [
     status: 'analytics_available',
     question_count: 30,
     variant_count: 2,
+    ...DEFAULT_OFFERING_FIELDS,
   },
 ]
 
@@ -212,6 +247,8 @@ const OTHER_COURSE_EXAM = {
   status: 'draft',
   question_count: 10,
   variant_count: 1,
+  ...DEFAULT_OFFERING_FIELDS,
+  offering_id: 30,
 }
 
 // Exposes the router's current search string so tests can assert on the URL
@@ -885,6 +922,151 @@ it('keeps an individual report inside Courses and returns through the Student Re
   expect(stub).toHaveAttribute('data-selected-student', '')
   expect(screen.queryByText('Internal report for Fatima Ali')).not.toBeInTheDocument()
   expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
+})
+
+// Regression: the report tab's own course/year/offering filter used to write
+// straight to selectedOfferingId, silently relocating the sidebar selector --
+// and with it the Roster and Create Exam context -- out from under the user.
+it('moves only the report view when the report filter picks another offering of the same course', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+  const stub = await screen.findByTestId('student-reports-stub')
+  expect(stub).toHaveAttribute('data-offering-id', '10')
+
+  await user.click(screen.getByRole('button', { name: 'Switch report offering only (stub)' }))
+
+  // The report view follows the filter...
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '11')
+  })
+  // ...while the sidebar selector stays exactly where the user left it.
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  // And so does the Roster, which reads the same main selection.
+  await user.click(screen.getByRole('button', { name: 'Student Roster' }))
+  expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '10')
+})
+
+it('drops the report offering when the course changes so it cannot leak into the new course', async () => {
+  const user = userEvent.setup()
+  fetchCourseOfferings.mockImplementation((courseId) =>
+    Promise.resolve({
+      data:
+        String(courseId) === '1'
+          ? [
+              { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+              { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+            ]
+          : [{ offering_id: 20, term: 'Fall', year: 2026, section: '001', status: 'active' }],
+    })
+  )
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+  await screen.findByTestId('student-reports-stub')
+  await user.click(screen.getByRole('button', { name: 'Switch report offering only (stub)' }))
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '11')
+  })
+
+  // Course 1's report offering (11) must not survive into course 2, whose
+  // offerings it doesn't even belong to.
+  await user.click(screen.getByRole('button', { name: 'Switch report context (stub)' }))
+
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '20')
+  })
+})
+
+it('splits the Exams tab into this offering\'s exams and an Other Offerings section', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      // A sibling section of the same course, taught by someone else.
+      {
+        ...COURSE_1_EXAMS[1],
+        offering_id: 11,
+        offering_section: '002',
+        offering_term: 'Winter Term 1',
+        offering_year: 2027,
+        created_by_first_name: 'Jordan',
+        created_by_last_name: 'Lee',
+      },
+      // A past term of the same course.
+      {
+        ...COURSE_1_EXAMS[2],
+        offering_id: 12,
+        offering_status: 'archived',
+        offering_section: '001',
+        offering_term: 'Fall',
+        offering_year: 2024,
+      },
+      OTHER_COURSE_EXAM,
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // The selected offering's exam stays a full card; the other two drop into
+  // the compact section beneath it, under their respective headings.
+  expect(screen.getByText('Midterm 1').closest('div[class^="_card_"]')).toBeInTheDocument()
+  expect(screen.getByText('Quiz 3').closest('div[class^="_card_"]')).toBeNull()
+
+  expect(screen.getByText('Other Offerings')).toBeInTheDocument()
+  expect(screen.getByText('Other Sections')).toBeInTheDocument()
+  expect(screen.getByText('Section 002')).toBeInTheDocument()
+  expect(screen.getByText('Jordan Lee')).toBeInTheDocument()
+  expect(screen.getByText('Archived Offerings')).toBeInTheDocument()
+  expect(screen.getByText('Fall 2024 · Section 001')).toBeInTheDocument()
+
+  // Another course's exams are still filtered out entirely.
+  expect(screen.queryByText('Other Course Exam')).not.toBeInTheDocument()
+})
+
+it('does not show an Other Offerings section when every exam belongs to the selected offering', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  expect(screen.queryByText('Other Offerings')).not.toBeInTheDocument()
 })
 
 it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {
