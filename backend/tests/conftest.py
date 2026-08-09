@@ -49,27 +49,11 @@ import pytest
 
 
 SCHEMA_DIR = REPO_ROOT / "infrastructure" / "database" / "init"
-SCHEMA_FILES = (
-    "01_schema.sql",
-    "02_fk_dependencies.sql",
-    "02_seed.sql",
-    "03_exams_results.sql",
-    "04_question_bank.sql",
-    "05_offering_roster.sql",
-    "06_exam_question_pools.sql",
-    "07_student_variant_assignment.sql",
-    "08_password_reset_token.sql",
-    "09_audit_log.sql",
-    "10_question_tags.sql",
-    "11_password_reset_attempt_count.sql",
-    "11_variant_generation_versioning.sql",
-    "12_account_activation.sql",
-    "12_parametric_exam_enhancements.sql",
-    "13_parametric_controls.sql",
-    "15_exam_status_workflow.sql",
-    "18_course_member_and_anonymous_id.sql",
-    "26_exam_ready_status.sql",
-)
+# Derived from the directory listing (not hardcoded) so this can't drift out
+# of sync with infrastructure/database/init/ again. All filenames use
+# zero-padded two-digit numeric prefixes, so lexicographic sort matches
+# dependency order.
+SCHEMA_FILES = tuple(path.name for path in sorted(SCHEMA_DIR.glob("*.sql")))
 
 
 def _apply_schema(conn):
