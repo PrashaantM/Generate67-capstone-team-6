@@ -20,7 +20,7 @@ it('shows the licence and source links', () => {
   expect(screen.getByText('© 2026 Capstone Team 6')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'MIT License' })).toHaveAttribute(
     'href',
-    'https://github.com/UBCO-COSC499-S2026/capstone-team-6/blob/main/LICENSE',
+    'https://github.com/UBCO-COSC499-S2026/capstone-team-6/blob/dev/LICENSE',
   )
   expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute(
     'href',

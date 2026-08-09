@@ -2,6 +2,8 @@ import React from 'react'
 import styles from './SiteFooter.module.css'
 
 const REPO_URL = 'https://github.com/UBCO-COSC499-S2026/capstone-team-6'
+// Repo default branch is `dev`; `main/LICENSE` is still an empty placeholder.
+const LICENSE_URL = `${REPO_URL}/blob/dev/LICENSE`
 
 // Display order was agreed on by the team; it is deliberately not alphabetical.
 // Rendered as two rows of three under the "Developed by" label, so the split
@@ -34,7 +36,7 @@ export default function SiteFooter({ className = '' }) {
         <span>© 2026 Capstone Team 6</span>
         <a
           className={styles.link}
-          href={`${REPO_URL}/blob/main/LICENSE`}
+          href={LICENSE_URL}
           target="_blank"
           rel="noreferrer"
         >
