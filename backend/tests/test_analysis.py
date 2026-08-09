@@ -11,6 +11,7 @@ import pytest
 
 from app.database import get_db
 from app.routers.analysis import router
+from app.services.exam_analytics import EXAM_SUMMARY_SCHEMA_VERSION
 
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
@@ -71,6 +72,7 @@ def make_analysis_row(
         "exam_question_id": exam_question_id,
         "original_question_number": question_number,
         "question_marks": question_marks,
+        "question_type": "mc",
         "response_count": response_count,
         "correct_count": correct_count,
         "marks_awarded": marks_awarded,
@@ -488,6 +490,7 @@ def test_summary_serves_cached_result_without_recomputing(client):
     as-is, without issuing any of the live-computation queries."""
     mock_db = AsyncMock()
     cached_summary = {
+        "schema_version": EXAM_SUMMARY_SCHEMA_VERSION,
         "exam_id": 1,
         "selected_variant_id": None,
         "student_count": 5,
@@ -666,6 +669,7 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 40.0,
@@ -677,6 +681,7 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 60.0,
@@ -688,6 +693,7 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 80.0,
@@ -699,6 +705,7 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 100.0,
@@ -833,6 +840,7 @@ def test_summary_filters_results_by_variant(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 80.0,
@@ -844,6 +852,7 @@ def test_summary_filters_results_by_variant(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 100.0,
@@ -945,6 +954,7 @@ def test_summary_item_statistics_account_for_partial_credit(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 50.0,
@@ -956,6 +966,7 @@ def test_summary_item_statistics_account_for_partial_credit(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 50.0,
@@ -1311,6 +1322,7 @@ def _graded_row(
         "exam_question_id": exam_question_id,
         "question_number": question_number,
         "question_marks": question_marks,
+        "question_type": "mc",
         "general_feedback_correct": None,
         "general_feedback_incorrect": None,
         "student_exam_result_id": student_exam_result_id,
@@ -1495,3 +1507,43 @@ def test_similarity_skips_a_question_that_is_not_fully_graded(client):
     assert [question["exam_question_id"] for question in data["questions"]] == [10]
     # Both variants still counted, so the variant total is unaffected.
     assert data["variant_count"] == 2
+
+
+def test_summary_recomputes_when_the_cached_shape_is_older(client):
+    """
+    exam_analytics_cache stores the whole summary and nothing invalidates it
+    when the code changes, so a row cached before the summary grew a field would
+    keep being served without it. The version stamp is what turns that into a
+    miss.
+    """
+    mock_db = AsyncMock()
+    stale_summary = {
+        "exam_id": 1,
+        "selected_variant_id": None,
+        "student_count": 5,
+        "average_percentage": 77.0,
+        "standard_deviation": 3.0,
+        "median_percentage": 78.0,
+        "min_percentage": 60.0,
+        "max_percentage": 90.0,
+        "score_distribution": [],
+        "questions": [],
+        "variants": [],
+    }
+
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return {"summary": json.dumps(stale_summary)}
+        if "FROM exam_variant" in query:
+            return {"variant_id": 1}
+        return {"exam_id": 1}
+
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+    mock_db.fetch.return_value = []
+
+    with db_override(mock_db):
+        response = client.get(SUMMARY_URL, headers=auth_headers())
+
+    assert response.status_code == 200
+    # Recomputed rather than served: the stale row claimed five students.
+    assert response.json()["student_count"] == 0

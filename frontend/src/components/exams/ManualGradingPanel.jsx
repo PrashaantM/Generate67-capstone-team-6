@@ -13,7 +13,11 @@ import {
   searchGradingResponses
 } from '../../api/grading'
 import { questionTypeLabel } from '../../utils/questionTypes'
+// The quadrant shell (tables, status badges, empty states) belongs to the
+// analysis page this panel sits inside; everything this panel adds of its own
+// lives in its own stylesheet.
 import styles from '../../pages/ExamAnalysisPage.module.css'
+import panel from './ManualGradingPanel.module.css'
 
 // Matches DEFAULT_BATCH_SIZE in the backend's services/manual_grading.py. Only
 // used when several graders split one question; taking a whole question at once
@@ -399,7 +403,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
   }
 
   return (
-    <div>
+    <div className={panel.panel}>
       {errorMessage && <div className={styles.error} role="alert">{errorMessage}</div>}
       {notice && <p className={styles.sectionEmpty}>{notice}</p>}
 
@@ -442,19 +446,31 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                     </td>
                     <td>
                       {question.awaiting_count > 0 && (
-                        <>
-                          <button type="button" onClick={() => claim(question, 'question')}>
+                        <div className={panel.rowActions}>
+                          <button
+                            type="button"
+                            className={`${panel.btn} ${panel.btnPrimary}`}
+                            onClick={() => claim(question, 'question')}
+                          >
                             {COPY.gradeAll}
                           </button>
-                          <button type="button" onClick={() => claim(question, 'batch')}>
+                          <button
+                            type="button"
+                            className={`${panel.btn} ${panel.btnSecondary}`}
+                            onClick={() => claim(question, 'batch')}
+                          >
                             {COPY.gradeNext(BATCH_SIZE)}
                           </button>
                           {canRecordRemaining && (
-                            <button type="button" onClick={() => setRemainingTarget(question)}>
+                            <button
+                              type="button"
+                              className={`${panel.btn} ${panel.btnQuiet}`}
+                              onClick={() => setRemainingTarget(question)}
+                            >
                               {COPY.recordRemaining}
                             </button>
                           )}
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -465,11 +481,12 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
           )}
 
       {/* ---- Regrade: the path for one student rather than a batch ---- */}
-      <form onSubmit={runSearch}>
-        <label>
+      <form className={panel.searchForm} onSubmit={runSearch}>
+        <label className={panel.searchLabel}>
           {COPY.regrade}
           <input
             type="search"
+            className={`${panel.input} ${panel.searchInput}`}
             value={searchTerm}
             placeholder={COPY.studentSearchPlaceholder}
             onChange={event => setSearchTerm(event.target.value)}
@@ -499,7 +516,11 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                   <td>Q{response.question_number}</td>
                   <td>{response.marks_awarded} {COPY.outOf(response.marks)}</td>
                   <td>
-                    <button type="button" onClick={() => openRegrade(response)}>
+                    <button
+                      type="button"
+                      className={`${panel.btn} ${panel.btnSecondary}`}
+                      onClick={() => openRegrade(response)}
+                    >
                       {COPY.regrade}
                     </button>
                   </td>
@@ -517,19 +538,26 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         title={session ? `Q${session.question_number} — ${session.question_text}` : 'Grading'}
       >
         {session && (
-          <div>
-            <p>{COPY.batchReserved(reservedMinutes)}</p>
-            <p>{COPY.autoFillHint}</p>
-            <p>{COPY.blankRecordedAsZero}</p>
+          <div className={panel.dialogBody}>
+            <p className={panel.hint}>{COPY.batchReserved(reservedMinutes)}</p>
+            <p className={panel.hint}>{COPY.autoFillHint}</p>
+            <p className={panel.hint}>{COPY.blankRecordedAsZero}</p>
 
             {/* The standard the grader is applying, kept on screen rather than
                 on the separate answer key page. */}
             {(session.accepted_answers ?? []).length > 0 && (
-              <div>
+              <div className={panel.acceptedAnswers}>
                 <strong>{COPY.acceptedAnswers}</strong>
                 {session.accepted_answers.map(group => (
-                  <div key={group.blank_key ?? SHORT_ANSWER_SLOT}>
-                    {group.blank_key && <strong>{COPY.blankLabel(group.blank_key)} </strong>}
+                  <div
+                    key={group.blank_key ?? SHORT_ANSWER_SLOT}
+                    className={panel.acceptedRow}
+                  >
+                    {group.blank_key && (
+                      <span className={panel.acceptedBlank}>
+                        {COPY.blankLabel(group.blank_key)}
+                      </span>
+                    )}
                     <span>{group.answers.join(', ')}</span>
                   </div>
                 ))}
@@ -570,6 +598,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                             <td key={slot || 'answer'}>
                               <input
                                 type="text"
+                                className={`${panel.input} ${panel.answerInput}`}
                                 value={typed}
                                 aria-label={`${slotName} for ${response.student_number}`}
                                 onChange={event =>
@@ -588,11 +617,12 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                           )
                         })}
 
-                        <td>
+                        <td className={panel.marksCell}>
                           {slots.map(slot => (
-                            <span key={slot || 'answer'}>
+                            <span key={slot || 'answer'} className={panel.marksRow}>
                               <input
                                 type="number"
+                                className={`${panel.input} ${panel.marksInput}`}
                                 min="0"
                                 max={slotMarks(slot)}
                                 step="0.5"
@@ -605,7 +635,9 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                                 onChange={event =>
                                   setSlotMarks(responseId, slot, event.target.value)}
                               />
-                              <span> {COPY.outOf(slotMarks(slot))}</span>
+                              <span className={panel.marksOutOf}>
+                                {COPY.outOf(slotMarks(slot))}
+                              </span>
                             </span>
                           ))}
                         </td>
@@ -613,6 +645,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                         <td>
                           <input
                             type="text"
+                            className={`${panel.input} ${panel.commentInput}`}
                             value={draft.comment}
                             aria-label={`${COPY.feedbackForStudent} ${response.student_number}`}
                             placeholder={COPY.feedbackForStudent}
@@ -626,12 +659,24 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
               </table>
             </div>
 
-            <button type="button" onClick={() => setConfirmBatchOpen(true)} disabled={isSaving}>
-              {COPY.confirmBatch}
-            </button>
-            <button type="button" onClick={release} disabled={isSaving}>
-              {COPY.releaseBatch}
-            </button>
+            <div className={panel.dialogActions}>
+              <button
+                type="button"
+                className={`${panel.btn} ${panel.btnSecondary}`}
+                onClick={release}
+                disabled={isSaving}
+              >
+                {COPY.releaseBatch}
+              </button>
+              <button
+                type="button"
+                className={`${panel.btn} ${panel.btnPrimary}`}
+                onClick={() => setConfirmBatchOpen(true)}
+                disabled={isSaving}
+              >
+                {COPY.confirmBatch}
+              </button>
+            </div>
           </div>
         )}
       </Modal>
@@ -641,10 +686,19 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         onClose={() => setConfirmBatchOpen(false)}
         title={COPY.confirmBatchTitle}
       >
-        <p>{COPY.confirmBatchBody(session?.responses.length ?? 0)}</p>
-        <button type="button" onClick={confirmBatch} disabled={isSaving}>
-          {COPY.confirm}
-        </button>
+        <div className={panel.dialogBody}>
+          <p className={panel.hint}>{COPY.confirmBatchBody(session?.responses.length ?? 0)}</p>
+          <div className={panel.dialogActions}>
+            <button
+              type="button"
+              className={`${panel.btn} ${panel.btnPrimary}`}
+              onClick={confirmBatch}
+              disabled={isSaving}
+            >
+              {COPY.confirm}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <Modal
@@ -652,10 +706,18 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         onClose={() => setRemainingTarget(null)}
         title={COPY.recordRemainingTitle}
       >
-        <p>{COPY.recordRemainingBody(remainingTarget?.awaiting_count ?? 0)}</p>
-        <button type="button" onClick={recordRemaining}>
-          {COPY.recordRemaining}
-        </button>
+        <div className={panel.dialogBody}>
+          <p className={panel.hint}>{COPY.recordRemainingBody(remainingTarget?.awaiting_count ?? 0)}</p>
+          <div className={panel.dialogActions}>
+            <button
+              type="button"
+              className={`${panel.btn} ${panel.btnPrimary}`}
+              onClick={recordRemaining}
+            >
+              {COPY.recordRemaining}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <Modal
@@ -664,11 +726,12 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         title={COPY.regrade}
       >
         {regradeTarget && (
-          <div>
-            <label>
+          <div className={panel.dialogBody}>
+            <label className={panel.field}>
               {COPY.columnMarks}
               <input
                 type="number"
+                className={`${panel.input} ${panel.marksInput}`}
                 min="0"
                 max={regradeTarget.marks}
                 step="0.5"
@@ -676,21 +739,25 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                 onChange={event => setRegradeDraft(draft => ({ ...draft, marks: event.target.value }))}
               />
             </label>
-            <label>
+            <label className={panel.field}>
               {COPY.reasonForChange}
               <input
                 type="text"
+                className={panel.input}
                 value={regradeDraft.reason}
                 onChange={event => setRegradeDraft(draft => ({ ...draft, reason: event.target.value }))}
               />
             </label>
-            <button
-              type="button"
-              onClick={submitRegrade}
-              disabled={!regradeDraft.reason.trim()}
-            >
-              {COPY.regrade}
-            </button>
+            <div className={panel.dialogActions}>
+              <button
+                type="button"
+                className={`${panel.btn} ${panel.btnPrimary}`}
+                onClick={submitRegrade}
+                disabled={!regradeDraft.reason.trim()}
+              >
+                {COPY.regrade}
+              </button>
+            </div>
 
             {history?.entries?.length > 0
               ? (

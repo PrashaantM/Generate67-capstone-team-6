@@ -45,10 +45,6 @@ const ANALYSIS_SECTIONS = [
     label: "Question Analysis",
   },
   {
-    id: "grading",
-    label: "Manual Grading",
-  },
-  {
     id: "variants",
     label: "Variant Performance",
   },
@@ -880,6 +876,27 @@ export default function ExamAnalysisPage() {
           Overview
         </button>
 
+        {summary?.manual_grading_question_count >
+          0 && (
+          <button
+            type="button"
+            className={
+              activeWorkspace === "grading"
+                ? `${styles.workspaceTab} ${styles.workspaceTabActive}`
+                : styles.workspaceTab
+            }
+            aria-pressed={
+              activeWorkspace === "grading"
+            }
+            onClick={() => {
+              setSelectedReportStudent(null);
+              setActiveWorkspace("grading");
+            }}
+          >
+            Manual Grading
+          </button>
+        )}
+
         <button
           type="button"
           className={
@@ -902,6 +919,31 @@ export default function ExamAnalysisPage() {
           Student Report
         </button>
       </nav>
+
+      {activeWorkspace === "grading" && (
+        <section
+          className={
+            styles.analyticsQuadrantWide
+          }
+        >
+          <div
+            className={styles.quadrantHeader}
+          >
+            <div>
+              <h2>Manual Grading</h2>
+              <p>
+                Short answer and fill in the
+                blank responses
+              </p>
+            </div>
+          </div>
+
+          <ManualGradingPanel
+            examId={examId}
+            onGraded={handleRetry}
+          />
+        </section>
+      )}
 
       {activeWorkspace ===
         "student-report" &&
@@ -1088,6 +1130,53 @@ export default function ExamAnalysisPage() {
                   isFiltering
                 }
               >
+                {/* GRADING STILL OUTSTANDING */}
+                {summary?.questions_awaiting_grading >
+                  0 && (
+                  <div
+                    className={
+                      styles.gradingBanner
+                    }
+                    role="status"
+                  >
+                    <div>
+                      <p
+                        className={
+                          styles.gradingBannerCount
+                        }
+                      >
+                        {
+                          summary.questions_awaiting_grading
+                        }{" "}
+                        {summary.questions_awaiting_grading ===
+                        1
+                          ? "question is"
+                          : "questions are"}{" "}
+                        waiting to be graded.
+                      </p>
+                      <p>
+                        Questions that are not
+                        fully graded are left
+                        out of the statistics
+                        below.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={
+                        styles.gradingBannerButton
+                      }
+                      onClick={() =>
+                        setActiveWorkspace(
+                          "grading"
+                        )
+                      }
+                    >
+                      Go to grading
+                    </button>
+                  </div>
+                )}
+
                 {/* SUMMARY */}
                 <section
                   className={
@@ -1560,35 +1649,6 @@ export default function ExamAnalysisPage() {
                         </table>
                       )}
                     </div>
-                  </section>
-
-                  {/* MANUAL GRADING */}
-                  <section
-                    className={
-                      styles.analyticsQuadrant
-                    }
-                    data-analysis-section="grading"
-                  >
-                    <div
-                      className={
-                        styles.quadrantHeader
-                      }
-                    >
-                      <div>
-                        <h2>
-                          Manual Grading
-                        </h2>
-                        <p>
-                          Short answer and fill
-                          in the blank responses
-                        </p>
-                      </div>
-                    </div>
-
-                    <ManualGradingPanel
-                      examId={examId}
-                      onGraded={handleRetry}
-                    />
                   </section>
 
                   {/* VARIANT PERFORMANCE */}

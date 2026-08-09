@@ -6,6 +6,7 @@ from collections import defaultdict
 from math import ceil, sqrt
 from statistics import median, pstdev
 
+from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.services.variant_labels import fetch_variant_version_map
 
 
@@ -17,6 +18,16 @@ SCORE_DISTRIBUTION_BUCKETS = (
     ("80-89%", 80, 90),
     ("90-100%", 90, 100),
 )
+
+#: Bumped whenever compute_exam_summary's returned shape changes.
+#:
+#: exam_analytics_cache stores the whole summary as jsonb and nothing
+#: invalidates it when the code changes, so a row cached before a new field was
+#: added keeps being served without it -- the field simply never reaches the
+#: client, for as long as the exam's results are untouched. Readers compare this
+#: against the cached row and recompute on a mismatch, so adding a field means
+#: bumping this and nothing else.
+EXAM_SUMMARY_SCHEMA_VERSION = 2
 
 # Shared by the two writers of exam_analytics_cache: analysis.py's
 # get_exam_summary (cache-miss fallback) and the worker's compute_analytics
@@ -262,10 +273,13 @@ def summarize_grading_progress(question_rows) -> dict:
     """
     question_marks_by_id: dict[int, float] = {}
     pending_by_question: dict[int, int] = defaultdict(int)
+    manual_question_ids: set[int] = set()
 
     for row in question_rows:
         exam_question_id = row["exam_question_id"]
         question_marks_by_id[exam_question_id] = float(row["question_marks"])
+        if row["question_type"] in MANUALLY_GRADED_QUESTION_TYPES:
+            manual_question_ids.add(exam_question_id)
         if row["grading_status"] == "pending":
             pending_by_question[exam_question_id] += 1
 
@@ -281,6 +295,11 @@ def summarize_grading_progress(question_rows) -> dict:
             set(question_marks_by_id) - fully_graded_question_ids
         ),
         "responses_awaiting_grading": sum(pending_by_question.values()),
+        # Every hand-graded question, graded or not. The count of what is still
+        # awaiting would drop to zero once grading finishes, and the grading
+        # screen has to stay reachable after that: regrading one student's marks
+        # lives there, and that is used after grading rather than during it.
+        "manual_question_ids": manual_question_ids,
         # Denominator for every student's percentage. Exam-level rather than
         # per-student so two students are always compared on the same scale.
         "graded_marks_total": sum(
@@ -375,6 +394,7 @@ async def compute_exam_summary(
             eq.exam_question_id,
             eq.question_number,
             eq.marks AS question_marks,
+            COALESCE(q.question_type, 'mc') AS question_type,
             q.general_feedback_correct,
             q.general_feedback_incorrect,
             ser.student_exam_result_id,
@@ -566,6 +586,7 @@ async def compute_exam_summary(
     variants.sort(key=lambda variant: variant["variant_label"])
 
     return {
+        "schema_version": EXAM_SUMMARY_SCHEMA_VERSION,
         "exam_id": exam_id,
         "selected_variant_id": variant_id,
         **summary,
@@ -573,6 +594,7 @@ async def compute_exam_summary(
             grading["awaiting_grading_question_ids"]
         ),
         "responses_awaiting_grading": grading["responses_awaiting_grading"],
+        "manual_grading_question_count": len(grading["manual_question_ids"]),
         "score_distribution": build_score_distribution(percentages),
         "questions": questions,
         "variants": variants,

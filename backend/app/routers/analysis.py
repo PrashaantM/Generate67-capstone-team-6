@@ -12,6 +12,7 @@ from app.schemas.analysis import (
     ExamSummaryResponse,
 )
 from app.services.exam_analytics import (
+    EXAM_SUMMARY_SCHEMA_VERSION,
     UPSERT_EXAM_ANALYTICS_CACHE_SQL,
     compute_exam_summary,
     percentage_from_row,
@@ -311,7 +312,18 @@ async def get_exam_summary(
     )
     if cached is not None:
         raw_summary = cached["summary"]
-        return json.loads(raw_summary) if isinstance(raw_summary, str) else raw_summary
+        cached_summary = (
+            json.loads(raw_summary)
+            if isinstance(raw_summary, str)
+            else raw_summary
+        )
+        # A row cached before the summary grew a field would otherwise be served
+        # for as long as the exam's results are untouched, silently missing it.
+        if (
+            cached_summary.get("schema_version")
+            == EXAM_SUMMARY_SCHEMA_VERSION
+        ):
+            return cached_summary
 
     summary = await compute_exam_summary(db, exam_id, None)
 

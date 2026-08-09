@@ -973,6 +973,47 @@
   }
 }
 
+/* Grading still outstanding. Sits above the statistics because it explains why
+   some of them are missing, which is the question a reader arrives with. */
+.gradingBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--legacy-amber-300);
+  border-radius: var(--radius);
+  background: var(--amber-light);
+  color: var(--legacy-amber-900);
+  font-size: 13px;
+}
+
+.gradingBanner p {
+  margin: 0;
+}
+
+.gradingBannerCount {
+  font-weight: 700;
+}
+
+.gradingBannerButton {
+  flex: 0 0 auto;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--legacy-amber-500);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--legacy-amber-900);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gradingBannerButton:hover {
+  background: var(--legacy-amber-50);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
@@ -988,3 +1029,4 @@
     transform: rotate(360deg);
   }
 }
+

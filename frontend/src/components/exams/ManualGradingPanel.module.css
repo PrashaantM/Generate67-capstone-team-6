@@ -1,0 +1,198 @@
+/* Manual grading: the queue, the batch grid, and the per-student regrade.
+   Buttons and fields follow the same tokens the rest of the exam screens use
+   (see ExamVariantPanel.module.css) so this panel does not read as a different
+   application. Tables keep borrowing ExamAnalysisPage.module.css, which owns the
+   quadrant shell this panel sits inside. */
+
+.panel {
+  display: grid;
+  gap: 1rem;
+}
+
+/* Queue row actions: stacked rather than in a line, because three labels of
+   different lengths side by side leave the column ragged. */
+.rowActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.btn {
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btnPrimary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.btnSecondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+/* Recording the rest as zero is not undoable in one click, so it does not look
+   like the two buttons above it. */
+.btnQuiet {
+  background: transparent;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  padding: 4px 6px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+.btnQuiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.btn:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+/* Regrade lookup */
+.searchForm {
+  display: flex;
+}
+
+.searchLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+}
+
+.input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.searchInput {
+  min-width: 16rem;
+  max-width: 100%;
+}
+
+/* Dialog bodies */
+.dialogBody {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* The standard the grader is marking against, kept on screen so it is not a
+   trip to the answer key page mid-batch. */
+.acceptedAnswers {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.acceptedRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.acceptedBlank {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Grading grid fields */
+.answerInput {
+  width: 100%;
+  min-width: 8rem;
+}
+
+/* One row per blank, so a cloze question's marks line up with its answers
+   rather than running along one line. */
+.marksCell {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.marksRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.marksInput {
+  width: 4.5rem;
+}
+
+.marksOutOf {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.commentInput {
+  width: 100%;
+  min-width: 10rem;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Regrade dialog fields, stacked label above control. */
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.field .input {
+  font-weight: 400;
+}

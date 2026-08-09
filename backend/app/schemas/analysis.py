@@ -104,6 +104,10 @@ class ExamSummaryResponse(BaseModel):
     #: they stay comparable between students while grading is in progress.
     questions_awaiting_grading: int = 0
     responses_awaiting_grading: int = 0
+    #: Every hand-graded question on this exam, graded or not. Drives whether
+    #: the grading screen is offered at all: the awaiting count above falls to
+    #: zero once grading is done, but regrading one student happens after that.
+    manual_grading_question_count: int = 0
     score_distribution: list[ScoreDistributionBucket]
     questions: list[QuestionPerformanceStat]
     variants: list[VariantPerformanceStat]

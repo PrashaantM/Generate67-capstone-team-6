@@ -985,7 +985,8 @@ async def upload_exam_results(
                                             code="manual_grading_value_ignored",
                                             message=(
                                                 f"Row {row_number}: {column} is graded "
-                                                "manually. The scanned value was ignored."
+                                                "manually, so the value in that column "
+                                                "was not used."
                                             ),
                                         )
                                     )
