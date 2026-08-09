@@ -31,6 +31,7 @@ it('shows the licence and source links', () => {
     'href',
     'https://github.com/UBCO-COSC499-S2026/capstone-team-6/blob/dev/LICENSE',
   )
+  expect(screen.getByRole('link', { name: 'Legal notice' })).toHaveAttribute('href', '/legal')
   expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute(
     'href',
     'https://github.com/UBCO-COSC499-S2026/capstone-team-6',

@@ -140,6 +140,27 @@ it('login stores and restores the user object', () => {
   expect(capturedAuth.user).toEqual(user)
 })
 
+it('updateUser patches legal notice acceptance into session storage', () => {
+  const token = makeJwt({ sub: '1' })
+  const user = { legal_notice_accepted: false }
+  renderProvider()
+  act(() => capturedAuth.login(token, 'instructor', user))
+  act(() =>
+    capturedAuth.updateUser({
+      legal_notice_accepted: true,
+      legal_notice_version: '1.0',
+    }),
+  )
+  expect(capturedAuth.user).toEqual({
+    legal_notice_accepted: true,
+    legal_notice_version: '1.0',
+  })
+  expect(JSON.parse(sessionStorage.getItem('user'))).toEqual({
+    legal_notice_accepted: true,
+    legal_notice_version: '1.0',
+  })
+})
+
 // --- remember me ---
 
 it('login without rememberMe keeps using sessionStorage, not localStorage', () => {

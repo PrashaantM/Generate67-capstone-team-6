@@ -44,6 +44,7 @@ it('validates required and malformed fields', async () => {
   expect(screen.getByText('Activation code is required')).toBeInTheDocument()
   expect(screen.getByText('New password is required')).toBeInTheDocument()
   expect(screen.getByText('Please confirm your password')).toBeInTheDocument()
+  expect(screen.getByText('You must accept the Legal & Privacy Notice')).toBeInTheDocument()
 })
 
 it('validates mismatched passwords', async () => {
@@ -52,6 +53,7 @@ it('validates mismatched passwords', async () => {
   fireEvent.change(screen.getByLabelText('Activation Code'), { target: { value: '123456' } })
   fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
   fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'different' } })
+  fireEvent.click(screen.getByLabelText('I agree to the Legal and Privacy Notice'))
   fireEvent.submit(screen.getByRole('button', { name: 'Activate Account' }).closest('form'))
 
   expect(await screen.findByText('Passwords do not match')).toBeInTheDocument()
@@ -67,6 +69,7 @@ it('submits activation and shows a success message', async () => {
   fireEvent.change(screen.getByLabelText('Activation Code'), { target: { value: '123456' } })
   fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
   fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.click(screen.getByLabelText('I agree to the Legal and Privacy Notice'))
   fireEvent.submit(screen.getByRole('button', { name: 'Activate Account' }).closest('form'))
 
   await waitFor(() => {
@@ -74,6 +77,7 @@ it('submits activation and shows a success message', async () => {
       email: 'instructor@example.com',
       otp_code: '123456',
       new_password: 'newSecurePass1',
+      accept_legal_notice: true,
     })
   })
 
@@ -90,6 +94,7 @@ it('shows a server error for an invalid or expired code', async () => {
   fireEvent.change(screen.getByLabelText('Activation Code'), { target: { value: '000000' } })
   fireEvent.change(screen.getByLabelText('New Password'), { target: { value: 'newSecurePass1' } })
   fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'newSecurePass1' } })
+  fireEvent.click(screen.getByLabelText('I agree to the Legal and Privacy Notice'))
   fireEvent.submit(screen.getByRole('button', { name: 'Activate Account' }).closest('form'))
 
   expect(

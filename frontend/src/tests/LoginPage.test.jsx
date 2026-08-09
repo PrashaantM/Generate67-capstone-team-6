@@ -71,12 +71,33 @@ it('validation prevents empty password submission', async () => {
 // --- submission ---
 
 it('login succeeds with valid credentials', async () => {
-  client.post.mockResolvedValueOnce({ data: { access_token: 'jwt', role: 'admin' } })
+  client.post.mockResolvedValueOnce({
+    data: {
+      access_token: 'jwt',
+      role: 'admin',
+      user: { legal_notice_accepted: true },
+    },
+  })
   renderLoginPage()
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@test.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
   fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/dashboard'))
+})
+
+it('login sends users who have not accepted the legal notice to the gate', async () => {
+  client.post.mockResolvedValueOnce({
+    data: {
+      access_token: 'jwt',
+      role: 'instructor',
+      user: { legal_notice_accepted: false },
+    },
+  })
+  renderLoginPage()
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'instructor@test.com' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
+  fireEvent.submit(screen.getByRole('button', { name: 'Log In' }).closest('form'))
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/accept-legal-notice'))
 })
 
 it('login fails with invalid credentials', async () => {
@@ -121,7 +142,13 @@ it('remember me can be toggled', () => {
 })
 
 it('login passes rememberMe through to persist the session', async () => {
-  client.post.mockResolvedValueOnce({ data: { access_token: 'jwt', role: 'instructor' } })
+  client.post.mockResolvedValueOnce({
+    data: {
+      access_token: 'jwt',
+      role: 'instructor',
+      user: { legal_notice_accepted: true },
+    },
+  })
   renderLoginPage()
   fireEvent.click(screen.getByRole('checkbox', { name: 'Remember me' }))
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@test.com' } })
