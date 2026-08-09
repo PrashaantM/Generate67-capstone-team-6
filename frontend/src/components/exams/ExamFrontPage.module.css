@@ -66,6 +66,30 @@
   font-weight: 700;
 }
 
+/* Same size/weight/alignment as the static heading text it replaces in edit
+   mode, styled with the same dashed-box treatment as the rich-text fields
+   below so editing reads as annotating the page itself. */
+.examTitleInput {
+  width: 100%;
+  padding: 0.15rem 0.4rem;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.02);
+  color: #1a1a1a;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.examTitleInput:hover,
+.examTitleInput:focus {
+  border-color: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.04);
+  outline: none;
+}
+
 .variantTag {
   font-weight: 400;
   color: #4a4a4a;
@@ -139,16 +163,25 @@
 
 .instructionsText {
   margin: 0 0 0.9rem;
-  white-space: pre-wrap;
 }
 
 .standardRules {
   margin: 0;
-  padding-left: 1.25rem;
 }
 
 .standardRules li {
   margin-bottom: 0.35rem;
+}
+
+/* Rich-text fields (Instructions/Standard Rules/Academic Integrity
+   Statement) become directly editable in place on the page itself (the
+   same font/size/width the read-only text used) instead of swapping the
+   whole front page out for a separate box -- editing should feel like
+   annotating the printed page, not leaving it. RichTextEditor supplies its
+   own dashed-box chrome; this just carries the same bottom margin the
+   read-only text had. */
+.richTextEditable {
+  margin: 0 0 0.9rem;
 }
 
 .integritySection {
@@ -159,7 +192,7 @@
   gap: 1rem;
 }
 
-.integritySection p {
+.integrityText p {
   margin: 0;
   font-style: italic;
   color: #333333;

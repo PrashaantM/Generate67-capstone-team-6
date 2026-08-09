@@ -1,4 +1,6 @@
 import React from 'react'
+import RichTextEditor from '../common/RichTextEditor'
+import RichTextDisplay from '../common/RichTextDisplay'
 import styles from './ExamFrontPage.module.css'
 
 function formatExamDate (value) {
@@ -14,6 +16,23 @@ function formatMarks (value) {
   return Math.round(num * 100) / 100
 }
 
+// Mirrors backend/app/services/rich_text.py's
+// DEFAULT_STANDARD_RULES_HTML/DEFAULT_INTEGRITY_STATEMENT_HTML exactly, so
+// an uncustomized exam's on-screen preview reads the same as its exported
+// PDF/DOCX.
+const DEFAULT_STANDARD_RULES_HTML = [
+  '<ul>',
+  '<li>This exam paper must not be removed from the examination room.</li>',
+  '<li>No electronic devices, notes, or aids are permitted unless explicitly stated above.</li>',
+  '<li>Read each question carefully and answer in the space or format provided.</li>',
+  '<li>Do not open this exam until you are instructed to begin.</li>',
+  '</ul>',
+].join('')
+
+const DEFAULT_INTEGRITY_STATEMENT_HTML =
+  "<p>By signing below, I confirm that I have read and understood the above instructions and " +
+  "that I will complete this examination in accordance with the University's Academic Integrity Policy.</p>"
+
 // A UBC Okanagan-style exam cover/front page -- the same "paper" surface is
 // reused everywhere an instructor or student needs to see what the printed
 // exam actually looks like: the top of the Finalize preview, the Preview/
@@ -22,6 +41,15 @@ function formatMarks (value) {
 // variables) -- it represents a literal sheet of paper, so it should look
 // identical regardless of whether the surrounding app is in light or dark
 // mode, the same way a PDF viewer doesn't re-theme the document itself.
+//
+// `editable` covers the exam title heading plus all three rich-text
+// sections (Instructions, Standard Rules, Academic Integrity Statement) --
+// editing happens directly in place on the page, not in a separate box.
+// Course/term/section, date, marks, and the student-info/signature lines
+// stay derived/read-only here regardless of `editable`; they're edited
+// through their own dedicated fields elsewhere (Exam Title input, Exam
+// Date picker, question marks) so there is exactly one source of truth for
+// each.
 export default function ExamFrontPage ({
   courseName,
   offeringSection,
@@ -31,9 +59,29 @@ export default function ExamFrontPage ({
   examDate,
   totalMarks,
   instructions,
+  standardRules,
+  integrityStatement,
   variantLabel,
   className = '',
+  editable = false,
+  // Independent from `editable`: the title is only meant to be editable
+  // in-place where a live PATCH can actually apply (a draft exam, whose
+  // dedicated Exam Title field is also still unlocked) -- on a
+  // ready/analytics-available exam, `editable` still covers Instructions/
+  // Standard Rules/Integrity Statement (allowed post-draft), but the title
+  // stays locked the same way its own dedicated field already is.
+  // Defaults to `editable` so callers that never have this constraint
+  // (e.g. the variant Preview/Answer Key "create an edited draft copy"
+  // flow, which never PATCHes the live title) don't need to pass both.
+  titleEditable,
+  onExamTitleChange,
+  onInstructionsChange,
+  onStandardRulesChange,
+  onIntegrityStatementChange,
+  disabled = false,
+  autoFocusField = null,
 }) {
+  const isTitleEditable = titleEditable ?? editable
   const formattedDate = formatExamDate(examDate)
   const formattedMarks = formatMarks(totalMarks)
   const termLine = [
@@ -54,7 +102,20 @@ export default function ExamFrontPage ({
       </div>
 
       <h1 className={styles.examTitle}>
-        {examTitle || 'Untitled Exam'}
+        {isTitleEditable ? (
+          <input
+            type="text"
+            className={styles.examTitleInput}
+            value={examTitle || ''}
+            onChange={(event) => onExamTitleChange?.(event.target.value)}
+            placeholder="Untitled Exam"
+            aria-label="Exam title"
+            disabled={disabled}
+            autoFocus={autoFocusField === 'title'}
+          />
+        ) : (
+          examTitle || 'Untitled Exam'
+        )}
         {variantLabel ? <span className={styles.variantTag}> — {variantLabel}</span> : null}
       </h1>
 
@@ -90,23 +151,62 @@ export default function ExamFrontPage ({
 
       <div className={styles.instructionsSection}>
         <h2 className={styles.sectionHeading}>Instructions to Students</h2>
-        <p className={styles.instructionsText}>
-          {instructions?.trim() || 'No additional instructions have been provided for this exam.'}
-        </p>
-        <ul className={styles.standardRules}>
-          <li>This exam paper must not be removed from the examination room.</li>
-          <li>No electronic devices, notes, or aids are permitted unless explicitly stated above.</li>
-          <li>Read each question carefully and answer in the space or format provided.</li>
-          <li>Do not open this exam until you are instructed to begin.</li>
-        </ul>
+        {editable ? (
+          <RichTextEditor
+            className={styles.richTextEditable}
+            value={instructions ?? ''}
+            onChange={onInstructionsChange}
+            ariaLabel="Instructions to Students"
+            placeholder="No additional instructions have been provided for this exam."
+            disabled={disabled}
+            autoFocus={autoFocusField === 'instructions'}
+          />
+        ) : (
+          <RichTextDisplay
+            className={styles.instructionsText}
+            html={instructions}
+            fallback="<p>No additional instructions have been provided for this exam.</p>"
+          />
+        )}
+
+        <h2 className={styles.sectionHeading}>Standard Rules</h2>
+        {editable ? (
+          <RichTextEditor
+            className={styles.richTextEditable}
+            value={standardRules ?? DEFAULT_STANDARD_RULES_HTML}
+            onChange={onStandardRulesChange}
+            ariaLabel="Standard Rules"
+            placeholder={DEFAULT_STANDARD_RULES_HTML.replace(/<[^>]+>/g, ' ').trim()}
+            disabled={disabled}
+            autoFocus={autoFocusField === 'standardRules'}
+          />
+        ) : (
+          <RichTextDisplay
+            className={styles.standardRules}
+            html={standardRules}
+            fallback={DEFAULT_STANDARD_RULES_HTML}
+          />
+        )}
       </div>
 
       <div className={styles.integritySection}>
-        <p>
-          By signing below, I confirm that I have read and understood the above instructions and
-          that I will complete this examination in accordance with the University's Academic
-          Integrity Policy.
-        </p>
+        {editable ? (
+          <RichTextEditor
+            className={styles.richTextEditable}
+            value={integrityStatement ?? DEFAULT_INTEGRITY_STATEMENT_HTML}
+            onChange={onIntegrityStatementChange}
+            ariaLabel="Academic Integrity Statement"
+            placeholder={DEFAULT_INTEGRITY_STATEMENT_HTML.replace(/<[^>]+>/g, ' ').trim()}
+            disabled={disabled}
+            autoFocus={autoFocusField === 'integrityStatement'}
+          />
+        ) : (
+          <RichTextDisplay
+            className={styles.integrityText}
+            html={integrityStatement}
+            fallback={DEFAULT_INTEGRITY_STATEMENT_HTML}
+          />
+        )}
         <label className={styles.studentInfoField}>
           Signature
           <span className={styles.fillLine} aria-hidden="true" />

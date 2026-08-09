@@ -21,6 +21,8 @@ from app.schemas.exams import (
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
+    OriginalExamAnswerKeyResponse,
+    OriginalExamDetailResponse,
     VariantAnswerKeyResponse,
     VariantDetailResponse,
     VariantGenerationJobQueued,
@@ -106,6 +108,48 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
     WHERE vq.variant_id = $1
       AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
+"""
+
+# The original exam was never shuffled, so its preview/answer-key read
+# straight off exam_question/answer_option (in stored question_number /
+# default_label order) instead of the variant_question/variant_answer_option
+# join the two selects above use -- same row shape otherwise, so both
+# endpoints below reuse the exact same grouping logic as their variant
+# counterparts.
+_ORIGINAL_EXAM_DETAIL_ROWS_SELECT = """
+    SELECT
+        eq.exam_question_id AS exam_question_id,
+        eq.question_number AS question_number,
+        q.question_text AS question_text,
+        ao.answer_option_id AS answer_option_id,
+        ao.default_label AS option_label,
+        ao.option_text AS option_text
+    FROM exam_question eq
+    JOIN question q ON q.question_id = eq.question_id
+    JOIN answer_option ao ON ao.question_id = q.question_id
+    WHERE eq.exam_id = $1
+      AND eq.is_excluded = FALSE
+      AND COALESCE(ao.is_displayed, TRUE) = TRUE
+    ORDER BY eq.question_number, ao.default_label
+"""
+
+_ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT = """
+    SELECT
+        eq.exam_question_id AS exam_question_id,
+        eq.question_number AS question_number,
+        q.question_text AS question_text,
+        ao.answer_option_id AS answer_option_id,
+        ao.default_label AS option_label,
+        ao.option_text AS option_text,
+        ao.is_correct AS is_correct
+    FROM exam_question eq
+    JOIN question q ON q.question_id = eq.question_id
+    LEFT JOIN answer_option ao
+      ON ao.question_id = q.question_id
+     AND COALESCE(ao.is_displayed, TRUE) = TRUE
+    WHERE eq.exam_id = $1
+      AND eq.is_excluded = FALSE
+    ORDER BY eq.question_number, ao.default_label
 """
 
 
@@ -301,6 +345,9 @@ _STATUS_AUDIT_ACTIONS = {
     "ready": "exam.finalize",
 }
 
+#: The exam front page's free-text fields -- see _validate_exam_update_lifecycle.
+_FRONT_PAGE_TEXT_FIELDS = {"instructions", "standard_rules", "integrity_statement"}
+
 
 def _validate_exam_update_lifecycle(
     existing_exam: dict,
@@ -320,11 +367,12 @@ def _validate_exam_update_lifecycle(
         if fields_set == {"status"} and exam_update.status in allowed_next_statuses:
             return
 
-        # Instructions are the exam's front-page text, not structural content
-        # (questions/order/marks) -- editable up through analytics_available
-        # so an instructor can fix a typo or add a note without that being
-        # blocked by the same lock that protects the locked exam content.
-        if fields_set == {"instructions"}:
+        # Instructions/Standard Rules/Academic Integrity Statement are the
+        # exam's front-page text, not structural content (questions/order/
+        # marks) -- editable up through analytics_available so an instructor
+        # can fix a typo or reformat a note without that being blocked by
+        # the same lock that protects the locked exam content.
+        if fields_set and fields_set <= _FRONT_PAGE_TEXT_FIELDS:
             return
 
         raise HTTPException(
@@ -552,10 +600,12 @@ async def create_exam(
                 exam_title,
                 exam_date,
                 instructions,
+                standard_rules,
+                integrity_statement,
                 total_marks,
                 status
             )
-            VALUES ($1, $2, $3, $4, $5, $6, 'draft')
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft')
             RETURNING
                 exam_id,
                 offering_id,
@@ -563,6 +613,8 @@ async def create_exam(
                 exam_title,
                 exam_date,
                 instructions,
+                standard_rules,
+                integrity_statement,
                 total_marks,
                 status,
                 created_at
@@ -572,6 +624,8 @@ async def create_exam(
             exam.exam_title,
             exam.exam_date,
             exam.instructions,
+            exam.standard_rules,
+            exam.integrity_statement,
             exam.total_marks,
         )
     except asyncpg.UniqueViolationError as exc:
@@ -617,6 +671,8 @@ async def get_exam(
             exam.exam_title,
             exam.exam_date,
             exam.instructions,
+            exam.standard_rules,
+            exam.integrity_statement,
             exam.total_marks,
             exam.status,
             exam.created_at,
@@ -747,6 +803,14 @@ async def update_exam(
                     previous_status = CASE
                         WHEN $12::boolean THEN $13::text
                         ELSE previous_status
+                    END,
+                    standard_rules = CASE
+                        WHEN $14::boolean THEN $15::text
+                        ELSE standard_rules
+                    END,
+                    integrity_statement = CASE
+                        WHEN $16::boolean THEN $17::text
+                        ELSE integrity_statement
                     END
                 WHERE exam_id = $11
                 RETURNING
@@ -756,6 +820,8 @@ async def update_exam(
                     exam_title,
                     exam_date,
                     instructions,
+                    standard_rules,
+                    integrity_statement,
                     total_marks,
                     status,
                     created_at
@@ -773,6 +839,10 @@ async def update_exam(
                 exam_id,
                 archiving,
                 existing_exam["status"],
+                "standard_rules" in fields_set,
+                exam_update.standard_rules,
+                "integrity_statement" in fields_set,
+                exam_update.integrity_statement,
             )
     except asyncpg.UniqueViolationError as exc:
         if not _is_title_conflict(exc):
@@ -796,7 +866,7 @@ async def update_exam(
             target_id=row["exam_id"],
             target_label=row["exam_title"],
         )
-    if fields_set & {"exam_title", "exam_date", "total_marks", "instructions"}:
+    if fields_set & {"exam_title", "exam_date", "total_marks", "instructions", "standard_rules", "integrity_statement"}:
         await write_audit_log(
             db,
             action="exam.update_metadata",
@@ -917,6 +987,8 @@ async def unarchive_exam(
                     exam_title,
                     exam_date,
                     instructions,
+                    standard_rules,
+                    integrity_statement,
                     total_marks,
                     status,
                     created_at
@@ -1106,6 +1178,10 @@ async def duplicate_exam(
         )
     )
     new_instructions = payload.instructions if payload.instructions is not None else source["instructions"]
+    new_standard_rules = payload.standard_rules if payload.standard_rules is not None else source.get("standard_rules")
+    new_integrity_statement = (
+        payload.integrity_statement if payload.integrity_statement is not None else source.get("integrity_statement")
+    )
 
     # Retries with a freshly-regenerated title (in a fresh transaction, since
     # a failed statement aborts the current one) if two concurrent requests
@@ -1122,10 +1198,12 @@ async def duplicate_exam(
                         exam_title,
                         exam_date,
                         instructions,
+                        standard_rules,
+                        integrity_statement,
                         total_marks,
                         status
                     )
-                    VALUES ($1, $2, $3, NULL, $4, $5, 'draft')
+                    VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, 'draft')
                     RETURNING
                         exam_id,
                         offering_id,
@@ -1133,6 +1211,8 @@ async def duplicate_exam(
                         exam_title,
                         exam_date,
                         instructions,
+                        standard_rules,
+                        integrity_statement,
                         total_marks,
                         status,
                         created_at
@@ -1141,6 +1221,8 @@ async def duplicate_exam(
                     user_id,
                     new_title,
                     new_instructions,
+                    new_standard_rules,
+                    new_integrity_statement,
                     source["total_marks"],
                 )
 
@@ -1622,6 +1704,8 @@ async def get_exam_variant_detail(
         generated_at=variant_row["generated_at"],
         exam_title=exam["exam_title"],
         instructions=exam.get("instructions"),
+        standard_rules=exam.get("standard_rules"),
+        integrity_statement=exam.get("integrity_statement"),
         questions=questions,
     )
 
@@ -1752,6 +1836,166 @@ async def get_variant_answer_key(
         "questions": answer_key_questions,
     }
 
+
+@router.get(
+    "/{exam_id}/original",
+    response_model=OriginalExamDetailResponse,
+)
+async def get_original_exam_detail(
+    exam_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_course_staff),
+):
+    """
+    Return the original (unshuffled) exam's student-facing paper for
+    preview -- the same V0 row shown alongside generated variants, in the
+    same shape as get_exam_variant_detail so the frontend can reuse its
+    variant preview rendering. Correct answers are not included.
+    """
+    exam = await _require_exam_read_access(db, exam_id, current_user)
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.original.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
+
+    rows = await db.fetch(_ORIGINAL_EXAM_DETAIL_ROWS_SELECT, exam_id)
+
+    questions: list[dict] = []
+    by_number: dict[int, dict] = {}
+    for row in rows:
+        question = by_number.get(row["question_number"])
+        if question is None:
+            question = {
+                "exam_question_id": row.get("exam_question_id"),
+                "question_number": row["question_number"],
+                "question_text": row["question_text"],
+                "answer_options": [],
+            }
+            by_number[row["question_number"]] = question
+            questions.append(question)
+        question["answer_options"].append(
+            {
+                "answer_option_id": row.get("answer_option_id"),
+                "option_label": row["option_label"],
+                "option_text": row["option_text"],
+            }
+        )
+
+    return OriginalExamDetailResponse(
+        exam_id=exam_id,
+        exam_title=exam["exam_title"],
+        instructions=exam.get("instructions"),
+        standard_rules=exam.get("standard_rules"),
+        integrity_statement=exam.get("integrity_statement"),
+        questions=questions,
+    )
+
+
+@router.get(
+    "/{exam_id}/original/answer-key",
+    response_model=OriginalExamAnswerKeyResponse,
+)
+async def get_original_exam_answer_key(
+    exam_id: int,
+    db=Depends(get_db),
+    current_user: dict = Depends(require_instructor),
+):
+    """
+    Return and validate the original exam's answer key -- the same
+    correct-answer mapping exports and result grading for V0 use, in the
+    same shape as get_variant_answer_key.
+    """
+    exam = await _require_exam_read_access(db, exam_id, current_user)
+
+    rows = await db.fetch(_ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT, exam_id)
+
+    await record_ta_access(
+        db,
+        current_user,
+        action="ta.exam.original_answer_key.view",
+        target_type="exam",
+        target_id=exam_id,
+    )
+
+    questions_by_number: dict[int, dict] = {}
+    issues: list[dict] = []
+
+    for row in rows:
+        question_number = row["question_number"]
+        question = questions_by_number.setdefault(
+            question_number,
+            {
+                "exam_question_id": row.get("exam_question_id"),
+                "question_number": question_number,
+                "question_text": row["question_text"],
+                "answer_options": [],
+                "correct_labels": [],
+                "correct_options": [],
+                "_has_any_option": False,
+            },
+        )
+
+        if row["option_label"] is not None:
+            question["_has_any_option"] = True
+            question["answer_options"].append(
+                {
+                    "answer_option_id": row.get("answer_option_id"),
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
+
+        if row["is_correct"] is True:
+            question["correct_labels"].append(row["option_label"])
+            question["correct_options"].append(
+                {
+                    "answer_option_id": row.get("answer_option_id"),
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
+
+    answer_key_questions = []
+    for question in questions_by_number.values():
+        question_issues = []
+
+        if not question["_has_any_option"]:
+            question_issues.append("No answer options are mapped for this question.")
+
+        if not question["correct_labels"]:
+            question_issues.append("No correct answer is mapped for this question.")
+
+        for issue in question_issues:
+            issues.append(
+                {
+                    "question_number": question["question_number"],
+                    "issue": issue,
+                }
+            )
+
+        answer_key_questions.append(
+            {
+                "exam_question_id": question["exam_question_id"],
+                "question_number": question["question_number"],
+                "question_text": question["question_text"],
+                "answer_options": question["answer_options"],
+                "correct_labels": question["correct_labels"],
+                "correct_options": question["correct_options"],
+                "is_valid": len(question_issues) == 0,
+            }
+        )
+
+    return {
+        "exam_id": exam_id,
+        "exam_title": exam["exam_title"],
+        "is_valid": len(issues) == 0,
+        "issue_count": len(issues),
+        "issues": issues,
+        "questions": answer_key_questions,
+    }
 
 
 @router.patch(

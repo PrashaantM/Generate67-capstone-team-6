@@ -19,6 +19,8 @@ EXAM_OWNER_SELECT = """
         e.exam_title,
         e.exam_date,
         e.instructions,
+        e.standard_rules,
+        e.integrity_statement,
         e.total_marks,
         e.status,
         e.previous_status,

@@ -53,6 +53,8 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "exam_title": exam_title,
         "exam_date": date(2026, 10, 15),
         "instructions": "Answer all questions.",
+        "standard_rules": None,
+        "integrity_statement": None,
         "total_marks": 100.0,
         "status": "draft",
         "previous_status": None,
@@ -838,6 +840,7 @@ class _LockedExamDB:
                 _marks_set, _marks, _instr_set, _instructions,
                 status_set, new_status, _exam_id,
                 archiving, prev_status_value,
+                _rules_set, _rules, _integrity_set, _integrity,
             ) = args
             if status_set:
                 self.exam["status"] = new_status
@@ -1456,6 +1459,8 @@ class _VariantCopyFakeDb:
                 "exam_title": "Final Exam",
                 "exam_date": None,
                 "instructions": None,
+                "standard_rules": None,
+                "integrity_statement": None,
                 "total_marks": 10,
                 "status": self.source_status,
                 "previous_status": None,
@@ -1466,7 +1471,7 @@ class _VariantCopyFakeDb:
         if "LOWER(TRIM(exam_title))" in query:
             return None
         if "INSERT INTO exam (" in query:
-            offering_id, user_id, exam_title, instructions, total_marks = args
+            offering_id, user_id, exam_title, instructions, standard_rules, integrity_statement, total_marks = args
             return {
                 "exam_id": 999,
                 "offering_id": offering_id,
@@ -1474,6 +1479,8 @@ class _VariantCopyFakeDb:
                 "exam_title": exam_title,
                 "exam_date": None,
                 "instructions": instructions,
+                "standard_rules": standard_rules,
+                "integrity_statement": integrity_statement,
                 "total_marks": total_marks,
                 "status": "draft",
                 "created_at": datetime(2026, 6, 8, 12, 0, 0),

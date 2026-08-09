@@ -53,10 +53,7 @@ export default function LoginPage() {
       <div className={styles.bgCircles} />
       <div className={styles.loginCard}>
         <div className={styles.loginLogo}>
-          <div className={styles.loginLogoIcon}>C</div>
-          <div className={styles.loginLogoName}>
-            Capstone
-          </div>
+          <img className={styles.loginLogoImage} src="/Generate67.png" alt="Generate67" />
         </div>
 
         <form onSubmit={handleSubmit}>

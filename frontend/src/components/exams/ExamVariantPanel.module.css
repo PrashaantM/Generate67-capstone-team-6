@@ -193,7 +193,6 @@
   overflow-y: auto;
 }
 
-.editInput,
 .editText {
   width: 100%;
   box-sizing: border-box;
@@ -203,9 +202,9 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
+  min-height: 64px;
+  resize: vertical;
 }
-
-.editText { min-height: 64px; resize: vertical; }
 
 .modalTitle {
   font-size: 16px;
@@ -341,7 +340,7 @@
 }
 
 .paperQuestionCard {
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid #ffffff;
   border-radius: 6px;
   padding: 0.85rem 1rem;
 }
@@ -406,9 +405,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Fixed light-mode green regardless of app theme -- same reasoning as
+   ExamFrontPage.module.css's hardcoded paper colors: this highlight sits on
+   the exam preview's literal white page, which never re-themes itself, so
+   the highlight can't either. Sourcing it from the theme-aware
+   --legacy-green-* variables put a dark-on-dark pairing here in dark/grey
+   mode (their dark-theme values are meant for a dark surface, not this
+   always-white page), making the correct-answer text unreadable. */
 .paperOptionRow.correctOption {
-  background: var(--legacy-green-100);
-  color: var(--legacy-green-800);
+  background: #dcfce7;
+  color: #166534;
   border-radius: 4px;
 }
 
@@ -427,8 +433,8 @@
 }
 
 .paperAnswerMappingRow.correctOption {
-  background: var(--legacy-green-100);
-  color: var(--legacy-green-800);
+  background: #dcfce7;
+  color: #166534;
   border-radius: 4px;
 }
 
@@ -581,8 +587,8 @@
 
 .correctLabels {
   border-radius: 999px;
-  background: var(--legacy-green-100);
-  color: var(--legacy-green-800);
+  background: #dcfce7;
+  color: #166534;
   padding: 0.2rem 0.55rem;
   font-weight: 800;
 }
@@ -596,12 +602,12 @@
 }
 
 .correctOption {
-  background: var(--legacy-green-100);
-  color: var(--legacy-green-800);
+  background: #dcfce7;
+  color: #166534;
 }
 
 .correctMark {
-  color: var(--legacy-emerald-700);
+  color: #047857;
   font-weight: 900;
 }
 
@@ -649,13 +655,13 @@
 }
 
 .answerMappingLabel {
-  color: var(--legacy-green-800);
+  color: #166534;
   font-size: 0.82rem;
   font-weight: 900;
 }
 
 .answerMappingText {
-  color: var(--legacy-green-900);
+  color: #14532d;
   font-size: 0.9rem;
   font-weight: 600;
 }

@@ -29,6 +29,9 @@ reportlab==4.2.5
 python-docx==1.1.2
 pypdf==6.12.2
 
+# Rich-text sanitization (exam instructions / standard rules / integrity statement)
+bleach==6.2.0
+
 # Import: RTF text extraction (Respondus question bank import)
 striprtf==0.0.32
 

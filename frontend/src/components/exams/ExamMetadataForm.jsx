@@ -20,6 +20,8 @@ export default function ExamMetadataForm ({
   totalMarksJustSynced,
   totalMarksSyncError,
   targetTotalMarks,
+  attachedQuestions,
+  totalMarks,
   tomorrowDate,
   offeringLabel,
   onFieldChange,
@@ -27,40 +29,55 @@ export default function ExamMetadataForm ({
   onSave,
   onCancel,
   onRetryTotalMarksSync,
-  onSaveInstructions,
+  onSaveFrontPageText,
   saveLabel = 'Save & Exit',
   cancelLabel = 'Delete Draft & Exit',
   showActions = true,
 }) {
   const [frontPageOpen, setFrontPageOpen] = useState(false)
-  const [editingInstructions, setEditingInstructions] = useState(false)
-  const [instructionsDraft, setInstructionsDraft] = useState('')
-  const [instructionsError, setInstructionsError] = useState('')
+  const [editingFrontPage, setEditingFrontPage] = useState(false)
+  const [frontPageDraft, setFrontPageDraft] = useState({ instructions: '', standard_rules: '', integrity_statement: '' })
+  const [frontPageError, setFrontPageError] = useState('')
+
+  // `exam` (the full record) reflects the real lifecycle status; the
+  // `isDraft` prop is permission-gated (false for a TA even on an actual
+  // draft — see ExamDetailPage) and NewExamPage never has an `exam` at all,
+  // so fall back to the prop there.
+  const isDraftExam = exam ? exam.status === 'draft' : isDraft
+  const frontPageLabel = isDraftExam ? 'Preview Exam' : 'Preview Original Exam'
 
   function openFrontPage () {
-    setInstructionsError('')
-    setEditingInstructions(false)
+    setFrontPageError('')
+    setEditingFrontPage(false)
     setFrontPageOpen(true)
   }
 
   function closeFrontPage () {
     if (savingInstructions) return
     setFrontPageOpen(false)
-    setEditingInstructions(false)
+    setEditingFrontPage(false)
   }
 
-  function startEditingInstructions () {
-    setInstructionsDraft(form.instructions || '')
-    setInstructionsError('')
-    setEditingInstructions(true)
+  function startEditingFrontPage () {
+    setFrontPageDraft({
+      instructions: form.instructions || '',
+      // Left as null/undefined (not '') when unset so ExamFrontPage seeds
+      // the editor with the same default HTML the read-only preview
+      // already falls back to -- otherwise the editor opens empty instead
+      // of showing the text the instructor is meant to be editing.
+      standard_rules: exam?.standard_rules,
+      integrity_statement: exam?.integrity_statement,
+    })
+    setFrontPageError('')
+    setEditingFrontPage(true)
   }
 
-  async function handleSaveInstructionsClick () {
-    const ok = await onSaveInstructions(instructionsDraft)
+  async function handleSaveFrontPageClick () {
+    const ok = await onSaveFrontPageText(frontPageDraft)
     if (ok) {
-      setEditingInstructions(false)
+      setEditingFrontPage(false)
     } else {
-      setInstructionsError('Unable to save instructions. Please try again.')
+      setFrontPageError('Unable to save. Please try again.')
     }
   }
 
@@ -140,11 +157,11 @@ export default function ExamMetadataForm ({
           <span className={styles.fieldLabelRow}>
             <span>Instructions</span>
             {canEditInstructions && (
-              <IconButton icon="edit" label="Edit exam instructions" onClick={() => { openFrontPage(); startEditingInstructions() }} />
+              <IconButton icon="edit" label="Edit exam front page" onClick={() => { openFrontPage(); startEditingFrontPage() }} />
             )}
           </span>
           <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
-            View Front Page
+            {frontPageLabel}
           </button>
         </div>
 
@@ -173,22 +190,22 @@ export default function ExamMetadataForm ({
       <Modal
         open={frontPageOpen}
         onClose={closeFrontPage}
-        title="Exam Front Page"
+        title={frontPageLabel}
         xwide
         footer={(
           <>
-            {canEditInstructions && !editingInstructions && (
-              <button type="button" className={styles.secondary} onClick={startEditingInstructions}>
-                Edit Instructions
+            {canEditInstructions && !editingFrontPage && (
+              <button type="button" className={styles.secondary} onClick={startEditingFrontPage}>
+                Edit Front Page
               </button>
             )}
-            {editingInstructions && (
+            {editingFrontPage && (
               <>
-                <button type="button" className={styles.secondary} onClick={() => setEditingInstructions(false)} disabled={savingInstructions}>
+                <button type="button" className={styles.secondary} onClick={() => setEditingFrontPage(false)} disabled={savingInstructions}>
                   Cancel
                 </button>
-                <button type="button" className={styles.primary} onClick={handleSaveInstructionsClick} disabled={savingInstructions}>
-                  {savingInstructions ? 'Saving...' : 'Save Instructions'}
+                <button type="button" className={styles.primary} onClick={handleSaveFrontPageClick} disabled={savingInstructions}>
+                  {savingInstructions ? 'Saving...' : 'Save Front Page'}
                 </button>
               </>
             )}
@@ -196,33 +213,64 @@ export default function ExamMetadataForm ({
         )}
       >
         <div className={styles.finalizeCanvas}>
-          {editingInstructions ? (
-            <div className={styles.instructionsEditPage}>
-              <label className={styles.instructionsEditLabel} htmlFor="front-page-instructions-input">
-                Instructions to Students
-              </label>
-              <textarea
-                id="front-page-instructions-input"
-                className={styles.instructionsEditTextarea}
-                value={instructionsDraft}
-                onChange={event => setInstructionsDraft(event.target.value)}
-                disabled={savingInstructions}
-                rows={10}
-                autoFocus
-              />
-              {instructionsError && <p className={styles.error}>{instructionsError}</p>}
+          <ExamFrontPage
+            courseName={exam?.course_name}
+            offeringSection={exam?.offering_section}
+            offeringTerm={exam?.offering_term}
+            offeringYear={exam?.offering_year}
+            examTitle={form.exam_title}
+            examDate={exam?.exam_date}
+            totalMarks={targetTotalMarks}
+            instructions={editingFrontPage ? frontPageDraft.instructions : form.instructions}
+            standardRules={editingFrontPage ? frontPageDraft.standard_rules : exam?.standard_rules}
+            integrityStatement={editingFrontPage ? frontPageDraft.integrity_statement : exam?.integrity_statement}
+            editable={editingFrontPage}
+            // The title itself is never editable here -- it's covered by
+            // the dedicated Exam Title field above, which is the only
+            // source of truth. Editing it in this modal too would bypass
+            // Save Front Page/Cancel (which only persist the three
+            // rich-text fields), so a change made here couldn't be undone
+            // by Cancel or reliably captured by Save.
+            titleEditable={false}
+            onInstructionsChange={value => setFrontPageDraft(current => ({ ...current, instructions: value }))}
+            onStandardRulesChange={value => setFrontPageDraft(current => ({ ...current, standard_rules: value }))}
+            onIntegrityStatementChange={value => setFrontPageDraft(current => ({ ...current, integrity_statement: value }))}
+            disabled={savingInstructions}
+            autoFocusField={editingFrontPage ? 'instructions' : null}
+          />
+          {editingFrontPage && frontPageError && <p className={styles.error}>{frontPageError}</p>}
+
+          {/* This preview always shows the full document (front page +
+              questions), not just the cover -- on a draft it's the only
+              place to see the exam as currently configured before it's
+              marked ready, and on a ready/analytics-available/archived exam
+              it's the original (unshuffled) exam, V0. */}
+          {attachedQuestions?.length > 0 && (
+            <div className={styles.finalizeQuestionsPage}>
+              <p>
+                <strong>{attachedQuestions.length}</strong> questions, <strong>{totalMarks}</strong> / {targetTotalMarks} marks.
+              </p>
+
+              <ol className={styles.previewQuestionList}>
+                {attachedQuestions.map(question => (
+                  <li key={question.exam_question_id}>
+                    <div className={styles.previewQuestionHeading}>
+                      <strong>{question.question_number}. {question.question_text}</strong>
+                      <span>{Number(question.marks)} marks</span>
+                    </div>
+                    {question.answer_options?.length > 0 && (
+                      <ol className={styles.previewOptions}>
+                        {question.answer_options.map((option, index) => (
+                          <li key={`${question.exam_question_id}-${index}`}>
+                            <span>{String.fromCharCode(65 + index)}.</span> {option}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </div>
-          ) : (
-            <ExamFrontPage
-              courseName={exam?.course_name}
-              offeringSection={exam?.offering_section}
-              offeringTerm={exam?.offering_term}
-              offeringYear={exam?.offering_year}
-              examTitle={exam?.exam_title}
-              examDate={exam?.exam_date}
-              totalMarks={targetTotalMarks}
-              instructions={form.instructions}
-            />
           )}
         </div>
       </Modal>

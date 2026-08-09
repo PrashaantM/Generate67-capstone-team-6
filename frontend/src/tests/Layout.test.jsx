@@ -112,10 +112,11 @@ it('route outlet displays active page content', () => {
   expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
 })
 
-it('shows the Capstone brand, never the old product name', () => {
+it('shows the Generate67 brand, never the old product name', () => {
   renderLayout('/dashboard')
-  expect(screen.getByText('Capstone')).toBeInTheDocument()
+  expect(screen.getByText('Generate67')).toBeInTheDocument()
   expect(screen.queryByText(/examforge/i)).toBeNull()
+  expect(screen.queryByText('Capstone')).toBeNull()
 })
 
 // --- contextual sidebar: hidden by default, shown when a page opts in ---
@@ -155,7 +156,7 @@ it('document title reflects the active page', async () => {
     role: 'instructor',
   })
 
-  await waitFor(() => expect(document.title).toBe('Exam Details · Capstone'))
+  await waitFor(() => expect(document.title).toBe('Exam Details · Generate67'))
 })
 
 // --- navigation links ---

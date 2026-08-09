@@ -13,7 +13,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@tiptap/extension-font-family": "^3.29.2",
+    "@tiptap/extension-placeholder": "^3.29.2",
+    "@tiptap/extension-text-style": "^3.29.2",
+    "@tiptap/pm": "^3.29.2",
+    "@tiptap/react": "^3.29.2",
+    "@tiptap/starter-kit": "^3.29.2",
     "axios": "^1.17.0",
+    "dompurify": "^3.4.13",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "mammoth": "^1.12.0",

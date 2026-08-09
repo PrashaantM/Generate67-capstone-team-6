@@ -12,7 +12,7 @@ import StatusBadge from "../components/common/StatusBadge"
 import { useSetPageMeta } from "../components/Layout"
 import { useAuth } from "../context/AuthContext"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
-import styles from "./ResultsUploadPage.module.css"
+import styles from "./ExamToolPage.module.css"
 
 function formatUploadDate(uploadDate) {
   return new Date(uploadDate).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })
@@ -151,9 +151,9 @@ export default function ResultsUploadPage() {
       <main className={styles.page}>
         <header className={styles.header}>
           <Breadcrumbs items={[{ label: backLabel, to: backTo }, { label: "Result Upload" }]} />
-          <h1>Result Upload</h1>
+          <h1 className={styles.title}>Result Upload</h1>
         </header>
-        <section className={styles.uploadCard}>
+        <section className={styles.card}>
           <p className={styles.error} role="alert">
             {contextError || "Choose an exam before opening results upload."}
           </p>
@@ -166,22 +166,22 @@ export default function ResultsUploadPage() {
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.pageStack}`}>
       <header className={styles.header}>
         <Breadcrumbs items={[{ label: backLabel, to: backTo }, { label: canUpload ? "Result Upload" : "Exam Results" }]} />
-        <h1>{canUpload ? "Result Upload" : "Exam Results"}</h1>
-        <p>{canUpload ? "Upload a CSV of student answers for the selected exam so they can be graded against its finalized variants and turned into analysis." : "View processed result uploads for this assigned exam."}</p>
+        <h1 className={styles.title}>{canUpload ? "Result Upload" : "Exam Results"}</h1>
       </header>
-      <section className={styles.uploadCard} aria-labelledby="selected-exam-heading">
-        <h2 id="selected-exam-heading">Selected Exam</h2>
-        <p><strong>{location.state?.examTitle || exam.exam_title}</strong></p>
-        {offeringLabel && <p><strong>Offering:</strong> {offeringLabel}</p>}
+      <section className={styles.card} aria-label="Selected Exam">
+        <p className={styles.selectedExamLine}>
+          <span className={styles.selectedExamLabel}>Selected Exam</span>
+          <span className={styles.selectedExamName}>{location.state?.examTitle || exam.exam_title}</span>
+          {offeringLabel && <span className={styles.selectedExamOffering}>Offering: {offeringLabel}</span>}
+        </p>
       </section>
       <div className={styles.grid}>
-        {canUpload && <section className={styles.uploadCard}>
+        {canUpload && <section className={styles.card}>
           <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.stepHeading}><span className={styles.stepNum}>1</span><h2>Upload the results CSV</h2></div>
-            <p className={styles.stepHint}>Every row needs a <code>variant_label</code>. If that label is reused across generations, also include <code>generation_id</code> or the unique <code>variant_id</code>.</p>
+            <div className={styles.stepHeading}><h2>Upload the results CSV</h2></div>
             <label className={`${styles.fileDrop} ${isDragging ? styles.fileDropActive : ""}`} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
               <strong>Drop CSV file here or click to browse</strong>
               <small>q1...qN should contain selected answer labels such as A, B, C, or D</small>
@@ -196,7 +196,7 @@ export default function ResultsUploadPage() {
                 title="Import validation summary"
               />
             )}
-            <button type="submit" disabled={isUploading}>{isUploading ? "Processing..." : "Upload and Process"}</button>
+            <button type="submit" className={styles.btnPrimary} disabled={isUploading}>{isUploading ? "Processing..." : "Upload and Process"}</button>
           </form>
           {uploadResult && (
             <section className={styles.success}>
@@ -217,12 +217,7 @@ export default function ResultsUploadPage() {
           <section className={styles.infoCard}><h2>Upload History</h2>{uploadHistory.length === 0 && <p className={styles.infoCardText}>No uploads yet for this exam.</p>}{uploadHistory.length > 0 && <table className={styles.historyTable}><thead><tr><th>File Name</th><th>Uploaded At</th><th>Status</th></tr></thead><tbody>{uploadHistory.map((upload) => <tr key={upload.upload_id}><td>{upload.file_name}</td><td>{formatUploadDate(upload.upload_date)}</td><td><StatusBadge status={upload.status} /></td></tr>)}</tbody></table>}</section>
           <section className={styles.infoCard}>
             <h2>CSV Format</h2>
-            <p className={styles.infoCardText}>Use <code>variant_label</code> alone when it is unique for the exam. For labels reused across generations, pair it with <code>generation_id</code>:</p>
             <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,q1,q2\n100001,Asha,Patel,asha@example.com,1,12,A,B`}</pre>
-            <p className={styles.infoCardText}>Alternatively, include <code>variant_id</code> as the unique variant reference. Any supplied label and generation must match that variant.</p>
-            <p className={styles.infoCardText}>
-              After upload, the validation summary lists accepted rows, rejected rows, and warnings such as incomplete scans or unrecognized student IDs.
-            </p>
           </section>
         </aside>
       </div>

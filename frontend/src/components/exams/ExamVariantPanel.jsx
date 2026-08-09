@@ -6,6 +6,8 @@ import {
   fetchVariantGenerationJob,
   fetchVariantDetail,
   fetchVariantAnswerKey,
+  fetchOriginalExamDetail,
+  fetchOriginalExamAnswerKey,
   formatVariantDisplayLabel,
   formatVariantStatusLabel,
   formatVariantStrategyLabel,
@@ -21,7 +23,7 @@ import styles from './ExamVariantPanel.module.css'
 import layoutStyles from '../../pages/ExamDetailPage.module.css'
 
 const MAX_VARIANTS = 100
-const EMPTY_EDITS = { exam_title: null, instructions: null, questions: {} }
+const EMPTY_EDITS = { exam_title: null, instructions: null, standard_rules: null, integrity_statement: null, questions: {} }
 const JOB_POLL_INTERVAL_MS = 1300
 // Bounds how long the modal will wait for the worker before giving up and
 // telling the user to check back later, instead of polling forever. A stuck
@@ -94,10 +96,20 @@ function syncCorrectOptionText(correctOptions = [], answerOptions = []) {
   }))
 }
 
+// formatVariantDisplayLabel needs a version_number/variant_label that the
+// original exam's response doesn't have (see fetchOriginalExamDetail) --
+// this covers both real variants and V0 without the caller needing to know
+// which one it's showing.
+function displayLabelFor(data, isOriginal) {
+  return isOriginal ? 'V0' : formatVariantDisplayLabel(data)
+}
+
 function hasEditedContent(editState) {
   return Object.keys(editState.questions).length > 0 ||
     editState.exam_title !== null ||
-    editState.instructions !== null
+    editState.instructions !== null ||
+    editState.standard_rules !== null ||
+    editState.integrity_statement !== null
 }
 
 function validateCount(rawCount) {
@@ -165,11 +177,18 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState(null)
   const [previewVariant, setPreviewVariant] = useState(null)
+  // The original exam (V0) has no variant_id/version_number of its own (see
+  // fetchOriginalExamDetail/fetchOriginalExamAnswerKey), so its display
+  // label can't be derived via formatVariantDisplayLabel like every other
+  // row -- this flag is how the preview/answer-key JSX below tells the two
+  // cases apart.
+  const [previewIsOriginal, setPreviewIsOriginal] = useState(false)
 
   const [answerKeyOpen, setAnswerKeyOpen] = useState(false)
   const [answerKeyLoading, setAnswerKeyLoading] = useState(false)
   const [answerKeyError, setAnswerKeyError] = useState(null)
   const [answerKey, setAnswerKey] = useState(null)
+  const [answerKeyIsOriginal, setAnswerKeyIsOriginal] = useState(false)
   const [edits, setEdits] = useState(EMPTY_EDITS)
   const [undoStack, setUndoStack] = useState([])
   const [previewSource, setPreviewSource] = useState(null)
@@ -188,7 +207,11 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
 
   function applyEdits(data, editState = edits) {
     if (!data) return data
-    return { ...data, exam_title: editState.exam_title ?? data.exam_title, instructions: editState.instructions ?? data.instructions,
+    return { ...data,
+      exam_title: editState.exam_title ?? data.exam_title,
+      instructions: editState.instructions ?? data.instructions,
+      standard_rules: editState.standard_rules ?? data.standard_rules,
+      integrity_statement: editState.integrity_statement ?? data.integrity_statement,
       questions: data.questions?.map((q) => {
         const questionKey = q.exam_question_id ?? q.question_number
         const edit = editState.questions[questionKey] || {}
@@ -229,6 +252,8 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
         keep_variants: false,
         exam_title: title,
         instructions: edits.instructions != null ? edits.instructions.trim() : undefined,
+        standard_rules: edits.standard_rules != null ? edits.standard_rules.trim() : undefined,
+        integrity_statement: edits.integrity_statement != null ? edits.integrity_statement.trim() : undefined,
         edited_questions: edits.questions,
       })
       const draft = response.data
@@ -391,14 +416,20 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
     }
   }
 
+  // variantId is null for the original exam's V0 row -- fetches the
+  // unshuffled original instead of a generated variant, same as
+  // openAnswerKey below.
   async function openPreview(variantId) {
     resetEditingState()
     setPreviewOpen(true)
     setPreviewLoading(true)
     setPreviewError(null)
     setPreviewVariant(null)
+    setPreviewIsOriginal(variantId == null)
     try {
-      const detail = await fetchVariantDetail(examId, variantId)
+      const detail = variantId == null
+        ? await fetchOriginalExamDetail(examId)
+        : await fetchVariantDetail(examId, variantId)
       setPreviewSource(detail)
       setPreviewVariant(detail)
     } catch (err) {
@@ -422,8 +453,11 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
     setAnswerKeyLoading(true)
     setAnswerKeyError(null)
     setAnswerKey(null)
+    setAnswerKeyIsOriginal(variantId == null)
     try {
-      const data = await fetchVariantAnswerKey(examId, variantId)
+      const data = variantId == null
+        ? await fetchOriginalExamAnswerKey(examId)
+        : await fetchVariantAnswerKey(examId, variantId)
       setAnswerKeySource(data)
       setAnswerKey(data)
     } catch (err) {
@@ -561,9 +595,28 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                 </td>
                 <td>—</td>
                 <td>—</td>
-                <td>—</td>
-                <td colSpan={2}>
-                  <span className={styles.hint}>Original exam (not shuffled)</span>
+                <td>
+                  <Tooltip content="Original exam (not shuffled)">
+                    <span>—</span>
+                  </Tooltip>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnSecondary}`}
+                    onClick={() => openPreview(null)}
+                  >
+                    Preview
+                  </button>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.btnSecondary}`}
+                    onClick={() => openAnswerKey(null)}
+                  >
+                    Answer Key
+                  </button>
                 </td>
               </tr>
               {variants.map((variant) => (
@@ -715,19 +768,8 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
               <div className={styles.answerKeyContent}>
                 <div className={styles.previewBanner}>
                   <div>
-                    <input
-                      readOnly={readOnly}
-                      aria-label="Exam name"
-                      className={styles.editInput}
-                      value={answerKey.exam_title || ''}
-                      onChange={(e) => {
-                        const value = e.target.value
-                        recordEdit({ ...edits, exam_title: value })
-                        setAnswerKey({ ...answerKey, exam_title: value })
-                      }}
-                    />
                     <h4 className={styles.previewTitle}>
-                      {answerKey.exam_title} — {formatVariantDisplayLabel(answerKey)}
+                      {answerKey.exam_title} — {displayLabelFor(answerKey, answerKeyIsOriginal)}
                     </h4>
                     <p className={styles.previewSubtitle}>
                       Validate the same answer-key mapping used for exports and result grading.
@@ -777,8 +819,19 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                     examTitle={answerKey.exam_title}
                     examDate={exam?.exam_date}
                     totalMarks={exam?.total_marks}
-                    instructions={exam?.instructions}
-                    variantLabel={formatVariantDisplayLabel(answerKey)}
+                    instructions={edits.instructions ?? exam?.instructions}
+                    standardRules={edits.standard_rules ?? exam?.standard_rules}
+                    integrityStatement={edits.integrity_statement ?? exam?.integrity_statement}
+                    editable={!readOnly}
+                    disabled={readOnly}
+                    onExamTitleChange={(value) => {
+                      recordEdit({ ...edits, exam_title: value })
+                      setAnswerKey({ ...answerKey, exam_title: value })
+                    }}
+                    onInstructionsChange={(value) => recordEdit({ ...edits, instructions: value })}
+                    onStandardRulesChange={(value) => recordEdit({ ...edits, standard_rules: value })}
+                    onIntegrityStatementChange={(value) => recordEdit({ ...edits, integrity_statement: value })}
+                    variantLabel={displayLabelFor(answerKey, answerKeyIsOriginal)}
                   />
                   <div className={styles.paperPage}>
                   <ol className={styles.paperQuestionList}>
@@ -926,9 +979,8 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                 <div className={styles.modalHeader}>
                   <div>
                     <p className={styles.modalEyebrow}>Student Copy Preview</p>
-                    <input readOnly={readOnly} aria-label="Exam name" className={styles.editInput} value={previewVariant.exam_title || ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, exam_title: value }); setPreviewVariant({ ...previewVariant, exam_title: value }) }} />
                     <h3 id="variant-preview-title" className={styles.modalTitle}>
-                      {previewVariant.exam_title} — {formatVariantDisplayLabel(previewVariant)}
+                      {previewVariant.exam_title} — {displayLabelFor(previewVariant, previewIsOriginal)}
                     </h3>
                   </div>
                   <div className={styles.actions}>
@@ -940,15 +992,11 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                   </div>
                 </div>
 
-                <div className={styles.instructionsBox}>
-                  <span>Instructions (edit before copying)</span>
-                  <textarea readOnly={readOnly} aria-label="Exam instructions" value={previewVariant.instructions ?? ''} onChange={(e) => { const value = e.target.value; recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }} />
-                </div>
-
                 {/* Same paper-page treatment as the Finalize preview -- the
                     front page and the question pages read as one continuous
                     printed document, matching what a student's actual copy
-                    looks like. */}
+                    looks like. Instructions are edited directly on the page
+                    itself instead of a separate textarea floating above it. */}
                 <div className={styles.frontPageCanvas}>
                   <ExamFrontPage
                     courseName={exam?.course_name}
@@ -959,7 +1007,18 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                     examDate={exam?.exam_date}
                     totalMarks={exam?.total_marks}
                     instructions={previewVariant.instructions}
-                    variantLabel={formatVariantDisplayLabel(previewVariant)}
+                    standardRules={previewVariant.standard_rules}
+                    integrityStatement={previewVariant.integrity_statement}
+                    editable={!readOnly}
+                    disabled={readOnly}
+                    onExamTitleChange={(value) => {
+                      recordEdit({ ...edits, exam_title: value })
+                      setPreviewVariant({ ...previewVariant, exam_title: value })
+                    }}
+                    onInstructionsChange={(value) => { recordEdit({ ...edits, instructions: value }); setPreviewVariant({ ...previewVariant, instructions: value }) }}
+                    onStandardRulesChange={(value) => { recordEdit({ ...edits, standard_rules: value }); setPreviewVariant({ ...previewVariant, standard_rules: value }) }}
+                    onIntegrityStatementChange={(value) => { recordEdit({ ...edits, integrity_statement: value }); setPreviewVariant({ ...previewVariant, integrity_statement: value }) }}
+                    variantLabel={displayLabelFor(previewVariant, previewIsOriginal)}
                   />
                   <div className={styles.paperPage}>
                   <ol className={styles.paperQuestionList}>

@@ -331,22 +331,26 @@ export default function ExamDetailPage () {
     }
   }
 
-  // Instructions stay editable on the exam's front page after it leaves
-  // draft (see the instructions-only carve-out in the backend's
-  // _validate_exam_update_lifecycle) -- a lighter-weight save than
-  // handleSaveMetadata since it never navigates away and only ever touches
-  // this one field.
-  async function handleSaveInstructions (nextInstructions) {
+  // The front page's Instructions/Standard Rules/Academic Integrity text
+  // stays editable after the exam leaves draft (see the front-page-text
+  // carve-out in the backend's _validate_exam_update_lifecycle) -- a
+  // lighter-weight save than handleSaveMetadata since it never navigates
+  // away and only ever touches these three fields.
+  async function handleSaveFrontPageText (nextFrontPage) {
     if (savingInstructions) return false
     setSavingInstructions(true)
     setError('')
     try {
-      const response = await updateExam(examId, { instructions: nextInstructions || null })
+      const response = await updateExam(examId, {
+        instructions: nextFrontPage.instructions || null,
+        standard_rules: nextFrontPage.standard_rules || null,
+        integrity_statement: nextFrontPage.integrity_statement || null,
+      })
       setExam(current => ({ ...current, ...response.data }))
       setForm(current => ({ ...current, instructions: response.data.instructions || '' }))
       return true
     } catch (err) {
-      setError(getErrorMessage(err, 'Unable to save exam instructions.'))
+      setError(getErrorMessage(err, 'Unable to save exam front page.'))
       return false
     } finally {
       setSavingInstructions(false)
@@ -1032,6 +1036,8 @@ export default function ExamDetailPage () {
           totalMarksJustSynced={totalMarksJustSynced}
           totalMarksSyncError={totalMarksSyncError}
           targetTotalMarks={targetTotalMarks}
+          attachedQuestions={attachedQuestions.filter(isIncludedQuestion)}
+          totalMarks={totalMarks}
           tomorrowDate={tomorrowDate}
           offeringLabel={offeringLabel}
           onFieldChange={updateField}
@@ -1039,7 +1045,7 @@ export default function ExamDetailPage () {
           onSave={handleSaveExam}
           onCancel={handleCancelDraft}
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
-          onSaveInstructions={handleSaveInstructions}
+          onSaveFrontPageText={handleSaveFrontPageText}
           showActions={false}
         />
 

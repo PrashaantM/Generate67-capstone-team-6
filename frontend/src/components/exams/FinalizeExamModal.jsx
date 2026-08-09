@@ -24,7 +24,7 @@ export default function FinalizeExamModal ({
       footer={(
         <div className={styles.finalizeFooter}>
           <div className={styles.finalizeConfirmation}>
-            <p>Finalizing is permanent: questions, order, and marks will be locked.</p>
+            <p className={styles.finalizeWarning}>Finalizing is permanent: questions, order, and marks will be locked.</p>
             <label className={styles.acknowledgement}>
               <input
                 type="checkbox"
@@ -79,7 +79,6 @@ export default function FinalizeExamModal ({
                   <strong>{question.question_number}. {question.question_text}</strong>
                   <span>{Number(question.marks)} marks</span>
                 </div>
-                {question.is_mandatory && <p>Mandatory</p>}
                 {question.answer_options?.length > 0 && (
                   <ol className={styles.previewOptions}>
                     {question.answer_options.map((option, index) => (

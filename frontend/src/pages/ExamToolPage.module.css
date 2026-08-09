@@ -1,0 +1,504 @@
+/* Shared visual language for the Export and Result Upload pages -- both are
+   "pick an exam, do a file operation" workflows and read as one design
+   system (same header, card, step-badge, form, and button treatment)
+   instead of two differently-styled pages. */
+
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 2rem);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin-bottom: 1.5rem;
+}
+
+.pageStack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  width: 100%;
+}
+
+.pageStack .header {
+  margin-bottom: 0;
+}
+
+.selectedExamLine {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 65%;
+  font-size: 0.95rem;
+}
+
+.selectedExamLabel {
+  font-weight: 700;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: 0.95rem;
+}
+
+.selectedExamName {
+  font-weight: 700;
+  color: var(--primary-h);
+  font-size: 0.95rem;
+}
+
+.selectedExamOffering {
+  font-weight: 600;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.chooseExamLink {
+  display: inline-block;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.chooseExamLink:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.alertError,
+.error {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  border: 1px solid var(--red-light);
+  color: var(--red);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.alertSuccess {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--green-light);
+  border: 1px solid var(--green-light);
+  color: var(--green);
+  font-size: 0.875rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(260px, 0.9fr);
+  align-items: start;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.stepHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.stepNum {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary-h);
+  font-weight: 800;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stepHeading h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-2);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.select {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.select:hover {
+  border-color: var(--primary);
+}
+
+.select:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.filterRow {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.filterPill {
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.filterPill:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-3);
+}
+
+.filterPillActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.filterPillActive:hover {
+  background: var(--primary-h);
+  border-color: var(--primary-h);
+}
+
+.moreFiltersRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.inlineFilter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.smallSelect {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  min-width: 160px;
+}
+
+.smallSelect:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+/* Same box model as .smallSelect (padding/border/font-size/min-width) so it
+   reads as the same size sitting next to the Course/Term dropdowns. */
+.sortToggle {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  min-width: 160px;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sortToggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-3);
+}
+
+.muted {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-2);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.fileDrop {
+  min-height: 170px;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fileDrop:hover,
+.fileDropActive {
+  background: var(--primary-light);
+  border-color: var(--primary);
+}
+
+.fileDrop input {
+  display: none;
+}
+
+.fileDrop strong {
+  color: var(--text);
+}
+
+.fileDrop small {
+  color: var(--text-2);
+}
+
+.selectedFile {
+  margin: 0;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.btnPrimary {
+  width: fit-content;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.8rem 1.2rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.btnPrimary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.success {
+  margin-top: 0.25rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--green-light);
+  border: 1px solid var(--green-light);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.success h3 {
+  margin: 0;
+}
+
+.success p {
+  margin: 0;
+}
+
+.success button {
+  align-self: flex-start;
+  margin-top: 0.45rem;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.7rem 1.1rem;
+  background: var(--green);
+  color: var(--on-color);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.success button:hover {
+  background: var(--green-h);
+}
+
+.sidePanel {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.infoCard {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.infoCard h2 {
+  margin: 0;
+  padding: 1rem;
+  font-size: 1.1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.infoCardText {
+  margin: 0 1rem 1rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.infoCard pre {
+  margin: 1rem;
+  padding: 1rem;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.historyTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.historyTable th,
+.historyTable td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.historyTable th {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--surface-2);
+}
+
+.historyTable tr:last-child td {
+  border-bottom: none;
+}
+
+.previewSection {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+}
