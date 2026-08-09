@@ -22,7 +22,6 @@ import {
 import { fetchExams, getBackendErrorMessage } from '../api/client'
 import { getCoursePerformance } from '../api/analysis'
 import { useAuth } from '../context/AuthContext'
-import InfoTooltip from '../components/common/InfoTooltip'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
 import Dropdown from '../components/common/Dropdown'
@@ -1238,7 +1237,6 @@ export default function CoursesDashboard() {
             <div className={styles.detailsTitleGroup}>
               <h2 className={styles.detailsTitle}>
                 Course Details
-                <InfoTooltip text="Select a course to view details" />
                 {course && isCourseOwner && !isTa && (
                   <OverflowMenu
                     label="Course actions"

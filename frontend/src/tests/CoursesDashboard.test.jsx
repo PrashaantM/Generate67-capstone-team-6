@@ -323,13 +323,6 @@ it('filters courses by the search box', async () => {
   expect(screen.queryByText('COSC111')).not.toBeInTheDocument()
 })
 
-it('shows an info tooltip trigger explaining course selection', async () => {
-  renderDashboard()
-  expect(
-    await screen.findByRole('button', { name: /Select a course to view details/i })
-  ).toBeInTheDocument()
-})
-
 it('hides the Analytics and Student Roster cards until a course is selected', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
