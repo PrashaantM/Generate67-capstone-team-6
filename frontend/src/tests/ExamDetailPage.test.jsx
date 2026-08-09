@@ -322,6 +322,35 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
+  it('flags disallowed characters as soon as they are typed, before Save is clicked', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('Remove these characters:')
+    expect(description).toHaveTextContent('^')
+    expect(description).toHaveTextContent('*')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('clears the disallowed-character message as soon as the offending characters are removed', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+    await screen.findByText('Remove these characters:')
+
+    fireEvent.change(input, { target: { value: 'Midterm &() Exam' } })
+
+    expect(screen.queryByText('Remove these characters:')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
   it('edits the front page on a draft exam through the same modal used on ready/analytics-available exams', async () => {
     fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
     updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
@@ -383,6 +412,24 @@ describe('ExamDetailPage', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true')
     const description = document.getElementById(input.getAttribute('aria-describedby'))
     expect(description).toHaveTextContent('An exam with this title already exists for this Course Offering')
+  })
+
+  it('retires the duplicate-title message once the title is edited', async () => {
+    updateExam.mockRejectedValueOnce({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Duplicate title' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
+    await screen.findByText('An exam with this title already exists for this Course Offering')
+
+    fireEvent.change(input, { target: { value: 'Duplicate title 2' } })
+
+    expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
   })
 
   it('disables metadata editing once the exam is finalized', async () => {

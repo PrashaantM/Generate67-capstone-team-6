@@ -46,6 +46,44 @@ describe('NewExamPage', () => {
     expect(createExam).not.toHaveBeenCalled()
   })
 
+  it('flags disallowed characters as soon as they are typed, before Save is clicked', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('Remove these characters:')
+    expect(description).toHaveTextContent('^')
+    expect(description).toHaveTextContent('*')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('Exam title is required.')).not.toBeInTheDocument()
+    expect(createExam).not.toHaveBeenCalled()
+  })
+
+  it('clears the disallowed-character message as soon as the offending characters are removed', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+    await screen.findByText('Remove these characters:')
+
+    fireEvent.change(input, { target: { value: 'Midterm &() Exam' } })
+
+    expect(screen.queryByText('Remove these characters:')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('flags a bad first character while typing even though every character is individually allowed', async () => {
+    renderPage({ offeringId: 32, offeringLabel: 'MATH 101' })
+    const input = await screen.findByLabelText('Exam Title')
+
+    fireEvent.change(input, { target: { value: '(Draft) Midterm' } })
+
+    expect(await screen.findByText('Start with a letter or number.')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('creates the exam only on Save and navigates to the new exam', async () => {
     createExam.mockResolvedValue({ data: { exam_id: 42 } })
     renderPage({ offeringId: 32, offeringLabel: 'MATH 101 · Winter Term 1 2026 · Section 001' })
