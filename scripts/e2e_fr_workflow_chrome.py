@@ -317,7 +317,7 @@ def main() -> int:
         token=admin["access_token"],
         json_body={
             "course_name": "Admin Should Fail",
-            "course_code": f"ADM{suffix}",
+            "course_code": admin_probe_code,
         },
         expect=403,
     )
@@ -332,7 +332,7 @@ def main() -> int:
         token=token,
         json_body={
             "course_name": f"FR Workflow {suffix}",
-            "course_code": f"FR{suffix}",
+            "course_code": workflow_course_code,
             "course_description": "Live paced workflow for FR validation.",
         },
         expect=201,
