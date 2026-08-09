@@ -69,6 +69,11 @@ function getDefaultTitle(pathname) {
   return PAGE_TITLES[pathname] ?? 'Generate67'
 }
 
+/** Role-aware app home: admins use /dashboard; instructors and TAs use Courses at /. */
+export function getHomePath(role) {
+  return role === 'admin' ? '/dashboard' : '/'
+}
+
 // Pages that own their own full-width layout (no contextual sidebar unless
 // they explicitly opt in via useSetPageMeta).
 const TOP_LEVEL_PATHS = new Set([
