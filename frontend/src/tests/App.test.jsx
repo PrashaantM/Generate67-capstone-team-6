@@ -43,14 +43,15 @@ it('/login renders the login form', () => {
   expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
 })
 
-it('/dashboard renders for an authenticated user', () => {
+it('/dashboard renders for an authenticated user', async () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   sessionStorage.setItem('token', token)
   sessionStorage.setItem('role', 'admin')
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   expect(
-  screen.getByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Administrator Overview' })
+  ).toBeInTheDocument()
 })
 
 // --- AuthSetup ---

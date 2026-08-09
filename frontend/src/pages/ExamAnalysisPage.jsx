@@ -25,8 +25,6 @@ import { useSetPageMeta } from "../components/Layout";
 import Breadcrumbs from "../components/common/Breadcrumbs";
 import Tooltip from "../components/common/Tooltip";
 import styles from "./ExamAnalysisPage.module.css";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
 import Modal from "../components/common/Modal";
 import StudentReportsPage from "./StudentReportsPage";
 
@@ -547,6 +545,11 @@ export default function ExamAnalysisPage() {
     setExportErrorMessage("");
 
     try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import("html2canvas"),
+        import("jspdf"),
+      ]);
+
       if (activeWorkspace !== "overview") {
         setActiveWorkspace("overview");
         await waitForRender();

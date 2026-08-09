@@ -1,4 +1,4 @@
-import React from "react"
+import React, { Suspense } from "react"
 import { useState, createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -515,7 +515,9 @@ export default function Layout() {
 
           <main className={`${styles.contentArea}${showSidebar ? '' : ' ' + styles.contentAreaFull}`}>
             <PageMetaContext.Provider value={setPageMeta}>
-              <Outlet context={outletContext} />
+              <Suspense fallback={<p style={{ padding: '2rem' }}>Loading…</p>}>
+                <Outlet context={outletContext} />
+              </Suspense>
             </PageMetaContext.Provider>
           </main>
         </div>
