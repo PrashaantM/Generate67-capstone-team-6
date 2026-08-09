@@ -1,0 +1,19 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.checkboxCell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.checkboxCell input {
+  cursor: pointer;
+}
+
+.rowExportActions {
+  display: flex;
+  gap: 0.4rem;
+}

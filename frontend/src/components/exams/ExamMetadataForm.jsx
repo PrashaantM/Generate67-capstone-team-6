@@ -39,6 +39,13 @@ export default function ExamMetadataForm ({
   const [instructionsDraft, setInstructionsDraft] = useState('')
   const [instructionsError, setInstructionsError] = useState('')
 
+  // `exam` (the full record) reflects the real lifecycle status; the
+  // `isDraft` prop is permission-gated (false for a TA even on an actual
+  // draft — see ExamDetailPage) and NewExamPage never has an `exam` at all,
+  // so fall back to the prop there.
+  const isDraftExam = exam ? exam.status === 'draft' : isDraft
+  const frontPageLabel = isDraftExam ? 'Preview Exam' : 'Preview Original Exam'
+
   function openFrontPage () {
     setInstructionsError('')
     setEditingInstructions(false)
@@ -146,7 +153,7 @@ export default function ExamMetadataForm ({
             )}
           </span>
           <button type="button" className={styles.frontPageTrigger} onClick={openFrontPage}>
-            View Front Page
+            {frontPageLabel}
           </button>
         </div>
 
@@ -175,7 +182,7 @@ export default function ExamMetadataForm ({
       <Modal
         open={frontPageOpen}
         onClose={closeFrontPage}
-        title="Exam Front Page"
+        title={frontPageLabel}
         xwide
         footer={(
           <>
@@ -218,10 +225,12 @@ export default function ExamMetadataForm ({
           />
           {editingInstructions && instructionsError && <p className={styles.error}>{instructionsError}</p>}
 
-          {/* On a draft, the front page is the only place to see the exam as
-              currently configured before it's marked ready -- so it shows the
-              full document (front page + questions), not just the cover. */}
-          {isDraft && attachedQuestions?.length > 0 && (
+          {/* This preview always shows the full document (front page +
+              questions), not just the cover -- on a draft it's the only
+              place to see the exam as currently configured before it's
+              marked ready, and on a ready/analytics-available/archived exam
+              it's the original (unshuffled) exam, V0. */}
+          {attachedQuestions?.length > 0 && (
             <div className={styles.finalizeQuestionsPage}>
               <p>
                 <strong>{attachedQuestions.length}</strong> questions, <strong>{totalMarks}</strong> / {targetTotalMarks} marks.

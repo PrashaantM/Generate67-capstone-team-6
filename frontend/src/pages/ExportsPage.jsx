@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchExams } from '../api/client'
+import { fetchExamById, fetchExams } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import Breadcrumbs from '../components/common/Breadcrumbs'
-import ExamExportPanel from '../components/exams/ExamExportPanel'
-import styles from './ExamToolPage.module.css'
+import ExamSelectDropdown from '../components/exams/ExamSelectDropdown'
+import ExportVariantList from '../components/exams/ExportVariantList'
+import useExamExport from '../hooks/useExamExport'
+import toolStyles from './ExamToolPage.module.css'
+import styles from './ExportsPage.module.css'
 
 const STATUS_FILTERS = [
   { label: 'All', value: 'all' },
@@ -26,6 +29,26 @@ export default function ExportsPage() {
   const [examsLoading, setExamsLoading] = useState(true)
   const [offeringIndex, setOfferingIndex] = useState({})
   const [error, setError] = useState('')
+
+  const [selectedExam, setSelectedExam] = useState(null)
+  const [selectedExamLoading, setSelectedExamLoading] = useState(false)
+
+  const {
+    variants,
+    variantsLoading,
+    selectedVariantIds,
+    toggleVariantSelected,
+    selectAllVariants,
+    clearVariantSelection,
+    downloadingVariant,
+    downloadingSelected,
+    downloadingAll,
+    handleDownloadVariant,
+    handleDownloadSelected,
+    handleDownloadAllVariants,
+    error: variantsError,
+    lastDownloadedFormat,
+  } = useExamExport(selectedExamId)
 
   useEffect(() => {
     fetchExams()
@@ -62,6 +85,24 @@ export default function ExportsPage() {
       })
   }, [])
 
+  // The exam list endpoint doesn't carry offering_section/term/year (needed
+  // for the front page letterhead) or instructions -- fetch the full detail
+  // once an exam is actually picked, same as the old per-variant Preview
+  // modal did before opening.
+  useEffect(() => {
+    if (!selectedExamId) {
+      setSelectedExam(null)
+      return undefined
+    }
+    let cancelled = false
+    setSelectedExamLoading(true)
+    fetchExamById(selectedExamId)
+      .then(res => { if (!cancelled) setSelectedExam(res.data) })
+      .catch(() => { if (!cancelled) setSelectedExam(null) })
+      .finally(() => { if (!cancelled) setSelectedExamLoading(false) })
+    return () => { cancelled = true }
+  }, [selectedExamId])
+
   function examCourse (exam) {
     return offeringIndex[exam.offering_id]?.course ?? null
   }
@@ -91,8 +132,8 @@ export default function ExportsPage() {
     return [...seen.values()].sort((a, b) => b.year - a.year)
   }, [exams, offeringIndex, courseFilter])
 
-  function handleExamChange(e) {
-    setSelectedExamId(e.target.value)
+  function handleExamChange (nextExamId) {
+    setSelectedExamId(nextExamId)
   }
 
   const filteredExams = useMemo(() => {
@@ -124,26 +165,26 @@ export default function ExportsPage() {
       const course = examCourse(exam)
       const key = course ? course.course_id : 'other'
       const label = course ? `${course.course_name} (${course.course_code})` : 'Other'
-      if (!groups.has(key)) groups.set(key, { label, exams: [] })
+      if (!groups.has(key)) groups.set(key, { key, label, exams: [] })
       groups.get(key).exams.push(exam)
     })
     return [...groups.values()]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredExams, offeringIndex])
 
-  function resetSelectionIfHidden(nextFilteredExams) {
+  function resetSelectionIfHidden (nextFilteredExams) {
     if (!nextFilteredExams.some(e => String(e.exam_id) === selectedExamId)) {
       setSelectedExamId('')
     }
   }
 
-  function handleFilterChange(value) {
+  function handleFilterChange (value) {
     setStatusFilter(value)
     const nextFiltered = value === 'all' ? exams : exams.filter(e => e.status === value)
     resetSelectionIfHidden(nextFiltered)
   }
 
-  function handleCourseFilterChange(value) {
+  function handleCourseFilterChange (value) {
     setCourseFilter(value)
     setTermFilter('all')
     resetSelectionIfHidden(
@@ -151,15 +192,22 @@ export default function ExportsPage() {
     )
   }
 
-  function handleTermFilterChange(value) {
+  function handleTermFilterChange (value) {
     setTermFilter(value)
     resetSelectionIfHidden(
       value === 'all' ? exams : exams.filter(e => String(e.offering_id) === value)
     )
   }
 
+  function handleToggleSelectAll () {
+    if (selectedVariantIds.size === variants.length) clearVariantSelection()
+    else selectAllVariants()
+  }
+
+  const anyExportBusy = Boolean(downloadingVariant) || Boolean(downloadingSelected) || Boolean(downloadingAll)
+
   return (
-    <div className={styles.page}>
+    <div className={toolStyles.page}>
       {selectedExamId && (
         <Breadcrumbs
           items={[
@@ -169,37 +217,19 @@ export default function ExportsPage() {
         />
       )}
 
-      <header className={styles.header}>
-        <h1 className={styles.title}>Export Exam</h1>
+      <header className={toolStyles.header}>
+        <h1 className={toolStyles.title}>Export Exam</h1>
       </header>
 
-      {error && <div className={styles.alertError}>{error}</div>}
+      {error && <div className={toolStyles.alertError}>{error}</div>}
 
-      <div className={styles.cards}>
-        <section className={styles.card}>
-          <div className={styles.stepHeading}>
-            <span className={styles.stepNum}>1</span>
-            <h2>Choose an exam</h2>
-          </div>
-
-          <div className={styles.filterRow}>
-            {STATUS_FILTERS.map(f => (
-              <button
-                key={f.value}
-                type="button"
-                className={`${styles.filterPill} ${statusFilter === f.value ? styles.filterPillActive : ''}`}
-                onClick={() => handleFilterChange(f.value)}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          <div className={styles.moreFiltersRow}>
-            <label className={styles.inlineFilter}>
+      <section className={toolStyles.card}>
+        <div className={styles.topFilterRow}>
+          <div className={styles.filterCluster}>
+            <label className={toolStyles.inlineFilter}>
               <span>Course</span>
               <select
-                className={styles.smallSelect}
+                className={toolStyles.smallSelect}
                 value={courseFilter}
                 onChange={(e) => handleCourseFilterChange(e.target.value)}
               >
@@ -212,10 +242,10 @@ export default function ExportsPage() {
               </select>
             </label>
 
-            <label className={styles.inlineFilter}>
+            <label className={toolStyles.inlineFilter}>
               <span>Term</span>
               <select
-                className={styles.smallSelect}
+                className={toolStyles.smallSelect}
                 value={termFilter}
                 onChange={(e) => handleTermFilterChange(e.target.value)}
                 disabled={termOptions.length === 0}
@@ -231,7 +261,7 @@ export default function ExportsPage() {
 
             <button
               type="button"
-              className={styles.sortToggle}
+              className={toolStyles.sortToggle}
               onClick={() => setSortOrder((order) => (order === 'newest' ? 'oldest' : 'newest'))}
               aria-label={`Currently sorted by ${sortOrder === 'newest' ? 'newest' : 'oldest'} created first. Click to reverse.`}
             >
@@ -239,43 +269,96 @@ export default function ExportsPage() {
             </button>
           </div>
 
-          <div className={styles.fieldGroup}>
-            <label className={styles.label} htmlFor="exam-select">
-              Exam
-            </label>
-            {examsLoading ? (
-              <p className={styles.muted}>Loading exams…</p>
-            ) : (
-              <select
-                id="exam-select"
-                className={styles.select}
-                value={selectedExamId}
-                onChange={handleExamChange}
+          <div className={styles.statusPillRow}>
+            {STATUS_FILTERS.map(f => (
+              <button
+                key={f.value}
+                type="button"
+                className={`${styles.bigFilterPill} ${statusFilter === f.value ? styles.bigFilterPillActive : ''}`}
+                onClick={() => handleFilterChange(f.value)}
               >
-                <option value="">— Select an exam —</option>
-                {groupedExams.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.exams.map(exam => (
-                      <option key={exam.exam_id} value={exam.exam_id}>
-                        {exam.exam_title}{' '}
-                        {exam.status !== 'finalized' ? `(${exam.status})` : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            )}
+                {f.label}
+              </button>
+            ))}
           </div>
-        </section>
+        </div>
 
-        <section className={styles.card}>
-          <div className={styles.stepHeading}>
-            <span className={styles.stepNum}>2</span>
-            <h2>Choose a variant &amp; download</h2>
+        <hr className={styles.sectionDivider} />
+
+        <div className={styles.examDropdownRow}>
+          <div className={styles.examDropdownHalf}>
+            <ExamSelectDropdown
+              groupedExams={groupedExams}
+              value={selectedExamId}
+              onChange={handleExamChange}
+              loading={examsLoading}
+            />
           </div>
-          <ExamExportPanel examId={selectedExamId} />
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <section className={toolStyles.card}>
+        {!selectedExamId ? (
+          <p className={styles.emptyExamHint}>Select an exam above to see its variants.</p>
+        ) : (
+          <>
+            {lastDownloadedFormat && !variantsError && (
+              <div className={toolStyles.alertSuccess}>{lastDownloadedFormat.toUpperCase()} downloaded.</div>
+            )}
+
+            <ExportVariantList
+              examId={selectedExamId}
+              exam={selectedExam}
+              variants={variants}
+              variantsLoading={variantsLoading || selectedExamLoading}
+              variantsError={variantsError}
+              selectedVariantIds={selectedVariantIds}
+              onToggleSelect={toggleVariantSelected}
+              onToggleSelectAll={handleToggleSelectAll}
+              downloadingVariant={downloadingVariant}
+              onDownloadVariant={handleDownloadVariant}
+              disabled={anyExportBusy}
+            />
+
+            {variants.length > 0 && (
+              <div className={styles.bottomExportBar}>
+                <button
+                  type="button"
+                  className={`${styles.bottomExportButton} ${styles.bottomExportPdf}`}
+                  disabled={selectedVariantIds.size === 0 || anyExportBusy}
+                  onClick={() => handleDownloadSelected('pdf')}
+                >
+                  {downloadingSelected === 'pdf' ? 'Exporting selected…' : 'Export selected (PDF)'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.bottomExportButton} ${styles.bottomExportPdf}`}
+                  disabled={anyExportBusy}
+                  onClick={() => handleDownloadAllVariants('pdf')}
+                >
+                  {downloadingAll === 'pdf' ? 'Exporting all…' : 'Export All (PDF)'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.bottomExportButton} ${styles.bottomExportDocx}`}
+                  disabled={selectedVariantIds.size === 0 || anyExportBusy}
+                  onClick={() => handleDownloadSelected('docx')}
+                >
+                  {downloadingSelected === 'docx' ? 'Exporting selected…' : 'Export selected (Docx)'}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.bottomExportButton} ${styles.bottomExportDocx}`}
+                  disabled={anyExportBusy}
+                  onClick={() => handleDownloadAllVariants('docx')}
+                >
+                  {downloadingAll === 'docx' ? 'Exporting all…' : 'Export All (Docx)'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </div>
   )
 }

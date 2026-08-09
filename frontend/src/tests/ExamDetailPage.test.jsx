@@ -309,7 +309,7 @@ describe('ExamDetailPage', () => {
     // No plain Instructions textarea on a draft any more -- same read-only
     // front-page trigger as every other status.
     expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview Exam' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit exam instructions' }))
     const textarea = await screen.findByLabelText('Instructions to Students')
@@ -362,7 +362,7 @@ describe('ExamDetailPage', () => {
     // Instructions is no longer an input once the exam leaves draft -- it's
     // the read-only front-page preview, editable only through its own modal.
     expect(screen.queryByLabelText('Instructions')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'View Front Page' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview Original Exam' })).toBeInTheDocument()
     // Save & Exit / Delete Draft & Exit only apply to drafts -- a finalized
     // exam's header row doesn't render them, and the metadata panel no
     // longer duplicates them.

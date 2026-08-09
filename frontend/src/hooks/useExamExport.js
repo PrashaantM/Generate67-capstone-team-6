@@ -5,11 +5,18 @@ function wait (ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+// Drives the Exports page's per-exam variant list: loading the variants,
+// tracking which rows are checked, and the three ways to download them
+// (a single row's own Export button, "Export selected", "Export All").
 export default function useExamExport (examId) {
   const [variants, setVariants] = useState([])
   const [variantsLoading, setVariantsLoading] = useState(false)
-  const [selectedVariantId, setSelectedVariantId] = useState('')
-  const [downloading, setDownloading] = useState(null)
+  const [selectedVariantIds, setSelectedVariantIds] = useState(() => new Set())
+  // Single-row export in progress, e.g. { variantId: 3, format: 'pdf' } --
+  // an object (not two separate pieces of state) so a row can tell whether
+  // it specifically is the one downloading versus some other row.
+  const [downloadingVariant, setDownloadingVariant] = useState(null)
+  const [downloadingSelected, setDownloadingSelected] = useState(null)
   const [downloadingAll, setDownloadingAll] = useState(null)
   const [error, setError] = useState('')
   const [lastDownloadedFormat, setLastDownloadedFormat] = useState(null)
@@ -44,27 +51,43 @@ export default function useExamExport (examId) {
 
   useEffect(() => {
     requestIdRef.current += 1
-    setSelectedVariantId('')
+    setSelectedVariantIds(new Set())
     setVariants([])
     setError('')
     setLastDownloadedFormat(null)
     setVariantsLoading(false)
-    setDownloading(null)
+    setDownloadingVariant(null)
+    setDownloadingSelected(null)
     setDownloadingAll(null)
     loadVariants()
   }, [loadVariants])
 
-  async function handleDownload (format) {
-    if (!selectedVariantId) return
+  function toggleVariantSelected (variantId) {
+    setSelectedVariantIds(current => {
+      const next = new Set(current)
+      if (next.has(variantId)) next.delete(variantId)
+      else next.add(variantId)
+      return next
+    })
+  }
 
+  function selectAllVariants () {
+    setSelectedVariantIds(new Set(variants.map(variant => variant.variant_id)))
+  }
+
+  function clearVariantSelection () {
+    setSelectedVariantIds(new Set())
+  }
+
+  async function handleDownloadVariant (variantId, format) {
     const requestId = requestIdRef.current
 
-    setDownloading(format)
+    setDownloadingVariant({ variantId, format })
     setError('')
     setLastDownloadedFormat(null)
 
     try {
-      await downloadExport(examId, selectedVariantId, format)
+      await downloadExport(examId, variantId, format)
       if (requestId !== requestIdRef.current) return
       setLastDownloadedFormat(format)
     } catch (requestError) {
@@ -73,22 +96,22 @@ export default function useExamExport (examId) {
       setError(typeof detail === 'string' ? detail : `Failed to download ${format.toUpperCase()}.`)
     } finally {
       if (requestId === requestIdRef.current) {
-        setDownloading(null)
+        setDownloadingVariant(null)
       }
     }
   }
 
-  async function handleDownloadAllVariants (format) {
-    if (variants.length === 0 || downloadingAll) return
+  async function downloadVariantBatch (variantList, format, setBusy, describeFailure) {
+    if (variantList.length === 0) return
 
     const requestId = requestIdRef.current
 
-    setDownloadingAll(format)
+    setBusy(format)
     setError('')
     setLastDownloadedFormat(null)
 
     try {
-      for (const variant of variants) {
+      for (const variant of variantList) {
         if (requestId !== requestIdRef.current) return
         // eslint-disable-next-line no-await-in-loop
         await downloadExport(examId, variant.variant_id, format)
@@ -100,25 +123,48 @@ export default function useExamExport (examId) {
     } catch (requestError) {
       if (requestId !== requestIdRef.current) return
       const detail = requestError.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : `Failed to download all variants as ${format.toUpperCase()}.`)
+      setError(typeof detail === 'string' ? detail : describeFailure(format))
     } finally {
       if (requestId === requestIdRef.current) {
-        setDownloadingAll(null)
+        setBusy(null)
       }
     }
+  }
+
+  function handleDownloadSelected (format) {
+    const selected = variants.filter(variant => selectedVariantIds.has(variant.variant_id))
+    return downloadVariantBatch(
+      selected,
+      format,
+      setDownloadingSelected,
+      (fmt) => `Failed to download the selected variants as ${fmt.toUpperCase()}.`
+    )
+  }
+
+  function handleDownloadAllVariants (format) {
+    return downloadVariantBatch(
+      variants,
+      format,
+      setDownloadingAll,
+      (fmt) => `Failed to download all variants as ${fmt.toUpperCase()}.`
+    )
   }
 
   return {
     variants,
     variantsLoading,
-    selectedVariantId,
-    setSelectedVariantId,
-    downloading,
+    selectedVariantIds,
+    toggleVariantSelected,
+    selectAllVariants,
+    clearVariantSelection,
+    downloadingVariant,
+    downloadingSelected,
     downloadingAll,
+    handleDownloadVariant,
+    handleDownloadSelected,
     handleDownloadAllVariants,
     error,
     lastDownloadedFormat,
-    handleDownload,
     reloadVariants: loadVariants,
   }
 }
