@@ -1031,27 +1031,23 @@ def test_unarchive_allows_exam_in_archived_offering(client):
     assert response.json()["status"] == "ready"
 
 
-def test_unarchive_allows_another_instructors_exam_in_active_offering(client):
-    """A sibling section's exam in a still-active offering. Course access is
-    course-wide and archiving/deleting an exam is open to every co-instructor,
-    so restoring one has to be too -- otherwise a co-instructor could archive
-    a colleague's exam, or delete it outright, but never put it back."""
+def test_unarchive_rejects_another_instructors_exam_in_active_offering(client):
+    """Sibling-section exams archived by another instructor stay frozen while
+    that offering is still active (course-offering rules Part 2)."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     archived["previous_status"] = "ready"
     archived["created_by_user_id"] = 77
-
-    restored = _sample_exam_row(77)
-    restored["status"] = "ready"
+    archived["offering_status"] = "active"
 
     mock_db = _make_mock_db()
-    mock_db.fetchrow.side_effect = [archived, None, restored]
+    mock_db.fetchrow.return_value = archived
 
     with db_override(mock_db):
         response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
 
-    assert response.status_code == 200
-    assert response.json()["status"] == "ready"
+    assert response.status_code == 403
+    assert "created this exam" in response.json()["detail"]
 
 
 def test_unarchive_allows_own_exam_in_active_offering(client):

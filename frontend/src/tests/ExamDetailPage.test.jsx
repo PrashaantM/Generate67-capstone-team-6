@@ -1656,18 +1656,21 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeEnabled()
     })
 
-    it('enables Unarchive for another instructor\'s exam in an active offering', async () => {
-      fetchExamById.mockResolvedValue({ data: { ...ARCHIVED_EXAM, created_by_user_id: 99 } })
-      unarchiveExam.mockResolvedValue({ data: { ...DRAFT_EXAM, status: 'draft' } })
+    it('disables Unarchive for another instructor\'s exam in an active offering', async () => {
+      fetchExamById.mockResolvedValue({
+        data: {
+          ...ARCHIVED_EXAM,
+          created_by_user_id: 99,
+          offering_status: 'active',
+        },
+      })
       renderPage()
 
-      const button = await screen.findByRole('button', { name: 'Unarchive' })
-      expect(button).toBeEnabled()
-
-      fireEvent.click(button)
-      await waitFor(() => {
-        expect(unarchiveExam).toHaveBeenCalledWith('5')
+      const button = await screen.findByRole('button', {
+        name: 'Only the creating instructor can unarchive this exam',
       })
+      expect(button).toBeDisabled()
+      expect(unarchiveExam).not.toHaveBeenCalled()
     })
 
     it('disables Unarchive when the course itself is archived', async () => {

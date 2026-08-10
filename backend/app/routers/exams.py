@@ -961,16 +961,16 @@ async def unarchive_exam(
     """
     Restore an archived exam to the status it held before archiving.
 
-    An archived *offering* is deliberately not a blocker here: the dashboard
-    surfaces those exams under "Other Offerings -> Archived Offerings" and
-    any instructor with course access may pull them back.
+    An archived *offering* is deliberately not a blocker: those exams live
+    under "Other Offerings -> Archived Offerings", and any instructor with
+    course access may pull them back.
 
-    Who may unarchive is deliberately not narrowed to the exam's creator
-    either. Archiving (PATCH status), deleting, and every other management
-    action on this router are open to anyone with course access — exams are
-    shared collaboration territory (see `_require_owned_exam`). A
-    creator-only rule here would only mean a co-instructor can archive a
-    colleague's exam, and then permanently delete it, but not put it back.
+    A sibling section that is still *active* is different. Exams another
+    instructor archived there must stay frozen on Exam Detail (Part 2 of the
+    course-offering rules): co-instructors can open and duplicate them, but
+    only the creating instructor may unarchive. Without that gate a
+    co-instructor could flip another instructor's archived exam back to live
+    in a section they do not own.
     """
     user_id = int(current_user["sub"])
 
@@ -988,6 +988,20 @@ async def unarchive_exam(
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Archived courses cannot be modified",
+                )
+
+            # Active sibling section + someone else's archive: leave it frozen.
+            offering_is_active = existing_exam.get("offering_status") != "archived"
+            if (
+                offering_is_active
+                and int(existing_exam["created_by_user_id"]) != user_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=(
+                        "Only the instructor who created this exam can "
+                        "unarchive it while its offering is still active"
+                    ),
                 )
 
             restored_status = existing_exam["previous_status"] or "draft"

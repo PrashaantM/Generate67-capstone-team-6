@@ -70,8 +70,9 @@ export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { role } = useAuth() || {}
+  const { role, user } = useAuth() || {}
   const canManageExam = role !== 'ta'
+  const currentUserId = user?.user_id != null ? Number(user.user_id) : null
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -956,15 +957,21 @@ export default function ExamDetailPage () {
     return <div className={styles.alertError}>{loadError || 'Exam not found.'}</div>
   }
 
-  // An archived course is the one thing the backend won't let us undo from
-  // here. The disabled state just explains why up front instead of surfacing
-  // it as an error toast after the click. Anyone with course access may
-  // unarchive, matching who is allowed to archive it in the first place.
+  // Unarchive is blocked when the course itself is archived, or when this is
+  // another instructor's exam in a still-active sibling offering (Part 2).
+  // Archived offerings stay open to any course instructor so "Other Offerings
+  // -> Archived Offerings" can pull work back.
   const isArchived = exam.status === 'archived'
+  const isOtherInstructorsExam =
+    currentUserId != null &&
+    exam.created_by_user_id != null &&
+    Number(exam.created_by_user_id) !== currentUserId
   const unarchiveBlockedReason =
     exam.course_status === 'archived'
       ? 'Course is archived — unarchive the course first'
-      : ''
+      : isOtherInstructorsExam && exam.offering_status !== 'archived'
+        ? 'Only the creating instructor can unarchive this exam'
+        : ''
 
   const offeringLabel = [
     exam.course_name,
