@@ -48,6 +48,9 @@ export function AuthProvider({ children }) {
     }
   })
   const storageTypeRef = useRef(detectStorageType())
+  // Mirrors `user` so updateUser() can build the next value and persist it
+  // without waiting for a setState updater to run during a later render.
+  const userRef = useRef(user)
 
   useEffect(() => {
     if (token && isTokenExpired(token)) {
@@ -61,6 +64,7 @@ export function AuthProvider({ children }) {
     storage.setItem('role', newRole)
     storage.setItem('user', JSON.stringify(newUser))
     storageTypeRef.current = rememberMe ? 'local' : 'session'
+    userRef.current = newUser
     setToken(newToken)
     setRole(newRole)
     setUser(newUser)
@@ -72,20 +76,22 @@ export function AuthProvider({ children }) {
     storage.removeItem('role')
     storage.removeItem('user')
     storageTypeRef.current = null
+    userRef.current = null
     setToken(null)
     setRole(null)
     setUser(null)
   }
 
+  // Persists synchronously (like login()) rather than from inside a setUser
+  // updater: callers such as the 403 legal-notice handler navigate away with
+  // window.location right after this returns, and the page can unload before
+  // a deferred updater would ever run -- leaving stale storage behind.
   function updateUser(patch) {
-    setUser((prev) => {
-      const next = { ...(prev || {}), ...patch }
-      const storage = storageTypeRef.current === 'local' ? localStorage : sessionStorage
-      if (storage) {
-        storage.setItem('user', JSON.stringify(next))
-      }
-      return next
-    })
+    const next = { ...(userRef.current || {}), ...patch }
+    userRef.current = next
+    const storage = storageTypeRef.current === 'local' ? localStorage : sessionStorage
+    storage.setItem('user', JSON.stringify(next))
+    setUser(next)
   }
 
   return (

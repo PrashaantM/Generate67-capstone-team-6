@@ -161,6 +161,32 @@ it('updateUser patches legal notice acceptance into session storage', () => {
   })
 })
 
+it('updateUser writes storage before it returns, not on the next render', () => {
+  const token = makeJwt({ sub: '1' })
+  renderProvider()
+  act(() =>
+    capturedAuth.login(token, 'instructor', {
+      legal_notice_accepted: true,
+      legal_notice_version: '1.0',
+    }),
+  )
+
+  // The 403 legal-notice handler sets window.location right after this call,
+  // so the cleared flag has to be in storage already — a write deferred to a
+  // setUser updater can be lost when the page unloads first, leaving the SPA
+  // gate convinced the notice is still accepted.
+  act(() => {
+    capturedAuth.updateUser({
+      legal_notice_accepted: false,
+      legal_notice_version: null,
+    })
+    expect(JSON.parse(sessionStorage.getItem('user'))).toEqual({
+      legal_notice_accepted: false,
+      legal_notice_version: null,
+    })
+  })
+})
+
 // --- remember me ---
 
 it('login without rememberMe keeps using sessionStorage, not localStorage', () => {
