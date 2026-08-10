@@ -45,15 +45,18 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_roster', 'Roster'],
   ['can_view_results', 'Results'],
   ['can_view_analytics', 'Analytics'],
-  ['can_grade', 'Grading'],
+  ['can_grade', 'Grading (in Analysis)'],
 ]
 
 // Grading is the one permission that writes, and it is useless without sight of
-// the results being graded, so turning it on turns Results on too. Turning
-// Results back off is left alone: the backend checks can_grade on its own, so
-// the pair is a convenience rather than an invariant to enforce here.
+// the results being graded, so turning it on turns Results on too. It turns
+// Analytics on for a different reason: the grading queue is a tab inside the
+// Analysis page, so without that permission a grader can hold the right to
+// grade and still have no route to the screen that does it. Turning either back
+// off is left alone: the backend checks can_grade on its own, so these are a
+// convenience rather than an invariant to enforce here.
 const TA_PERMISSION_IMPLICATIONS = {
-  can_grade: ['can_view_results'],
+  can_grade: ['can_view_results', 'can_view_analytics'],
 }
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
@@ -1350,7 +1353,7 @@ export default function CoursesDashboard() {
                                     </label>
                                   ))}
                                   <p className={styles.taAccessHint}>
-                                    Turning on Grading also turns on Results.
+                                    Turning on Grading also turns on Results and Analytics.
                                   </p>
                                 </fieldset>
                               ))}

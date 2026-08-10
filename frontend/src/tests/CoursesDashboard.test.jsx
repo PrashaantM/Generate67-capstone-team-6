@@ -473,7 +473,7 @@ it('lets the owner assign granular offering access to a teaching assistant', asy
   ]))
 })
 
-it('sends the grading permission, and the results it implies, when saving TA access', async () => {
+it('sends the grading permission, and the access it implies, when saving TA access', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [{ offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' }],
   })
@@ -487,14 +487,17 @@ it('sends the grading permission, and the results it implies, when saving TA acc
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
   await user.click(await screen.findByText('Offering access'))
-  await user.click(screen.getByRole('checkbox', { name: 'Grading' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Grading (in Analysis)' }))
   await user.click(screen.getByRole('button', { name: 'Save access' }))
 
   await waitFor(() => expect(replaceTaAssignments).toHaveBeenCalledWith('1', 44, [
     expect.objectContaining({
       offering_id: 10,
       can_grade: true,
+      // Grading is reached through the Analysis page, so both of these have to
+      // ride along or the TA is granted a right they cannot get to.
       can_view_results: true,
+      can_view_analytics: true,
     }),
   ]))
 })
