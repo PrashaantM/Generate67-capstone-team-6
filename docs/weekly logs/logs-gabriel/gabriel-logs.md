@@ -1,11 +1,148 @@
 # Individual Project Log
 #
 
-# Cycle Date Range: July 31, 2026 - August 3, 2026
+# Cycle Date Range: July 31, 2026 - August 9, 2026
 
-### Cycle Time Reporting (through August 3)
+![July 31-August 9 Clockify cycle summary](gabriel_clockify_july31_aug9.png)
+![July 31-August 9 daily hours bar chart](gabriel_cycle_july31_aug9_bar.png)
 
-* **Total Hours Recorded:** 14:00:00
+### Cycle Time Reporting (through August 9)
+
+* **Total Hours Recorded:** 46:15:00
+
+## Cycle Summary
+
+This cycle combined application-wide workflow refinement with security, privacy, authorization, and usability review. The work progressed from concurrent-user and end-to-end workflow planning into implementation of the simplified exam flow, granular TA permissions, export and question-bank corrections, collaborator management, and repeated manual and automated verification of teammate pull requests. The cycle closed with detailed legal-notice and student-retention reviews and an ongoing hands-on review of the course-offering rules in PR #698.
+
+### Cycle Goal Review
+
+* **What went well:** Review work consistently combined diff inspection, focused automated suites, and manual browser/API verification. This exposed high-impact issues before merge, including legal-notice API bypass and persistence risks, post-scrub roster re-enrollment, cross-course exam duplication, archived-offering duplication failure, and offering auto-selection that contradicted the required workflow.
+* **What was completed:** Load-test comparison and workflow planning; final-presentation drafting; workflow-result fixture hardening; the simplified exam workflow; granular TA offering permissions; Respondus feedback/points verification; exam export and multi-question-bank workflow fixes; collaborator invitation and read-only TA UI improvements; and completed reviews for PRs #625, #655, #662, #664, #666, #673, #691, and #695.
+* **What remains in progress:** [PR #698](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/698) still requires final manual verification after its requested changes. The review identified archived-source duplication, same-course target enforcement, manual offering selection, stale offering context, and local Mailpit configuration as areas requiring correction or confirmation.
+* **What did not go well:** Several branches required repeated review because product requirements, authorization rules, migration ordering, and frontend behavior were not aligned in the initial implementation. Local frontend verification was also occasionally interrupted by stale or missing dependencies, so focused suites and Docker/manual checks had to be used selectively.
+* **Process retrospective:** Verifying the exact branch head against current `dev`, recording the PR number with each review, and separating automated, API, and browser checks made follow-up reviews faster and more defensible. Manual testing was especially valuable for offering selection, permissions, and cross-course behavior that unit tests initially missed.
+
+### Next Cycle Goals
+
+* Complete the manual verification and re-review of [PR #698](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/698).
+* Continue end-to-end regression testing across course offerings, exams, question banks, variants, results, reports, and retention workflows.
+* Finish final project video, repository documentation, diagrams, and presentation material.
+
+---
+
+## August 9, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 09:30:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Collaborator workflow, TA read-only access, legal/privacy review, student-retention review, and course-offering manual testing.
+* **Associated Pull Requests:** [PR #673](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/673), [PR #691](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/691), [PR #695](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/695), [PR #696](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/696), [PR #697](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/697), and [PR #698](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/698).
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Complete collaborator invitation and activation workflow | [PR #696](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/696) | 02:00:00 | Completed | L | Added owner-managed collaborator add/remove behavior, extended invitation and activation feedback to instructors and TAs, hardened authorization, and aligned account-creation tests with case-insensitive email lookup. |
+| Enforce TA read-only behavior in course and exam UI | [PR #697](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/697) | 01:30:00 | Completed | L | Removed instructor-only actions from TA views, added a dismissible resource-access popover, and kept collaborator search behavior separate from permission management. |
+| Review and re-review one-time legal-notice acceptance | [PR #673](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/673) | 01:30:00 | Completed | L | Reviewed server-side enforcement, current-version re-acceptance, middleware/CORS behavior, activation persistence, storage synchronization, API token precedence, migrations, routing, and frontend recovery handling; requested and verified security and correctness fixes. |
+| Review canonical student privacy and retention controls | [PR #695](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/695) | 01:30:00 | Completed | L | Reviewed retention locking, fail-closed eligibility, anonymized roster/report/export paths, null-safe scrubbed-row editing, and post-scrub CSV re-enrollment; requested follow-up fixes for duplicate identity and concurrency risks. |
+| Review logo home navigation | [PR #691](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/691) | 00:30:00 | Completed | S | Verified role-aware home navigation and confirmed the Generate67 brand returns admins, instructors, and TAs to the correct destination. |
+| Manually test and review course-offering rules | [PR #698](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/698) | 02:00:00 | In Progress | L | Tested offering selection, Other Offerings grouping, archived and sibling-section exam access, duplicate disabled states, same-course and cross-course targets, unarchive rules, and TA visibility. Requested fixes for archived-source duplication, cross-course duplication, and automatic offering selection; final verification remains ongoing. |
+| Integrate and verify merged changes | [PR #696](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/696), [PR #697](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/697) | 00:30:00 | Completed | M | Resolved final test issues, confirmed CI and merge readiness, and integrated the collaborator and TA-access branches into `dev`. |
+
+---
+
+## August 8, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 07:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Exam export and question-bank workflow, application footer/legal links, automatic course sections, and full exam workflow integration.
+* **Associated Pull Requests:** [PR #655](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/655), [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660), [PR #662](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/662), [PR #664](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/664), [PR #666](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/666), and [PR #671](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/671).
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Complete exam export and multi-question-bank workflow fixes | [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660), [PR #671](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/671) | 03:15:00 | Completed | L | Improved exam export and question-bank interactions, allowed multiple bank links, refined exam selection behavior, and polished the related frontend workflow before merge. |
+| Manually verify export and parameter-history corrections | [PR #655](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/655) | 00:45:00 | Completed | M | Checked the frontend during demonstration, confirmed blank-page and parameter-history behavior matched the intended workflow, and verified no visible regression before approval. |
+| Review footer licence and author links | [PR #662](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/662) | 00:30:00 | Completed | S | Confirmed author names and licence links were added to the application footer without affecting core functionality. |
+| Manually test automatic course-offering sections | [PR #664](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/664) | 01:15:00 | Completed | M | Tested generated section numbering, requested that generated values be read-only, and re-reviewed and approved after the correction preserved automatic numbering without allowing edits. |
+| Review the consolidated exam workflow | [PR #666](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/666) | 00:45:00 | Completed | M | Manually tested the shortened exam lifecycle, removal of dead UI text, and the resulting end-to-end exam flow; confirmed automated tests and approved the integration. |
+| Merge and regression verification | [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660), [PR #664](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/664), [PR #666](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/666) | 00:30:00 | Completed | M | Confirmed branch updates, resolved final integration concerns, and verified merged behavior against the current application. |
+
+---
+
+## August 7, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 06:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Exam export reliability, question-bank workflow, parameter-history review, and integration testing.
+* **Associated Pull Requests:** [PR #655](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/655) and [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660).
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Improve exam export and question-bank workflow | [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660) | 04:30:00 | Completed | L | Corrected export and answer-key behavior, improved question-bank selection and linking, refined exam creation interactions, and prepared the branch for review and merge. |
+| Review export blank-page and parameter-history fixes | [PR #655](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/655) | 01:00:00 | Changes requested | M | Reviewed PDF blank-page handling, migration numbering, timezone-aware parameter-history storage, randomization-seed audit noise, and regression coverage; requested migration and test corrections before final approval. |
+| Run focused integration and regression checks | [PR #660](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/660) | 00:30:00 | Completed | S | Compared the branch against current `dev`, checked affected export and question-bank paths, and prepared the implementation for follow-up verification. |
+
+---
+
+## August 5, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 07:00:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Simplified exam workflow, granular TA access, branch integration, and Respondus feedback/points review.
+* **Associated Pull Requests:** [PR #613](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/613), [PR #625](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/625), and `fix/simplified-exam-page`.
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Complete TA read-access workflows | [PR #613](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/613) | 02:00:00 | Completed | L | Fixed TA access to exam variants and student reports, retained instructor-only answer keys and write operations, and verified granular offering permissions across exams, rosters, results, and analytics. |
+| Expand TA permission regression coverage | [PR #613](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/613) | 01:00:00 | Completed | M | Added allow-and-deny coverage for report endpoints, corrected migration numbering, rebased on current dev, resolved CI failures, and prepared the branch for merge. |
+| Refine the simplified exam workflow and layout | `fix/simplified-exam-page` | 02:30:00 | Completed | L | Simplified draft metadata and exam-parameter interactions, required preview before auto-generation, aligned manual and generated question rendering, restored instructions, improved title uniqueness handling, and kept Save Draft and Finalize Exam actions stable. |
+| Rebase, resolve conflicts, and verify exam changes | `fix/simplified-exam-page` | 01:00:00 | Completed | M | Rebased repeatedly on current dev, resolved frontend test and migration-number conflicts, ran focused backend/frontend suites, and pushed verified updates. |
+| Review Respondus feedback/points implementation | [PR #625](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/625) | 00:30:00 | Completed | M | Reviewed parser behavior, feedback markers, point persistence, exports, reports, migrations, and related test coverage against current dev. |
+
+---
+
+## August 4, 2026 daily log
+
+### Time Reporting
+
+* **Total Hours:** 02:45:00
+
+### Tasks & Features Overview
+
+* **Features Currently Working On:** Workflow-test data, granular TA access, and simplified exam creation and auto-generation.
+* **Associated Pull Requests:** [PR #602](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/602), [PR #613](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/613), and `fix/simplified-exam-page`.
+
+#### Detailed Task Breakdown
+
+| Task Description | Associated Pull Request(s) | Time Spent | Status | Size | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Harden generated workflow result fixtures | [PR #602](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/602) | 00:30:00 | Completed | M | Corrected generated-result filename collisions and score bounds so completed exams produce reliable, distinguishable workflow samples. |
+| Implement granular TA offering access | [PR #613](https://github.com/UBCO-COSC499-S2026/capstone-team-6/pull/613) | 00:45:00 | In Progress | L | Added offering-level permissions for exams, rosters, results, and analytics while preserving instructor access paths and backend authorization. |
+| Simplify the exam draft workflow | `fix/simplified-exam-page` | 01:30:00 | In Progress | L | Reworked exam metadata, generation configuration, preview and finalization flow, title validation, parameter presentation, question selection layout, and auto-generation feedback. |
+
+---
 
 ## August 3, 2026 daily log
 
