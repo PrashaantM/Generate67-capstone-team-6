@@ -47,59 +47,10 @@ def get_current_user(
 
 
 from app.database import get_db
-from app.services.legal_notice import (
-    LEGAL_NOTICE_REQUIRED_DETAIL,
-    has_accepted_current_legal_notice,
-)
 
 
-def _get_current_user_id(current_user: dict[str, Any]) -> int:
-    # Ownership helpers depend on a valid user id claim.
-    user_id = current_user.get("sub")
-
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token: missing user id",
-        )
-
-    try:
-        return int(user_id)
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token: invalid user id",
-        ) from exc
-
-
-async def require_legal_notice_accepted(
-    current_user: dict[str, Any] = Depends(get_current_user),
-    db: Any = Depends(get_db),
-) -> dict[str, Any]:
-    """
-    DB-authoritative gate for the current Legal & Privacy Notice version.
-
-    Prefer the main-app middleware for broad enforcement; use this dependency
-    when a route must opt into the same check explicitly.
-    """
-    user_id = _get_current_user_id(current_user)
-    row = await db.fetchrow(
-        """
-        SELECT legal_notice_accepted_at, legal_notice_version
-        FROM "user"
-        WHERE user_id = $1
-        """,
-        user_id,
-    )
-    if row is None or not has_accepted_current_legal_notice(
-        row["legal_notice_accepted_at"],
-        row["legal_notice_version"],
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=LEGAL_NOTICE_REQUIRED_DETAIL,
-        )
-    return current_user
+# Legal & Privacy Notice acceptance is enforced app-wide by the
+# enforce_legal_notice_acceptance middleware in app/main.py, not per route.
 
 
 def require_admin(
@@ -160,6 +111,25 @@ def require_course_staff(
             detail="Course staff role required",
         )
     return current_user
+
+
+def _get_current_user_id(current_user: dict[str, Any]) -> int:
+    # Ownership helpers depend on a valid user id claim.
+    user_id = current_user.get("sub")
+
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token: missing user id",
+        )
+
+    try:
+        return int(user_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token: invalid user id",
+        ) from exc
 
 
 def require_owner_or_admin(owner_user_id: int, current_user: dict[str, Any]) -> None:

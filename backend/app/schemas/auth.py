@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.services.legal_notice import LEGAL_NOTICE_VERSION
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -31,7 +33,9 @@ class LoginResponse(BaseModel):
 
 
 class LegalNoticeAcceptRequest(BaseModel):
-    version: str = Field(default="1.0", min_length=1, max_length=32)
+    # Default tracks the notice in force so a client that omits the field is
+    # not rejected by the version check the moment the notice is revised.
+    version: str = Field(default=LEGAL_NOTICE_VERSION, min_length=1, max_length=32)
 
 
 class LegalNoticeAcceptResponse(BaseModel):
