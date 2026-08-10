@@ -77,8 +77,18 @@ export default function DifficultyDistributionConfig({
         })}
       </div>
 
+      {/* An estimate in every case, not only when the marks fields are left
+          untouched: an untouched level falls back to the question's own
+          points or, for a fill in the blank question, to the difficulty
+          default scaled by its blanks, and a mandatory question keeps
+          whatever marks it was already attached with. None of that is known
+          until the questions are actually drawn. */}
       <p className={styles.totalMarksSummary}>
-        Total marks (current / expected): <strong>{calculatedTotalMarks}/{Number(targetTotalMarks) || 0}</strong>
+        Estimated total marks (current / expected): <strong>{calculatedTotalMarks}/{Number(targetTotalMarks) || 0}</strong>
+        <span>
+          Estimate only. A question&apos;s own points, or the blanks in a fill in the
+          blank question, can raise the actual total.
+        </span>
       </p>
 
       {[...distributionErrors, ...markErrors].map((message) => <p key={message} className={styles.errorText} role="alert">{message}</p>)}

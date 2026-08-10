@@ -1709,4 +1709,402 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByText('Analysis page opened')).toBeInTheDocument()
     })
   })
+  describe('manually graded questions', () => {
+    /**
+     * Short answer and fill in the blank have no lettered choices, so the
+     * column that normally opens a choices popover shows the question's type
+     * instead of "0 options". Checked on both lists: the badge was originally
+     * only added to the available one.
+     */
+    const MANUAL_ATTACHED = {
+      ...ATTACHED_QUESTION,
+      question_text: 'Explain photosynthesis.',
+      question_type: 'short_answer',
+      answer_options: [],
+    }
+
+    const MANUAL_AVAILABLE = {
+      ...AVAILABLE_QUESTION,
+      question_id: 77,
+      question_text: 'Water freezes at (a).',
+      question_type: 'cloze',
+      option_count: 0,
+    }
+
+    it('shows the type instead of a choice count on an attached question', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [MANUAL_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(await screen.findByText('Short answer')).toBeInTheDocument()
+      expect(screen.queryByText('0 options')).not.toBeInTheDocument()
+    })
+
+    it('shows the type instead of a choice count on an available question', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [MANUAL_AVAILABLE] })
+
+      renderPage()
+
+      expect(await screen.findByText('Fill in the blank')).toBeInTheDocument()
+      expect(screen.queryByText('0 options')).not.toBeInTheDocument()
+    })
+
+    it('still shows a choice count for a lettered question', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...ATTACHED_QUESTION, question_type: 'mc' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(await screen.findByText('2 options')).toBeInTheDocument()
+    })
+  })
+  describe('answer choices popover', () => {
+    /**
+     * Question detail is only fetchable a bank at a time, but the attached list
+     * mixes every bank linked to the exam. It used to hold only the bank
+     * selected in the dropdown, so opening the choices for a question attached
+     * from any other bank showed "Loading answer choices..." forever with
+     * nothing on its way.
+     */
+    const OTHER_BANK_ATTACHED = {
+      ...ATTACHED_QUESTION,
+      exam_question_id: 950,
+      question_id: 21,
+      bank_id: 2,
+      bank_name: 'Question2',
+      question_text: 'Second bank question',
+      question_type: 'mc',
+      answer_options: ['A', 'B'],
+    }
+
+    beforeEach(() => {
+      fetchExamQuestionPools.mockResolvedValue({
+        data: [
+          { pool_id: 71, bank_id: 1, bank_name: 'Question1' },
+          { pool_id: 72, bank_id: 2, bank_name: 'Question2' },
+        ],
+      })
+    })
+
+    it('loads the choices for a question attached from another bank', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [OTHER_BANK_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Second bank question',
+                answer_options: [
+                  {
+                    answer_option_id: 5,
+                    default_label: 'A',
+                    option_text: 'Choice from bank two',
+                    is_correct: true,
+                    is_displayed: true,
+                  },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('Choice from bank two')).toBeInTheDocument()
+      expect(screen.queryByText('Loading answer choices...')).not.toBeInTheDocument()
+    })
+
+    it('says so when the choices cannot be loaded', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [OTHER_BANK_ATTACHED] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Number(bankId) === 2
+          ? Promise.reject(new Error('boom'))
+          : Promise.resolve({ data: [] })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('Unable to load answer choices.')).toBeInTheDocument()
+    })
+
+    it('does not mix hidden accepted answers into a lettered choice list', async () => {
+      /**
+       * The bank detail carries both kinds of row. A question with real choices
+       * lists those; its hidden rows are not options a student picked between.
+       */
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...OTHER_BANK_ATTACHED, question_type: 'mc' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Second bank question',
+                answer_options: [
+                  {
+                    answer_option_id: 5,
+                    default_label: 'A',
+                    option_text: 'A real choice',
+                    is_correct: false,
+                    is_displayed: true,
+                  },
+                  {
+                    answer_option_id: 6,
+                    default_label: 'B',
+                    option_text: 'A hidden accepted answer',
+                    is_correct: true,
+                    is_displayed: false,
+                  },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: '2 options' }))
+
+      expect(await screen.findByText('A real choice')).toBeInTheDocument()
+      expect(screen.queryByText('A hidden accepted answer')).not.toBeInTheDocument()
+    })
+
+    it("lists a hand-graded question's accepted answers, grouped by blank", async () => {
+      /**
+       * These stay reachable from the exam builder: they are the standard the
+       * question will be marked against. Shown as accepted answers rather than
+       * as "A. Paris  Correct", which reads as a multiple choice question whose
+       * every option is correct.
+       */
+      fetchExamQuestions.mockResolvedValue({
+        data: [{
+          ...OTHER_BANK_ATTACHED,
+          question_type: 'cloze',
+          question_text: 'Water freezes at (a) and boils at (b).',
+          answer_options: [],
+        }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+      fetchQuestions.mockImplementation((bankId) =>
+        Promise.resolve({
+          data: Number(bankId) === 2
+            ? [{
+                question_id: 21,
+                question_text: 'Water freezes at (a) and boils at (b).',
+                answer_options: [
+                  { answer_option_id: 1, option_text: '0C', blank_key: 'a', is_correct: true, is_displayed: false },
+                  { answer_option_id: 2, option_text: 'zero', blank_key: 'a', is_correct: true, is_displayed: false },
+                  { answer_option_id: 3, option_text: '100C', blank_key: 'b', is_correct: true, is_displayed: false },
+                ],
+              }]
+            : [],
+        })
+      )
+
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Fill in the blank' }))
+
+      expect(await screen.findByText('Accepted answers')).toBeInTheDocument()
+      expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+      expect(screen.getByText('0C, zero')).toBeInTheDocument()
+      expect(screen.getByText('Blank (b)')).toBeInTheDocument()
+      expect(screen.getByText('100C')).toBeInTheDocument()
+      // Not presented as lettered choices.
+      expect(screen.queryByText('Correct')).not.toBeInTheDocument()
+    })
+  })
+  describe('archived questions on a draft', () => {
+    /**
+     * A question archived in its bank after being attached stays on the exam:
+     * dropping an instructor's selection behind their back would be worse. It
+     * does block finalization, so the row has to say so rather than leaving
+     * them to work it out from the finalize error.
+     */
+    it('marks an attached question that has been archived', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...ATTACHED_QUESTION, status: 'archived' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(await screen.findByText('Archived')).toBeInTheDocument()
+      expect(screen.getByText('Attached question')).toBeInTheDocument()
+    })
+
+    it('says nothing for an ordinary attached question', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      await screen.findByText('Attached question')
+      expect(screen.queryByText('Archived')).not.toBeInTheDocument()
+    })
+  })
+  describe('duplicate question text', () => {
+    /**
+     * Reusing a question is allowed, so this only marks the row -- nothing is
+     * blocked. The mark goes where the instructor has to act: normally the
+     * later addition, but the archived one when an archived duplicate is
+     * involved, since that row also blocks finalization.
+     */
+    const FIRST = {
+      ...ATTACHED_QUESTION,
+      exam_question_id: 900,
+      question_number: 1,
+      question_text: 'Explain photosynthesis.',
+    }
+    const SECOND = {
+      ...ATTACHED_QUESTION,
+      exam_question_id: 901,
+      question_number: 2,
+      question_text: 'Explain photosynthesis.',
+    }
+
+    it('marks the later of two questions sharing their text', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [FIRST, SECOND] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      const marks = await screen.findAllByRole('img', { name: 'Same question text as Q1' })
+      expect(marks).toHaveLength(1)
+      // Nothing on the earlier question.
+      expect(
+        screen.queryByRole('img', { name: 'Same question text as Q2' })
+      ).not.toBeInTheDocument()
+    })
+
+    it('moves the mark to an archived duplicate instead', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [{ ...FIRST, status: 'archived' }, SECOND],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(
+        await screen.findByRole('img', { name: 'Same question text as Q2' })
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('img', { name: 'Same question text as Q1' })
+      ).not.toBeInTheDocument()
+    })
+
+    it('marks nothing when no two questions share their text', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [FIRST, { ...SECOND, question_text: 'Something else entirely.' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      await screen.findByText('Explain photosynthesis.')
+      expect(screen.queryByRole('img', { name: /Same question text/ })).not.toBeInTheDocument()
+    })
+
+    it('selects every warned row at once, so they can be bulk handled', async () => {
+      fetchExamQuestions.mockResolvedValue({ data: [FIRST, SECOND] })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      const selectAll = await screen.findByLabelText('Select all warning')
+      fireEvent.click(selectAll)
+
+      // The bulk actions operate on the attached selection, so the warned row
+      // being selected is what makes Exclude/Remove reachable in one go.
+      expect(await screen.findByText('1 selected')).toBeInTheDocument()
+
+      fireEvent.click(selectAll)
+      expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
+    })
+
+    it('offers no warning selector when nothing is warned', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [FIRST, { ...SECOND, question_text: 'Something else entirely.' }],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      await screen.findByText('Explain photosynthesis.')
+      expect(screen.queryByLabelText('Select all warning')).not.toBeInTheDocument()
+    })
+
+    it('renumbers the hover text after a question is removed', async () => {
+      /**
+       * Removing a question renumbers the rest, so a warning naming "Q1" would
+       * otherwise keep pointing at a number that has moved. Derived from the
+       * current attached questions rather than captured when the duplicate was
+       * added.
+       */
+      const THIRD = {
+        ...ATTACHED_QUESTION,
+        exam_question_id: 899,
+        question_number: 1,
+        question_text: 'A question that is about to be removed.',
+      }
+
+      fetchExamQuestions.mockResolvedValue({
+        data: [
+          THIRD,
+          { ...FIRST, question_number: 2 },
+          { ...SECOND, question_number: 3 },
+        ],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(
+        await screen.findByRole('img', { name: 'Same question text as Q2' })
+      ).toBeInTheDocument()
+
+      const rows = screen.getAllByRole('row')
+      const removableRow = rows.find(row =>
+        row.textContent.includes('A question that is about to be removed.')
+      )
+      fireEvent.click(within(removableRow).getByRole('button', { name: 'Remove' }))
+
+      // The surviving duplicate is now Q1, so the warning has to say so.
+      expect(
+        await screen.findByRole('img', { name: 'Same question text as Q1' })
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('img', { name: 'Same question text as Q2' })
+      ).not.toBeInTheDocument()
+    })
+
+    it('names every question a duplicate collides with', async () => {
+      fetchExamQuestions.mockResolvedValue({
+        data: [
+          { ...FIRST, status: 'archived' },
+          SECOND,
+          { ...SECOND, exam_question_id: 902, question_number: 3 },
+        ],
+      })
+      fetchAvailableExamQuestions.mockResolvedValue({ data: [] })
+
+      renderPage()
+
+      expect(
+        await screen.findByRole('img', { name: 'Same question text as Q2, Q3' })
+      ).toBeInTheDocument()
+    })
+  })
 })

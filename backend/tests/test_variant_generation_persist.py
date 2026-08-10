@@ -18,9 +18,10 @@ preserve order.
 
 from datetime import datetime
 
-from app.services.variant_generation import _persist_plans
+from app.services.variant_generation import _group_exam_questions, _persist_plans
 from app.services.variant_shuffle import (
     AnswerOptionData,
+    build_variant_plans,
     GeneratedVariantPlan,
     VariantAnswerMapping,
     VariantQuestionMapping,
@@ -171,3 +172,54 @@ async def test_persist_plans_returns_empty_list_for_no_plans():
 
     assert variants == []
     assert db.answer_option_calls == []
+
+
+class TestGroupExamQuestionsWithoutOptions:
+    """Manually graded questions must survive grouping into variant plans.
+
+    Their only answer_option rows are hidden accepted answers, so the exam
+    questions query outer-joins to a single row with a NULL answer_option_id.
+    Dropping that row would leave the question out of every variant, and
+    without a variant_question row there is nowhere to record a student's
+    answer for it at all.
+    """
+
+    def _row(self, exam_question_id, question_number, answer_option_id=None, label=None):
+        return {
+            "exam_question_id": exam_question_id,
+            "question_number": question_number,
+            "answer_option_id": answer_option_id,
+            "default_label": label,
+            "is_correct": False,
+        }
+
+    def test_keeps_a_question_whose_only_row_has_no_option(self):
+        questions = _group_exam_questions([self._row(55, 1)])
+
+        assert len(questions) == 1
+        assert questions[0].exam_question_id == 55
+        assert questions[0].question_number == 1
+        assert questions[0].answer_options == ()
+
+    def test_keeps_position_alongside_lettered_questions(self):
+        rows = [
+            self._row(55, 1, answer_option_id=701, label="A"),
+            self._row(55, 1, answer_option_id=702, label="B"),
+            self._row(56, 2),
+            self._row(57, 3, answer_option_id=703, label="A"),
+        ]
+
+        questions = _group_exam_questions(rows)
+
+        assert [q.question_number for q in questions] == [1, 2, 3]
+        assert [len(q.answer_options) for q in questions] == [2, 0, 1]
+
+    def test_option_less_question_still_produces_a_variant_question(self):
+        plans = build_variant_plans(
+            _group_exam_questions([self._row(55, 1), self._row(56, 2)]),
+            count=1,
+            strategy="answers",
+        )
+
+        assert [q.exam_question_id for q in plans[0].questions] == [55, 56]
+        assert all(q.answer_options == () for q in plans[0].questions)

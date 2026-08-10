@@ -143,6 +143,8 @@ def resolve_default_marks(
     points: Decimal | float | None,
     difficulty: str,
     marks_by_difficulty: dict[str, Decimal] | None = None,
+    *,
+    blank_count: int | None = None,
 ) -> Decimal:
     """Resolves the marks value for a question that has no explicit
     per-question override, in priority order:
@@ -151,7 +153,8 @@ def resolve_default_marks(
        difficulty (an explicit, in-the-moment decision for this exam).
     2. The question's own suggested points (e.g. imported from a
        Respondus "Points:" line) -- a bank-level default.
-    3. calculate_marks_by_difficulty's usual difficulty-based default.
+    3. calculate_marks_by_difficulty's usual difficulty-based default,
+       multiplied by blank_count for a fill in the blank question.
 
     A marks_by_difficulty override only applies to the difficulty it
     explicitly names -- e.g. the auto-generation UI now sends only the
@@ -166,6 +169,16 @@ def resolve_default_marks(
     stay positive (Finalize rejects any active question with marks <= 0),
     so a 0-point question falls through to the difficulty-based default
     instead of silently producing an un-finalizable 0-mark row.
+
+    blank_count is the number of blanks in a fill in the blank question
+    (0/None for every other type). It scales (3) only. A five-blank cloze
+    and a one-line multiple choice are not the same amount of work, so
+    leaving them both on a flat difficulty default puts the cloze into the
+    exam badly underweighted, and manual grading then caps the blanks at
+    that total. (1) and (2) are left alone deliberately: both are a mark
+    total somebody actually chose -- the Respondus "Points:" directive is
+    a total for the question, not a per-blank figure -- and multiplying an
+    entered 2 into a 10 is worse than the underweighting this fixes.
     """
     has_explicit_override = (
         marks_by_difficulty is not None and difficulty in marks_by_difficulty
@@ -174,7 +187,12 @@ def resolve_default_marks(
         return calculate_marks_by_difficulty(difficulty, marks_by_difficulty)
     if points is not None and points > 0:
         return Decimal(str(points))
-    return calculate_marks_by_difficulty(difficulty, None)
+    base = calculate_marks_by_difficulty(difficulty, None)
+    # A cloze with no blanks recorded still has to be worth something, so
+    # anything under 1 leaves the base default untouched.
+    if blank_count is not None and blank_count > 1:
+        return base * Decimal(blank_count)
+    return base
 
 
 def apply_difficulty_distribution(
@@ -354,7 +372,13 @@ async def _fetch_available_questions_from_pools(
             q.question_text,
             q.difficulty,
             q.usage_count,
-            q.points
+            q.points,
+            (
+                SELECT COUNT(DISTINCT ao.blank_key)
+                FROM answer_option ao
+                WHERE ao.question_id = q.question_id
+                  AND ao.blank_key IS NOT NULL
+            ) AS blank_count
         FROM exam_question_pool ep
         JOIN question_bank qb ON qb.bank_id = ep.bank_id AND qb.status = 'active'
         JOIN question_bank_question qbq ON qbq.bank_id = ep.bank_id
@@ -362,7 +386,6 @@ async def _fetch_available_questions_from_pools(
         WHERE ep.exam_id = $1
           AND q.status = 'active'
           AND q.difficulty IS NOT NULL
-          AND COALESCE(q.question_type, 'mc') IN ('mc', 'ma', 'tf')
           AND NOT EXISTS (
               SELECT 1 FROM exam_question excluded_eq
               WHERE excluded_eq.exam_id = $1
@@ -551,7 +574,12 @@ async def select_questions_by_criteria(
             QuestionSelection(
                 question_id=row["question_id"],
                 difficulty=difficulty,
-                marks=resolve_default_marks(row.get("points"), difficulty, marks_by_difficulty),
+                marks=resolve_default_marks(
+                    row.get("points"),
+                    difficulty,
+                    marks_by_difficulty,
+                    blank_count=row.get("blank_count"),
+                ),
                 is_mandatory=False,
                 question_text=row.get("question_text"),
             )
@@ -1164,7 +1192,10 @@ async def apply_reconciliation(
             question_ids = [row["question_id"] for _, row in to_insert]
             question_numbers = [next_number + offset for offset in range(len(to_insert))]
             marks_list = [
-                resolve_default_marks(row.get("points"), level) for level, row in to_insert
+                resolve_default_marks(
+                    row.get("points"), level, blank_count=row.get("blank_count")
+                )
+                for level, row in to_insert
             ]
             inserted_rows = await db.fetch(
                 """

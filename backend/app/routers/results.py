@@ -9,6 +9,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 
 from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
+from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.schemas.results import (
     ResultDeletionResponse,
     ResultImportIssue,
@@ -19,6 +20,7 @@ from app.schemas.results import (
 )
 from app.services.course_access import record_ta_access, require_exam_access
 from app.services.audit_log import write_audit_log
+from app.services.exam_analytics import request_exam_analytics_refresh
 from app.services.exam_history_lock import lock_exam_history
 
 
@@ -664,10 +666,13 @@ async def _find_question_answers(
             vao.option_label,
             ao.is_correct,
             eq.marks,
-            eq.grading_mode
+            eq.grading_mode,
+            COALESCE(q.question_type, 'mc') AS question_type
         FROM variant_question vq
         JOIN exam_question eq
             ON eq.exam_question_id = vq.exam_question_id
+        JOIN question q
+            ON q.question_id = eq.question_id
         LEFT JOIN variant_answer_option vao
             ON vao.variant_question_id = vq.variant_question_id
         LEFT JOIN answer_option ao
@@ -695,11 +700,14 @@ _INSERT_STUDENT_EXAM_RESULTS_SQL = """
 
 _INSERT_STUDENT_QUESTION_RESPONSES_SQL = """
     INSERT INTO student_question_response (
-        student_exam_result_id, variant_question_id, is_correct, marks_awarded
+        student_exam_result_id, variant_question_id, is_correct, marks_awarded,
+        grading_status
     )
-    SELECT student_exam_result_id, variant_question_id, is_correct, marks_awarded
-    FROM UNNEST($1::int[], $2::int[], $3::bool[], $4::numeric[])
-        AS t(student_exam_result_id, variant_question_id, is_correct, marks_awarded)
+    SELECT student_exam_result_id, variant_question_id, is_correct, marks_awarded,
+        grading_status
+    FROM UNNEST($1::int[], $2::int[], $3::bool[], $4::numeric[], $5::text[])
+        AS t(student_exam_result_id, variant_question_id, is_correct, marks_awarded,
+             grading_status)
     RETURNING student_question_response_id, student_exam_result_id, variant_question_id
 """
 
@@ -751,6 +759,7 @@ async def upload_exam_results(
 
     students_imported = 0
     responses_imported = 0
+    responses_awaiting_grading = 0
     issues: list[ResultImportIssue] = []
 
     upload = None
@@ -934,19 +943,6 @@ async def upload_exam_results(
                             )
                             question_number = _question_number(column)
 
-                            if not selected_labels:
-                                issues.append(
-                                    ResultImportIssue(
-                                        row=row_number,
-                                        severity="warning",
-                                        code="incomplete_scan",
-                                        message=(
-                                            f"Row {row_number}: Incomplete scan — "
-                                            f"{column} has no selected answer."
-                                        ),
-                                    )
-                                )
-
                             question_answers = await _find_question_answers(
                                 db,
                                 variant["variant_id"],
@@ -968,6 +964,53 @@ async def upload_exam_results(
                                 )
                                 error_status_codes.append(400)
                                 continue
+
+                            # A manually graded question still occupies its
+                            # column, because the column layout mirrors the
+                            # scanner's output rather than the subset of
+                            # questions it can actually score. Whatever landed
+                            # in that column is not a mark, so it is reported
+                            # and dropped instead of being validated as a
+                            # choice or warned about as an incomplete scan.
+                            graded_manually = (
+                                question_answers[0]["question_type"]
+                                in MANUALLY_GRADED_QUESTION_TYPES
+                            )
+                            if graded_manually:
+                                if selected_labels:
+                                    issues.append(
+                                        ResultImportIssue(
+                                            row=row_number,
+                                            severity="warning",
+                                            code="manual_grading_value_ignored",
+                                            message=(
+                                                f"Row {row_number}: {column} is graded "
+                                                "manually, so the value in that column "
+                                                "was not used."
+                                            ),
+                                        )
+                                    )
+
+                                prepared_questions.append(
+                                    {
+                                        "selected_labels": [],
+                                        "question_answers": question_answers,
+                                    }
+                                )
+                                continue
+
+                            if not selected_labels:
+                                issues.append(
+                                    ResultImportIssue(
+                                        row=row_number,
+                                        severity="warning",
+                                        code="incomplete_scan",
+                                        message=(
+                                            f"Row {row_number}: Incomplete scan — "
+                                            f"{column} has no selected answer."
+                                        ),
+                                    )
+                                )
 
                             answer_by_label = {
                                 answer["option_label"].strip().upper(): answer
@@ -1094,8 +1137,23 @@ async def upload_exam_results(
                         question_marks = float(
                             question_answers[0]["marks"]
                         )
+                        graded_manually = (
+                            question_answers[0]["question_type"]
+                            in MANUALLY_GRADED_QUESTION_TYPES
+                        )
 
-                        if grading_mode == "partial_credit":
+                        if graded_manually:
+                            # A scanned sheet carries no mark for a written
+                            # answer, so these are imported unscored and wait
+                            # for a grader. Short-circuited here rather than
+                            # falling through: with no options mapped,
+                            # correct_labels and selected_label_set are both
+                            # empty, and the all_or_nothing branch below would
+                            # read that as a match and award full marks to
+                            # every student.
+                            marks_awarded = 0.0
+                            is_correct = False
+                        elif grading_mode == "partial_credit":
                             correct_selection_count = len(
                                 selected_correct_labels
                             )
@@ -1147,11 +1205,16 @@ async def upload_exam_results(
                                 ],
                                 "is_correct": is_correct,
                                 "marks_awarded": marks_awarded,
+                                "grading_status": (
+                                    "pending" if graded_manually else "auto"
+                                ),
                                 "selected_option_ids": selected_option_ids,
                             }
                         )
 
                         responses_imported += 1
+                        if graded_manually:
+                            responses_awaiting_grading += 1
 
                     percentage = round(
                         (total_score / total_marks) * 100,
@@ -1215,6 +1278,7 @@ async def upload_exam_results(
                                 "variant_question_id": entry["variant_question_id"],
                                 "is_correct": entry["is_correct"],
                                 "marks_awarded": entry["marks_awarded"],
+                                "grading_status": entry["grading_status"],
                                 "selected_option_ids": entry["selected_option_ids"],
                             }
                         )
@@ -1226,6 +1290,7 @@ async def upload_exam_results(
                         [r["variant_question_id"] for r in response_records],
                         [r["is_correct"] for r in response_records],
                         [r["marks_awarded"] for r in response_records],
+                        [r["grading_status"] for r in response_records],
                     )
                     if response_records
                     else []
@@ -1309,41 +1374,10 @@ async def upload_exam_results(
                 exam_id,
             )
 
-            # Ask the worker's compute_analytics task to refresh this exam's
-            # cached summary (see analysis.py::get_exam_summary) instead of
-            # leaving every dashboard view to recompute it from scratch.
-            #
-            # This touches analytics_refresh_queue before exam_analytics_cache
-            # below, and delete_exam_results does the same. Match that order
-            # here rather than the more narratively obvious cache-then-queue
-            # one: compute_analytics (worker/worker_app/tasks.py) always
-            # claims a queue row before it can know which cache row to touch,
-            # so its lock order is fixed as queue-then-cache. If a request
-            # handler ever locked cache-then-queue for the same exam_id while
-            # the worker held queue-then-cache, a concurrent claim and
-            # request could deadlock (each transaction holding the lock the
-            # other one wants next). Keeping every writer's lock order
-            # consistent (queue, then cache) rules that out.
-            await db.execute(
-                """
-                INSERT INTO analytics_refresh_queue (exam_id)
-                VALUES ($1)
-                ON CONFLICT (exam_id) DO UPDATE SET requested_at = now()
-                """,
-                exam_id,
-            )
-
             # The just-uploaded results make any existing cached summary
-            # stale. Remove it now rather than waiting on the worker to
-            # overwrite it (mirrors delete_exam_results, which does the same)
-            # so a request that lands before the worker's next poll tick
-            # recomputes live instead of serving pre-upload numbers — if the
-            # worker never runs, this is a lost cache-warm optimization, not
-            # a correctness bug.
-            await db.execute(
-                "DELETE FROM exam_analytics_cache WHERE exam_id = $1",
-                exam_id,
-            )
+            # stale. See request_exam_analytics_refresh for why the queue is
+            # always touched before the cache.
+            await request_exam_analytics_refresh(db, exam_id)
 
             await write_audit_log(
                 db,
@@ -1421,6 +1455,7 @@ async def upload_exam_results(
         status=processed_upload["status"],
         students_imported=students_imported,
         responses_imported=responses_imported,
+        responses_awaiting_grading=responses_awaiting_grading,
         analyze_url=f"/exams/{exam_id}/analysis",
         validation_summary=build_validation_summary(
             rows_total=len(rows),

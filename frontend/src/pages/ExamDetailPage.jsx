@@ -30,6 +30,7 @@ import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
 import { getTomorrowDateString } from '../utils/examDates'
+import { unarchiveBlockedReason } from '../utils/examUnarchive'
 import styles from './ExamDetailPage.module.css'
 import { checkDisplayName } from '../utils/nameValidation'
 
@@ -156,14 +157,11 @@ export default function ExamDetailPage () {
       ])
 
       const attachedIds = new Set(attachedResponse.data.map(question => question.question_id))
-      // Defense in depth: paper/OMR exams stay MC/MA/TF-only (FR3.5 bank types
-      // like short_answer/cloze are stored in banks but not exam-eligible yet).
       setAvailableQuestions(
         availableResponse.data.filter((question) => {
           if (attachedIds.has(question.question_id)) return false
           if (question.exam_eligible === false) return false
-          const type = question.question_type || 'mc'
-          return type !== 'short_answer' && type !== 'cloze'
+          return true
         })
       )
       const sortedAttached = sortByExamQuestionId(attachedResponse.data)
@@ -937,6 +935,9 @@ export default function ExamDetailPage () {
     setSuccess('')
 
     try {
+      // The response is ExamResponse, which carries none of the course /
+      // offering fields this page reads, so merge rather than replace -- the
+      // same reason handleDuplicate's comment gives above.
       const response = await unarchiveExam(examId)
       setExam(current => ({ ...current, ...response.data }))
       setSuccess('Exam unarchived successfully.')
@@ -957,21 +958,8 @@ export default function ExamDetailPage () {
     return <div className={styles.alertError}>{loadError || 'Exam not found.'}</div>
   }
 
-  // Unarchive is blocked when the course itself is archived, or when this is
-  // another instructor's exam in a still-active sibling offering (Part 2).
-  // Archived offerings stay open to any course instructor so "Other Offerings
-  // -> Archived Offerings" can pull work back.
   const isArchived = exam.status === 'archived'
-  const isOtherInstructorsExam =
-    currentUserId != null &&
-    exam.created_by_user_id != null &&
-    Number(exam.created_by_user_id) !== currentUserId
-  const unarchiveBlockedReason =
-    exam.course_status === 'archived'
-      ? 'Course is archived — unarchive the course first'
-      : isOtherInstructorsExam && exam.offering_status !== 'archived'
-        ? 'Only the creating instructor can unarchive this exam'
-        : ''
+  const blockedReason = unarchiveBlockedReason(exam, currentUserId)
 
   const offeringLabel = [
     exam.course_name,
@@ -997,12 +985,14 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleDuplicateClick}
             />
+            {/* One slot, not two: an archived exam offers the way back out
+                rather than a second archive. */}
             {isArchived ? (
               <IconButton
                 icon="unarchive"
-                label={unarchiveBlockedReason || 'Unarchive'}
+                label={blockedReason || 'Unarchive'}
                 className={styles.headerIconButton}
-                disabled={examActionBusy || Boolean(unarchiveBlockedReason)}
+                disabled={examActionBusy || Boolean(blockedReason)}
                 onClick={handleUnarchiveExam}
               />
             ) : (

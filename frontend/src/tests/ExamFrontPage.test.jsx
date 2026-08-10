@@ -29,9 +29,40 @@ describe('ExamFrontPage — read-only', () => {
     expect(screen.getByText('calculator').tagName).toBe('B')
   })
 
-  it('falls back to the default placeholder text when instructions are empty', () => {
-    render(<ExamFrontPage examTitle="Exam" instructions={null} />)
-    expect(screen.getByText('No additional instructions have been provided for this exam.')).toBeInTheDocument()
+  it.each([null, '', '<p></p>', '<p><br></p>'])(
+    'drops the instructions section entirely when there are none (%s)',
+    (instructions) => {
+      /**
+       * Heading and all. A heading over a line saying there is nothing to read
+       * is wasted space on paper a student works through, so the exported PDF
+       * and DOCX omit it -- see _front_page_sections in the backend's
+       * routers/exports.py -- and this page has to agree with the paper.
+       *
+       * The tag-only cases are what an emptied rich-text field leaves behind.
+       */
+      render(<ExamFrontPage examTitle="Exam" instructions={instructions} />)
+
+      expect(screen.queryByText('Instructions to Students')).not.toBeInTheDocument()
+      expect(
+        screen.queryByText('No additional instructions have been provided for this exam.')
+      ).not.toBeInTheDocument()
+      // The sections whose defaults are real content still render.
+      expect(screen.getByText('Standard Rules')).toBeInTheDocument()
+    }
+  )
+
+  it('still offers the instructions field when the page is editable', () => {
+    /** An instructor needs somewhere to type even when it is empty. */
+    render(<ExamFrontPage examTitle="Exam" instructions={null} editable />)
+
+    expect(screen.getByLabelText('Instructions to Students')).toBeInTheDocument()
+  })
+
+  it('shows the instructions when an instructor wrote some', () => {
+    render(<ExamFrontPage examTitle="Exam" instructions="<p>Bring a calculator.</p>" />)
+
+    expect(screen.getByText('Instructions to Students')).toBeInTheDocument()
+    expect(screen.getByText('Bring a calculator.')).toBeInTheDocument()
   })
 
   it('renders the default four standard rules when not customized', () => {

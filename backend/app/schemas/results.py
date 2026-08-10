@@ -27,6 +27,9 @@ class ResultImportResponse(BaseModel):
     status: str
     students_imported: int
     responses_imported: int
+    #: Responses imported unscored because their question is graded by hand.
+    #: Zero for an all-MC exam, so the caller can skip the notice entirely.
+    responses_awaiting_grading: int = 0
     analyze_url: str
     validation_summary: ResultImportValidationSummary
 

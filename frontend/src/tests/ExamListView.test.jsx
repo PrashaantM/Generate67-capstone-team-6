@@ -7,7 +7,7 @@ import * as api from '../api/client'
 import * as coursesApi from '../api/courses'
 
 const mockNavigate = vi.fn()
-const authState = vi.hoisted(() => ({ role: 'instructor' }))
+const authState = vi.hoisted(() => ({ role: 'instructor', user: null }))
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -36,7 +36,7 @@ vi.mock('../api/courses', () => ({
 }))
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ role: authState.role, token: 't', user: null }),
+  useAuth: () => ({ role: authState.role, token: 't', user: authState.user }),
 }))
 
 const EXAM = {
@@ -75,6 +75,7 @@ describe('ExamListView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     authState.role = 'instructor'
+    authState.user = null
     mockNavigate.mockReset()
     api.fetchExams.mockResolvedValue({ data: [EXAM] })
     api.updateExam.mockResolvedValue({ data: { ...EXAM, status: 'archived' } })
@@ -724,22 +725,50 @@ describe('ExamListView Component', () => {
       expect(within(toolbar).getByRole('button', { name: 'Delete Permanently' })).toBeInTheDocument()
     })
 
-    it('excludes archived exams whose offering is archived from bulk-unarchive', async () => {
-      const blockedArchived = {
+    // An archived offering is not a blocker: those exams are reachable through
+    // "Other Offerings -> Archived Offerings" precisely so work can be pulled
+    // back out, and the unarchive endpoint allows it.
+    it('keeps archived exams whose offering is archived in bulk-unarchive', async () => {
+      const offeringArchived = {
         ...ARCHIVED_EXAM,
         exam_id: 302,
-        exam_title: 'Offering Blocked',
+        exam_title: 'Offering Archived',
         offering_status: 'archived',
+        created_by_user_id: 99,
       }
-      api.fetchExams.mockResolvedValue({ data: [blockedArchived] })
+      authState.user = { user_id: 7 }
+      api.fetchExams.mockResolvedValue({ data: [offeringArchived] })
 
       renderWithRouter(<ExamListView />)
       fireEvent.change(await screen.findByRole('combobox', { name: 'Filter by status' }), {
         target: { value: 'archived' },
       })
-      await screen.findByText('Offering Blocked')
+      await screen.findByText('Offering Archived')
 
-      fireEvent.click(rowFor('Offering Blocked'), { ctrlKey: true })
+      fireEvent.click(rowFor('Offering Archived'), { ctrlKey: true })
+
+      const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
+      expect(within(toolbar).getByRole('button', { name: 'Unarchive' })).toBeInTheDocument()
+    })
+
+    it("excludes another instructor's exam in an active offering from bulk-unarchive", async () => {
+      const othersArchived = {
+        ...ARCHIVED_EXAM,
+        exam_id: 303,
+        exam_title: 'Someone Elses',
+        offering_status: 'active',
+        created_by_user_id: 99,
+      }
+      authState.user = { user_id: 7 }
+      api.fetchExams.mockResolvedValue({ data: [othersArchived] })
+
+      renderWithRouter(<ExamListView />)
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Filter by status' }), {
+        target: { value: 'archived' },
+      })
+      await screen.findByText('Someone Elses')
+
+      fireEvent.click(rowFor('Someone Elses'), { ctrlKey: true })
 
       const toolbar = screen.getByRole('toolbar', { name: 'Bulk exam actions' })
       expect(within(toolbar).queryByRole('button', { name: 'Unarchive' })).not.toBeInTheDocument()

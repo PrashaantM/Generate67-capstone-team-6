@@ -47,7 +47,19 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_roster', 'Roster'],
   ['can_view_results', 'Results'],
   ['can_view_analytics', 'Analytics'],
+  ['can_grade', 'Grading (in Analysis)'],
 ]
+
+// Grading is the one permission that writes, and it is useless without sight of
+// the results being graded, so turning it on turns Results on too. It turns
+// Analytics on for a different reason: the grading queue is a tab inside the
+// Analysis page, so without that permission a grader can hold the right to
+// grade and still have no route to the screen that does it. Turning either back
+// off is left alone: the backend checks can_grade on its own, so these are a
+// convenience rather than an invariant to enforce here.
+const TA_PERMISSION_IMPLICATIONS = {
+  can_grade: ['can_view_results', 'can_view_analytics'],
+}
 const EXAM_ORDER_STORAGE_KEY = 'courseDashboard.examOrder'
 const SIDEBAR_WIDTH_STORAGE_KEY = 'courseDashboard.sidebarWidth'
 const MIN_SIDEBAR_WIDTH = 240
@@ -907,6 +919,11 @@ export default function CoursesDashboard() {
       const assignment = currentForTa[offeringKey] || { offering_id: Number(offeringId) }
       const nextValue = !assignment[permission]
       const nextAssignment = { ...assignment, [permission]: nextValue }
+      if (nextValue) {
+        for (const implied of TA_PERMISSION_IMPLICATIONS[permission] ?? []) {
+          nextAssignment[implied] = true
+        }
+      }
       return {
         ...current,
         [taUserId]: {
@@ -927,6 +944,7 @@ export default function CoursesDashboard() {
         can_view_roster: Boolean(assignment.can_view_roster),
         can_view_results: Boolean(assignment.can_view_results),
         can_view_analytics: Boolean(assignment.can_view_analytics),
+        can_grade: Boolean(assignment.can_grade),
       }))
       await replaceTaAssignments(selectedCourseId, taUserId, assignments)
       await loadMembers()
@@ -1512,6 +1530,9 @@ export default function CoursesDashboard() {
                             </label>
                           )
                         })}
+                        <p className={styles.taAccessHint}>
+                          Turning on Grading also turns on Results and Analytics.
+                        </p>
                       </fieldset>
                     ))}
                     {isCourseOwner && (

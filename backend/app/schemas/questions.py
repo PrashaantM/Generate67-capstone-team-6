@@ -24,7 +24,17 @@ QuestionStatus = Literal["draft", "active", "archived"]
 QuestionType = Literal["mc", "ma", "tf", "short_answer", "cloze"]
 TagAction = Literal["added", "removed"]
 
-EXAM_ELIGIBLE_QUESTION_TYPES = ("mc", "ma", "tf")
+#: Every stored type can go on an exam. Short answer and fill in the blank were
+#: held back until their marks had somewhere to come from; they are now printed
+#: with a write-in area, imported unscored, and graded through analytics.
+EXAM_ELIGIBLE_QUESTION_TYPES = ("mc", "ma", "tf", "short_answer", "cloze")
+
+#: Types whose marks cannot come from a scanned answer sheet, because the
+#: student writes free text rather than filling in a choice. Responses to these
+#: are imported unscored and an instructor or TA enters their marks through
+#: analytics afterwards.
+MANUALLY_GRADED_QUESTION_TYPES = frozenset({"short_answer", "cloze"})
+
 _TF_OPTION_TEXTS = ("true", "false")
 
 

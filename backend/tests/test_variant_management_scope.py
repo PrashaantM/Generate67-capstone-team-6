@@ -152,12 +152,16 @@ class TestVariantManagementScope:
             {
                 "question_number": 1,
                 "question_text": "Pick one",
+                "question_type": "mc",
+                "blank_keys": None,
                 "option_label": "A",
                 "option_text": "First",
             },
             {
                 "question_number": 1,
                 "question_text": "Pick one",
+                "question_type": "mc",
+                "blank_keys": None,
                 "option_label": "B",
                 "option_text": "Second",
             },

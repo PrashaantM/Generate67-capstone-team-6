@@ -10,7 +10,9 @@ import useResizableColumns from '../../hooks/useResizableColumns'
 import ExamAutoGenerationPanel from './ExamAutoGenerationPanel'
 import ExamTemplatesCard from './ExamTemplatesCard'
 import { isIncludedQuestion } from './autoGenerationUtils'
+import { isManuallyGradedQuestion, questionTypeLabel } from '../../utils/questionTypes'
 import QuestionBankSelect from './QuestionBankSelect'
+import StatusBadge from '../common/StatusBadge'
 import BankPreviewPopover from './BankPreviewPopover'
 import QuestionOptionsPopover from './QuestionOptionsPopover'
 import QuestionLabelBadge from '../questions/QuestionLabelBadge'
@@ -130,7 +132,11 @@ export default function ExamQuestionSelectionPanel ({
   const attachedDragRef = useRef({ dragging: false, moved: false })
 
   const [bankQuestionDetails, setBankQuestionDetails] = useState(new Map())
+  // Banks whose questions have already been fetched, so switching back to one
+  // does not refetch it. A ref rather than state: nothing renders from it.
+  const loadedDetailBankIdsRef = useRef(new Set())
   const [optionsPopover, setOptionsPopover] = useState({ question: null, anchor: null })
+  const [optionsDetailFailed, setOptionsDetailFailed] = useState(false)
 
   const [previewBankId, setPreviewBankId] = useState(null)
   const [previewAnchor, setPreviewAnchor] = useState(null)
@@ -170,6 +176,7 @@ export default function ExamQuestionSelectionPanel ({
     autoConfigSnapshotRef.current = null
     setAvailableBanks([])
     setBankQuestionDetails(new Map())
+    loadedDetailBankIdsRef.current = new Set()
     setOptionsPopover({ question: null, anchor: null })
     setPreviewBankId(null)
     setPreviewAnchor(null)
@@ -498,23 +505,47 @@ export default function ExamQuestionSelectionPanel ({
     setPendingTemplateConfig(null)
   }, [])
 
-  useEffect(() => {
-    if (!selectedBankId) return undefined
-    let cancelled = false
-    fetchQuestions(selectedBankId)
-      .then(response => {
-        if (cancelled) return
-        setBankQuestionDetails(new Map(response.data.map(question => [question.question_id, question])))
+  // Question detail (per-choice text, labels, which one is correct) is only
+  // available a whole bank at a time, so it is accumulated across banks rather
+  // than replaced. The attached list mixes questions from every bank linked to
+  // the exam, and it used to hold only the bank currently selected in the
+  // dropdown -- so opening the choices for a question from any other bank sat
+  // on "Loading answer choices..." forever, with nothing on its way.
+  const loadBankQuestionDetails = React.useCallback(async (bankId) => {
+    if (!bankId) return
+    if (loadedDetailBankIdsRef.current.has(String(bankId))) return
+    loadedDetailBankIdsRef.current.add(String(bankId))
+
+    try {
+      const response = await fetchQuestions(bankId)
+      setBankQuestionDetails(current => {
+        const next = new Map(current)
+        response.data.forEach(question => next.set(question.question_id, question))
+        return next
       })
-      .catch(() => { if (!cancelled) setBankQuestionDetails(new Map()) })
-    return () => { cancelled = true }
-  }, [selectedBankId])
+    } catch {
+      // Allow a retry on the next open rather than caching the failure.
+      loadedDetailBankIdsRef.current.delete(String(bankId))
+      setOptionsDetailFailed(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadBankQuestionDetails(selectedBankId)
+  }, [selectedBankId, loadBankQuestionDetails])
 
   function openOptionsPopover (question, anchorEl) {
+    setOptionsDetailFailed(false)
     setOptionsPopover({ question, anchor: anchorEl })
+    // A question already attached from another bank has its detail fetched
+    // here, on demand, instead of never.
+    if (!bankQuestionDetails.has(question.question_id)) {
+      loadBankQuestionDetails(question.bank_id)
+    }
   }
 
   function closeOptionsPopover () {
+    setOptionsDetailFailed(false)
     setOptionsPopover({ question: null, anchor: null })
   }
 
@@ -605,8 +636,7 @@ export default function ExamQuestionSelectionPanel ({
           if (attachedIds.has(Number(question.question_id))) return false
           if (question.exam_eligible === false) return false
           if (question.status && question.status !== 'active') return false
-          const type = question.question_type || 'mc'
-          return type !== 'short_answer' && type !== 'cloze'
+          return true
         })
       )
       setPoolAvailableQuestions(merged)
@@ -648,8 +678,7 @@ export default function ExamQuestionSelectionPanel ({
     const fromParent = availableQuestions.filter((question) => {
       if (!visibleBankIds.has(Number(question.bank_id))) return false
       if (question.exam_eligible === false) return false
-      const type = question.question_type || 'mc'
-      return type !== 'short_answer' && type !== 'cloze'
+      return true
     })
     // Prefer bank fetches when present; always union with the parent list so
     // freshly linked banks appear even before/without a successful fetch.
@@ -678,8 +707,7 @@ export default function ExamQuestionSelectionPanel ({
     const fromParent = availableQuestions.filter((question) => {
       if (!linkedBankIds.has(Number(question.bank_id))) return false
       if (question.exam_eligible === false) return false
-      const type = question.question_type || 'mc'
-      return type !== 'short_answer' && type !== 'cloze'
+      return true
     })
     const fromFetched = poolAvailableQuestions.filter((question) =>
       linkedBankIds.has(Number(question.bank_id))
@@ -811,6 +839,48 @@ export default function ExamQuestionSelectionPanel ({
     })
   }
 
+  // Which attached rows carry a duplicate-text warning, and what it should say.
+  //
+  // The warning goes on the row that needs attention, not simply on the newer
+  // question. Normally that is the later addition, since the earlier one is
+  // already established. But when the earlier one is archived, that is the row
+  // an instructor has to deal with -- it blocks finalization as well as
+  // duplicating -- so the mark moves there and the later, healthy question is
+  // left alone.
+  //
+  // Insertion order is exam_question_id, the same order sortByExamQuestionId
+  // relies on; question_number can be rearranged by a drag.
+  const duplicateWarningsByExamQuestionId = useMemo(() => {
+    const groups = new Map()
+    attachedQuestions.forEach(question => {
+      const key = normalizedQuestionText(question.question_text)
+      if (!key) return
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(question)
+    })
+
+    const warnings = new Map()
+    groups.forEach(group => {
+      if (group.length < 2) return
+      const ordered = [...group].sort(
+        (left, right) => Number(left.exam_question_id) - Number(right.exam_question_id)
+      )
+      const [earliest, ...later] = ordered
+
+      const describe = others =>
+        `Same question text as ${others.map(item => `Q${item.question_number}`).join(', ')}`
+
+      if (earliest.status === 'archived') {
+        warnings.set(earliest.exam_question_id, describe(later))
+        return
+      }
+      later.forEach(question => {
+        warnings.set(question.exam_question_id, describe([earliest]))
+      })
+    })
+    return warnings
+  }, [attachedQuestions])
+
   // Flags (does not block) adding a question whose text exactly matches one
   // already attached to the exam -- a legitimate reused question can share
   // wording with another bank's question, so this only surfaces awareness.
@@ -914,6 +984,33 @@ export default function ExamQuestionSelectionPanel ({
         return new Set()
       }
       return new Set(bankAttachedQuestions.map(question => question.exam_question_id))
+    })
+  }
+
+  // The attached rows carrying a duplicate-text mark, so they can be selected in
+  // one go and then excluded or removed with the bulk actions.
+  const warnedAttachedQuestionIds = useMemo(
+    () => bankAttachedQuestions
+      .filter(question => duplicateWarningsByExamQuestionId.has(question.exam_question_id))
+      .map(question => question.exam_question_id),
+    [bankAttachedQuestions, duplicateWarningsByExamQuestionId]
+  )
+
+  const allWarnedSelected = warnedAttachedQuestionIds.length > 0 &&
+    warnedAttachedQuestionIds.every(id => selectedAttachedIds.has(id))
+
+  // Adds to whatever is already selected instead of replacing it, and unticking
+  // removes only the warned rows -- unlike Select all available, this is a
+  // filter over one table rather than the whole of it.
+  function toggleSelectAllWarned () {
+    setSelectedAttachedIds(current => {
+      const next = new Set(current)
+      if (allWarnedSelected) {
+        warnedAttachedQuestionIds.forEach(id => next.delete(id))
+        return next
+      }
+      warnedAttachedQuestionIds.forEach(id => next.add(id))
+      return next
     })
   }
 
@@ -1121,6 +1218,19 @@ export default function ExamQuestionSelectionPanel ({
         <div className={selectionMode === 'manual' ? styles.modePanel : styles.modePanelHidden} aria-hidden={selectionMode !== 'manual'} hidden={selectionMode !== 'manual'}>
           <div className={styles.tableToolbar}>
             <div className={styles.tableToolbarActions}>
+              {/* Its own condition rather than sharing the available-questions
+                  one below: these are attached rows, so the control has to be
+                  there even when nothing is left to add. */}
+              {warnedAttachedQuestionIds.length > 0 && (
+                <label className={styles.selectAllLabel} data-preserve-selection>
+                  <input
+                    type="checkbox"
+                    checked={allWarnedSelected}
+                    onChange={toggleSelectAllWarned}
+                  />
+                  Select all warning
+                </label>
+              )}
               {bankAvailableQuestions.length > 0 && (
                 <>
                   <label className={styles.selectAllLabel} data-preserve-selection>
@@ -1304,7 +1414,21 @@ export default function ExamQuestionSelectionPanel ({
                             </span>
                           </Tooltip>
                         </td>
-                        <td style={columnStyle('question')}>{question.question_text}</td>
+                        <td style={columnStyle('question')}>
+                          {/* A question archived in its bank after being
+                              attached stays on the exam -- dropping an
+                              instructor's selection behind their back would be
+                              worse -- but it blocks finalization, so the row has
+                              to say so rather than leaving them to find out
+                              from the finalize error. Only rendered when
+                              archived, so an ordinary row is unchanged. */}
+                          {question.status === 'archived' && (
+                            <div className={styles.questionStatusRow}>
+                              <StatusBadge status="archived" />
+                            </div>
+                          )}
+                          {question.question_text}
+                        </td>
                         <td style={columnStyle('difficulty')}>
                           {question.difficulty ? <DifficultyBadge difficulty={question.difficulty} /> : '—'}
                         </td>
@@ -1320,13 +1444,21 @@ export default function ExamQuestionSelectionPanel ({
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>
+                          {/* Same treatment as the available-questions table:
+                              a hand-graded question has no lettered choices to
+                              open, so its type stands in for the count. */}
+                          {/* Same button either way: a hand-graded question opens
+                              its accepted answers where a lettered one opens its
+                              choices, so the two should not look different. */}
                           <button
                             type="button"
                             className={styles.optionsButton}
                             onClick={event => openOptionsPopover(question, event.currentTarget)}
                             data-row-selection-ignore
                           >
-                            {question.answer_options?.length ?? '—'} options
+                            {isManuallyGradedQuestion(question.question_type)
+                              ? questionTypeLabel(question.question_type)
+                              : `${question.answer_options?.length ?? '—'} options`}
                           </button>
                         </td>
                         <td style={columnStyle('marks')}>
@@ -1370,13 +1502,27 @@ export default function ExamQuestionSelectionPanel ({
                           <IconButton icon="remove" label="Remove" danger onClick={() => onRemoveQuestion(question.exam_question_id)} />
                         </td>
                         <td style={columnStyle('select')}>
-                          <input
-                            type="checkbox"
-                            className={styles.attachedCheckbox}
-                            aria-label={`Bulk-select ${question.question_text}`}
-                            checked={selectedAttachedIds.has(question.exam_question_id)}
-                            onChange={() => {}}
-                          />
+                          <span className={styles.attachedSelectCell}>
+                            <input
+                              type="checkbox"
+                              className={styles.attachedCheckbox}
+                              aria-label={`Bulk-select ${question.question_text}`}
+                              checked={selectedAttachedIds.has(question.exam_question_id)}
+                              onChange={() => {}}
+                            />
+                            {duplicateWarningsByExamQuestionId.has(question.exam_question_id) && (
+                              <Tooltip content={duplicateWarningsByExamQuestionId.get(question.exam_question_id)}>
+                                <span
+                                  className={styles.duplicateWarningMark}
+                                  role="img"
+                                  aria-label={duplicateWarningsByExamQuestionId.get(question.exam_question_id)}
+                                  data-row-selection-ignore
+                                >
+                                  ⚠
+                                </span>
+                              </Tooltip>
+                            )}
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -1409,13 +1555,21 @@ export default function ExamQuestionSelectionPanel ({
                             : '—'}
                         </td>
                         <td style={columnStyle('options')}>
+                          {/* A manually graded question has no lettered
+                              choices, so its type is shown where the choice
+                              count would otherwise read "0 options". */}
+                          {/* Same button either way: a hand-graded question opens
+                              its accepted answers where a lettered one opens its
+                              choices, so the two should not look different. */}
                           <button
                             type="button"
                             className={styles.optionsButton}
                             onClick={event => openOptionsPopover(question, event.currentTarget)}
                             data-row-selection-ignore
                           >
-                            {question.option_count ?? '—'} options
+                            {isManuallyGradedQuestion(question.question_type)
+                              ? questionTypeLabel(question.question_type)
+                              : `${question.option_count ?? '—'} options`}
                           </button>
                         </td>
                         <td style={columnStyle('marks')}>{question.points || '—'}</td>
@@ -1500,6 +1654,7 @@ export default function ExamQuestionSelectionPanel ({
         question={optionsPopover.question}
         anchorEl={optionsPopover.anchor}
         detail={optionsPopover.question ? bankQuestionDetails.get(optionsPopover.question.question_id) : undefined}
+        failed={optionsDetailFailed}
         onClose={closeOptionsPopover}
       />
     </section>

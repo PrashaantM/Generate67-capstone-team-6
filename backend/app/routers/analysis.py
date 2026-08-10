@@ -12,6 +12,7 @@ from app.schemas.analysis import (
     ExamSummaryResponse,
 )
 from app.services.exam_analytics import (
+    EXAM_SUMMARY_SCHEMA_VERSION,
     UPSERT_EXAM_ANALYTICS_CACHE_SQL,
     compute_exam_summary,
     percentage_from_row,
@@ -141,6 +142,9 @@ async def get_exam_similarity(
             eq.marks AS question_marks,
             COUNT(sqr.student_question_response_id) AS response_count,
             COUNT(*) FILTER (WHERE sqr.is_correct = TRUE) AS correct_count,
+            COUNT(*) FILTER (
+                WHERE sqr.grading_status = 'pending'
+            ) AS pending_count,
             COALESCE(SUM(sqr.marks_awarded), 0) AS marks_awarded
         FROM exam_variant ev
         JOIN variant_question vq
@@ -175,8 +179,21 @@ async def get_exam_similarity(
 
     variant_ids = set()
     questions_by_id = defaultdict(list)
+    # Questions with any response still awaiting grading are left out of the
+    # comparison entirely. Their awarded marks are all zero until a grader gets
+    # to them, which would make every variant's rate identical and report the
+    # question as perfectly consistent across variants.
+    awaiting_grading_question_ids = {
+        row["exam_question_id"]
+        for row in rows
+        if int(row["pending_count"]) > 0
+    }
 
     for row in rows:
+        if row["exam_question_id"] in awaiting_grading_question_ids:
+            variant_ids.add(row["variant_id"])
+            continue
+
         response_count = int(row["response_count"])
         correct_count = int(row["correct_count"])
         question_marks = float(row["question_marks"])
@@ -244,6 +261,7 @@ async def get_exam_similarity(
         "exam_id": exam_id,
         "variant_count": len(variant_ids),
         "question_count": len(questions),
+        "questions_awaiting_grading": len(awaiting_grading_question_ids),
         "overall_similarity_score": overall_similarity_score,
         "questions": questions,
     }
@@ -294,7 +312,18 @@ async def get_exam_summary(
     )
     if cached is not None:
         raw_summary = cached["summary"]
-        return json.loads(raw_summary) if isinstance(raw_summary, str) else raw_summary
+        cached_summary = (
+            json.loads(raw_summary)
+            if isinstance(raw_summary, str)
+            else raw_summary
+        )
+        # A row cached before the summary grew a field would otherwise be served
+        # for as long as the exam's results are untouched, silently missing it.
+        if (
+            cached_summary.get("schema_version")
+            == EXAM_SUMMARY_SCHEMA_VERSION
+        ):
+            return cached_summary
 
     summary = await compute_exam_summary(db, exam_id, None)
 

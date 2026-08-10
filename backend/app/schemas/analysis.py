@@ -41,6 +41,9 @@ class ExamSimilarityResponse(BaseModel):
     exam_id: int
     variant_count: int
     question_count: int
+    #: Questions left out of the comparison because they are not fully graded.
+    #: question_count counts only the questions actually compared.
+    questions_awaiting_grading: int = 0
     overall_similarity_score: float = Field(..., ge=0, le=1)
     questions: list[QuestionSimilarityStat]
 
@@ -55,9 +58,16 @@ class QuestionPerformanceStat(BaseModel):
     question_number: int
     response_count: int
     correct_count: int
-    difficulty: float = Field(..., ge=0, le=1)
-    point_biserial: float = Field(..., ge=-1, le=1)
-    discrimination_index: float = Field(..., ge=-1, le=1)
+    #: Responses still waiting for a grader. Always 0 for a machine-scored
+    #: question, so an all-MC exam looks exactly as it did before.
+    awaiting_grading_count: int = 0
+    #: False while any response is still awaiting grading. The three item
+    #: statistics below are null in that case rather than being computed from
+    #: whichever responses happen to be graded already.
+    is_fully_graded: bool = True
+    difficulty: float | None = Field(default=None, ge=0, le=1)
+    point_biserial: float | None = Field(default=None, ge=-1, le=1)
+    discrimination_index: float | None = Field(default=None, ge=-1, le=1)
     general_feedback_correct: str | None = None
     general_feedback_incorrect: str | None = None
 
@@ -89,6 +99,15 @@ class ExamSummaryResponse(BaseModel):
     median_percentage: float
     min_percentage: float
     max_percentage: float
+    #: Questions left out of every figure above because they are not fully
+    #: graded yet. The percentages are scored over the remaining questions, so
+    #: they stay comparable between students while grading is in progress.
+    questions_awaiting_grading: int = 0
+    responses_awaiting_grading: int = 0
+    #: Every hand-graded question on this exam, graded or not. Drives whether
+    #: the grading screen is offered at all: the awaiting count above falls to
+    #: zero once grading is done, but regrading one student happens after that.
+    manual_grading_question_count: int = 0
     score_distribution: list[ScoreDistributionBucket]
     questions: list[QuestionPerformanceStat]
     variants: list[VariantPerformanceStat]

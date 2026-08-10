@@ -121,6 +121,7 @@ def test_instructor_can_list_available_questions_for_owned_exam():
             "topic": "loops",
             "learning_outcome": "Understand iteration",
             "status": "active",
+            "question_type": "mc",
             "option_count": 4,
             "usage_count": 2,
             "points": None,
@@ -299,6 +300,7 @@ class FakeExamQuestionMutationDB:
         existing_exam_questions=None,
         delete_returns_row: bool = True,
         question_points=None,
+        question_blank_counts=None,
     ):
         self.exam_exists = exam_exists
         self.exam_owner_id = exam_owner_id
@@ -312,6 +314,9 @@ class FakeExamQuestionMutationDB:
         # question payload omits marks. Defaults to no points set (None),
         # matching a question that was never imported with a Points: value.
         self.question_points = question_points or {}
+        # Maps question_id -> number of blanks, for the same fallback. Every
+        # type other than fill in the blank reports 0, which is the default.
+        self.question_blank_counts = question_blank_counts or {}
         self.exam_questions = (
             list(existing_exam_questions)
             if existing_exam_questions is not None
@@ -473,13 +478,14 @@ class FakeExamQuestionMutationDB:
         if "COUNT(ao.answer_option_id)" in query:
             return []
 
-        if "SELECT DISTINCT q.question_id" in query:
+        if "AS blank_count" in query:
             requested_question_ids = set(args[1])
             return [
                 {
                     "question_id": question_id,
                     "points": self.question_points.get(question_id),
                     "difficulty": "easy",
+                    "blank_count": self.question_blank_counts.get(question_id, 0),
                 }
                 for question_id in sorted(
                     requested_question_ids & self.eligible_question_ids
@@ -637,6 +643,8 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "topic": "loops",
             "learning_outcome": "Understand iteration",
             "status": "active",
+            "question_type": "mc",
+            "blank_keys": [],
             "bank_id": 3,
             "bank_name": "COSC 121 Midterm Bank",
             "answer_options": [],
@@ -732,6 +740,34 @@ def test_bulk_add_falls_back_to_difficulty_default_when_no_marks_or_points():
     # No marks and no points -- falls all the way back to the difficulty
     # default (the fake always reports "easy" -> 1).
     assert body[0]["marks"] == 1.0
+
+
+def test_bulk_add_scales_difficulty_default_by_cloze_blank_count():
+    db = FakeExamQuestionMutationDB(
+        eligible_question_ids={12, 18},
+        question_points={18: 5},
+        question_blank_counts={12: 4, 18: 4},
+    )
+    client = build_test_client(db)
+
+    response = client.post(
+        "/api/v1/exams/5/questions/bulk",
+        headers=auth_headers(user_id=1),
+        json={
+            "questions": [
+                {"question_id": 12, "question_number": 1},
+                {"question_id": 18, "question_number": 2},
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    # Question 12 is a four-blank cloze with nothing set, so the "easy" -> 1
+    # default is scaled to 4. Question 18 has the same four blanks but carries
+    # points=5, which is a total the instructor already chose and is left at 5
+    # rather than being multiplied into 20.
+    assert [row["marks"] for row in body] == [4.0, 5.0]
 
 
 def test_cannot_add_question_from_another_course_bank():

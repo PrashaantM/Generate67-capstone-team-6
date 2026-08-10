@@ -15,6 +15,8 @@ import {
 import { getBackendErrorMessage, duplicateExam } from '../../api/client'
 import Tooltip from '../common/Tooltip'
 import ExamFrontPage from './ExamFrontPage'
+import QuestionWriteInArea from './QuestionWriteInArea'
+import AnswerKeySummary from './AnswerKeySummary'
 import styles from './ExamVariantPanel.module.css'
 // The collapse chevron + tab-toggle row is the exact structure the draft
 // question-selection panel uses (selectHeaderRow/sectionToggle/chevron/
@@ -102,6 +104,26 @@ function syncCorrectOptionText(correctOptions = [], answerOptions = []) {
 // which one it's showing.
 function displayLabelFor(data, isOriginal) {
   return isOriginal ? 'V0' : formatVariantDisplayLabel(data)
+}
+
+/**
+ * A fill in the blank question's prompt is not editable here.
+ *
+ * Its blanks are stored twice over: the (a)/(b) markers sit in the prompt,
+ * while which blanks exist sits on the hidden accepted-answer rows. Editing one
+ * without the other prints a paper whose sentence and answer slots disagree,
+ * and this view has no way to keep the two in step. The question bank's form
+ * does -- typing a marker there adds the matching blank -- so that is where
+ * such a question is edited.
+ *
+ * Short answer questions have no blanks and so no such pairing: their prompt
+ * stays editable, like any other question's.
+ */
+const FILL_IN_THE_BLANK_LOCK_NOTE =
+  'Fill in the blank questions can only be edited in the question bank.'
+
+function isFillInTheBlank(question) {
+  return question?.question_type === 'cloze'
 }
 
 function hasEditedContent(editState) {
@@ -853,25 +875,34 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         </span>
                       </div>
 
-                      <textarea
-                        readOnly={readOnly}
-                        aria-label={`Question ${question.question_number}`}
-                        className={styles.paperEditText}
-                        value={question.question_text}
-                        onChange={(e) => {
-                          const value = e.target.value
-                          const questionKey = question.exam_question_id ?? question.question_number
-                          updateQuestionEdit(questionKey, { question_text: value })
-                          setAnswerKey({
-                            ...answerKey,
-                            questions: answerKey.questions.map((q) => (
-                              (q.exam_question_id ?? q.question_number) === questionKey
-                                ? { ...q, question_text: value }
-                                : q
-                            )),
-                          })
-                        }}
-                      />
+                      {isFillInTheBlank(question) ? (
+                        <>
+                          <p className={styles.paperStaticText}>{question.question_text}</p>
+                          {!readOnly && (
+                            <p className={styles.editLockNote}>{FILL_IN_THE_BLANK_LOCK_NOTE}</p>
+                          )}
+                        </>
+                      ) : (
+                        <textarea
+                          readOnly={readOnly}
+                          aria-label={`Question ${question.question_number}`}
+                          className={styles.paperEditText}
+                          value={question.question_text}
+                          onChange={(e) => {
+                            const value = e.target.value
+                            const questionKey = question.exam_question_id ?? question.question_number
+                            updateQuestionEdit(questionKey, { question_text: value })
+                            setAnswerKey({
+                              ...answerKey,
+                              questions: answerKey.questions.map((q) => (
+                                (q.exam_question_id ?? q.question_number) === questionKey
+                                  ? { ...q, question_text: value }
+                                  : q
+                              )),
+                            })
+                          }}
+                        />
+                      )}
 
                       <div className={styles.paperOptionStack}>
                         {(question.answer_options || question.correct_options || []).map((option, index) => (
@@ -909,37 +940,26 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         ))}
                       </div>
 
-                      <div className={styles.paperAnswerKeySummary}>
-                        <span className={styles.answerKeyLabel}>Correct label:</span>
-                        {question.correct_labels.length > 0 ? (
-                          <span className={styles.correctLabels}>
-                            {question.correct_labels.join(', ')}
-                          </span>
-                        ) : (
-                          <span className={styles.missingAnswer}>Missing</span>
-                        )}
-                      </div>
-
-                      {question.correct_options.length > 0 && (
-                        <div className={styles.paperOptionStack}>
-                          {question.correct_options.map((option) => (
-                            <div
-                              key={option.option_label}
-                              className={`${styles.paperAnswerMappingRow} ${styles.correctOption}`}
-                            >
-                              <span className={styles.answerMapping}>
-                                <span className={styles.answerMappingLabel}>
-                                  Selected label {option.option_label}
-                                </span>
-                                <span className={styles.answerMappingText}>
-                                  Mapped option text: {option.option_text}
-                                </span>
-                              </span>
-                              <span className={styles.correctMark}>✓</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <AnswerKeySummary
+                        question={question}
+                        styles={{
+                          summary: styles.paperAnswerKeySummary,
+                          label: styles.answerKeyLabel,
+                          missing: styles.missingAnswer,
+                          correctLabels: styles.correctLabels,
+                          optionStack: styles.paperOptionStack,
+                          optionRow: styles.paperOptionRow,
+                          optionLabel: styles.paperOptionLabel,
+                          mappingRow: `${styles.paperAnswerMappingRow} ${styles.correctOption}`,
+                          mapping: styles.answerMapping,
+                          mappingLabel: styles.answerMappingLabel,
+                          mappingText: styles.answerMappingText,
+                          acceptedStack: styles.acceptedAnswerStack,
+                          acceptedRow: styles.acceptedAnswerRow,
+                          acceptedBlank: styles.acceptedAnswerBlank,
+                          correctMark: styles.correctMark,
+                        }}
+                      />
                     </li>
                   ))}
                   </ol>
@@ -1028,7 +1048,16 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                         <span className={styles.paperQuestionNumber}>Q{question.question_number}</span>
                       </div>
 
-                      <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      {isFillInTheBlank(question) ? (
+                        <>
+                          <p className={styles.paperStaticText}>{question.question_text}</p>
+                          {!readOnly && (
+                            <p className={styles.editLockNote}>{FILL_IN_THE_BLANK_LOCK_NOTE}</p>
+                          )}
+                        </>
+                      ) : (
+                        <textarea readOnly={readOnly} aria-label={`Question ${question.question_number}`} className={styles.paperEditText} value={question.question_text} onChange={(e) => { const value = e.target.value; const questionKey = question.exam_question_id ?? question.question_number; updateQuestionEdit(questionKey, { question_text: value }); setPreviewVariant({ ...previewVariant, questions: previewVariant.questions.map((q) => (q.exam_question_id ?? q.question_number) === questionKey ? { ...q, question_text: value } : q) }) }} />
+                      )}
 
                       <div className={styles.paperOptionStack}>
                         {question.answer_options.map((option, index) => (
@@ -1038,6 +1067,15 @@ export default function ExamVariantPanel({ examId, exam, examTitle, examStatus, 
                           </div>
                         ))}
                       </div>
+
+                      {/* A hand-graded question has nothing to edit above, so
+                          this is the only thing marking where the student
+                          writes -- same shape as the exported paper. */}
+                      <QuestionWriteInArea
+                        questionType={question.question_type}
+                        blankKeys={question.blank_keys}
+                        hasOptions={question.answer_options?.length > 0}
+                      />
                     </li>
                   ))}
                   </ol>

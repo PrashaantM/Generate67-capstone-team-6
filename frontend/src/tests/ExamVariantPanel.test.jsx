@@ -871,4 +871,133 @@ describe('ExamVariantPanel', () => {
 
     expect(await screen.findByText('Variant has no questions')).toBeInTheDocument()
   })
+  it('shows a hand-graded question as graded manually, not as a missing label', async () => {
+    /**
+     * "Correct label: Missing" describes a hand-graded question wrongly twice
+     * over: nothing is missing, and there is no lettered label to have. Its key
+     * is the accepted answers the grader marks against.
+     */
+    fetchVariants.mockResolvedValueOnce([VARIANT_A])
+    fetchVariantAnswerKey.mockResolvedValueOnce({
+      variant_id: 1,
+      exam_id: 5,
+      variant_label: '1',
+      version_number: 1,
+      status: 'generated',
+      generated_at: '2026-07-01T00:00:00Z',
+      exam_title: 'Midterm',
+      is_valid: true,
+      issue_count: 0,
+      issues: [],
+      questions: [
+        {
+          exam_question_id: 42,
+          question_number: 1,
+          question_text: 'Water freezes at (a) and boils at (b).',
+          question_type: 'cloze',
+          graded_manually: true,
+          accepted_answers: [
+            { blank_key: 'a', answers: ['0C', 'zero'] },
+            { blank_key: 'b', answers: ['100C'] },
+          ],
+          answer_options: [],
+          correct_labels: [],
+          correct_options: [],
+          is_valid: true,
+        },
+      ],
+    })
+
+    render(<ExamVariantPanel examId="5" examStatus="ready" />)
+    await screen.findByText('V1')
+
+    fireEvent.click(within(screen.getByText('V1').closest('tr')).getByRole('button', { name: 'Answer Key' }))
+
+    expect(await screen.findByText('Graded manually')).toBeInTheDocument()
+    expect(screen.getByText('Accepted answers')).toBeInTheDocument()
+    expect(screen.getByText('Blank (a)')).toBeInTheDocument()
+    expect(screen.getByText('0C, zero')).toBeInTheDocument()
+    expect(screen.queryByText(/Correct label:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Missing')).not.toBeInTheDocument()
+  })
+
+  /**
+   * The prompt is editable on both the Preview and the Answer Key, and both
+   * save through the same "Create edited draft copy". A fill in the blank
+   * prompt has to be locked on both, or the unlocked one silently accepts
+   * typing that the copy then has no way to apply consistently: its (a)/(b)
+   * markers live in the prompt while the blanks themselves live on the hidden
+   * accepted-answer rows, and only the question bank's form keeps the two in
+   * step.
+   */
+  describe.each([
+    ['Preview', fetchVariantDetail],
+    ['Answer Key', fetchVariantAnswerKey],
+  ])('a fill in the blank prompt on the %s', (buttonName, fetchView) => {
+    const FILL_IN_QUESTION = {
+      exam_question_id: 42,
+      question_number: 1,
+      question_text: 'Water freezes at (a) and boils at (b).',
+      question_type: 'cloze',
+      graded_manually: true,
+      blank_keys: ['a', 'b'],
+      accepted_answers: [
+        { blank_key: 'a', answers: ['0C'] },
+        { blank_key: 'b', answers: ['100C'] },
+      ],
+      answer_options: [],
+      correct_labels: [],
+      correct_options: [],
+      is_valid: true,
+    }
+
+    async function openViewWithFillInQuestion () {
+      fetchVariants.mockResolvedValueOnce([VARIANT_A])
+      fetchView.mockResolvedValueOnce({
+        variant_id: 1,
+        exam_id: 5,
+        variant_label: '1',
+        version_number: 1,
+        status: 'generated',
+        generated_at: '2026-07-01T00:00:00Z',
+        exam_title: 'Midterm',
+        is_valid: true,
+        issue_count: 0,
+        issues: [],
+        questions: [FILL_IN_QUESTION],
+      })
+
+      render(<ExamVariantPanel examId="5" examStatus="ready" />)
+      await screen.findByText('V1')
+      fireEvent.click(
+        within(screen.getByText('V1').closest('tr')).getByRole('button', { name: buttonName })
+      )
+
+      return screen.findByText('Water freezes at (a) and boils at (b).')
+    }
+
+    it('is not an input at all', async () => {
+      /**
+       * Rendered as text rather than a read-only textarea: a read-only input
+       * still takes focus and draws the browser's focus ring, which reads as an
+       * invitation to type.
+       */
+      const prompt = await openViewWithFillInQuestion()
+
+      expect(prompt.tagName).toBe('P')
+      expect(screen.queryByRole('textbox', { name: 'Question 1' })).not.toBeInTheDocument()
+      // Nothing was edited, so there is nothing to save a copy of.
+      expect(
+        screen.getByRole('button', { name: 'Create edited draft copy' })
+      ).toBeDisabled()
+    })
+
+    it('says where it can be edited instead', async () => {
+      await openViewWithFillInQuestion()
+
+      expect(
+        screen.getByText('Fill in the blank questions can only be edited in the question bank.')
+      ).toBeInTheDocument()
+    })
+  })
 })

@@ -27,6 +27,7 @@ import Tooltip from "../components/common/Tooltip";
 import styles from "./ExamAnalysisPage.module.css";
 import Modal from "../components/common/Modal";
 import StudentReportsPage from "./StudentReportsPage";
+import ManualGradingPanel from "../components/exams/ManualGradingPanel";
 
 const ANALYSIS_SECTIONS = [
   {
@@ -70,6 +71,22 @@ function getSafeFilename(value) {
     .replace(/[^a-z0-9]+/gi, "-")
     .replace(/^-+|-+$/g, "")
     .toLowerCase();
+}
+
+/**
+ * Whether a statistic was calculated at all.
+ *
+ * A question still being hand-graded comes back with its statistics null, and
+ * null cannot be put through Number() to find that out: Number(null) is 0,
+ * which is finite, so a question nobody had graded yet read as the hardest and
+ * least discriminating one on the paper.
+ */
+function hasStatistic(value) {
+  return (
+    value !== null &&
+    value !== undefined &&
+    Number.isFinite(Number(value))
+  );
 }
 
 const EXPORT_CAPTURE_WIDTH = 960;
@@ -1065,14 +1082,14 @@ async function captureSectionPages(
       ];
 }
 
-function formatPercent(value) {
-  const numericValue = Number(value);
+const AWAITING_GRADING_LABEL = "Awaiting grading";
 
-  if (!Number.isFinite(numericValue)) {
+function formatPercent(value) {
+  if (!hasStatistic(value)) {
     return "N/A";
   }
 
-  return `${Math.round(numericValue * 100)}%`;
+  return `${Math.round(Number(value) * 100)}%`;
 }
 
 function formatScore(value) {
@@ -1086,13 +1103,11 @@ function formatScore(value) {
 }
 
 function formatStatistic(value) {
-  const numericValue = Number(value);
-
-  if (!Number.isFinite(numericValue)) {
+  if (!hasStatistic(value)) {
     return "N/A";
   }
 
-  return numericValue.toFixed(3);
+  return Number(value).toFixed(3);
 }
 
 function describeQuestionFeedback(question) {
@@ -1112,6 +1127,10 @@ function describeQuestionFeedback(question) {
 }
 
 function getDifficultyLabel(difficulty) {
+  if (!hasStatistic(difficulty)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericDifficulty = Number(difficulty);
 
   if (numericDifficulty >= 0.8) {
@@ -1126,6 +1145,10 @@ function getDifficultyLabel(difficulty) {
 }
 
 function getDifficultyClass(difficulty) {
+  if (!hasStatistic(difficulty)) {
+    return styles.statusNeutral;
+  }
+
   const numericDifficulty = Number(difficulty);
 
   if (numericDifficulty >= 0.8) {
@@ -1140,6 +1163,10 @@ function getDifficultyClass(difficulty) {
 }
 
 function getDiscriminationLabel(value) {
+  if (!hasStatistic(value)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.4) {
@@ -1158,6 +1185,10 @@ function getDiscriminationLabel(value) {
 }
 
 function getDiscriminationClass(value) {
+  if (!hasStatistic(value)) {
+    return styles.statusNeutral;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.4) {
@@ -1172,6 +1203,10 @@ function getDiscriminationClass(value) {
 }
 
 function getPointBiserialLabel(value) {
+  if (!hasStatistic(value)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.3) {
@@ -1190,6 +1225,10 @@ function getPointBiserialLabel(value) {
 }
 
 function getPointBiserialClass(value) {
+  if (!hasStatistic(value)) {
+    return styles.statusNeutral;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.3) {
@@ -1386,10 +1425,15 @@ export default function ExamAnalysisPage() {
   const scoreDistribution =
     summary?.score_distribution ?? [];
 
+  // A question still being hand-graded has no statistics to judge it by, so it
+  // is not counted here. Left in, its null statistics read as zero and every
+  // ungraded question was reported as one needing review.
   const questionsToReview = questions.filter(
     (question) =>
-      Number(question.point_biserial) < 0.1 ||
-      Number(question.discrimination_index) < 0.2
+      hasStatistic(question.point_biserial) &&
+      hasStatistic(question.discrimination_index) &&
+      (Number(question.point_biserial) < 0.1 ||
+        Number(question.discrimination_index) < 0.2)
   ).length;
 
   const hasResults =
@@ -1900,6 +1944,27 @@ export default function ExamAnalysisPage() {
           Overview
         </button>
 
+        {summary?.manual_grading_question_count >
+          0 && (
+          <button
+            type="button"
+            className={
+              activeWorkspace === "grading"
+                ? `${styles.workspaceTab} ${styles.workspaceTabActive}`
+                : styles.workspaceTab
+            }
+            aria-pressed={
+              activeWorkspace === "grading"
+            }
+            onClick={() => {
+              setSelectedReportStudent(null);
+              setActiveWorkspace("grading");
+            }}
+          >
+            Manual Grading
+          </button>
+        )}
+
         <button
           type="button"
           className={
@@ -1922,6 +1987,37 @@ export default function ExamAnalysisPage() {
           Student Report
         </button>
       </nav>
+
+      {activeWorkspace === "grading" && (
+        <section
+          className={
+            styles.gradingWorkspace
+          }
+        >
+          <div
+            className={styles.quadrantHeader}
+          >
+            <div>
+              <h2>Manual Grading</h2>
+              <p>
+                Short answer and fill in the
+                blank responses
+              </p>
+            </div>
+          </div>
+
+          <div
+            className={
+              styles.gradingWorkspaceBody
+            }
+          >
+            <ManualGradingPanel
+              examId={examId}
+              onGraded={handleRetry}
+            />
+          </div>
+        </section>
+      )}
 
       {activeWorkspace ===
         "student-report" &&
@@ -2114,6 +2210,53 @@ export default function ExamAnalysisPage() {
                   isFiltering
                 }
               >
+                {/* GRADING STILL OUTSTANDING */}
+                {summary?.questions_awaiting_grading >
+                  0 && (
+                  <div
+                    className={
+                      styles.gradingBanner
+                    }
+                    role="status"
+                  >
+                    <div>
+                      <p
+                        className={
+                          styles.gradingBannerCount
+                        }
+                      >
+                        {
+                          summary.questions_awaiting_grading
+                        }{" "}
+                        {summary.questions_awaiting_grading ===
+                        1
+                          ? "question is"
+                          : "questions are"}{" "}
+                        waiting to be graded.
+                      </p>
+                      <p>
+                        Questions that are not
+                        fully graded are marked
+                        below and left out of
+                        the totals.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={
+                        styles.gradingBannerButton
+                      }
+                      onClick={() =>
+                        setActiveWorkspace(
+                          "grading"
+                        )
+                      }
+                    >
+                      Go to grading
+                    </button>
+                  </div>
+                )}
+
                 {/* SUMMARY */}
                 <section
                   className={

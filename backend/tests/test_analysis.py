@@ -11,6 +11,7 @@ import pytest
 
 from app.database import get_db
 from app.routers.analysis import router
+from app.services.exam_analytics import EXAM_SUMMARY_SCHEMA_VERSION
 
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
@@ -60,6 +61,7 @@ def make_analysis_row(
     correct_count: int,
     question_marks: float = 1.0,
     marks_awarded: float | None = None,
+    pending_count: int = 0,
 ):
     if marks_awarded is None:
         marks_awarded = correct_count * question_marks
@@ -70,9 +72,11 @@ def make_analysis_row(
         "exam_question_id": exam_question_id,
         "original_question_number": question_number,
         "question_marks": question_marks,
+        "question_type": "mc",
         "response_count": response_count,
         "correct_count": correct_count,
         "marks_awarded": marks_awarded,
+        "pending_count": pending_count,
     }
 
 
@@ -486,6 +490,7 @@ def test_summary_serves_cached_result_without_recomputing(client):
     as-is, without issuing any of the live-computation queries."""
     mock_db = AsyncMock()
     cached_summary = {
+        "schema_version": EXAM_SUMMARY_SCHEMA_VERSION,
         "exam_id": 1,
         "selected_variant_id": None,
         "student_count": 5,
@@ -664,41 +669,49 @@ def test_summary_calculates_class_statistics(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 40.0,
             "is_correct": False,
             "marks_awarded": 0.0,
+            "grading_status": "auto",
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 60.0,
             "is_correct": False,
             "marks_awarded": 0.0,
+            "grading_status": "auto",
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 80.0,
             "is_correct": True,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": "Nice work.",
             "general_feedback_incorrect": "Review chapter 2.",
             "percentage": 100.0,
             "is_correct": True,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
     ]
 
@@ -827,21 +840,25 @@ def test_summary_filters_results_by_variant(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 80.0,
             "is_correct": True,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 1.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 100.0,
             "is_correct": True,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
     ]
 
@@ -937,21 +954,25 @@ def test_summary_item_statistics_account_for_partial_credit(client):
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 50.0,
             "is_correct": False,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
         {
             "exam_question_id": 10,
             "question_number": 1,
             "question_marks": 2.0,
+            "question_type": "mc",
             "general_feedback_correct": None,
             "general_feedback_incorrect": None,
             "percentage": 50.0,
             "is_correct": False,
             "marks_awarded": 1.0,
+            "grading_status": "auto",
         },
     ]
 
@@ -1280,3 +1301,287 @@ def test_similarity_accounts_for_partial_credit(client):
     assert question["variant_stats"][0]["correct_rate"] == 0.5
     assert question["variant_stats"][1]["correct_rate"] == 1.0
     assert question["similarity_score"] == 0.5
+
+
+# ---------------------------------------------------------------------------
+# Manually graded questions in the summary
+# ---------------------------------------------------------------------------
+
+def _graded_row(
+    *,
+    exam_question_id,
+    student_exam_result_id,
+    percentage,
+    marks_awarded,
+    question_marks=2.0,
+    question_number=1,
+    is_correct=False,
+    grading_status="auto",
+):
+    return {
+        "exam_question_id": exam_question_id,
+        "question_number": question_number,
+        "question_marks": question_marks,
+        "question_type": "mc",
+        "general_feedback_correct": None,
+        "general_feedback_incorrect": None,
+        "student_exam_result_id": student_exam_result_id,
+        "percentage": percentage,
+        "grading_status": grading_status,
+        "is_correct": is_correct,
+        "marks_awarded": marks_awarded,
+    }
+
+
+def _score_row(student_exam_result_id, percentage, variant_id=1, variant_label="1"):
+    return {
+        "student_exam_result_id": student_exam_result_id,
+        "variant_id": variant_id,
+        "variant_label": variant_label,
+        "percentage": percentage,
+    }
+
+
+def test_summary_excludes_a_question_that_is_not_fully_graded(client):
+    """Q2 has one graded and one pending response, so it reports no statistics.
+
+    Reporting a difficulty from the single graded response would present a
+    figure derived from half the cohort as a real measurement.
+    """
+    question_rows = [
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=1,
+            percentage=50.0, marks_awarded=2.0, is_correct=True,
+        ),
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=2,
+            percentage=0.0, marks_awarded=0.0,
+        ),
+        _graded_row(
+            exam_question_id=11, question_number=2, student_exam_result_id=1,
+            percentage=50.0, marks_awarded=2.0, grading_status="graded",
+            is_correct=True,
+        ),
+        _graded_row(
+            exam_question_id=11, question_number=2, student_exam_result_id=2,
+            percentage=0.0, marks_awarded=0.0, grading_status="pending",
+        ),
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=[_score_row(1, 50.0), _score_row(2, 0.0)],
+        question_rows=question_rows,
+        variant_rows=[_score_row(1, 50.0), _score_row(2, 0.0)],
+        version_rows=make_version_rows(),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["questions_awaiting_grading"] == 1
+    assert data["responses_awaiting_grading"] == 1
+
+    graded, ungraded = data["questions"]
+    assert graded["is_fully_graded"] is True
+    assert graded["difficulty"] == 0.5
+    assert graded["awaiting_grading_count"] == 0
+
+    assert ungraded["is_fully_graded"] is False
+    assert ungraded["difficulty"] is None
+    assert ungraded["point_biserial"] is None
+    assert ungraded["discrimination_index"] is None
+    assert ungraded["awaiting_grading_count"] == 1
+
+
+def test_summary_rescores_students_over_graded_questions_only(client):
+    """While grading is outstanding the stored percentage is provisional.
+
+    Each student answered the 2-mark scanned question correctly, and the
+    4-mark hand-graded one is untouched. The stored percentage was written
+    against all 6 marks, so it reads 33.33; over the graded question alone
+    both students are at 100.
+    """
+    question_rows = [
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=1,
+            percentage=33.33, marks_awarded=2.0, is_correct=True,
+        ),
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=2,
+            percentage=33.33, marks_awarded=2.0, is_correct=True,
+        ),
+        _graded_row(
+            exam_question_id=11, question_number=2, question_marks=4.0,
+            student_exam_result_id=1, percentage=33.33, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+        _graded_row(
+            exam_question_id=11, question_number=2, question_marks=4.0,
+            student_exam_result_id=2, percentage=33.33, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=[_score_row(1, 33.33), _score_row(2, 33.33)],
+        question_rows=question_rows,
+        variant_rows=[_score_row(1, 33.33), _score_row(2, 33.33)],
+        version_rows=make_version_rows(),
+    )
+
+    data = response.json()
+    assert data["student_count"] == 2
+    assert data["average_percentage"] == 100.0
+    assert data["variants"][0]["average_percentage"] == 100.0
+
+
+def test_summary_still_counts_students_when_nothing_has_been_graded(client):
+    """An exam whose every question is hand graded, straight after import.
+
+    No question is fully graded, so no student can be scored over the graded
+    questions and every percentage comes back None. Counting only the students
+    who scored reported no students at all, which the analysis page reads as an
+    import that produced nothing: it showed "no results yet" and, in that same
+    branch, withheld the banner saying grading was what was outstanding.
+    """
+    question_rows = [
+        _graded_row(
+            exam_question_id=10, question_marks=4.0,
+            student_exam_result_id=1, percentage=0.0, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+        _graded_row(
+            exam_question_id=10, question_marks=4.0,
+            student_exam_result_id=2, percentage=0.0, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=[_score_row(1, 0.0), _score_row(2, 0.0)],
+        question_rows=question_rows,
+        variant_rows=[_score_row(1, 0.0), _score_row(2, 0.0)],
+        version_rows=make_version_rows(),
+    )
+
+    data = response.json()
+    assert data["student_count"] == 2
+    assert data["questions_awaiting_grading"] == 1
+    assert data["responses_awaiting_grading"] == 2
+    # Nothing is graded, so there is no percentage to report for anyone yet.
+    assert data["questions"][0]["difficulty"] is None
+
+
+def test_summary_trusts_the_stored_percentage_once_nothing_is_pending(client):
+    """An exam with nothing awaiting grading reports its stored figures.
+
+    The grading endpoints rewrite total_score/percentage whenever a mark
+    changes, so after grading finishes the stored value is authoritative and
+    is not recomputed here.
+    """
+    question_rows = [
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=1,
+            percentage=90.0, marks_awarded=2.0, is_correct=True,
+            grading_status="graded",
+        ),
+        _graded_row(
+            exam_question_id=10, student_exam_result_id=2,
+            percentage=10.0, marks_awarded=0.0, grading_status="graded",
+        ),
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=[_score_row(1, 90.0), _score_row(2, 10.0)],
+        question_rows=question_rows,
+        variant_rows=[_score_row(1, 90.0), _score_row(2, 10.0)],
+        version_rows=make_version_rows(),
+    )
+
+    data = response.json()
+    assert data["questions_awaiting_grading"] == 0
+    assert data["average_percentage"] == 50.0
+    assert data["min_percentage"] == 10.0
+    assert data["max_percentage"] == 90.0
+
+
+def test_similarity_skips_a_question_that_is_not_fully_graded(client):
+    """An ungraded question would otherwise look perfectly consistent.
+
+    Its awarded marks are zero on every variant until a grader gets to it, so
+    every variant's rate matches and the similarity score reads 1.0.
+    """
+    rows = [
+        make_analysis_row(
+            variant_id=1, variant_label="1", exam_question_id=10,
+            question_number=1, response_count=10, correct_count=5,
+        ),
+        make_analysis_row(
+            variant_id=2, variant_label="2", exam_question_id=10,
+            question_number=1, response_count=10, correct_count=5,
+        ),
+        make_analysis_row(
+            variant_id=1, variant_label="1", exam_question_id=11,
+            question_number=2, response_count=10, correct_count=0,
+            marks_awarded=0.0, pending_count=10,
+        ),
+        make_analysis_row(
+            variant_id=2, variant_label="2", exam_question_id=11,
+            question_number=2, response_count=10, correct_count=0,
+            marks_awarded=0.0, pending_count=10,
+        ),
+    ]
+
+    response = get_similarity(client, rows=rows, version_rows=make_version_rows())
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["question_count"] == 1
+    assert data["questions_awaiting_grading"] == 1
+    assert [question["exam_question_id"] for question in data["questions"]] == [10]
+    # Both variants still counted, so the variant total is unaffected.
+    assert data["variant_count"] == 2
+
+
+def test_summary_recomputes_when_the_cached_shape_is_older(client):
+    """
+    exam_analytics_cache stores the whole summary and nothing invalidates it
+    when the code changes, so a row cached before the summary grew a field would
+    keep being served without it. The version stamp is what turns that into a
+    miss.
+    """
+    mock_db = AsyncMock()
+    stale_summary = {
+        "exam_id": 1,
+        "selected_variant_id": None,
+        "student_count": 5,
+        "average_percentage": 77.0,
+        "standard_deviation": 3.0,
+        "median_percentage": 78.0,
+        "min_percentage": 60.0,
+        "max_percentage": 90.0,
+        "score_distribution": [],
+        "questions": [],
+        "variants": [],
+    }
+
+    async def fetchrow_side_effect(query, *args):
+        if "exam_analytics_cache" in query:
+            return {"summary": json.dumps(stale_summary)}
+        if "FROM exam_variant" in query:
+            return {"variant_id": 1}
+        return {"exam_id": 1}
+
+    mock_db.fetchrow.side_effect = fetchrow_side_effect
+    mock_db.fetch.return_value = []
+
+    with db_override(mock_db):
+        response = client.get(SUMMARY_URL, headers=auth_headers())
+
+    assert response.status_code == 200
+    # Recomputed rather than served: the stale row claimed five students.
+    assert response.json()["student_count"] == 0

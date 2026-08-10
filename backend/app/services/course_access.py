@@ -16,7 +16,11 @@ from fastapi import HTTPException, status
 
 from app.services.audit_log import write_audit_log
 
-TA_PERMISSIONS = frozenset({"exams", "roster", "results", "analytics"})
+#: Must stay in step with the permission branches in user_can_access_offering
+#: (see migrations/0029_manual_grading.sql). "grading" is the one write in the
+#: set: the others gate reads, and it is kept separate from "results" so that
+#: showing a TA the results does not by itself let them change scores.
+TA_PERMISSIONS = frozenset({"exams", "roster", "results", "analytics", "grading"})
 
 #: Drop-in WHERE-clause fragment for queries that already join a `course c`
 #: (or otherwise have a course_id in scope) and want to allow both the

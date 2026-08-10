@@ -82,6 +82,11 @@ export default function ExamFrontPage ({
   autoFocusField = null,
 }) {
   const isTitleEditable = titleEditable ?? editable
+  // Tag-only HTML ("<p></p>", "<p><br></p>") is what an emptied rich-text field
+  // leaves behind, and it has nothing to print.
+  const hasInstructions = Boolean(
+    instructions && instructions.replace(/<[^>]*>/g, '').trim()
+  )
   const formattedDate = formatExamDate(examDate)
   const formattedMarks = formatMarks(totalMarks)
   const termLine = [
@@ -119,18 +124,22 @@ export default function ExamFrontPage ({
         {variantLabel ? <span className={styles.variantTag}> — {variantLabel}</span> : null}
       </h1>
 
+      {/* A fact with no stored value leaves its cell empty rather than showing
+          a dash or a rule: an invigilator writes Time Allowed in on the day,
+          and a placeholder only gets in the way. Kept in step with
+          _front_page_facts in the backend's routers/exports.py. */}
       <div className={styles.factsRow}>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Date</span>
-          <span className={styles.factValue}>{formattedDate || '—'}</span>
+          <span className={styles.factValue}>{formattedDate || ''}</span>
         </div>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Time Allowed</span>
-          <span className={styles.factValue}>{'_'.repeat(24)}</span>
+          <span className={styles.factValue} />
         </div>
         <div className={styles.factCell}>
           <span className={styles.factLabel}>Total Marks</span>
-          <span className={styles.factValue}>{formattedMarks ?? '—'}</span>
+          <span className={styles.factValue}>{formattedMarks ?? ''}</span>
         </div>
       </div>
 
@@ -150,24 +159,30 @@ export default function ExamFrontPage ({
       </div>
 
       <div className={styles.instructionsSection}>
-        <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+        {/* Editing needs the field even when it is empty; reading does not.
+            A heading over a line saying there is nothing to read is wasted
+            space on paper, so the printed exam drops the section entirely and
+            this page has to agree with it -- see _front_page_sections in the
+            backend's routers/exports.py. */}
         {editable ? (
-          <RichTextEditor
-            className={styles.richTextEditable}
-            value={instructions ?? ''}
-            onChange={onInstructionsChange}
-            ariaLabel="Instructions to Students"
-            placeholder="No additional instructions have been provided for this exam."
-            disabled={disabled}
-            autoFocus={autoFocusField === 'instructions'}
-          />
-        ) : (
-          <RichTextDisplay
-            className={styles.instructionsText}
-            html={instructions}
-            fallback="<p>No additional instructions have been provided for this exam.</p>"
-          />
-        )}
+          <>
+            <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+            <RichTextEditor
+              className={styles.richTextEditable}
+              value={instructions ?? ''}
+              onChange={onInstructionsChange}
+              ariaLabel="Instructions to Students"
+              placeholder="No additional instructions have been provided for this exam."
+              disabled={disabled}
+              autoFocus={autoFocusField === 'instructions'}
+            />
+          </>
+        ) : hasInstructions ? (
+          <>
+            <h2 className={styles.sectionHeading}>Instructions to Students</h2>
+            <RichTextDisplay className={styles.instructionsText} html={instructions} />
+          </>
+        ) : null}
 
         <h2 className={styles.sectionHeading}>Standard Rules</h2>
         {editable ? (

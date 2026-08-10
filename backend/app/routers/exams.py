@@ -18,6 +18,7 @@ from app.schemas.exams import (
     ExamResponse,
     ExamUpdate,
 )
+from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.schemas.variants import (
     GenerateVariantsRequest,
     GenerateVariantsResponse,
@@ -70,19 +71,34 @@ _VARIANT_DETAIL_SELECT = """
     WHERE variant_id = $1 AND exam_id = $2
 """
 
-_VARIANT_DETAIL_ROWS_SELECT = """
+_BLANK_KEYS_SUBQUERY = """
+        (
+            SELECT ARRAY_AGG(DISTINCT hidden.blank_key ORDER BY hidden.blank_key)
+            FROM answer_option hidden
+            WHERE hidden.question_id = q.question_id
+              AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+              AND hidden.blank_key IS NOT NULL
+        ) AS blank_keys
+"""
+
+_VARIANT_DETAIL_ROWS_SELECT = f"""
     SELECT
         vq.exam_question_id AS exam_question_id,
         vq.question_number AS question_number,
         q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         vao.answer_option_id AS answer_option_id,
         vao.option_label AS option_label,
-        ao.option_text AS option_text
+        ao.option_text AS option_text,
+{_BLANK_KEYS_SUBQUERY}
     FROM variant_question vq
     JOIN exam_question eq ON eq.exam_question_id = vq.exam_question_id
     JOIN question q ON q.question_id = eq.question_id
-    JOIN variant_answer_option vao ON vao.variant_question_id = vq.variant_question_id
-    JOIN answer_option ao ON ao.answer_option_id = vao.answer_option_id
+    LEFT JOIN variant_answer_option vao
+        ON vao.variant_question_id = vq.variant_question_id
+    LEFT JOIN answer_option ao
+        ON ao.answer_option_id = vao.answer_option_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
     WHERE vq.variant_id = $1
       AND eq.is_excluded = FALSE
     ORDER BY vq.question_number, vao.option_label
@@ -90,16 +106,38 @@ _VARIANT_DETAIL_ROWS_SELECT = """
 
 
 
-_VARIANT_ANSWER_KEY_ROWS_SELECT = """
+# Manually graded questions (short answer / fill in the blank) have no lettered
+# choices, so their answer key is the set of accepted answers stored on the
+# hidden is_displayed = FALSE rows. Those never travel through
+# variant_answer_option, so they are aggregated straight off answer_option
+# rather than read from the option join above.
+_ACCEPTED_ANSWERS_SUBQUERY = """
+        (
+            SELECT JSON_AGG(
+                JSON_BUILD_OBJECT(
+                    'blank_key', hidden.blank_key,
+                    'option_text', hidden.option_text
+                )
+                ORDER BY hidden.blank_key NULLS FIRST, hidden.answer_option_id
+            )
+            FROM answer_option hidden
+            WHERE hidden.question_id = q.question_id
+              AND COALESCE(hidden.is_displayed, TRUE) = FALSE
+        ) AS accepted_answers
+"""
+
+_VARIANT_ANSWER_KEY_ROWS_SELECT = f"""
     SELECT
         vq.variant_question_id AS variant_question_id,
         vq.exam_question_id AS exam_question_id,
         vq.question_number AS question_number,
         q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         vao.answer_option_id AS answer_option_id,
         vao.option_label AS option_label,
         ao.option_text AS option_text,
-        ao.is_correct AS is_correct
+        ao.is_correct AS is_correct,
+{_ACCEPTED_ANSWERS_SUBQUERY}
     FROM variant_question vq
     JOIN exam_question eq ON eq.exam_question_id = vq.exam_question_id
     JOIN question q ON q.question_id = eq.question_id
@@ -116,32 +154,37 @@ _VARIANT_ANSWER_KEY_ROWS_SELECT = """
 # join the two selects above use -- same row shape otherwise, so both
 # endpoints below reuse the exact same grouping logic as their variant
 # counterparts.
-_ORIGINAL_EXAM_DETAIL_ROWS_SELECT = """
+_ORIGINAL_EXAM_DETAIL_ROWS_SELECT = f"""
     SELECT
         eq.exam_question_id AS exam_question_id,
         eq.question_number AS question_number,
         q.question_text AS question_text,
-        ao.answer_option_id AS answer_option_id,
-        ao.default_label AS option_label,
-        ao.option_text AS option_text
-    FROM exam_question eq
-    JOIN question q ON q.question_id = eq.question_id
-    JOIN answer_option ao ON ao.question_id = q.question_id
-    WHERE eq.exam_id = $1
-      AND eq.is_excluded = FALSE
-      AND COALESCE(ao.is_displayed, TRUE) = TRUE
-    ORDER BY eq.question_number, ao.default_label
-"""
-
-_ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT = """
-    SELECT
-        eq.exam_question_id AS exam_question_id,
-        eq.question_number AS question_number,
-        q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
         ao.answer_option_id AS answer_option_id,
         ao.default_label AS option_label,
         ao.option_text AS option_text,
-        ao.is_correct AS is_correct
+{_BLANK_KEYS_SUBQUERY}
+    FROM exam_question eq
+    JOIN question q ON q.question_id = eq.question_id
+    LEFT JOIN answer_option ao
+        ON ao.question_id = q.question_id
+       AND COALESCE(ao.is_displayed, TRUE) = TRUE
+    WHERE eq.exam_id = $1
+      AND eq.is_excluded = FALSE
+    ORDER BY eq.question_number, ao.default_label
+"""
+
+_ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT = f"""
+    SELECT
+        eq.exam_question_id AS exam_question_id,
+        eq.question_number AS question_number,
+        q.question_text AS question_text,
+        COALESCE(q.question_type, 'mc') AS question_type,
+        ao.answer_option_id AS answer_option_id,
+        ao.default_label AS option_label,
+        ao.option_text AS option_text,
+        ao.is_correct AS is_correct,
+{_ACCEPTED_ANSWERS_SUBQUERY}
     FROM exam_question eq
     JOIN question q ON q.question_id = eq.question_id
     LEFT JOIN answer_option ao
@@ -152,6 +195,165 @@ _ORIGINAL_EXAM_ANSWER_KEY_ROWS_SELECT = """
     ORDER BY eq.question_number, ao.default_label
 """
 
+
+
+def _group_accepted_answers(raw) -> list[dict]:
+    """Accepted answers grouped by cloze blank, in stored blank order.
+
+    Short answer questions store their accepted answers with a NULL blank_key,
+    so they collapse into a single group whose blank_key is None.
+    """
+    if not raw:
+        return []
+
+    entries = json.loads(raw) if isinstance(raw, str) else raw
+    grouped: dict = {}
+    for entry in entries:
+        grouped.setdefault(entry["blank_key"], []).append(entry["option_text"])
+
+    return [
+        {"blank_key": blank_key, "answers": answers}
+        for blank_key, answers in grouped.items()
+    ]
+
+
+def _group_answer_key_rows(rows, *, question_noun: str) -> tuple[list[dict], list[dict]]:
+    """Collapse answer-key rows into (questions, issues).
+
+    Manually graded questions never map a lettered option or a correct answer,
+    so both "nothing is mapped" checks below would report an issue for every
+    one of them. They are surfaced as graded-by-hand with their accepted
+    answers instead, and only count as invalid when no accepted answer was
+    ever stored for them.
+    """
+    questions_by_number: dict[int, dict] = {}
+    issues: list[dict] = []
+
+    for row in rows:
+        question_number = row["question_number"]
+        question = questions_by_number.setdefault(
+            question_number,
+            {
+                "exam_question_id": row.get("exam_question_id"),
+                "question_number": question_number,
+                "question_text": row["question_text"],
+                "question_type": row["question_type"],
+                "graded_manually": (
+                    row["question_type"] in MANUALLY_GRADED_QUESTION_TYPES
+                ),
+                "accepted_answers": _group_accepted_answers(
+                    row["accepted_answers"]
+                ),
+                "answer_options": [],
+                "correct_labels": [],
+                "correct_options": [],
+                "_has_any_option": False,
+            },
+        )
+
+        if row["option_label"] is not None:
+            question["_has_any_option"] = True
+            question["answer_options"].append(
+                {
+                    "answer_option_id": row.get("answer_option_id"),
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
+
+        if row["is_correct"] is True:
+            question["correct_labels"].append(row["option_label"])
+            question["correct_options"].append(
+                {
+                    "answer_option_id": row.get("answer_option_id"),
+                    "option_label": row["option_label"],
+                    "option_text": row["option_text"],
+                }
+            )
+
+    answer_key_questions = []
+    for question in questions_by_number.values():
+        question_issues = []
+
+        if question["graded_manually"]:
+            if not question["accepted_answers"]:
+                question_issues.append(
+                    f"No accepted answer is stored for this {question_noun}."
+                )
+        else:
+            if not question["_has_any_option"]:
+                question_issues.append(
+                    f"No answer options are mapped for this {question_noun}."
+                )
+
+            if not question["correct_labels"]:
+                question_issues.append(
+                    f"No correct answer is mapped for this {question_noun}."
+                )
+
+        for issue in question_issues:
+            issues.append(
+                {
+                    "question_number": question["question_number"],
+                    "issue": issue,
+                }
+            )
+
+        answer_key_questions.append(
+            {
+                "exam_question_id": question["exam_question_id"],
+                "question_number": question["question_number"],
+                "question_text": question["question_text"],
+                "question_type": question["question_type"],
+                "graded_manually": question["graded_manually"],
+                "accepted_answers": question["accepted_answers"],
+                "answer_options": question["answer_options"],
+                "correct_labels": question["correct_labels"],
+                "correct_options": question["correct_options"],
+                "is_valid": len(question_issues) == 0,
+            }
+        )
+
+    return answer_key_questions, issues
+
+
+def _group_paper_rows(rows) -> list[dict]:
+    """Collapse one-row-per-option preview rows into one entry per question.
+
+    Shared by the variant and original-exam previews, which return the same row
+    shape. A question with no displayed option arrives as a single row whose
+    option columns are NULL and becomes an entry with no options -- the paper
+    draws a write-in area for those, so it must not be dropped.
+    """
+    questions: list[dict] = []
+    by_number: dict[int, dict] = {}
+
+    for row in rows:
+        question = by_number.get(row["question_number"])
+        if question is None:
+            question = {
+                "exam_question_id": row.get("exam_question_id"),
+                "question_number": row["question_number"],
+                "question_text": row["question_text"],
+                "question_type": row["question_type"],
+                "blank_keys": list(row["blank_keys"] or []),
+                "answer_options": [],
+            }
+            by_number[row["question_number"]] = question
+            questions.append(question)
+
+        if row["option_label"] is None:
+            continue
+
+        question["answer_options"].append(
+            {
+                "answer_option_id": row.get("answer_option_id"),
+                "option_label": row["option_label"],
+                "option_text": row["option_text"],
+            }
+        )
+
+    return questions
 
 
 async def _require_owned_offering(
@@ -685,6 +887,10 @@ async def get_exam(
             exam.created_at,
             course.course_id,
             course.course_name,
+            -- Unarchiving an exam is refused while its course or offering is
+            -- archived (see _ensure_exam_course_is_active), so this page needs
+            -- the same two statuses the list page reads to say why up front
+            -- rather than only on a failed click.
             course.status AS course_status,
             course_offering.section AS offering_section,
             course_offering.term AS offering_term,
@@ -1333,6 +1539,23 @@ async def duplicate_exam(
                             or edit.answer_options is not None
                         )
                     ]
+                    # Every column an edited question carries has to be listed
+                    # explicitly below, or the clone silently takes the table
+                    # default instead. question_type, answer_option.is_displayed
+                    # and answer_option.blank_key were missing, which turned a
+                    # cloned short answer / fill in the blank question into an
+                    # 'mc' whose hidden accepted answers became displayed,
+                    # lettered choices -- the export then printed the answers on
+                    # the students' copy and dropped the write-in area, because
+                    # both are keyed off the question having no displayed
+                    # choices. points, the two general_feedback columns and
+                    # answer_option.feedback were dropped the same way, just
+                    # without a visible symptom. Add new question /
+                    # answer_option columns here.
+                    #
+                    # usage_count and last_used_in_exam_id are deliberately not
+                    # carried over: they count this question's own use, and a
+                    # fresh clone has none yet.
                     await db.execute(
                         """
                         WITH edit_data AS (
@@ -1352,9 +1575,13 @@ async def duplicate_exam(
                                 eq.is_mandatory,
                                 eq.is_excluded,
                                 q.question_text,
+                                q.question_type,
                                 q.difficulty,
                                 q.topic,
-                                q.learning_outcome
+                                q.learning_outcome,
+                                q.points,
+                                q.general_feedback_correct,
+                                q.general_feedback_incorrect
                             FROM exam_question eq
                             JOIN question q ON q.question_id = eq.question_id
                             WHERE eq.exam_id = $2
@@ -1374,17 +1601,25 @@ async def duplicate_exam(
                             INSERT INTO question (
                                 question_id,
                                 question_text,
+                                question_type,
                                 difficulty,
                                 topic,
                                 learning_outcome,
+                                points,
+                                general_feedback_correct,
+                                general_feedback_incorrect,
                                 status
                             )
                             SELECT
                                 new_question_id,
                                 COALESCE(edited_question_text, question_text),
+                                question_type,
                                 difficulty,
                                 topic,
                                 learning_outcome,
+                                points,
+                                general_feedback_correct,
+                                general_feedback_incorrect,
                                 'active'
                             FROM clones
                             RETURNING question_id
@@ -1394,18 +1629,28 @@ async def duplicate_exam(
                                 question_id,
                                 option_text,
                                 default_label,
-                                is_correct
+                                is_correct,
+                                is_displayed,
+                                blank_key,
+                                feedback
                             )
                             SELECT
                                 clones.new_question_id,
                                 COALESCE(replacement.option_text, ao.option_text),
                                 ao.default_label,
-                                ao.is_correct
+                                ao.is_correct,
+                                ao.is_displayed,
+                                ao.blank_key,
+                                ao.feedback
                             FROM clones
                             JOIN inserted_questions
                               ON inserted_questions.question_id = clones.new_question_id
                             JOIN answer_option ao
                               ON ao.question_id = clones.source_question_id
+                            -- Matches on answer_option_id, so the hidden
+                            -- accepted-answer rows -- which never reach the
+                            -- caller, and so are never in this payload --
+                            -- fall through to ao.option_text unchanged.
                             LEFT JOIN LATERAL (
                                 SELECT edited_option.option_text
                                 FROM jsonb_to_recordset(
@@ -1744,26 +1989,7 @@ async def get_exam_variant_detail(
     rows = await db.fetch(_VARIANT_DETAIL_ROWS_SELECT, variant_id)
     version_by_id = await fetch_variant_version_map(db, exam_id)
 
-    questions: list[dict] = []
-    by_number: dict[int, dict] = {}
-    for row in rows:
-        question = by_number.get(row["question_number"])
-        if question is None:
-            question = {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": row["question_number"],
-                "question_text": row["question_text"],
-                "answer_options": [],
-            }
-            by_number[row["question_number"]] = question
-            questions.append(question)
-        question["answer_options"].append(
-            {
-                "answer_option_id": row.get("answer_option_id"),
-                "option_label": row["option_label"],
-                "option_text": row["option_text"],
-            }
-        )
+    questions = _group_paper_rows(rows)
 
     return VariantDetailResponse(
         variant_id=variant_row["variant_id"],
@@ -1824,73 +2050,10 @@ async def get_variant_answer_key(
         target_id=exam_id,
     )
 
-    questions_by_number: dict[int, dict] = {}
-    issues: list[dict] = []
-
-    for row in rows:
-        question_number = row["question_number"]
-        question = questions_by_number.setdefault(
-            question_number,
-            {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": question_number,
-                "question_text": row["question_text"],
-                "answer_options": [],
-                "correct_labels": [],
-                "correct_options": [],
-                "_has_any_option": False,
-            },
-        )
-
-        if row["option_label"] is not None:
-            question["_has_any_option"] = True
-            question["answer_options"].append(
-                {
-                    "answer_option_id": row.get("answer_option_id"),
-                    "option_label": row["option_label"],
-                    "option_text": row["option_text"],
-                }
-            )
-
-        if row["is_correct"] is True:
-            question["correct_labels"].append(row["option_label"])
-            question["correct_options"].append(
-                {
-                    "answer_option_id": row.get("answer_option_id"),
-                    "option_label": row["option_label"],
-                    "option_text": row["option_text"],
-                }
-            )
-
-    answer_key_questions = []
-    for question in questions_by_number.values():
-        question_issues = []
-
-        if not question["_has_any_option"]:
-            question_issues.append("No answer options are mapped for this variant question.")
-
-        if not question["correct_labels"]:
-            question_issues.append("No correct answer is mapped for this variant question.")
-
-        for issue in question_issues:
-            issues.append(
-                {
-                    "question_number": question["question_number"],
-                    "issue": issue,
-                }
-            )
-
-        answer_key_questions.append(
-            {
-                "exam_question_id": question["exam_question_id"],
-                "question_number": question["question_number"],
-                "question_text": question["question_text"],
-                "answer_options": question["answer_options"],
-                "correct_labels": question["correct_labels"],
-                "correct_options": question["correct_options"],
-                "is_valid": len(question_issues) == 0,
-            }
-        )
+    answer_key_questions, issues = _group_answer_key_rows(
+        rows,
+        question_noun="variant question",
+    )
 
     return {
         "variant_id": variant_row["variant_id"],
@@ -1933,26 +2096,7 @@ async def get_original_exam_detail(
 
     rows = await db.fetch(_ORIGINAL_EXAM_DETAIL_ROWS_SELECT, exam_id)
 
-    questions: list[dict] = []
-    by_number: dict[int, dict] = {}
-    for row in rows:
-        question = by_number.get(row["question_number"])
-        if question is None:
-            question = {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": row["question_number"],
-                "question_text": row["question_text"],
-                "answer_options": [],
-            }
-            by_number[row["question_number"]] = question
-            questions.append(question)
-        question["answer_options"].append(
-            {
-                "answer_option_id": row.get("answer_option_id"),
-                "option_label": row["option_label"],
-                "option_text": row["option_text"],
-            }
-        )
+    questions = _group_paper_rows(rows)
 
     return OriginalExamDetailResponse(
         exam_id=exam_id,
@@ -1990,73 +2134,10 @@ async def get_original_exam_answer_key(
         target_id=exam_id,
     )
 
-    questions_by_number: dict[int, dict] = {}
-    issues: list[dict] = []
-
-    for row in rows:
-        question_number = row["question_number"]
-        question = questions_by_number.setdefault(
-            question_number,
-            {
-                "exam_question_id": row.get("exam_question_id"),
-                "question_number": question_number,
-                "question_text": row["question_text"],
-                "answer_options": [],
-                "correct_labels": [],
-                "correct_options": [],
-                "_has_any_option": False,
-            },
-        )
-
-        if row["option_label"] is not None:
-            question["_has_any_option"] = True
-            question["answer_options"].append(
-                {
-                    "answer_option_id": row.get("answer_option_id"),
-                    "option_label": row["option_label"],
-                    "option_text": row["option_text"],
-                }
-            )
-
-        if row["is_correct"] is True:
-            question["correct_labels"].append(row["option_label"])
-            question["correct_options"].append(
-                {
-                    "answer_option_id": row.get("answer_option_id"),
-                    "option_label": row["option_label"],
-                    "option_text": row["option_text"],
-                }
-            )
-
-    answer_key_questions = []
-    for question in questions_by_number.values():
-        question_issues = []
-
-        if not question["_has_any_option"]:
-            question_issues.append("No answer options are mapped for this question.")
-
-        if not question["correct_labels"]:
-            question_issues.append("No correct answer is mapped for this question.")
-
-        for issue in question_issues:
-            issues.append(
-                {
-                    "question_number": question["question_number"],
-                    "issue": issue,
-                }
-            )
-
-        answer_key_questions.append(
-            {
-                "exam_question_id": question["exam_question_id"],
-                "question_number": question["question_number"],
-                "question_text": question["question_text"],
-                "answer_options": question["answer_options"],
-                "correct_labels": question["correct_labels"],
-                "correct_options": question["correct_options"],
-                "is_valid": len(question_issues) == 0,
-            }
-        )
+    answer_key_questions, issues = _group_answer_key_rows(
+        rows,
+        question_noun="question",
+    )
 
     return {
         "exam_id": exam_id,

@@ -569,6 +569,36 @@ it('lets the owner assign granular offering access to a teaching assistant', asy
   ]))
 })
 
+it('sends the grading permission, and the access it implies, when saving TA access', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{ offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' }],
+  })
+  fetchCourseMembers.mockResolvedValue({
+    data: [{ user_id: 44, first_name: 'Taylor', last_name: 'Assistant', email: 'ta@example.com', role: 'ta' }],
+  })
+  fetchTaAssignments.mockResolvedValue({ data: [] })
+
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await user.click(await screen.findByRole('button', { name: 'Taylor Assistant' }))
+  const accessPanel = await screen.findByLabelText('Taylor Assistant offering access')
+  await user.click(within(accessPanel).getByRole('checkbox', { name: 'Grading (in Analysis)' }))
+  await user.click(within(accessPanel).getByRole('button', { name: 'Save access' }))
+
+  await waitFor(() => expect(replaceTaAssignments).toHaveBeenCalledWith('1', 44, [
+    expect.objectContaining({
+      offering_id: 10,
+      can_grade: true,
+      // Grading is reached through the Analysis page, so both of these have to
+      // ride along or the TA is granted a right they cannot get to.
+      can_view_results: true,
+      can_view_analytics: true,
+    }),
+  ]))
+})
+
 it('does not let a non-owner add or remove collaborators', async () => {
   currentUser = { user_id: 999, email: 'notowner@example.com' }
   fetchCourseMembers.mockResolvedValue({

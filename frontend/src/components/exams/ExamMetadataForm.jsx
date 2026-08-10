@@ -7,6 +7,7 @@ import IconButton from '../common/IconButton'
 import ExamFrontPage from './ExamFrontPage'
 import styles from '../../pages/ExamDetailPage.module.css'
 import { MAX_NAME_LENGTH, checkDisplayName } from '../../utils/nameValidation'
+import QuestionWriteInArea from './QuestionWriteInArea'
 
 // Rendered beneath the title input, where the field being talked about is
 // already obvious, so these read as instructions rather than as the labelled
@@ -329,6 +330,11 @@ export default function ExamMetadataForm ({
                         ))}
                       </ol>
                     )}
+                    <QuestionWriteInArea
+                      questionType={question.question_type}
+                      blankKeys={question.blank_keys}
+                      hasOptions={question.answer_options?.length > 0}
+                    />
                   </li>
                 ))}
               </ol>

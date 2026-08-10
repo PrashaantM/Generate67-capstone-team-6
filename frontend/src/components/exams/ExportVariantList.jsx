@@ -11,6 +11,8 @@ import {
 import { getBackendErrorMessage } from '../../api/client'
 import Modal from '../common/Modal'
 import ExamFrontPage from './ExamFrontPage'
+import QuestionWriteInArea from './QuestionWriteInArea'
+import AnswerKeySummary from './AnswerKeySummary'
 import FormatToggle from './FormatToggle'
 import previewStyles from './ExamExportPanel.module.css'
 // Reuses the Answer Key's correct-answer highlighting classes from the
@@ -281,6 +283,11 @@ export default function ExportVariantList ({
                         ))}
                       </div>
                     )}
+                    <QuestionWriteInArea
+                      questionType={question.question_type}
+                      blankKeys={question.blank_keys}
+                      hasOptions={question.answer_options?.length > 0}
+                    />
                   </li>
                 ))}
               </ol>
@@ -343,28 +350,26 @@ export default function ExportVariantList ({
                       </div>
                     )}
 
-                    <div className={keyStyles.paperAnswerKeySummary}>
-                      <span className={keyStyles.answerKeyLabel}>Correct label:</span>
-                      {question.correct_labels?.length > 0 ? (
-                        <span className={keyStyles.correctLabels}>{question.correct_labels.join(', ')}</span>
-                      ) : (
-                        <span className={keyStyles.missingAnswer}>Missing</span>
-                      )}
-                    </div>
-
-                    {question.correct_options?.length > 0 && (
-                      <div className={previewStyles.paperOptionStack}>
-                        {question.correct_options.map(option => (
-                          <div key={option.option_label} className={`${keyStyles.paperAnswerMappingRow} ${keyStyles.correctOption}`}>
-                            <span className={keyStyles.answerMapping}>
-                              <span className={keyStyles.answerMappingLabel}>Selected label {option.option_label}</span>
-                              <span className={keyStyles.answerMappingText}>Mapped option text: {option.option_text}</span>
-                            </span>
-                            <span className={keyStyles.correctMark}>✓</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <AnswerKeySummary
+                      question={question}
+                      styles={{
+                        summary: keyStyles.paperAnswerKeySummary,
+                        label: keyStyles.answerKeyLabel,
+                        missing: keyStyles.missingAnswer,
+                        correctLabels: keyStyles.correctLabels,
+                        optionStack: previewStyles.paperOptionStack,
+                        optionRow: previewStyles.paperOptionRow,
+                        optionLabel: previewStyles.paperOptionLabel,
+                        mappingRow: `${keyStyles.paperAnswerMappingRow} ${keyStyles.correctOption}`,
+                        mapping: keyStyles.answerMapping,
+                        mappingLabel: keyStyles.answerMappingLabel,
+                        mappingText: keyStyles.answerMappingText,
+                        acceptedStack: keyStyles.acceptedAnswerStack,
+                        acceptedRow: keyStyles.acceptedAnswerRow,
+                        acceptedBlank: keyStyles.acceptedAnswerBlank,
+                        correctMark: keyStyles.correctMark,
+                      }}
+                    />
                   </li>
                 ))}
               </ol>

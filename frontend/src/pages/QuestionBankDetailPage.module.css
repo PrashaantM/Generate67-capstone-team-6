@@ -31,17 +31,6 @@
   letter-spacing: 0.01em;
 }
 
-.bankOnlyHint {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-sm);
-  background: var(--amber-light);
-  color: var(--amber-h);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
 .acceptedAnswers {
   margin: 0 0 0.85rem;
   padding: 0.75rem 0.85rem;
@@ -103,6 +92,19 @@
   flex-wrap: wrap;
 }
 
+/* Boxed so the page-level actions read as one action bar rather than as
+   buttons floating beside the title, matching .headerActionsCluster on the
+   exam pages. Applied on top of .headerActions rather than folded into it,
+   because .headerActions is also the footer row of the bulk-label modal,
+   where a bordered box inside a dialog would be wrong. */
+.headerActionsCluster {
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
 .csvPreviewSection {
   display: flex;
   flex-direction: column;
@@ -126,11 +128,29 @@
   margin: 0.35rem 0 0;
 }
 
+/* The course, then the question count, on one line that wraps rather than
+   overrunning the title. */
 .bankMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
   margin: 0.25rem 0 0;
   color: var(--text-2);
   font-size: 0.85rem;
 }
+
+/* The course scopes the bank, so it leads the line and is not greyed out. The
+   code and the name are separate elements with a gap between them rather than
+   one string, because a run of spaces in the markup would collapse to one. */
+.bankCourse {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
 
 /* Rename/Archive icons next to the title: no border, a light hover
    surface, and a tooltip that appears immediately (no hover delay) below

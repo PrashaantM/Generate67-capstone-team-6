@@ -225,7 +225,7 @@ async def get_question_bank(
         """
         SELECT qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
                qb.status, qb.difficulty, qb.topics, qb.learning_outcomes,
-               c.course_name,
+               c.course_name, c.course_code,
                COUNT(qbq.question_bank_question_id) FILTER (
                    WHERE q.status != 'archived'
                ) AS question_count
@@ -235,7 +235,8 @@ async def get_question_bank(
             LEFT JOIN question q ON q.question_id = qbq.question_id
         WHERE qb.bank_id = $1
         GROUP BY qb.bank_id, qb.course_id, qb.created_by_user_id, qb.bank_name, qb.description,
-                 qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name
+                 qb.status, qb.difficulty, qb.topics, qb.learning_outcomes, c.course_name,
+                 c.course_code
         """,
         bank_id,
     )

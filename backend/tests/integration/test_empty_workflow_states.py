@@ -161,6 +161,7 @@ def test_connected_empty_workflow_returns_stable_responses(
             "exam_id": exam_id,
             "variant_count": 0,
             "question_count": 0,
+            "questions_awaiting_grading": 0,
             "overall_similarity_score": 0.0,
             "questions": [],
         }

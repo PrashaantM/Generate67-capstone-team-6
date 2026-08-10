@@ -10,6 +10,7 @@ import {
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
 import { useAuth } from '../context/AuthContext'
+import { unarchiveBlockedReason } from '../utils/examUnarchive'
 import styles from './ExamListView.module.css'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import StatusBadge from '../components/common/StatusBadge'
@@ -62,8 +63,9 @@ const RESIZABLE_COLUMNS = new Set(['exam', 'course'])
 
 export default function ExamListView () {
   const navigate = useNavigate()
-  const { role } = useAuth() || {}
+  const { role, user } = useAuth() || {}
   const canManageExams = role !== 'ta'
+  const currentUserId = user?.user_id != null ? Number(user.user_id) : null
 
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
@@ -171,9 +173,9 @@ export default function ExamListView () {
   )
   const unarchivableSelected = useMemo(
     () => selectedExams.filter(exam =>
-      exam.status === 'archived' && exam.course_status !== 'archived' && exam.offering_status !== 'archived'
+      exam.status === 'archived' && !unarchiveBlockedReason(exam, currentUserId)
     ),
-    [selectedExams]
+    [selectedExams, currentUserId]
   )
   const deletableSelected = useMemo(
     () => selectedExams.filter(exam => exam.status === 'draft' || exam.status === 'archived'),
@@ -851,14 +853,8 @@ export default function ExamListView () {
                               <>
                                 <IconButton
                                   icon="unarchive"
-                                  label={
-                                    exam.course_status === 'archived'
-                                      ? 'Course is archived — unarchive the course first'
-                                      : exam.offering_status === 'archived'
-                                        ? 'Course offering is archived — unarchive the offering first'
-                                        : 'Unarchive'
-                                  }
-                                  disabled={saving || exam.course_status === 'archived' || exam.offering_status === 'archived'}
+                                  label={unarchiveBlockedReason(exam, currentUserId) || 'Unarchive'}
+                                  disabled={saving || Boolean(unarchiveBlockedReason(exam, currentUserId))}
                                   onClick={() => handleUnarchive(exam.exam_id)}
                                 />
                                 <IconButton

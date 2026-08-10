@@ -17,6 +17,7 @@ from app.routers import (
     exam_presets,
     exams,
     exports,
+    grading,
     instructor_dashboard,
     question_bank_export,
     question_bank_shares,
@@ -183,6 +184,7 @@ app.include_router(reports.router,        prefix="/api/v1")
 app.include_router(results.router,        prefix="/api/v1")
 app.include_router(courses.router,   prefix="/api/v1")
 app.include_router(analysis.router, prefix="/api/v1")
+app.include_router(grading.router,  prefix="/api/v1")
 app.include_router(exports.router,  prefix="/api/v1")
 app.include_router(instructor_dashboard.router, prefix="/api/v1")
 

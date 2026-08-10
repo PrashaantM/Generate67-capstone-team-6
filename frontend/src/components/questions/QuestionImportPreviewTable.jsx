@@ -2,27 +2,11 @@ import React from 'react'
 import Tooltip from '../common/Tooltip'
 import DifficultySelector from './DifficultySelector'
 import { isBlockingDuplicate } from '../../utils/duplicateQuestions'
+import { questionTypeLabel } from '../../utils/questionTypes'
 import styles from './QuestionImportPreviewTable.module.css'
 
 // Module-level so the default prop keeps the same identity between renders.
 const EMPTY_SKIPPED = new Set()
-
-function importQuestionTypeLabel (questionType) {
-  switch (questionType) {
-    case 'ma':
-      return 'Multi-select'
-    case 'tf':
-      return 'True / False'
-    case 'short_answer':
-      return 'Short answer'
-    case 'cloze':
-      return 'Fill in the blank'
-    case 'mc':
-      return 'Multiple choice'
-    default:
-      return '—'
-  }
-}
 
 // Respondus-only: builds a tooltip summary of general + per-choice feedback
 // for a parsed question, or null if it has none. Other formats never set
@@ -136,7 +120,7 @@ export default function QuestionImportPreviewTable ({
                   </td>
                   <td>{questionNumber}</td>
                   <td className={styles.typeCell}>
-                    {importQuestionTypeLabel(question.questionType)}
+                    {questionTypeLabel(question.questionType)}
                   </td>
                   <td className={styles.questionCell}>{question.questionText || '—'}</td>
                   <td className={styles.optionsCell}>

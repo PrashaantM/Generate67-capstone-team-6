@@ -1172,6 +1172,83 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("marks a question still being hand-graded instead of scoring it", async () => {
+    /**
+     * Its statistics come back null, and Number(null) is 0, which is finite:
+     * a question nobody had graded printed 0%, Difficult and Weak, and was
+     * counted among the questions needing review.
+     */
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        questions_awaiting_grading: 1,
+        questions: [
+          summaryFixture.questions[0],
+          {
+            exam_question_id: 104,
+            question_number: 4,
+            difficulty: null,
+            point_biserial: null,
+            discrimination_index: null,
+            awaiting_grading_count: 12,
+            is_fully_graded: false,
+            correct_count: 5,
+            response_count: 20,
+          },
+        ],
+      },
+    });
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    const section = screen
+      .getByRole("heading", {
+        name: "Question Analysis",
+      })
+      .closest("section");
+
+    const rows = within(
+      within(section).getByRole("table")
+    ).getAllByRole("row");
+
+    // The question is still listed, rather than dropped from the table.
+    expect(
+      within(rows[2]).getByText("Q4")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[2]).getAllByText("N/A")
+    ).toHaveLength(3);
+
+    expect(
+      within(rows[2]).getAllByText(
+        "Awaiting grading"
+      )
+    ).toHaveLength(3);
+
+    expect(
+      within(rows[2]).queryByText(
+        "Difficult"
+      )
+    ).not.toBeInTheDocument();
+
+    const reviewCard = within(
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      })
+    )
+      .getByText("Questions to Review")
+      .closest("article");
+
+    // Q1 is strong on both measures and Q4 has nothing to judge, so neither
+    // question is one to review.
+    expect(
+      within(reviewCard).getByText("0")
+    ).toBeInTheDocument();
+  });
+
   it("renders question-level variant performance", async () => {
     mockSuccessfulAnalysis();
 
@@ -1947,6 +2024,131 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
+  describe("manual grading", () => {
+    /**
+     * The banner exists to answer the question a reader arrives with when
+     * statistics are missing, so it has to state what is left and why, and it
+     * must not carry the reader to the grading tab by itself.
+     */
+    const awaiting = {
+      ...summaryFixture,
+      responses_awaiting_grading: 50,
+      questions_awaiting_grading: 5,
+      manual_grading_question_count: 5,
+    };
+
+    it("says how much is left and why the statistics are short", async () => {
+      getExamSummary.mockResolvedValue(awaiting);
+      renderPage();
+
+      expect(
+        await screen.findByText(
+          "5 questions are waiting to be graded."
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Questions that are not fully graded are marked below and left out of the totals."
+        )
+      ).toBeInTheDocument();
+    });
+
+    it("counts a single question in the singular", async () => {
+      getExamSummary.mockResolvedValue({
+        ...awaiting,
+        responses_awaiting_grading: 4,
+        questions_awaiting_grading: 1,
+      });
+      renderPage();
+
+      expect(
+        await screen.findByText(
+          "1 question is waiting to be graded."
+        )
+      ).toBeInTheDocument();
+    });
+
+    it("drops the banner once nothing is awaiting grading", async () => {
+      getExamSummary.mockResolvedValue({
+        ...awaiting,
+        responses_awaiting_grading: 0,
+        questions_awaiting_grading: 0,
+      });
+      renderPage();
+
+      await screen.findByRole("heading", {
+        name: "Score Distribution",
+      });
+      expect(
+        screen.queryByRole("button", {
+          name: "Go to grading",
+        })
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps the tab after grading is finished, for regrading", async () => {
+      /**
+       * The count of questions still awaiting grading falls to zero, but
+       * regrading one student's marks lives on this tab and is used after
+       * grading rather than during it. That is why the tab keys off every
+       * hand-graded question rather than the outstanding ones.
+       */
+      getExamSummary.mockResolvedValue({
+        ...awaiting,
+        responses_awaiting_grading: 0,
+        questions_awaiting_grading: 0,
+      });
+      renderPage();
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Manual Grading",
+        })
+      ).toBeInTheDocument();
+    });
+
+    it("offers no tab on an exam with nothing graded by hand", async () => {
+      getExamSummary.mockResolvedValue({
+        ...summaryFixture,
+        responses_awaiting_grading: 0,
+        questions_awaiting_grading: 0,
+        manual_grading_question_count: 0,
+      });
+      renderPage();
+
+      await screen.findByRole("heading", {
+        name: "Score Distribution",
+      });
+      expect(
+        screen.queryByRole("button", {
+          name: "Manual Grading",
+        })
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens the tab only when the banner is used", async () => {
+      getExamSummary.mockResolvedValue(awaiting);
+      renderPage();
+
+      const button = await screen.findByRole("button", {
+        name: "Go to grading",
+      });
+      expect(
+        screen.queryByRole("heading", {
+          name: "Manual Grading",
+        })
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(button);
+
+      expect(
+        await screen.findByRole("heading", {
+          name: "Manual Grading",
+        })
+      ).toBeInTheDocument();
+    });
+  });
+
   it("exports question and similarity tables as semantic whole-row pages", async () => {
     const manyQuestions =
       Array.from(
@@ -2332,5 +2534,4 @@ describe("ExamAnalysisPage", () => {
     expect(titleIndex).toBeGreaterThanOrEqual(0);
     expect(nativePdfText[titleIndex + 2]).toBe("Page 1 of 1");
   });
-
 });

@@ -99,6 +99,7 @@ def _active_ta_assignments(
                 assignment.can_view_roster,
                 assignment.can_view_results,
                 assignment.can_view_analytics,
+                assignment.can_grade,
             )
         )
     ]
@@ -172,15 +173,17 @@ async def _write_ta_assignments(
                 can_view_exams,
                 can_view_roster,
                 can_view_results,
-                can_view_analytics
+                can_view_analytics,
+                can_grade
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT (offering_id, ta_user_id) DO UPDATE SET
                 assigned_by_user_id = EXCLUDED.assigned_by_user_id,
                 can_view_exams = EXCLUDED.can_view_exams,
                 can_view_roster = EXCLUDED.can_view_roster,
                 can_view_results = EXCLUDED.can_view_results,
-                can_view_analytics = EXCLUDED.can_view_analytics
+                can_view_analytics = EXCLUDED.can_view_analytics,
+                can_grade = EXCLUDED.can_grade
             """,
             assignment.offering_id,
             ta_user_id,
@@ -189,6 +192,7 @@ async def _write_ta_assignments(
             assignment.can_view_roster,
             assignment.can_view_results,
             assignment.can_view_analytics,
+            assignment.can_grade,
         )
 
 
@@ -1996,6 +2000,7 @@ async def list_ta_assignments(
             ota.can_view_roster,
             ota.can_view_results,
             ota.can_view_analytics,
+            ota.can_grade,
             co.section,
             co.term,
             co.year
