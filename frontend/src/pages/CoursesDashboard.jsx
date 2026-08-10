@@ -433,21 +433,25 @@ export default function CoursesDashboard() {
     loadOfferings()
   }, [loadOfferings])
 
-  // Keep the selected offering pointed at a usable offering for the current
+  // Drop a selected offering that is no longer usable for the current
   // workspace. Normal course actions require an active offering, but Student
   // Reports must be allowed to stay on an archived historical offering.
+  //
+  // This only ever clears the selection — it never picks a replacement. Which
+  // offering an instructor is working in has to be an explicit choice, even
+  // when the course has exactly one, so that a duplicate or a new exam can't
+  // land in a term nobody deliberately opened.
   useEffect(() => {
     if (pendingReportContext != null) return
 
     setSelectedOfferingId((current) => {
+      if (current == null) return current
       const selected = offerings.find(
         (offering) => String(offering.offering_id) === String(current)
       )
       const stillSelectable =
         selected && (activeView === 'reports' || selected.status !== 'archived')
-      if (stillSelectable) return current
-      const best = pickCurrentOffering(offerings.filter((offering) => offering.status !== 'archived'))
-      return best ? best.offering_id : null
+      return stillSelectable ? current : null
     })
   }, [activeView, offerings, pendingReportContext])
 

@@ -271,26 +271,20 @@ function renderDashboard(initialEntries = ['/']) {
   )
 }
 
-// The Offering picker is a dropdown that auto-selects the most recent
-// active offering, same as before it became a dropdown -- so the target
-// offering may already be current. Tests call this to land on a specific
-// offering regardless of what was auto-selected; clicking an
-// already-selected row would toggle it off, so this is a no-op in that case.
-// Waits out the initial "Select a Course Offering" / "No offerings yet"
-// loading placeholder first -- acting before offerings resolve risks
-// opening the panel just as auto-select lands, leaving both the trigger and
-// the row showing the target label.
+// The Offering picker starts with nothing selected and never auto-selects,
+// so any test that needs an offering current has to open the dropdown and
+// pick one. Clicking an already-selected row would toggle it off, so this is
+// a no-op when the trigger already shows the target. The row is looked up
+// with findByText because opening the panel before offerings resolve shows
+// the "No offerings yet." hint until the request lands.
 async function selectOffering(user, label) {
   const trigger = screen.getByRole('button', { name: 'Course offering' })
-  await waitFor(() => {
-    expect(within(trigger).queryByText(/^(Select a Course Offering|No offerings yet)$/)).not.toBeInTheDocument()
-  })
   if (within(trigger).queryByText(label)) return
   if (trigger.getAttribute('aria-expanded') !== 'true') {
     await user.click(trigger)
   }
   const listbox = await screen.findByRole('listbox')
-  const option = within(listbox).getByText(label)
+  const option = await within(listbox).findByText(label)
   await user.click(option.closest('button'))
 }
 
@@ -456,6 +450,10 @@ it('shows a TA only the workflow tabs granted for the selected offering', async 
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+
+  // A TA's tabs come from the grants on whichever offering is current, and
+  // nothing is current until it is picked -- so the tabs follow the pick.
+  await selectOffering(user, 'Fall 2026')
 
   expect(await screen.findByRole('button', { name: 'Student Roster' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Question Banks' })).not.toBeInTheDocument()
@@ -1136,6 +1134,50 @@ it('still shows the Other Offerings section, with an empty message, when every e
   ).toBeInTheDocument()
 })
 
+it('never shows a TA the Other Offerings section, even when the course has exams in other offerings', async () => {
+  currentUser = { user_id: 44, email: 'ta@example.com', role: 'ta' }
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{
+      offering_id: 10,
+      term: 'Fall',
+      year: 2026,
+      section: '001',
+      status: 'active',
+      can_view_exams: true,
+      can_view_roster: false,
+      can_view_results: false,
+      can_view_analytics: false,
+    }],
+  })
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      {
+        ...COURSE_1_EXAMS[1],
+        offering_id: 12,
+        offering_status: 'archived',
+        offering_section: '001',
+        offering_term: 'Fall',
+        offering_year: 2024,
+      },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // A TA's grants are per offering, so exams from offerings they were never
+  // assigned to must not leak in through the secondary section.
+  expect(screen.queryByText('Other Offerings')).not.toBeInTheDocument()
+  expect(screen.queryByText('Archived Offerings')).not.toBeInTheDocument()
+  expect(screen.queryByText('Quiz 3')).not.toBeInTheDocument()
+})
+
 it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {
   const user = userEvent.setup()
 
@@ -1388,7 +1430,7 @@ it('offers a New Offering action from the Student Roster empty state when the co
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
-it('auto-selects the most recent active offering, and lets the user pick a different one from the dropdown', async () => {
+it('never auto-selects an offering, and lets the user pick one from the dropdown', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
       { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
@@ -1400,8 +1442,16 @@ it('auto-selects the most recent active offering, and lets the user pick a diffe
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // The 2027 offering is the most recent, so it's auto-selected.
   const trigger = await screen.findByRole('button', { name: 'Course offering' })
+  await user.click(trigger)
+  const listbox = await screen.findByRole('listbox')
+  // Waiting for the row proves the offerings resolved, so the placeholder on
+  // the trigger is the settled state and not the pre-load one: Winter Term 1
+  // 2027 is the most recent active offering and still nothing is picked.
+  await within(listbox).findByText('Winter Term 1 2027')
+  expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+
+  await user.click(within(listbox).getByText('Winter Term 1 2027').closest('button'))
   expect(within(trigger).getByText('Winter Term 1 2027')).toBeInTheDocument()
 
   const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
@@ -1410,10 +1460,9 @@ it('auto-selects the most recent active offering, and lets the user pick a diffe
   const stub = await screen.findByTestId('offering-roster-stub')
   expect(stub).toHaveAttribute('data-offering-id', '11')
 
-  // Switching offerings from the dropdown updates the card and re-scopes
+  // Switching offerings from the dropdown updates the trigger and re-scopes
   // the already-open Roster view to the newly picked offering.
-  await user.click(trigger)
-  await user.click((await screen.findByText('Fall 2026')).closest('button'))
+  await selectOffering(user, 'Fall 2026')
 
   expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
   expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '10')
@@ -1466,13 +1515,14 @@ it('mentions the offering\'s year range on its card, derived from start/end date
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // The only offering, so it's auto-selected -- its year range shows on
-  // the closed trigger without needing to open the dropdown.
-  const trigger = await screen.findByRole('button', { name: 'Course offering' })
+  await selectOffering(user, 'Winter Term 1 2026')
+
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
   await within(trigger).findByText(/2026-2027/)
 
-  await user.click(trigger)
-  const listbox = await screen.findByRole('listbox')
+  // The panel stays open after a pick, so the row is still on screen and
+  // carries the same range as the trigger.
+  const listbox = screen.getByRole('listbox')
   const option = within(listbox).getByText('Winter Term 1 2026').closest('button')
   expect(within(option).getByText(/2026-2027/)).toBeInTheDocument()
 })
@@ -1482,10 +1532,12 @@ it('edits the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('button', { name: 'Course offering' })
 
-  // Fall 2026 is the only offering, so it's auto-selected and its actions
-  // menu is reachable directly on the closed trigger.
+  // Once Fall 2026 is picked its actions menu is reachable on the closed
+  // trigger, without reopening the dropdown.
+  await selectOffering(user, 'Fall 2026')
+  await user.click(screen.getByRole('button', { name: 'Course offering' }))
+
   await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
@@ -1497,7 +1549,9 @@ it('archives the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByRole('button', { name: 'Course offering' })
+
+  await selectOffering(user, 'Fall 2026')
+  await user.click(screen.getByRole('button', { name: 'Course offering' }))
 
   await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
@@ -1505,7 +1559,7 @@ it('archives the selected offering via the offering actions menu', async () => {
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
 })
 
-it('falls back to another active offering when the selected offering is archived, and offering-scoped actions follow it', async () => {
+it('clears the offering selection when the selected offering is archived, without sliding over to a sibling', async () => {
   // A stateful fake backend: fetchCourseOfferings always reflects the
   // current state of `offeringsData`, and archiveCourseOffering mutates it
   // -- this way every caller of fetchCourseOfferings (both the per-course
@@ -1527,23 +1581,36 @@ it('falls back to another active offering when the selected offering is archived
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // Winter 2027 is the most recent offering, so it's auto-selected.
+  await selectOffering(user, 'Winter Term 1 2027')
   const trigger = screen.getByRole('button', { name: 'Course offering' })
-  await within(trigger).findByText('Winter Term 1 2027')
+  await user.click(trigger)
 
-  // The selected offering's own actions menu (the three dots on its card)
-  // is reachable directly, without opening the offering dropdown.
+  // The selected offering's own actions menu (the three dots on the closed
+  // trigger) is reachable without reopening the offering dropdown.
   await user.click(screen.getByRole('button', { name: 'Winter Term 1 2027 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 11))
 
-  // Falls back to Fall 2026, the only remaining active offering.
+  // Fall 2026 is still active and would be the obvious substitute, but the
+  // picker empties out instead of moving the workspace somewhere the user
+  // never asked for.
   await waitFor(() => {
-    expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
   })
 
   const workspace = screen.getByLabelText('Course workspace')
-  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
+  await waitFor(() =>
+    expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
+  )
+  expect(
+    within(workspace).getByText('Select a course offering above to add exams.')
+  ).toBeInTheDocument()
+
+  // Picking the survivor by hand brings the offering-scoped actions back,
+  // now pointed at it.
+  await selectOffering(user, 'Fall 2026')
+  await user.click(trigger)
+  await user.click(await within(workspace).findByRole('button', { name: 'Create Exam' }))
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
     expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
@@ -1907,11 +1974,15 @@ it('immediately reflects a course and its restored offerings as active after una
   await user.click(screen.getByRole('button', { name: 'Unarchive Course' }))
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 
-  // The restored offering becomes selected right away, without needing to
-  // deselect and reselect the course...
+  // The restored offering becomes pickable right away, without needing to
+  // deselect and reselect the course (it stays unpicked until asked for)...
   await waitFor(() => {
-    expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
   })
+  await selectOffering(user, 'Fall 2026')
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+  await user.click(trigger)
+
   // ...and the course itself is no longer treated as archived.
   expect(screen.getByRole('button', { name: 'Archive Course' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Unarchive Course' })).not.toBeInTheDocument()
