@@ -45,6 +45,7 @@ from reportlab.lib import colors
 
 from app.auth_utils import require_instructor
 from app.database import get_db
+from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.services.rich_text import (
     DEFAULT_INTEGRITY_STATEMENT_HTML,
     DEFAULT_STANDARD_RULES_HTML,
@@ -384,14 +385,26 @@ _SHORT_ANSWER_LINE_COUNT = 3
 MANUAL_GRADING_ANSWER_KEY_TEXT = "Graded manually"
 
 
-def _is_manually_graded(question: dict[str, Any]) -> bool:
+def _needs_write_in_area(question: dict[str, Any]) -> bool:
     """True when the exported question needs a write-in area, not choices.
 
     Keyed off the absence of displayed options rather than question_type alone,
     so a question that has lost its options for any other reason still exports
-    with somewhere to write instead of nothing at all.
+    with somewhere to write instead of nothing at all. What that question is
+    worth on the answer key is a separate question -- see _is_manually_graded.
     """
     return not question["options"]
+
+
+def _is_manually_graded(question: dict[str, Any]) -> bool:
+    """True when the question's marks really are entered by a grader.
+
+    The type, not the layout. A multiple choice question whose options never
+    got mapped also exports with no choices to letter, and answering that with
+    "Graded manually" presented a broken question as a deliberate one: nobody
+    grades it by hand, and the answer key stopped saying anything was wrong.
+    """
+    return question.get("question_type") in MANUALLY_GRADED_QUESTION_TYPES
 
 
 def _write_in_area(question: dict[str, Any]) -> tuple[str, list[str]] | None:
@@ -401,7 +414,7 @@ def _write_in_area(question: dict[str, Any]) -> tuple[str, list[str]] | None:
     the slots sit side by side the way the sentence reads. Long enough that the
     line wraps rather than running off the page, which a Paragraph handles.
     """
-    if not _is_manually_graded(question):
+    if not _needs_write_in_area(question):
         return None
 
     blank_keys = question.get("blank_keys") or []

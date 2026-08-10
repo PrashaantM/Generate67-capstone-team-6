@@ -1157,6 +1157,31 @@ class TestManuallyGradedQuestionExports:
         answer_line = next(line for line in text.split("\n") if "(a)" in line)
         assert "(b)" in answer_line
 
+    def test_a_choiceless_mc_question_is_not_called_hand_graded(self):
+        """A multiple choice question whose options never got mapped.
+
+        It has no choices to letter, so it still needs somewhere to write, but
+        answering the key with "Graded manually" presented a broken question as
+        a deliberate one and stopped the export saying anything was wrong.
+        """
+        rows = [
+            {
+                "question_number": 1,
+                "question_text": "What is 1 + 1?",
+                "question_type": "mc",
+                "blank_keys": None,
+                "option_label": None,
+                "option_text": None,
+                "is_correct": None,
+            }
+        ]
+        questions = _group_question_rows(rows)
+        text = _pdf_text(_build_pdf(_make_meta(), questions))
+
+        assert "Graded manually" not in text
+        # Still given a write-in area rather than exported with nothing at all.
+        assert "Answer:" in text
+
     def test_lettered_questions_get_no_write_in_area(self):
         questions = _group_question_rows(QUESTION_ROWS)
         text = _pdf_text(_build_pdf(_make_meta(), questions))
