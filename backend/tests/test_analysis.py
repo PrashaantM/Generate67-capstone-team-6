@@ -1437,6 +1437,44 @@ def test_summary_rescores_students_over_graded_questions_only(client):
     assert data["variants"][0]["average_percentage"] == 100.0
 
 
+def test_summary_still_counts_students_when_nothing_has_been_graded(client):
+    """An exam whose every question is hand graded, straight after import.
+
+    No question is fully graded, so no student can be scored over the graded
+    questions and every percentage comes back None. Counting only the students
+    who scored reported no students at all, which the analysis page reads as an
+    import that produced nothing: it showed "no results yet" and, in that same
+    branch, withheld the banner saying grading was what was outstanding.
+    """
+    question_rows = [
+        _graded_row(
+            exam_question_id=10, question_marks=4.0,
+            student_exam_result_id=1, percentage=0.0, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+        _graded_row(
+            exam_question_id=10, question_marks=4.0,
+            student_exam_result_id=2, percentage=0.0, marks_awarded=0.0,
+            grading_status="pending",
+        ),
+    ]
+
+    response = get_summary(
+        client,
+        score_rows=[_score_row(1, 0.0), _score_row(2, 0.0)],
+        question_rows=question_rows,
+        variant_rows=[_score_row(1, 0.0), _score_row(2, 0.0)],
+        version_rows=make_version_rows(),
+    )
+
+    data = response.json()
+    assert data["student_count"] == 2
+    assert data["questions_awaiting_grading"] == 1
+    assert data["responses_awaiting_grading"] == 2
+    # Nothing is graded, so there is no percentage to report for anyone yet.
+    assert data["questions"][0]["difficulty"] is None
+
+
 def test_summary_trusts_the_stored_percentage_once_nothing_is_pending(client):
     """An exam with nothing awaiting grading reports its stored figures.
 

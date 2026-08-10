@@ -552,6 +552,16 @@ async def compute_exam_summary(
     ]
     summary = summarize_percentages(percentages)
 
+    # A student whose percentage cannot be worked out yet still has a result.
+    # While grading is in progress a student scores None until something they
+    # answered has been graded, and on an exam where every question is hand
+    # graded that was all of them: the summary came back with no students at
+    # all, which the analysis page reads as an import that produced nothing. It
+    # then showed "no results yet" and, in the same branch, withheld the banner
+    # saying grading is what is outstanding.
+    if grading_in_progress:
+        summary["student_count"] = len(student_percentages)
+
     variant_results = defaultdict(
         lambda: {
             "variant_label": "",
