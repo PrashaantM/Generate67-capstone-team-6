@@ -55,9 +55,9 @@ vi.mock('../api/client', () => ({
   previewExamSelection: vi.fn(),
 }))
 
-// The Unarchive button's disabled state depends on who the signed-in user
-// is, so the auth value has to be steerable per test. Defaults to DRAFT_EXAM's
-// own creator, which is the ordinary case for every other test here.
+// TA-only branches (canManageExam) need the role to be steerable per test.
+// Defaults to an instructor who is DRAFT_EXAM's own creator, the ordinary
+// case for every other test here.
 const auth = vi.hoisted(() => ({
   current: { role: 'instructor', user: { user_id: 2 } },
 }))
@@ -1621,9 +1621,9 @@ describe('ExamDetailPage', () => {
     })
 
     // An archived exam swaps Archive for Unarchive. Whether that Unarchive is
-    // usable depends on the same rule the backend enforces: an archived
-    // offering is fair game for anyone with course access, but an exam
-    // archived inside a still-active offering belongs to whoever archived it.
+    // usable depends on the same rule the backend enforces: anyone with course
+    // access may restore it, whatever the offering's state, and only an
+    // archived course blocks it outright.
     const ARCHIVED_EXAM = { ...DRAFT_EXAM, status: 'archived' }
 
     it('replaces Archive with Unarchive for an archived exam', async () => {
@@ -1656,17 +1656,18 @@ describe('ExamDetailPage', () => {
       expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeEnabled()
     })
 
-    it('disables Unarchive for another instructor\'s exam in an active offering', async () => {
+    it('enables Unarchive for another instructor\'s exam in an active offering', async () => {
       fetchExamById.mockResolvedValue({ data: { ...ARCHIVED_EXAM, created_by_user_id: 99 } })
+      unarchiveExam.mockResolvedValue({ data: { ...DRAFT_EXAM, status: 'draft' } })
       renderPage()
 
-      const button = await screen.findByRole('button', {
-        name: 'Only the instructor who archived this exam can unarchive it',
-      })
-      expect(button).toBeDisabled()
+      const button = await screen.findByRole('button', { name: 'Unarchive' })
+      expect(button).toBeEnabled()
 
       fireEvent.click(button)
-      expect(unarchiveExam).not.toHaveBeenCalled()
+      await waitFor(() => {
+        expect(unarchiveExam).toHaveBeenCalledWith('5')
+      })
     })
 
     it('disables Unarchive when the course itself is archived', async () => {

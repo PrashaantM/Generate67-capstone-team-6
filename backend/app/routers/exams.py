@@ -963,9 +963,14 @@ async def unarchive_exam(
 
     An archived *offering* is deliberately not a blocker here: the dashboard
     surfaces those exams under "Other Offerings -> Archived Offerings" and
-    any instructor with course access may pull them back. What is blocked is
-    unarchiving someone else's exam inside a still-active offering — that
-    exam belongs to a sibling section's instructor, so only they can undo it.
+    any instructor with course access may pull them back.
+
+    Who may unarchive is deliberately not narrowed to the exam's creator
+    either. Archiving (PATCH status), deleting, and every other management
+    action on this router are open to anyone with course access — exams are
+    shared collaboration territory (see `_require_owned_exam`). A
+    creator-only rule here would only mean a co-instructor can archive a
+    colleague's exam, and then permanently delete it, but not put it back.
     """
     user_id = int(current_user["sub"])
 
@@ -983,15 +988,6 @@ async def unarchive_exam(
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Archived courses cannot be modified",
-                )
-
-            if (
-                existing_exam["offering_status"] == "active"
-                and existing_exam["created_by_user_id"] != user_id
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Only the instructor who archived this exam can unarchive it",
                 )
 
             restored_status = existing_exam["previous_status"] or "draft"

@@ -1011,7 +1011,7 @@ def test_unarchive_allows_exam_in_archived_offering(client):
     """Exams in an archived offering surface under the dashboard's "Other
     Offerings -> Archived Offerings" bucket, where pulling one back is the
     whole point -- so an archived *offering* is deliberately not a blocker,
-    even for an instructor who didn't create the exam."""
+    unlike an archived course."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     archived["previous_status"] = "ready"
@@ -1031,31 +1031,32 @@ def test_unarchive_allows_exam_in_archived_offering(client):
     assert response.json()["status"] == "ready"
 
 
-def test_unarchive_rejects_another_instructors_exam_in_active_offering(client):
-    """A sibling section's exam, archived by the instructor who owns that
-    section. Course access is course-wide, so the caller can see it -- but
-    only the archiver may undo it."""
+def test_unarchive_allows_another_instructors_exam_in_active_offering(client):
+    """A sibling section's exam in a still-active offering. Course access is
+    course-wide and archiving/deleting an exam is open to every co-instructor,
+    so restoring one has to be too -- otherwise a co-instructor could archive
+    a colleague's exam, or delete it outright, but never put it back."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     archived["previous_status"] = "ready"
     archived["created_by_user_id"] = 77
 
+    restored = _sample_exam_row(77)
+    restored["status"] = "ready"
+
     mock_db = _make_mock_db()
-    mock_db.fetchrow.return_value = archived
+    mock_db.fetchrow.side_effect = [archived, None, restored]
 
     with db_override(mock_db):
         response = client.post("/api/v1/exams/1/unarchive", headers=auth_headers())
 
-    assert response.status_code == 403
-    assert (
-        response.json()["detail"]
-        == "Only the instructor who archived this exam can unarchive it"
-    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
 
 
 def test_unarchive_allows_own_exam_in_active_offering(client):
-    """The creator-match half of the rule above: same active offering, but
-    the caller archived it themselves."""
+    """The ordinary case: an active offering, and the caller archived their
+    own exam."""
     archived = _sample_exam_row(1)
     archived["status"] = "archived"
     archived["previous_status"] = "draft"
