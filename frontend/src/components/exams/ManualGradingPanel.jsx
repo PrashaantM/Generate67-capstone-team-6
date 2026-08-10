@@ -63,6 +63,12 @@ const COPY = {
   // accessible name says which question it opens.
   gradeChangesForQuestion: number => `Show history for Q${number}`,
   close: 'Close',
+  // The shared Modal's header "x" is already named Close, so the footer button
+  // says which Close this is. Kept as an accessible name rather than visible
+  // text: beside a grid of one question's answers the word alone is not
+  // ambiguous to look at, only to hear. Starts with the visible label so the
+  // two still match for anyone reading and listening at once.
+  closeQuestion: 'Close question',
   savedAutomatically: 'Each answer is saved once every blank on its row is graded.',
   saving: 'Saving',
   saved: 'Saved',
@@ -1177,6 +1183,7 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
                 type="button"
                 className={`${panel.btn} ${panel.btnSecondary}`}
                 onClick={closeQuestion}
+                aria-label={COPY.closeQuestion}
               >
                 {COPY.close}
               </button>
