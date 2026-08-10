@@ -34,6 +34,17 @@ it('authorization header attached when token exists in localStorage (remember me
   expect(result.headers.Authorization).toBe('Bearer remembered-token')
 })
 
+// localStorage is shared by every tab, sessionStorage is per-tab. When both
+// hold a token they belong to different accounts, and the tab's own session is
+// the one the UI is rendering — so it has to be the one the API answers as.
+// Must stay in step with AuthContext's readStored.
+it('this tab\'s session token wins over another tab\'s remembered token', () => {
+  localStorage.setItem('token', 'other-tab-remembered-token')
+  sessionStorage.setItem('token', 'this-tab-token')
+  const result = reqHandler({ headers: {} })
+  expect(result.headers.Authorization).toBe('Bearer this-tab-token')
+})
+
 it('authorization header not attached when token absent', () => {
   const result = reqHandler({ headers: {} })
   expect(result.headers.Authorization).toBeUndefined()

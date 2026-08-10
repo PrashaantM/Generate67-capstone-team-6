@@ -88,9 +88,13 @@ export function getBackendValidationSummary(error) {
 
 // "Remember me" persists the session in localStorage instead of the default
 // sessionStorage — check both so a remembered session still authenticates
-// requests (see AuthContext's matching readStored helper).
+// requests. Order must match AuthContext's readStored: sessionStorage first,
+// because localStorage is shared across tabs. Reading localStorage first meant
+// a tab logged in as B (sessionStorage) sent every request as the remembered
+// account A from another tab — the UI showing one user while the API answered
+// as another, up to and including recording A's legal notice acceptance.
 function getStoredToken() {
-  return localStorage.getItem('token') ?? sessionStorage.getItem('token')
+  return sessionStorage.getItem('token') ?? localStorage.getItem('token')
 }
 
 client.interceptors.request.use((config) => {
