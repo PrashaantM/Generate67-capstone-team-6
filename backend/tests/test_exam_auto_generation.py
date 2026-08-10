@@ -6,15 +6,22 @@ from decimal import Decimal
 import pytest
 
 from app.services.exam_auto_generation import (
+    ANY_DIFFICULTY_BUCKET,
     DEFAULT_MARKS_BY_DIFFICULTY,
+    DIFFICULTY_LEVELS,
     InsufficientQuestionsError,
     _compute_reconciliation_plan,
     _mandatory_difficulty_errors,
+    _mandatory_overflow_error,
     _select_removal_candidates,
+    _validate_distribution_against_config,
     apply_difficulty_distribution,
+    bucket_levels,
+    bucket_of,
     calculate_marks_by_difficulty,
     normalize_distribution,
     resolve_default_marks,
+    target_counts,
 )
 
 
@@ -384,3 +391,112 @@ class TestComputeReconciliationPlan:
         assert plan.added_by_difficulty == {"easy": 0, "medium": 0, "hard": 0}
         assert plan.removed_by_difficulty == {"easy": 0, "medium": 0, "hard": 0}
         assert not plan.has_shortfall
+
+
+class TestUntargetedDifficulty:
+    """Auto-generation with difficulty targeting off ("give me N questions").
+
+    The doc's ordinary workflow: the instructor sets Questions per exam and
+    nothing else. Stored as an empty difficulty_distribution, which collapses
+    every question into the single ANY_DIFFICULTY_BUCKET pseudo-level.
+    """
+
+    def test_bucket_levels_switches_on_whether_a_split_was_asked_for(self):
+        assert bucket_levels({}) == (ANY_DIFFICULTY_BUCKET,)
+        assert bucket_levels({"easy": 0, "medium": 0, "hard": 0}) == (ANY_DIFFICULTY_BUCKET,)
+        assert bucket_levels({"easy": 3}) == DIFFICULTY_LEVELS
+
+    def test_bucket_of_handles_a_difficulty_less_question(self):
+        # Defensive only: question.difficulty is NOT NULL in the schema.
+        assert bucket_of(None, (ANY_DIFFICULTY_BUCKET,)) == ANY_DIFFICULTY_BUCKET
+        assert bucket_of("easy", (ANY_DIFFICULTY_BUCKET,)) == ANY_DIFFICULTY_BUCKET
+        # Under a split there is no band to count such a question in.
+        assert bucket_of(None, DIFFICULTY_LEVELS) is None
+
+    def test_target_counts_uses_questions_per_exam_when_untargeted(self):
+        assert target_counts({}, 10, (ANY_DIFFICULTY_BUCKET,)) == {ANY_DIFFICULTY_BUCKET: 10}
+        assert target_counts({"easy": 4, "medium": 6}, 10, DIFFICULTY_LEVELS) == {
+            "easy": 4, "medium": 6, "hard": 0,
+        }
+
+    def test_selection_draws_the_requested_count_ignoring_difficulty(self):
+        available = {
+            ANY_DIFFICULTY_BUCKET: [
+                {"question_id": i, "difficulty": None} for i in range(1, 11)
+            ]
+        }
+        selected = apply_difficulty_distribution(
+            available,
+            {ANY_DIFFICULTY_BUCKET: 4},
+            random.Random(7),
+            (ANY_DIFFICULTY_BUCKET,),
+        )
+        assert len(selected) == 4
+        assert len({row["question_id"] for row in selected}) == 4
+
+    def test_selection_raises_when_the_pool_is_too_small(self):
+        available = {ANY_DIFFICULTY_BUCKET: [{"question_id": 1, "difficulty": "easy"}]}
+        with pytest.raises(InsufficientQuestionsError) as exc:
+            apply_difficulty_distribution(
+                available,
+                {ANY_DIFFICULTY_BUCKET: 3},
+                random.Random(1),
+                (ANY_DIFFICULTY_BUCKET,),
+            )
+        # The message must not talk about a difficulty distribution the
+        # instructor never configured.
+        assert "need 2 more question" in str(exc.value)
+        assert "difficulty distribution" not in str(exc.value)
+
+    def test_mandatory_questions_need_no_difficulty_when_untargeted(self):
+        rows = [{"question_id": 42, "difficulty": None}]
+        assert _mandatory_difficulty_errors(rows, (ANY_DIFFICULTY_BUCKET,)) == []
+        assert len(_mandatory_difficulty_errors(rows, DIFFICULTY_LEVELS)) == 1
+
+    def test_more_mandatory_than_slots_is_blocked(self):
+        # The doc's "6 mandatory but the exam only allows 5" rule.
+        assert _mandatory_overflow_error(6, 5).startswith("6 mandatory questions selected")
+        assert _mandatory_overflow_error(5, 5) is None
+        assert _mandatory_overflow_error(1, 1) is None
+
+    def test_validate_distribution_only_checks_the_count_when_untargeted(self):
+        assert _validate_distribution_against_config({}, 10, (ANY_DIFFICULTY_BUCKET,)) == []
+        assert _validate_distribution_against_config({}, 0, (ANY_DIFFICULTY_BUCKET,)) != []
+
+    def test_reconciliation_plans_by_total_when_untargeted(self):
+        levels = (ANY_DIFFICULTY_BUCKET,)
+        target = {ANY_DIFFICULTY_BUCKET: 5}
+        included_rows = {ANY_DIFFICULTY_BUCKET: [_row(i, None) for i in range(1, 4)]}
+        excluded_rows = {ANY_DIFFICULTY_BUCKET: []}
+
+        plan = _compute_reconciliation_plan(
+            target,
+            {ANY_DIFFICULTY_BUCKET: 3},
+            excluded_rows,
+            included_rows,
+            {ANY_DIFFICULTY_BUCKET: 10},
+            levels=levels,
+        )
+
+        assert plan.added_by_difficulty == {ANY_DIFFICULTY_BUCKET: 2}
+        assert plan.fresh_needed_by_difficulty == {ANY_DIFFICULTY_BUCKET: 2}
+        assert not plan.has_shortfall
+        assert not plan.has_mandatory_conflict
+
+    def test_reconciliation_shrink_protects_mandatory_when_untargeted(self):
+        levels = (ANY_DIFFICULTY_BUCKET,)
+        rows = [_row(1, None), _row(2, None)]
+        rows[0]["is_mandatory"] = True
+        rows[1]["is_mandatory"] = True
+
+        plan = _compute_reconciliation_plan(
+            {ANY_DIFFICULTY_BUCKET: 1},
+            {ANY_DIFFICULTY_BUCKET: 2},
+            {ANY_DIFFICULTY_BUCKET: []},
+            {ANY_DIFFICULTY_BUCKET: rows},
+            {ANY_DIFFICULTY_BUCKET: 0},
+            levels=levels,
+        )
+
+        assert plan.has_mandatory_conflict
+        assert plan.mandatory_conflict[ANY_DIFFICULTY_BUCKET] == 1

@@ -477,3 +477,112 @@
   margin: 0.35rem 0 0;
   padding-left: 1.25rem;
 }
+
+/* The two settings the ordinary auto-generate flow needs, side by side above
+   the Advanced disclosure. Same field metrics as .questionsPerExamRow, which
+   this replaces as the place Questions per exam is edited. */
+.baseConfigRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.baseConfigField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.baseConfigField label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.baseConfigField .numberInput {
+  width: 7ch;
+}
+
+.advancedOptions {
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+}
+
+.advancedToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.advancedToggle input {
+  cursor: pointer;
+}
+
+.seedRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+
+.historyList ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.historyList li {
+  font-size: 0.85rem;
+}
+
+.historyList .meta {
+  margin-left: 0.5rem;
+}
+
+/* Shown when a count corrected itself to what the linked banks can supply --
+   information, not an error, so it is styled as a notice rather than a fault. */
+.adjustmentNotice {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.12));
+  font-size: 0.85rem;
+}
+
+/* An excluded question stays listed (it is still attached, and un-excluding is
+   how you get it back) but reads as out of play. */
+.excludedQuestionRow {
+  opacity: 0.55;
+}
+
+.excludedQuestionRow .questionText strong {
+  text-decoration: line-through;
+}
+
+.templatePreview dl {
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.templatePreview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.templatePreview dt {
+  font-weight: 600;
+}
+
+.templateNameLabel {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  margin-bottom: 0.35rem;
+}

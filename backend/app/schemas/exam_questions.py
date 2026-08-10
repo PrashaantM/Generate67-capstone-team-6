@@ -54,6 +54,10 @@ class ExamQuestionUpdate(BaseModel):
     marks: float | None = Field(default=None, gt=0)
     is_mandatory: bool | None = None
     is_excluded: bool | None = None
+    #: True when the instructor excluded this question themselves, as opposed
+    #: to reconciliation parking it. Both set is_excluded; only this one means
+    #: "never draw this question again".
+    is_user_excluded: bool | None = None
     grading_mode: Literal[
         "all_or_nothing",
         "partial_credit",
@@ -84,6 +88,7 @@ class ExamQuestionResponse(BaseModel):
     marks: float
     is_mandatory: bool
     is_excluded: bool = False
+    is_user_excluded: bool = False
     grading_mode: Literal[
         "all_or_nothing",
         "partial_credit",
@@ -227,7 +232,9 @@ class ExamAutoGenerateRequest(BaseModel):
 
 class QuestionPreviewItem(BaseModel):
     question_id: int
-    difficulty: Literal["easy", "medium", "hard"]
+    #: None when the question has no difficulty set — only reachable with
+    #: difficulty targeting off, where questions are drawn by count alone.
+    difficulty: Literal["easy", "medium", "hard"] | None = None
     marks: float
     is_mandatory: bool
     question_text: str | None = None
@@ -264,6 +271,10 @@ class PoolAvailabilityResponse(BaseModel):
     warnings: list[str]
     errors: list[str]
     capacity_by_difficulty: dict[str, int] = Field(default_factory=dict)
+    #: Same capacity as a single number, so the panel can validate a target the
+    #: instructor is editing right now without first knowing whether the *saved*
+    #: config targeted difficulties. Always the per-difficulty capacity summed.
+    capacity_total: int = 0
 
 
 class ExamAutoGenerateResponse(BaseModel):
