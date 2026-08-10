@@ -331,6 +331,7 @@ class FakeDB:
                 "can_view_roster": args[4],
                 "can_view_results": args[5],
                 "can_view_analytics": args[6],
+                "can_grade": args[7],
             }
             existing = next(
                 (
@@ -611,6 +612,7 @@ def test_owner_batch_invites_instructor_and_ta_with_assignments(app_and_db):
             "can_view_roster": False,
             "can_view_results": True,
             "can_view_analytics": False,
+            "can_grade": False,
         }
     ]
 
@@ -720,6 +722,7 @@ def test_owner_can_replace_ta_assignments(app_and_db):
             "can_view_roster": True,
             "can_view_results": False,
             "can_view_analytics": False,
+            "can_grade": False,
             "section": "A",
             "term": "Fall",
             "year": 2026,
