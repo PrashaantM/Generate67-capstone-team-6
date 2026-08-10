@@ -877,6 +877,7 @@ export default function CoursesDashboard() {
         can_view_roster: Boolean(assignment.can_view_roster),
         can_view_results: Boolean(assignment.can_view_results),
         can_view_analytics: Boolean(assignment.can_view_analytics),
+        can_grade: Boolean(assignment.can_grade),
       }))
       await replaceTaAssignments(selectedCourseId, taUserId, assignments)
       await loadMembers()
