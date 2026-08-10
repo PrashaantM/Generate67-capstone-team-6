@@ -994,14 +994,16 @@ class TestReconciliation:
 
         rows_before = _exam_question_rows(db_connection, exam_id)
         current_user = {"sub": str(instructor_user)}
-        # Shrink easy from 2 -> 0: one row is mandatory, so this must be
-        # refused rather than silently excluding it.
+        # Keep difficulty targeting ON while shrinking easy from 2 -> 0.
+        # An all-zero split now deliberately means "untargeted", so target one
+        # medium question to continue exercising the mandatory-protection path:
+        # the mandatory easy row cannot be silently excluded.
         with pytest.raises(MandatoryProtectionError) as exc_info:
             await apply_reconciliation(
                 async_db,
                 exam_id,
                 1,
-                {"easy": 0, "medium": 0, "hard": 0},
+                {"easy": 0, "medium": 1, "hard": 0},
                 [],
                 current_user,
                 seed=1,
@@ -1010,6 +1012,40 @@ class TestReconciliation:
         assert exc_info.value.conflict["easy"] == 1
         rows_after = _exam_question_rows(db_connection, exam_id)
         assert rows_after == rows_before
+
+    async def test_untargeted_reconciliation_persists_empty_distribution(
+        self, async_db, db_connection, instructor_user, offering_id
+    ):
+        # The internal "any" planning bucket must never be stored as a
+        # difficulty_distribution key.
+        course_id = _course_id_for_offering(db_connection, offering_id)
+        bank_id = _create_bank_with_questions(
+            db_connection, instructor_user, course_id
+        )
+        exam_id = _create_exam_with_config(
+            db_connection,
+            instructor_user,
+            offering_id,
+            questions_per_exam=2,
+            distribution={"easy": 2, "medium": 0, "hard": 0},
+        )
+        _link_pool(db_connection, offering_id, exam_id, bank_id)
+
+        await auto_generate_exam_questions(async_db, exam_id, seed=1)
+
+        result = await apply_reconciliation(
+            async_db,
+            exam_id,
+            1,
+            {},
+            [],
+            {"sub": str(instructor_user)},
+            seed=1,
+        )
+
+        assert result["new_config"]["questions_per_exam"] == 1
+        assert result["new_config"]["difficulty_distribution"] == {}
+
 
     async def test_cap_shortfall_leaves_state_unchanged(
         self, async_db, db_connection, instructor_user, offering_id

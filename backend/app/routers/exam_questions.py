@@ -41,6 +41,7 @@ from app.services.exam_auto_generation import (
     MissingConstructionConfigError,
     apply_reconciliation,
     auto_generate_exam_questions,
+    bucket_levels,
     get_pool_capacity,
     preview_reconciliation,
     resolve_default_marks,
@@ -155,7 +156,14 @@ def _selection_preview_from_validation(
     sample_questions: list[QuestionPreviewItem] = []
 
     for selection in selections:
-        questions_by_difficulty[selection.difficulty] += 1
+        # A question with no difficulty is only ever drawn when difficulty
+        # targeting is off; it still has to be counted somewhere.
+        if selection.difficulty in questions_by_difficulty:
+            questions_by_difficulty[selection.difficulty] += 1
+        else:
+            questions_by_difficulty["unspecified"] = (
+                questions_by_difficulty.get("unspecified", 0) + 1
+            )
         total_marks += selection.marks
         sample_questions.append(
             QuestionPreviewItem(
@@ -246,6 +254,7 @@ async def _fetch_exam_question_rows(
             eq.marks::float AS marks,
             eq.is_mandatory,
             eq.is_excluded,
+            eq.is_user_excluded,
             eq.grading_mode,
             q.question_text,
             q.difficulty,
@@ -947,7 +956,6 @@ async def get_pool_availability(
     await _require_owned_exam(db, exam_id, current_user)
 
     validation = await validate_question_pool(db, exam_id)
-    capacity_by_difficulty = await get_pool_capacity(db, exam_id)
 
     config_row = await db.fetchrow(
         """
@@ -966,6 +974,12 @@ async def get_pool_availability(
     else:
         questions_per_exam = 0
         distribution = {}
+
+    # Deliberately always per difficulty, never in the saved config's buckets:
+    # the panel validates the target the instructor is editing *now*, which may
+    # have difficulty targeting switched the other way from what was last
+    # saved. capacity_total below carries the same number for that case.
+    capacity_by_difficulty = await get_pool_capacity(db, exam_id)
 
     pool_rows = await db.fetch(
         """
@@ -1009,6 +1023,7 @@ async def get_pool_availability(
         warnings=validation.warnings,
         errors=validation.errors,
         capacity_by_difficulty=capacity_by_difficulty,
+        capacity_total=sum(capacity_by_difficulty.values()),
     )
 
 
@@ -1653,11 +1668,15 @@ async def update_exam_question(
         and payload.marks is None
         and payload.is_mandatory is None
         and payload.is_excluded is None
+        and payload.is_user_excluded is None
         and payload.grading_mode is None
     ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="At least one of question_number, marks, is_mandatory, is_excluded, or grading_mode is required",
+            detail=(
+                "At least one of question_number, marks, is_mandatory, is_excluded, "
+                "is_user_excluded, or grading_mode is required"
+            ),
         )
 
     if payload.question_number is not None:
@@ -1680,6 +1699,16 @@ async def update_exam_question(
                 detail="Question number is already used in this exam",
             )
 
+    # A user exclusion is one semantic operation even though it is stored in
+    # two flags for backwards compatibility. Enforce it server-side too so a
+    # direct or stale API caller cannot leave a user-excluded row included or
+    # mandatory.
+    effective_is_mandatory = payload.is_mandatory
+    effective_is_excluded = payload.is_excluded
+    if payload.is_user_excluded is True:
+        effective_is_mandatory = False
+        effective_is_excluded = True
+
     row = await db.fetchrow(
         """
         UPDATE exam_question eq
@@ -1688,6 +1717,7 @@ async def update_exam_question(
             marks = COALESCE($5, eq.marks),
             is_mandatory = COALESCE($6, eq.is_mandatory)
             , is_excluded = COALESCE($7, eq.is_excluded),
+            is_user_excluded = COALESCE($9, eq.is_user_excluded),
             grading_mode = COALESCE($8, eq.grading_mode)
         FROM exam e
         JOIN course_offering co ON co.offering_id = e.offering_id
@@ -1702,9 +1732,10 @@ async def update_exam_question(
         instructor_id,
         payload.question_number,
         payload.marks,
-        payload.is_mandatory,
-        payload.is_excluded,
+        effective_is_mandatory,
+        effective_is_excluded,
         payload.grading_mode,
+        payload.is_user_excluded,
     )
 
     if not row:

@@ -6,6 +6,10 @@ export default function ExamTemplatesCard ({
   selectedTemplateId,
   onSelect,
   onSave,
+  // False until the configuration differs from what was loaded or last
+  // applied -- saving a template identical to one that already exists just
+  // clutters the list.
+  canSave = true,
 }) {
   return (
     <section className={styles.section} aria-labelledby="templates-heading">
@@ -23,7 +27,13 @@ export default function ExamTemplatesCard ({
             <option key={template.preset_id} value={template.preset_id}>{template.name}</option>
           ))}
         </select>
-        <button type="button" className={styles.secondary} onClick={onSave}>
+        <button
+          type="button"
+          className={styles.secondary}
+          onClick={onSave}
+          disabled={!canSave}
+          title={canSave ? undefined : 'Change the configuration before saving it as a template'}
+        >
           Save Current as Template
         </button>
       </div>

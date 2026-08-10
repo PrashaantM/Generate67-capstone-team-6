@@ -375,6 +375,7 @@ class FakeExamQuestionMutationDB:
             "marks": float(row["marks"]),
             "is_mandatory": bool(row.get("is_mandatory", False)),
             "is_excluded": bool(row.get("is_excluded", False)),
+            "is_user_excluded": bool(row.get("is_user_excluded", False)),
             "grading_mode": row.get("grading_mode", "all_or_nothing"),
             "answer_options": row.get("answer_options", []),
             **metadata,
@@ -421,6 +422,9 @@ class FakeExamQuestionMutationDB:
             question_number = args[3]
             marks = args[4]
             is_mandatory = args[5] if len(args) > 5 else None
+            is_excluded = args[6] if len(args) > 6 else None
+            grading_mode = args[7] if len(args) > 7 else None
+            is_user_excluded = args[8] if len(args) > 8 else None
 
             for row in self.exam_questions:
                 if (
@@ -433,6 +437,12 @@ class FakeExamQuestionMutationDB:
                         row["marks"] = marks
                     if is_mandatory is not None:
                         row["is_mandatory"] = is_mandatory
+                    if is_excluded is not None:
+                        row["is_excluded"] = is_excluded
+                    if grading_mode is not None:
+                        row["grading_mode"] = grading_mode
+                    if is_user_excluded is not None:
+                        row["is_user_excluded"] = is_user_excluded
                     return {"exam_question_id": exam_question_id}
 
             return None
@@ -637,6 +647,7 @@ def test_instructor_can_list_questions_attached_to_owned_exam():
             "marks": 2.0,
             "is_mandatory": False,
             "is_excluded": False,
+            "is_user_excluded": False,
             "grading_mode": "all_or_nothing",
             "question_text": "What is a loop?",
             "difficulty": "easy",
@@ -970,6 +981,38 @@ def test_instructor_can_update_exam_question_mandatory_status():
     assert db.exam_questions[0]["is_mandatory"] is True
 
 
+def test_user_exclusion_forces_excluded_and_clears_mandatory():
+    db = FakeExamQuestionMutationDB(
+        existing_exam_questions=[
+            {
+                "exam_question_id": 10,
+                "exam_id": 5,
+                "question_id": 12,
+                "question_number": 1,
+                "marks": 2,
+                "is_mandatory": True,
+                "is_excluded": False,
+                "is_user_excluded": False,
+            }
+        ]
+    )
+    client = build_test_client(db)
+
+    response = client.patch(
+        "/api/v1/exams/5/questions/10",
+        headers=auth_headers(user_id=1),
+        json={"is_user_excluded": True},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["is_user_excluded"] is True
+    assert response.json()["is_excluded"] is True
+    assert response.json()["is_mandatory"] is False
+    assert db.exam_questions[0]["is_user_excluded"] is True
+    assert db.exam_questions[0]["is_excluded"] is True
+    assert db.exam_questions[0]["is_mandatory"] is False
+
+
 def test_instructor_can_update_marks_number_and_mandatory_status():
     db = FakeExamQuestionMutationDB(
         existing_exam_questions=[
@@ -1132,8 +1175,8 @@ def test_cannot_update_exam_question_with_empty_payload():
 
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "At least one of question_number, marks, is_mandatory, "
-        "is_excluded, or grading_mode is required"
+        "At least one of question_number, marks, is_mandatory, is_excluded, "
+        "is_user_excluded, or grading_mode is required"
     )
 
 

@@ -287,8 +287,10 @@ export default function ExamQuestionSelectionPanel ({
     applyBankView(String(bankId))
   }
 
-  const ORDER_MODE_LABELS = { original: 'Original Order', mandatory: 'Mandatory On Top', excluded: 'Excluded On Top' }
-  const ORDER_MODE_SEQUENCE = ['original', 'mandatory', 'excluded']
+  // Mandatory and Exclude are set in Auto-generation, not here, so Manual
+  // Selection has only its own insertion order to offer.
+  const ORDER_MODE_LABELS = { original: 'Original Order' }
+  const ORDER_MODE_SEQUENCE = ['original']
 
   function cycleOrderMode () {
     setOrderMode(current => ORDER_MODE_SEQUENCE[(ORDER_MODE_SEQUENCE.indexOf(current) + 1) % ORDER_MODE_SEQUENCE.length])
@@ -1029,17 +1031,7 @@ export default function ExamQuestionSelectionPanel ({
     lastClickedAttachedIndexRef.current = null
   }
 
-  function handleBulkToggleMandatory () {
-    if (selectedIncludedQuestions.length === 0) return
-    const allMandatory = selectedIncludedQuestions.every(question => question.is_mandatory)
-    selectedIncludedQuestions.forEach(question => onUpdateMandatory(question.exam_question_id, !allMandatory))
-  }
 
-  function handleBulkToggleExcluded () {
-    if (selectedAttachedQuestionsList.length === 0) return
-    const allExcluded = selectedAttachedQuestionsList.every(question => question.is_excluded)
-    selectedAttachedQuestionsList.forEach(question => onUpdateExcluded(question.exam_question_id, !allExcluded))
-  }
 
   async function handleBulkRemoveSelected () {
     if (saving || selectedAttachedIds.size === 0) return
@@ -1119,6 +1111,9 @@ export default function ExamQuestionSelectionPanel ({
             className={selectionMode === 'manual' ? styles.modeActive : styles.modeButton}
             onClick={() => {
               setSameBankPoolWarning('')
+              // Errors raised by auto-generation describe that tab's state, so
+              // they must not follow the instructor back to Manual Selection.
+              onError('')
               setSelectionMode('manual')
             }}
           >
@@ -1131,6 +1126,7 @@ export default function ExamQuestionSelectionPanel ({
             className={selectionMode === 'auto' ? styles.modeActive : styles.modeButton}
             onClick={() => {
               setAutoModeVisited(true)
+              onError('')
               setSelectionMode('auto')
             }}
           >
@@ -1255,26 +1251,6 @@ export default function ExamQuestionSelectionPanel ({
               {selectedAttachedIds.size > 0 && (
                 <div className={styles.bulkActionsMenu} data-preserve-selection>
                   <span className={styles.tableMeta}>{selectedAttachedIds.size} selected</span>
-                  {selectedIncludedQuestions.length > 0 && (
-                    <label className={styles.toggleChip}>
-                      <input
-                        type="checkbox"
-                        checked={selectedIncludedQuestions.every(question => question.is_mandatory)}
-                        onChange={handleBulkToggleMandatory}
-                        disabled={saving}
-                      />
-                      Mandatory
-                    </label>
-                  )}
-                  <label className={styles.toggleChip}>
-                    <input
-                      type="checkbox"
-                      checked={selectedAttachedQuestionsList.every(question => question.is_excluded)}
-                      onChange={handleBulkToggleExcluded}
-                      disabled={saving}
-                    />
-                    Exclude
-                  </label>
                   <button
                     type="button"
                     className={styles.dangerButton}
@@ -1473,27 +1449,6 @@ export default function ExamQuestionSelectionPanel ({
                           />
                         </td>
                         <td style={columnStyle('actions')} data-row-selection-ignore>
-                          <Tooltip content={question.is_excluded ? 'Excluded questions cannot be marked mandatory' : 'Mandatory: required on every generated exam variant'}>
-                            <label className={styles.mandatoryToggle}>
-                              <input
-                                type="checkbox"
-                                className={styles.mandatoryToggleInput}
-                                aria-label={`Mark ${question.question_text} mandatory`}
-                                checked={Boolean(question.is_mandatory)}
-                                onChange={event => onUpdateMandatory(question.exam_question_id, event.target.checked)}
-                                disabled={question.is_excluded}
-                              />
-                              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                                <path d={ICONS.mandatory} strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </label>
-                          </Tooltip>
-                          <IconButton
-                            icon={question.is_excluded ? 'include' : 'exclude'}
-                            label={question.is_excluded ? 'Include this question' : 'Exclude this question'}
-                            onClick={() => onUpdateExcluded(question.exam_question_id, !question.is_excluded)}
-                            disabled={saving}
-                          />
                           <IconButton
                             icon="edit"
                             label="View in question bank"
@@ -1637,6 +1592,7 @@ export default function ExamQuestionSelectionPanel ({
           pendingTemplateConfig={pendingTemplateConfig}
           onPendingTemplateConsumed={handlePendingTemplateConsumed}
           onConfigSnapshot={handleAutoConfigSnapshot}
+          onQuestionsChanged={onQuestionsChanged}
         />
         </div>
         )}

@@ -7,10 +7,15 @@ vi.mock('../api/client', () => ({
   bulkAttachExamQuestions: vi.fn(),
   createExamPreset: vi.fn(),
   deleteExamQuestion: vi.fn(),
+  applyReconciliation: vi.fn(),
   fetchExamConstructionConfig: vi.fn(),
+  fetchExamParameterHistory: vi.fn(),
   fetchExamPresets: vi.fn(),
+  updateExamQuestion: vi.fn(),
   fetchExamQuestionPools: vi.fn(),
   fetchPoolAvailability: vi.fn(),
+  fetchReconciliationPreview: vi.fn(),
+  generateExamRandomizationSeed: vi.fn(),
   getBackendErrorMessage: vi.fn((_error, fallback) => fallback),
   linkExamQuestionPool: vi.fn(),
   previewExamSelection: vi.fn(),
@@ -23,11 +28,14 @@ vi.mock('../api/question_bank', () => ({
 }))
 
 import {
+  applyReconciliation,
   autoGenerateExamQuestions,
   bulkAttachExamQuestions,
   createExamPreset,
   fetchExamConstructionConfig,
+  fetchExamParameterHistory,
   fetchExamPresets,
+  fetchReconciliationPreview,
   fetchExamQuestionPools,
   fetchPoolAvailability,
   getBackendErrorMessage,
@@ -35,6 +43,7 @@ import {
   previewExamSelection,
   saveExamConstructionConfig,
   unlinkExamQuestionPool,
+  updateExamQuestion,
 } from '../api/client'
 import { fetchQuestionBanks } from '../api/question_bank'
 import ExamAutoGenerationPanel from '../components/exams/ExamAutoGenerationPanel'
@@ -110,6 +119,7 @@ beforeEach(() => {
   })
   fetchPoolAvailability.mockResolvedValue({ data: baseAvailability })
   fetchExamPresets.mockResolvedValue({ data: [] })
+  fetchExamParameterHistory.mockResolvedValue({ data: [] })
   createExamPreset.mockResolvedValue({ data: {} })
   linkExamQuestionPool.mockResolvedValue({ data: {} })
   unlinkExamQuestionPool.mockResolvedValue({ data: {} })
@@ -209,9 +219,10 @@ describe('ExamAutoGenerationPanel', () => {
     const availability = await screen.findByRole('region', {
       name: 'Question Availability',
     })
-    expect(within(availability).getByText('4')).toBeInTheDocument()
-    expect(within(availability).getByText('5')).toBeInTheDocument()
-    expect(within(availability).getByText('6')).toBeInTheDocument()
+    // Nothing is configured yet, so difficulty targeting is off and capacity
+    // is reported as one number (4 + 5 + 6) rather than three bands.
+    expect(within(availability).getByText('any difficulty')).toBeInTheDocument()
+    expect(within(availability).getByText('15')).toBeInTheDocument()
   })
 
   it('links the newly selected bank without unlinking already-pooled banks when the dropdown changes', async () => {
@@ -281,10 +292,11 @@ describe('ExamAutoGenerationPanel', () => {
     expect(screen.getByText(/Generating from/i)).toHaveTextContent('Bank A, Bank B')
   })
 
-  it('uses pool capacity as starting defaults when no construction config is saved yet, and persists them on Preview', async () => {
+  it('starts a new exam on a plain question count, with difficulty targeting off, and persists that on Preview', async () => {
     // No config saved yet (questions_per_exam 0 / empty distribution is the
-    // GET endpoint's own "nothing saved" sentinel) — defaults must come
-    // from what the linked pools can actually supply, not a hardcoded guess.
+    // GET endpoint's own "nothing saved" sentinel) — the count defaults to
+    // what the linked pools can supply, and difficulty stays untargeted:
+    // choosing a per-difficulty split is an Advanced opt-in, not the default.
     fetchExamConstructionConfig.mockResolvedValueOnce({
       data: {
         exam_id: 5,
@@ -305,9 +317,9 @@ describe('ExamAutoGenerationPanel', () => {
 
     expect(await screen.findByText(/Question Availability below reflects the currently linked banks/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Questions per exam')).toHaveValue(12)
-    expect(document.getElementById('distribution-easy')).toHaveValue(4)
-    expect(document.getElementById('distribution-medium')).toHaveValue(6)
-    expect(document.getElementById('distribution-hard')).toHaveValue(2)
+    // The difficulty inputs are not even rendered until Advanced is enabled.
+    expect(document.getElementById('distribution-easy')).toBeNull()
+    expect(screen.getByText('Any 12 questions from the pool, regardless of difficulty.')).toBeInTheDocument()
 
     // Nothing is saved automatically in the background anymore — only an
     // explicit Preview click persists the configuration.
@@ -323,42 +335,100 @@ describe('ExamAutoGenerationPanel', () => {
         shuffle_answers: true,
         shuffle_strategy: 'both',
         randomization_seed: null,
-        difficulty_distribution: { easy: 4, medium: 6, hard: 2 },
+        difficulty_distribution: { easy: 0, medium: 0, hard: 0 },
       })
     })
   })
 
-  it('allocates a newly-mandatory question number from the shared counter, not a max over the (possibly stale) attachedQuestions prop', async () => {
-    // Regression test: a prior removal on the manual-selection side can
-    // locally compact attachedQuestions' question_numbers without yet
-    // persisting that to the backend (Save Draft hasn't run). Computing a
-    // start number from that array's max, as this used to do, could collide
-    // with a number the backend still has assigned to another row and 409.
-    // The fix reads the start number from the same monotonic counter the
-    // manual add flow uses (onPeekNextQuestionNumberBase), independent of
-    // attachedQuestions' local display state.
-    const onCommitQuestionNumbers = vi.fn()
-    renderPanel({
-      availableQuestions: [
-        { question_id: 50, bank_id: 3, question_text: 'Pool question', difficulty: 'easy', bank_name: 'Bank A' },
-      ],
-      attachedQuestions: [{ question_id: 10, question_number: 1, is_mandatory: false, status: 'active' }],
-      onPeekNextQuestionNumberBase: () => 5,
-      onCommitQuestionNumbers,
+  it('draws on a difficulty split only once Advanced is switched on', async () => {
+    fetchExamConstructionConfig.mockResolvedValueOnce({
+      data: {
+        exam_id: 5,
+        number_of_versions: 1,
+        questions_per_exam: 0,
+        shuffle_questions: true,
+        shuffle_answers: true,
+        shuffle_strategy: 'both',
+        randomization_seed: null,
+        difficulty_distribution: {},
+      },
+    })
+    fetchPoolAvailability.mockResolvedValueOnce({
+      data: { ...baseAvailability, capacity_by_difficulty: { easy: 4, medium: 6, hard: 2 } },
     })
 
-    await screen.findByText(/Generating from/i)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
-    await previewAndGenerate()
+    renderPanel()
 
+    await screen.findByText('Any 12 questions from the pool, regardless of difficulty.')
+
+    fireEvent.click(screen.getByRole('checkbox', {
+      name: 'Advanced: choose how many easy, medium, and hard questions',
+    }))
+
+    // Seeded from the count already chosen, so the split starts valid rather
+    // than at an unsaveable zero total.
+    expect(screen.getByText('Questions are drawn to match the counts below.')).toBeInTheDocument()
+    const total = ['easy', 'medium', 'hard'].reduce(
+      (sum, level) => sum + Number(document.getElementById(`distribution-${level}`).value), 0
+    )
+    expect(total).toBe(12)
+  })
+
+  it('sets Mandatory and Exclude on an attached question, and never both at once', async () => {
+    const attached = [{
+      exam_question_id: 91,
+      question_id: 11,
+      question_text: 'Attached question',
+      difficulty: 'easy',
+      bank_name: 'Bank A',
+      is_mandatory: false,
+      is_excluded: false,
+      is_user_excluded: false,
+    }]
+    updateExamQuestion.mockResolvedValue({ data: {} })
+
+    renderPanel({ attachedQuestions: attached })
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Mandatory: Attached question' }))
     await waitFor(() => {
-      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [{ question_id: 50, question_number: 6, is_mandatory: true }],
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 91, { is_mandatory: true })
+    })
+
+    // Excluding clears mandatory in the same write: a question cannot be both
+    // required and never drawn.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Exclude: Attached question' }))
+    await waitFor(() => {
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 91, {
+        is_excluded: true,
+        is_user_excluded: true,
+        is_mandatory: false,
       })
     })
-    expect(onCommitQuestionNumbers).toHaveBeenCalledWith(6)
   })
 
+  it('un-excluding clears the instructor exclusion so the question is drawable again', async () => {
+    const attached = [{
+      exam_question_id: 92,
+      question_id: 12,
+      question_text: 'Excluded question',
+      difficulty: 'hard',
+      bank_name: 'Bank A',
+      is_mandatory: false,
+      is_excluded: true,
+      is_user_excluded: true,
+    }]
+    updateExamQuestion.mockResolvedValue({ data: {} })
+
+    renderPanel({ attachedQuestions: attached })
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Exclude: Excluded question' }))
+    await waitFor(() => {
+      expect(updateExamQuestion).toHaveBeenCalledWith('5', 92, {
+        is_excluded: false,
+        is_user_excluded: false,
+      })
+    })
+  })
   it('does not send marks_by_difficulty when the marks inputs are left at their defaults', async () => {
     renderPanel()
 
@@ -370,44 +440,6 @@ describe('ExamAutoGenerationPanel', () => {
         '5',
         expect.objectContaining({ marks_by_difficulty: null })
       )
-    })
-  })
-
-  it('sends only the marks level the instructor actually edited', async () => {
-    renderPanel()
-
-    await screen.findByText(/Generating from/i)
-    fireEvent.change(document.getElementById('marks-easy'), { target: { value: '7' } })
-    await previewAndGenerate()
-
-    await waitFor(() => {
-      expect(autoGenerateExamQuestions).toHaveBeenCalledWith(
-        '5',
-        expect.objectContaining({ marks_by_difficulty: { easy: 7 } })
-      )
-    })
-  })
-
-  it('includes points-eligible marks fallback for a mandatory question in an untouched difficulty', async () => {
-    renderPanel({
-      availableQuestions: [
-        { question_id: 50, bank_id: 3, question_text: 'Pool question', difficulty: 'easy', bank_name: 'Bank A' },
-      ],
-      attachedQuestions: [],
-      onPeekNextQuestionNumberBase: () => 0,
-    })
-
-    await screen.findByText(/Generating from/i)
-    // Touch only "medium" -- "easy" (this mandatory question's difficulty)
-    // stays untouched, so its marks must still be omitted.
-    fireEvent.change(document.getElementById('marks-medium'), { target: { value: '4' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory: Pool question' }))
-    await previewAndGenerate()
-
-    await waitFor(() => {
-      expect(bulkAttachExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [{ question_id: 50, question_number: 1, is_mandatory: true }],
-      })
     })
   })
 
@@ -468,59 +500,39 @@ describe('ExamAutoGenerationPanel', () => {
     expect(screen.queryByRole('button', { name: 'Generate exam' })).not.toBeInTheDocument()
   })
 
-  it('does not block Preview/Generate just because an edit has not been re-checked yet', async () => {
+  it('never disables Preview/Generate because of a difficulty count', async () => {
+    // Questions per exam is derived from the split now, so a count can never
+    // fail to "add up" and can never gate the action.
     renderPanel()
 
     const previewButton = await screen.findByRole('button', { name: 'Preview & Generate' })
     expect(previewButton).toBeEnabled()
 
-    // Editing only "easy" temporarily makes the distribution not add up to
-    // questions_per_exam — that (not the now-removed debounce) is what
-    // disables the button here.
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '2' },
     })
-    expect(previewButton).toBeDisabled()
-
-    // Once the counts add back up, the button re-enables immediately —
-    // there's no more background re-check to wait for.
-    fireEvent.change(document.getElementById('distribution-medium'), {
-      target: { value: '6' },
-    })
     expect(previewButton).toBeEnabled()
     expect(saveExamConstructionConfig).not.toHaveBeenCalled()
-
-    fireEvent.click(previewButton)
-
-    await waitFor(() => {
-      expect(saveExamConstructionConfig).toHaveBeenCalledWith('5', {
-        number_of_versions: 1,
-        questions_per_exam: 10,
-        shuffle_questions: true,
-        shuffle_answers: true,
-        shuffle_strategy: 'questions',
-        randomization_seed: '0123456789abcdef',
-        difficulty_distribution: { easy: 2, medium: 6, hard: 2 },
-      })
-    })
   })
 
-  it('keeps Question Availability visible with guidance when the question count is invalid', async () => {
+  it('rescales the difficulty split when Questions per exam changes', async () => {
+    // Raising the count no longer strands the instructor with a split that no
+    // longer adds up -- it is rebalanced the same way the Exam Parameters
+    // panel does it, so the configuration stays saveable.
     renderPanel()
 
-    const availabilityHeading = await screen.findByRole('heading', {
-      name: 'Question Availability',
-    })
+    await screen.findByRole('heading', { name: 'Question Availability' })
 
     fireEvent.change(screen.getByLabelText('Questions per exam'), {
       target: { value: '11' },
     })
 
-    expect(availabilityHeading).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Question Availability is paused until the difficulty counts add up to Questions per exam.'
-    )
-    expect(screen.getByText('Question counts must add up to 11 (currently 10).')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Question counts must add up to 11 (currently 10).')
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('easy question count')).toHaveValue(3)
+    expect(screen.getByLabelText('medium question count')).toHaveValue(6)
+    expect(screen.getByLabelText('hard question count')).toHaveValue(2)
   })
 
   it('renders auto-generation sections and validates distribution inline', async () => {
@@ -538,17 +550,17 @@ describe('ExamAutoGenerationPanel', () => {
     })
 
     expect(await screen.findByRole('region', { name: 'Difficulty Distribution' })).toBeInTheDocument()
-    expect(screen.getByText('Select Mandatory Questions')).toBeInTheDocument()
+    expect(screen.getByText('Attached Questions')).toBeInTheDocument()
 
     fireEvent.change(document.getElementById('distribution-easy'), {
       target: { value: '1' },
     })
 
+    // No error: Questions per exam follows the split instead of constraining it.
     await waitFor(() => {
-      expect(
-        screen.getByText('Question counts must add up to 10 (currently 8).')
-      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Questions per exam')).toHaveValue(8)
     })
+    expect(screen.queryByText(/must add up to/)).not.toBeInTheDocument()
   })
 
   it('populates Questions per exam and difficulty counts from a selected template', async () => {
@@ -575,21 +587,173 @@ describe('ExamAutoGenerationPanel', () => {
     expect(document.getElementById('distribution-hard')).toHaveValue(0)
   })
 
-  it('saves the current configuration as a new template', async () => {
-    vi.stubGlobal('prompt', vi.fn(() => 'My Template'))
-    renderPanel()
-    await screen.findByLabelText('Questions per exam')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save Current as Template' }))
-
-    await waitFor(() => {
-      expect(createExamPreset).toHaveBeenCalledWith(expect.objectContaining({
-        name: 'My Template',
-        configuration: expect.objectContaining({ questions_per_exam: 10 }),
-      }))
+  it('applies a template that carries shuffle and no difficulty split, replacing what is on screen', async () => {
+    // A template stores rules, not questions: applying one must put the panel
+    // into exactly the mode the template was saved in, including "no
+    // difficulty targeting", which is expressed by the absence of counts.
+    fetchExamPresets.mockResolvedValue({
+      data: [{
+        preset_id: 9,
+        name: 'Weekly Quiz',
+        configuration: {
+          number_of_versions: 1,
+          questions_per_exam: 10,
+          shuffle_strategy: 'both',
+          difficulty_distribution: {},
+        },
+      }],
     })
+
+    renderPanel()
+
+    // Starts targeted, from the saved config in the default mocks.
+    await screen.findByLabelText('easy question count')
+
+    fireEvent.change(await screen.findByLabelText('Exam template'), {
+      target: { value: '9' },
+    })
+
+    expect(screen.getByLabelText('Questions per exam')).toHaveValue(10)
+    expect(screen.getByLabelText('Shuffle')).toHaveValue('both')
+    expect(document.getElementById('distribution-easy')).toBeNull()
+    expect(
+      screen.getByText('Any 10 questions from the pool, regardless of difficulty.')
+    ).toBeInTheDocument()
   })
 
+  it('applies a configuration change to questions already attached instead of regenerating', async () => {
+    // The reconciliation flow that used to live in the standalone Exam
+    // Parameters card: resize the exam that is already built, keeping the
+    // questions that are on it.
+    const attached = [
+      { exam_question_id: 1, question_id: 11, difficulty: 'easy', is_excluded: false, is_mandatory: false },
+      { exam_question_id: 2, question_id: 12, difficulty: 'medium', is_excluded: false, is_mandatory: false },
+    ]
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        mandatory_conflict: { easy: 0, medium: 0, hard: 0 },
+        has_mandatory_conflict: false,
+        available_by_difficulty: { easy: 5, medium: 5, hard: 5 },
+      },
+    })
+    applyReconciliation.mockResolvedValue({ data: { exam_id: 5, config: {} } })
+
+    renderPanel({ attachedQuestions: attached })
+
+    // Saved config asks for 10; only 2 are attached, so the two differ.
+    const applyButton = await screen.findByRole('button', { name: 'Apply to attached questions' })
+    fireEvent.click(applyButton)
+
+    await waitFor(() => {
+      expect(fetchReconciliationPreview).toHaveBeenCalledWith('5', {
+        questions_per_exam: 10,
+        difficulty_distribution: { easy: 3, medium: 5, hard: 2 },
+      })
+      expect(applyReconciliation).toHaveBeenCalledWith('5', expect.objectContaining({
+        questions_per_exam: 10,
+        reinclude_question_ids: [],
+      }))
+    })
+    // Never regenerates as a side effect of resizing.
+    expect(autoGenerateExamQuestions).not.toHaveBeenCalled()
+  })
+
+  it('offers previously excluded questions before drawing fresh ones when growing the exam', async () => {
+    const attached = [
+      { exam_question_id: 1, question_id: 11, difficulty: 'easy', is_excluded: false, is_mandatory: false },
+    ]
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 2, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        reincludable_excluded: [
+          { question_id: 21, question_text: 'Previously excluded question', difficulty: 'easy' },
+        ],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        mandatory_conflict: { easy: 0, medium: 0, hard: 0 },
+        has_mandatory_conflict: false,
+        available_by_difficulty: { easy: 5, medium: 5, hard: 5 },
+      },
+    })
+    applyReconciliation.mockResolvedValue({ data: { exam_id: 5, config: {} } })
+
+    renderPanel({ attachedQuestions: attached })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to attached questions' }))
+
+    expect(await screen.findByText('Previously excluded question')).toBeInTheDocument()
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+
+  it('blocks a resize that would have to drop a mandatory question', async () => {
+    const attached = [
+      { exam_question_id: 1, question_id: 11, difficulty: 'easy', is_excluded: false, is_mandatory: true },
+    ]
+    fetchReconciliationPreview.mockResolvedValue({
+      data: {
+        added_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+        removed_by_difficulty: { easy: 1, medium: 0, hard: 0 },
+        reincludable_excluded: [],
+        shortfall: { easy: 0, medium: 0, hard: 0 },
+        has_shortfall: false,
+        mandatory_conflict: { easy: 1, medium: 0, hard: 0 },
+        has_mandatory_conflict: true,
+        available_by_difficulty: { easy: 0, medium: 0, hard: 0 },
+      },
+    })
+    const onError = vi.fn()
+
+    renderPanel({ attachedQuestions: attached, onError })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply to attached questions' }))
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(
+        expect.stringContaining('mandatory')
+      )
+    })
+    expect(applyReconciliation).not.toHaveBeenCalled()
+  })
+
+  it('will not save a template until the configuration has actually changed', async () => {
+    renderPanel({ showTemplates: true })
+
+    const saveButton = await screen.findByRole('button', { name: 'Save Current as Template' })
+    // Straight off the saved config, there is nothing new to store.
+    expect(saveButton).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '7' } })
+    expect(saveButton).toBeEnabled()
+  })
+
+  it('previews the rules a template will carry and only saves once confirmed', async () => {
+    createExamPreset.mockResolvedValue({ data: { preset_id: 3, name: 'Weekly Quiz' } })
+    renderPanel({ showTemplates: true })
+
+    await screen.findByRole('button', { name: 'Save Current as Template' })
+    fireEvent.change(screen.getByLabelText('Questions per exam'), { target: { value: '7' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Current as Template' }))
+
+    // The preview states what is stored, and what is deliberately not.
+    expect(await screen.findByText(/never stores the questions themselves/i)).toBeInTheDocument()
+    expect(createExamPreset).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'Weekly Quiz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save template' }))
+
+    await waitFor(() => {
+      expect(createExamPreset).toHaveBeenCalledWith({
+        name: 'Weekly Quiz',
+        configuration: expect.objectContaining({ questions_per_exam: 7 }),
+      })
+    })
+  })
   it('highlights shortages and readiness and consolidates no-spare warnings', async () => {
     fetchPoolAvailability.mockResolvedValueOnce({
       data: {

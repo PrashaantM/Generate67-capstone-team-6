@@ -22,7 +22,6 @@ import PopoverCard from '../components/common/PopoverCard'
 import StatusBadge from '../components/common/StatusBadge'
 import ExamMetadataForm from '../components/exams/ExamMetadataForm'
 import ExamOriginalExportPanel from '../components/exams/ExamOriginalExportPanel'
-import ExamParametersPanel from '../components/exams/ExamParametersPanel'
 import ExamQuestionSelectionPanel from '../components/exams/ExamQuestionSelectionPanel'
 import ExamVariantPanel from '../components/exams/ExamVariantPanel'
 import FinalizeExamModal from '../components/exams/FinalizeExamModal'
@@ -118,11 +117,6 @@ export default function ExamDetailPage () {
   const [showDuplicateVariantsDialog, setShowDuplicateVariantsDialog] = useState(false)
   const [showExportPopover, setShowExportPopover] = useState(false)
   const exportButtonRef = useRef(null)
-  // Bumped whenever a question bank is linked/unlinked so ExamParametersPanel
-  // (which only refetches pool-availability capacity when attachedQuestions
-  // changes) knows to refresh too -- linking a bank changes capacity without
-  // touching any attached question.
-  const [poolsVersion, setPoolsVersion] = useState(0)
 
   const isDraft = exam?.status === 'draft'
   const tomorrowDate = getTomorrowDateString()
@@ -205,7 +199,13 @@ export default function ExamDetailPage () {
     setFinalizing(false)
     setTotalMarksJustSynced(false)
     setTotalMarksSyncError('')
-    setPoolsVersion(0)
+    // Duplicating navigates to the new exam on success and deliberately never
+    // clears this flag on the way out (the old page is going away). But this
+    // component does not unmount across that navigation, so without a reset
+    // here the flag arrives on the duplicate still set, leaving Duplicate and
+    // Archive permanently disabled until the page is reloaded.
+    setExamActionBusy(false)
+    setShowDuplicateVariantsDialog(false)
   }, [examId])
 
   // Runs after the reset effect above (which clears `success` on every
@@ -218,7 +218,12 @@ export default function ExamDetailPage () {
     navigate(location.pathname, { replace: true, state: {} })
   }, [location, navigate])
 
-  const handlePoolsChanged = useCallback(() => setPoolsVersion(current => current + 1), [])
+  // Linking or unlinking a bank changes pool capacity, which the
+  // Auto-generation panel refreshes for itself (see refreshPoolsAfterChange).
+  // The page used to also bump a counter for the Exam Parameters card; with
+  // that card gone there is nothing left here to invalidate, and the attached
+  // questions are reloaded through onQuestionsChanged instead.
+  const handlePoolsChanged = useCallback(() => {}, [])
 
   // ExamVariantPanel generates variants entirely in its own local state --
   // without this, exam.variant_count here would stay stale at 0 after
@@ -1117,15 +1122,11 @@ export default function ExamDetailPage () {
           titleServerError={titleServerError}
         />
 
-        {canManageExam && <div className={styles.examParametersCard}>
-          <ExamParametersPanel
-            examId={examId}
-            examStatus={exam.status}
-            attachedQuestions={attachedQuestions}
-            poolsVersion={poolsVersion}
-            onReconciled={handleReconciled}
-          />
-        </div>}
+        {/* No Exam Parameters card. Every parameter it exposed is set in
+            Generation Configuration on the Auto-generate tab while the exam is
+            a draft, and once an exam leaves draft its parameters are fixed --
+            so on a ready exam the card only repeated read-only values already
+            implied by the questions and variants shown below it. */}
       </div>
 
       {canManageExam && isDraft && (

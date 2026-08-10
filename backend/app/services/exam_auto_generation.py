@@ -22,11 +22,64 @@ DEFAULT_MARKS_BY_DIFFICULTY: dict[str, Decimal] = {
     "hard": Decimal("3"),
 }
 
+#: Bucket name used when the instructor has not targeted difficulties at all.
+#:
+#: Difficulty targeting is an advanced option: the ordinary auto-generate flow
+#: is "give me N questions from this pool", with no per-difficulty split. Rather
+#: than carrying a second code path for that, an untargeted exam is bucketed
+#: into this one pseudo-level, so selection, validation, and reconciliation all
+#: keep working against a {bucket: count} mapping regardless of which mode the
+#: instructor is in. The stored representation of "untargeted" is an empty (or
+#: all-zero) difficulty_distribution alongside a positive questions_per_exam —
+#: see schemas.exam_questions._validate_difficulty_distribution_dict, which has
+#: always allowed an empty distribution through.
+ANY_DIFFICULTY_BUCKET = "any"
+
+
+def is_difficulty_targeted(distribution: dict[str, Any] | None) -> bool:
+    """True when the instructor asked for a specific per-difficulty split."""
+    return any(int(count or 0) > 0 for count in (distribution or {}).values())
+
+
+def bucket_levels(distribution: dict[str, Any] | None) -> tuple[str, ...]:
+    """The bucket names selection/reconciliation should work in."""
+    if is_difficulty_targeted(distribution):
+        return DIFFICULTY_LEVELS
+    return (ANY_DIFFICULTY_BUCKET,)
+
+
+def bucket_of(difficulty: str | None, levels: tuple[str, ...]) -> str | None:
+    """Which bucket a question belongs to, or None when it belongs to none.
+
+    question.difficulty is NOT NULL CHECK (easy|medium|hard), so the None case
+    is unreachable against the current schema; it is handled rather than
+    asserted because an untargeted exam has a well-defined answer for it (the
+    question is still drawable — nothing is being counted per difficulty)
+    whereas a difficulty split does not.
+    """
+    if levels == (ANY_DIFFICULTY_BUCKET,):
+        return ANY_DIFFICULTY_BUCKET
+    return difficulty if difficulty in levels else None
+
+
+def target_counts(
+    distribution: dict[str, Any] | None,
+    questions_per_exam: int,
+    levels: tuple[str, ...],
+) -> dict[str, int]:
+    """The per-bucket target this exam is aiming at."""
+    if levels == (ANY_DIFFICULTY_BUCKET,):
+        return {ANY_DIFFICULTY_BUCKET: int(questions_per_exam)}
+    return normalize_distribution(distribution or {})
+
 
 @dataclass(frozen=True)
 class QuestionSelection:
     question_id: int
-    difficulty: str
+    #: Always one of DIFFICULTY_LEVELS in practice (question.difficulty is
+    #: NOT NULL); optional only so the untargeted path does not have to assert
+    #: a database constraint it does not depend on.
+    difficulty: str | None
     marks: Decimal
     is_mandatory: bool
     question_text: str | None = None
@@ -56,11 +109,23 @@ class InsufficientQuestionsError(ValueError):
     def __init__(self, required: dict[str, int], available: dict[str, int]):
         self.required = required
         self.available = available
+        # Iterates the keys actually asked for rather than DIFFICULTY_LEVELS,
+        # so an untargeted exam (the single ANY_DIFFICULTY_BUCKET key) reports
+        # its shortage instead of falling through to a detail-free message.
         missing = {
-            level: required[level] - available.get(level, 0)
-            for level in DIFFICULTY_LEVELS
-            if required.get(level, 0) > available.get(level, 0)
+            level: count - available.get(level, 0)
+            for level, count in required.items()
+            if count > available.get(level, 0)
         }
+        if set(missing) == {ANY_DIFFICULTY_BUCKET}:
+            shortfall = missing[ANY_DIFFICULTY_BUCKET]
+            plural = "" if shortfall == 1 else "s"
+            super().__init__(
+                f"Insufficient questions in the linked pools: "
+                f"need {shortfall} more question{plural}"
+            )
+            return
+
         parts = [f"need {count} more {level}" for level, count in missing.items()]
         message = "Insufficient questions for difficulty distribution"
         if parts:
@@ -100,11 +165,18 @@ class MandatoryProtectionError(ValueError):
     def __init__(self, conflict: dict[str, int]):
         self.conflict = conflict
         parts = [
-            f"exclude {count} more {level}"
+            f"exclude {count} more"
+            if level == ANY_DIFFICULTY_BUCKET
+            else f"exclude {count} more {level}"
             for level, count in conflict.items()
             if count > 0
         ]
-        message = "Cannot reduce difficulty distribution: mandatory question(s) would need to be excluded"
+        subject = (
+            "Questions per exam"
+            if set(conflict) == {ANY_DIFFICULTY_BUCKET}
+            else "difficulty distribution"
+        )
+        message = f"Cannot reduce {subject}: mandatory question(s) would need to be excluded"
         if parts:
             message += " (need to " + ", ".join(parts) + ")"
         message += ". Unmark them as mandatory first, or keep the count higher."
@@ -119,8 +191,8 @@ def _parse_jsonb(value: Any) -> dict[str, Any]:
     return dict(value)
 
 
-def _empty_difficulty_counts() -> dict[str, int]:
-    return {level: 0 for level in DIFFICULTY_LEVELS}
+def _empty_difficulty_counts(levels: tuple[str, ...] = DIFFICULTY_LEVELS) -> dict[str, int]:
+    return {level: 0 for level in levels}
 
 
 def normalize_distribution(distribution: dict[str, Any]) -> dict[str, int]:
@@ -199,9 +271,10 @@ def apply_difficulty_distribution(
     available_by_difficulty: dict[str, list[dict[str, Any]]],
     distribution: dict[str, int],
     rng: random.Random,
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> list[dict[str, Any]]:
     selected: list[dict[str, Any]] = []
-    for level in DIFFICULTY_LEVELS:
+    for level in levels:
         count = distribution.get(level, 0)
         if count <= 0:
             continue
@@ -317,6 +390,11 @@ async def _fetch_attached_questions(
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
+          -- An instructor exclusion is not capacity: it says "never draw
+          -- this", so counting it would report a ceiling the exam can't
+          -- actually reach. A reconciliation exclusion still counts, since
+          -- it can be re-included for free.
+          AND eq.is_user_excluded = FALSE
         ORDER BY eq.question_number
         """,
         exam_id,
@@ -324,7 +402,11 @@ async def _fetch_attached_questions(
     return [dict(row) for row in rows]
 
 
-async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, int]:
+async def get_pool_capacity(
+    db: asyncpg.Connection,
+    exam_id: int,
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
+) -> dict[str, int]:
     """
     Total active, non-permanently-excluded questions reachable for this exam
     at each difficulty: every question already attached to the exam
@@ -343,19 +425,19 @@ async def get_pool_capacity(db: asyncpg.Connection, exam_id: int) -> dict[str, i
     """
     attached_rows = await _fetch_attached_questions(db, exam_id)
     attached_ids = {row["question_id"] for row in attached_rows}
-    attached_by_difficulty = _empty_difficulty_counts()
+    attached_by_difficulty = _empty_difficulty_counts(levels)
     for row in attached_rows:
-        difficulty = row.get("difficulty")
-        if difficulty in attached_by_difficulty:
-            attached_by_difficulty[difficulty] += 1
+        bucket = bucket_of(row.get("difficulty"), levels)
+        if bucket is not None:
+            attached_by_difficulty[bucket] += 1
 
     available_grouped = await _fetch_available_questions_from_pools(
-        db, exam_id, exclude_question_ids=attached_ids,
+        db, exam_id, exclude_question_ids=attached_ids, levels=levels,
     )
 
     return {
         level: attached_by_difficulty[level] + len(available_grouped.get(level, []))
-        for level in DIFFICULTY_LEVELS
+        for level in levels
     }
 
 
@@ -364,7 +446,17 @@ async def _fetch_available_questions_from_pools(
     exam_id: int,
     *,
     exclude_question_ids: set[int],
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> dict[str, list[dict[str, Any]]]:
+    """Pool questions this exam can still draw, grouped by bucket.
+
+    The difficulty filter is conditional rather than unconditional so that the
+    two modes stay honest about what they mean: a difficulty split has no band
+    to count a difficulty-less question against, while a plain count does. In
+    practice both behave identically today, since question.difficulty is
+    NOT NULL — the filter has always been a no-op and stays one here.
+    """
+    untargeted = levels == (ANY_DIFFICULTY_BUCKET,)
     rows = await db.fetch(
         """
         SELECT DISTINCT ON (q.question_id)
@@ -385,7 +477,7 @@ async def _fetch_available_questions_from_pools(
         JOIN question q ON q.question_id = qbq.question_id
         WHERE ep.exam_id = $1
           AND q.status = 'active'
-          AND q.difficulty IS NOT NULL
+          AND ($3::bool OR q.difficulty IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM exam_question excluded_eq
               WHERE excluded_eq.exam_id = $1
@@ -397,21 +489,29 @@ async def _fetch_available_questions_from_pools(
         """,
         exam_id,
         list(exclude_question_ids),
+        untargeted,
     )
 
-    grouped = {level: [] for level in DIFFICULTY_LEVELS}
+    grouped: dict[str, list[dict[str, Any]]] = {level: [] for level in levels}
     for row in rows:
-        difficulty = row["difficulty"]
-        if difficulty in grouped:
-            grouped[difficulty].append(dict(row))
+        bucket = bucket_of(row["difficulty"], levels)
+        if bucket is not None:
+            grouped[bucket].append(dict(row))
     return grouped
 
 
 def _validate_distribution_against_config(
     distribution: dict[str, int],
     questions_per_exam: int,
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> list[str]:
     errors: list[str] = []
+    if levels == (ANY_DIFFICULTY_BUCKET,):
+        # Nothing to cross-check: the count is the whole target.
+        if questions_per_exam <= 0:
+            errors.append("Questions per exam must be at least 1.")
+        return errors
+
     total = sum(distribution.values())
     if total != questions_per_exam:
         errors.append(
@@ -427,14 +527,22 @@ def _validate_distribution_against_config(
 def _remaining_distribution_after_mandatory(
     distribution: dict[str, int],
     mandatory_by_difficulty: dict[str, int],
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> dict[str, int]:
-    remaining = _empty_difficulty_counts()
-    for level in DIFFICULTY_LEVELS:
+    remaining = _empty_difficulty_counts(levels)
+    for level in levels:
         remaining[level] = max(0, distribution.get(level, 0) - mandatory_by_difficulty.get(level, 0))
     return remaining
 
 
-def _mandatory_difficulty_errors(mandatory_rows: list[dict[str, Any]]) -> list[str]:
+def _mandatory_difficulty_errors(
+    mandatory_rows: list[dict[str, Any]],
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
+) -> list[str]:
+    if levels == (ANY_DIFFICULTY_BUCKET,):
+        # A question with no difficulty is still a perfectly good mandatory
+        # question when nothing is being counted per difficulty.
+        return []
     errors: list[str] = []
     for row in mandatory_rows:
         difficulty = row.get("difficulty")
@@ -444,6 +552,26 @@ def _mandatory_difficulty_errors(mandatory_rows: list[dict[str, Any]]) -> list[s
                 f"easy, medium, or hard."
             )
     return errors
+
+
+def _mandatory_overflow_error(
+    mandatory_count: int,
+    questions_per_exam: int,
+) -> str | None:
+    """The doc's "6 mandatory but the exam only allows 5" rule.
+
+    Enforced for both modes and independently of any difficulty split: under a
+    split the per-level clamp in _remaining_distribution_after_mandatory would
+    otherwise silently hand back more questions than the exam asked for.
+    """
+    if mandatory_count <= questions_per_exam:
+        return None
+    plural = "" if mandatory_count == 1 else "s"
+    return (
+        f"{mandatory_count} mandatory question{plural} selected but "
+        f"questions_per_exam is {questions_per_exam}. Unmark a mandatory "
+        f"question, or raise Questions per exam."
+    )
 
 
 async def validate_question_pool(
@@ -469,47 +597,57 @@ async def validate_question_pool(
 
     distribution = config["difficulty_distribution"]
     questions_per_exam = int(config["questions_per_exam"])
-    result.errors.extend(_validate_distribution_against_config(distribution, questions_per_exam))
+    levels = bucket_levels(distribution)
+    target = target_counts(distribution, questions_per_exam, levels)
+    result.errors.extend(
+        _validate_distribution_against_config(distribution, questions_per_exam, levels)
+    )
     if result.errors:
         result.is_valid = False
         return result
 
     mandatory = await _fetch_mandatory_questions(db, exam_id)
     mandatory_ids = {row["question_id"] for row in mandatory}
-    mandatory_by_difficulty = _empty_difficulty_counts()
-    result.errors.extend(_mandatory_difficulty_errors(mandatory))
+    mandatory_by_difficulty = _empty_difficulty_counts(levels)
+    result.errors.extend(_mandatory_difficulty_errors(mandatory, levels))
+    overflow = _mandatory_overflow_error(len(mandatory), questions_per_exam)
+    if overflow:
+        result.errors.append(overflow)
     if result.errors:
         result.is_valid = False
         return result
 
     for row in mandatory:
-        difficulty = row["difficulty"]
-        mandatory_by_difficulty[difficulty] += 1
+        bucket = bucket_of(row["difficulty"], levels)
+        if bucket is not None:
+            mandatory_by_difficulty[bucket] += 1
 
     available_grouped = await _fetch_available_questions_from_pools(
         db,
         exam_id,
         exclude_question_ids=mandatory_ids,
+        levels=levels,
     )
-    remaining = _remaining_distribution_after_mandatory(distribution, mandatory_by_difficulty)
+    remaining = _remaining_distribution_after_mandatory(target, mandatory_by_difficulty, levels)
 
     result.required = remaining
-    result.available = {level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS}
+    result.available = {level: len(available_grouped.get(level, [])) for level in levels}
     result.missing = {
         level: max(0, remaining[level] - result.available[level])
-        for level in DIFFICULTY_LEVELS
+        for level in levels
     }
 
-    if any(result.missing[level] > 0 for level in DIFFICULTY_LEVELS):
+    if any(result.missing[level] > 0 for level in levels):
         result.is_valid = False
         result.errors.append(
             InsufficientQuestionsError(remaining, result.available).__str__()
         )
     else:
-        for level in DIFFICULTY_LEVELS:
+        for level in levels:
             if remaining[level] > 0 and remaining[level] == result.available[level]:
+                label = "" if level == ANY_DIFFICULTY_BUCKET else f" {level}"
                 result.warnings.append(
-                    f"Using all {remaining[level]} available {level} questions from linked pools."
+                    f"Using all {remaining[level]} available{label} questions from linked pools."
                 )
 
     return result
@@ -532,20 +670,27 @@ async def select_questions_by_criteria(
     if seed is None:
         seed = config.get("randomization_seed")
     distribution = config["difficulty_distribution"]
+    questions_per_exam = int(config["questions_per_exam"])
+    levels = bucket_levels(distribution)
+    target = target_counts(distribution, questions_per_exam, levels)
     rng = random.Random(seed)
 
     mandatory_rows = await _fetch_mandatory_questions(db, exam_id)
     mandatory_ids = {row["question_id"] for row in mandatory_rows}
-    mandatory_by_difficulty = _empty_difficulty_counts()
+    mandatory_by_difficulty = _empty_difficulty_counts(levels)
     selections: list[QuestionSelection] = []
 
-    mandatory_errors = _mandatory_difficulty_errors(mandatory_rows)
+    mandatory_errors = _mandatory_difficulty_errors(mandatory_rows, levels)
     if mandatory_errors:
         raise ValueError(mandatory_errors[0])
 
+    overflow = _mandatory_overflow_error(len(mandatory_rows), questions_per_exam)
+    if overflow:
+        raise ValueError(overflow)
+
     for row in mandatory_rows:
         difficulty = row["difficulty"]
-        mandatory_by_difficulty[difficulty] += 1
+        mandatory_by_difficulty[bucket_of(difficulty, levels)] += 1
         selections.append(
             QuestionSelection(
                 question_id=row["question_id"],
@@ -556,15 +701,16 @@ async def select_questions_by_criteria(
             )
         )
 
-    remaining = _remaining_distribution_after_mandatory(distribution, mandatory_by_difficulty)
+    remaining = _remaining_distribution_after_mandatory(target, mandatory_by_difficulty, levels)
     available_grouped = await _fetch_available_questions_from_pools(
         db,
         exam_id,
         exclude_question_ids=mandatory_ids,
+        levels=levels,
     )
 
     try:
-        sampled = apply_difficulty_distribution(available_grouped, remaining, rng)
+        sampled = apply_difficulty_distribution(available_grouped, remaining, rng, levels)
     except InsufficientQuestionsError as exc:
         raise InsufficientQuestionsError(exc.required, exc.available) from exc
 
@@ -814,9 +960,15 @@ async def auto_generate_exam_questions(
             total_marks,
         )
 
+    # Always reported per difficulty, even when the instructor did not target
+    # difficulties: the breakdown describes what was actually drawn, and an
+    # untargeted draw still lands on real difficulties worth showing.
     breakdown = _empty_difficulty_counts()
     for selection in selections:
-        breakdown[selection.difficulty] += 1
+        if selection.difficulty in breakdown:
+            breakdown[selection.difficulty] += 1
+        else:
+            breakdown["unspecified"] = breakdown.get("unspecified", 0) + 1
 
     return {
         "exam_id": exam_id,
@@ -898,6 +1050,7 @@ def _compute_reconciliation_plan(
     included_rows_by_difficulty: dict[str, list[dict[str, Any]]],
     available_by_difficulty: dict[str, int],
     rng: random.Random | None = None,
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> ReconciliationPlan:
     """
     Pure diff between the current attached set and a target distribution.
@@ -907,9 +1060,17 @@ def _compute_reconciliation_plan(
     fetch this data from the database and hand it to this function.
     """
     rng = rng or random.Random()
-    plan = ReconciliationPlan()
+    plan = ReconciliationPlan(
+        added_by_difficulty=_empty_difficulty_counts(levels),
+        removed_by_difficulty=_empty_difficulty_counts(levels),
+        reinclude_candidates_by_difficulty={level: [] for level in levels},
+        fresh_needed_by_difficulty=_empty_difficulty_counts(levels),
+        remove_candidates_by_difficulty={level: [] for level in levels},
+        shortfall=_empty_difficulty_counts(levels),
+        mandatory_conflict=_empty_difficulty_counts(levels),
+    )
 
-    for level in DIFFICULTY_LEVELS:
+    for level in levels:
         target = int(target_distribution.get(level, 0))
         current = int(included_by_difficulty.get(level, 0))
         diff = target - current
@@ -944,6 +1105,7 @@ def _compute_reconciliation_plan(
 async def _fetch_attached_questions_by_difficulty(
     db: asyncpg.Connection,
     exam_id: int,
+    levels: tuple[str, ...] = DIFFICULTY_LEVELS,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """
     Every exam_question row attached to this exam (included and excluded
@@ -957,28 +1119,33 @@ async def _fetch_attached_questions_by_difficulty(
             eq.marks,
             eq.is_mandatory,
             eq.is_excluded,
+            eq.is_user_excluded,
             eq.question_number,
             q.difficulty,
             q.question_text
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         WHERE eq.exam_id = $1
+          -- Instructor exclusions are invisible to reconciliation entirely:
+          -- they are neither part of the current exam nor a candidate to put
+          -- back into it.
+          AND eq.is_user_excluded = FALSE
         ORDER BY eq.question_number
         """,
         exam_id,
     )
 
-    included: dict[str, list[dict[str, Any]]] = {level: [] for level in DIFFICULTY_LEVELS}
-    excluded: dict[str, list[dict[str, Any]]] = {level: [] for level in DIFFICULTY_LEVELS}
+    included: dict[str, list[dict[str, Any]]] = {level: [] for level in levels}
+    excluded: dict[str, list[dict[str, Any]]] = {level: [] for level in levels}
     for row in rows:
         entry = dict(row)
-        level = entry.get("difficulty")
-        if level not in DIFFICULTY_LEVELS:
+        bucket = bucket_of(entry.get("difficulty"), levels)
+        if bucket is None:
             continue
         if entry["is_excluded"]:
-            excluded[level].append(entry)
+            excluded[bucket].append(entry)
         else:
-            included[level].append(entry)
+            included[bucket].append(entry)
     return included, excluded
 
 
@@ -992,10 +1159,13 @@ async def preview_reconciliation(
     Read-only diff between the current attached set and a target
     questions_per_exam / difficulty_distribution — no mutation happens here.
     """
-    target = normalize_distribution(target_distribution)
-    included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(db, exam_id)
+    levels = bucket_levels(target_distribution)
+    target = target_counts(target_distribution, target_questions_per_exam, levels)
+    included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(
+        db, exam_id, levels,
+    )
     included_by_difficulty = {
-        level: len(included_rows[level]) for level in DIFFICULTY_LEVELS
+        level: len(included_rows[level]) for level in levels
     }
 
     all_attached_ids = {
@@ -1006,10 +1176,10 @@ async def preview_reconciliation(
     }
 
     available_grouped = await _fetch_available_questions_from_pools(
-        db, exam_id, exclude_question_ids=all_attached_ids,
+        db, exam_id, exclude_question_ids=all_attached_ids, levels=levels,
     )
     available_by_difficulty = {
-        level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS
+        level: len(available_grouped.get(level, [])) for level in levels
     }
 
     plan = _compute_reconciliation_plan(
@@ -1018,11 +1188,12 @@ async def preview_reconciliation(
         excluded_rows,
         included_rows,
         available_by_difficulty,
+        levels=levels,
     )
 
     reincludable_excluded = [
         row
-        for level in DIFFICULTY_LEVELS
+        for level in levels
         for row in plan.reinclude_candidates_by_difficulty[level]
     ]
 
@@ -1070,7 +1241,8 @@ async def apply_reconciliation(
     questions_per_exam/difficulty_distribution; any left unset default to
     this codebase's usual blank-config defaults (see patch_exam_construction_config).
     """
-    target = normalize_distribution(target_distribution)
+    levels = bucket_levels(target_distribution)
+    target = target_counts(target_distribution, target_questions_per_exam, levels)
     reinclude_ids = set(reinclude_question_ids or [])
     rng = random.Random(seed)
 
@@ -1082,9 +1254,11 @@ async def apply_reconciliation(
     from app.schemas.exam_questions import ExamConstructionConfigUpdate
 
     async with db.transaction():
-        included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(db, exam_id)
+        included_rows, excluded_rows = await _fetch_attached_questions_by_difficulty(
+            db, exam_id, levels,
+        )
         included_by_difficulty = {
-            level: len(included_rows[level]) for level in DIFFICULTY_LEVELS
+            level: len(included_rows[level]) for level in levels
         }
 
         all_attached_ids = {
@@ -1095,10 +1269,10 @@ async def apply_reconciliation(
         }
 
         available_grouped = await _fetch_available_questions_from_pools(
-            db, exam_id, exclude_question_ids=all_attached_ids,
+            db, exam_id, exclude_question_ids=all_attached_ids, levels=levels,
         )
         available_by_difficulty = {
-            level: len(available_grouped.get(level, [])) for level in DIFFICULTY_LEVELS
+            level: len(available_grouped.get(level, [])) for level in levels
         }
 
         # Only actually reinclude what the caller explicitly asked for (the
@@ -1109,7 +1283,7 @@ async def apply_reconciliation(
                 row for row in excluded_rows.get(level, [])
                 if row["question_id"] in reinclude_ids
             ]
-            for level in DIFFICULTY_LEVELS
+            for level in levels
         }
 
         plan = _compute_reconciliation_plan(
@@ -1119,6 +1293,7 @@ async def apply_reconciliation(
             included_rows,
             available_by_difficulty,
             rng=rng,
+            levels=levels,
         )
 
         if plan.has_mandatory_conflict:
@@ -1135,7 +1310,7 @@ async def apply_reconciliation(
 
         reincluded_ids = [
             row["exam_question_id"]
-            for level in DIFFICULTY_LEVELS
+            for level in levels
             for row in plan.reinclude_candidates_by_difficulty[level]
         ]
         if reincluded_ids:
@@ -1150,7 +1325,7 @@ async def apply_reconciliation(
             )
 
         exclude_ids: list[int] = []
-        for level in DIFFICULTY_LEVELS:
+        for level in levels:
             for row in plan.remove_candidates_by_difficulty[level]:
                 exclude_ids.append(row["exam_question_id"])
                 if row.get("is_mandatory"):
@@ -1173,7 +1348,7 @@ async def apply_reconciliation(
         next_number = int(max_number_row["max_num"]) + 1
 
         to_insert: list[tuple[str, dict[str, Any]]] = []
-        for level in DIFFICULTY_LEVELS:
+        for level in levels:
             needed = plan.fresh_needed_by_difficulty[level]
             if needed <= 0:
                 continue
@@ -1191,11 +1366,16 @@ async def apply_reconciliation(
             # case where an ON CONFLICT DO NOTHING skip occurs.
             question_ids = [row["question_id"] for _, row in to_insert]
             question_numbers = [next_number + offset for offset in range(len(to_insert))]
+            # Keyed off the question's own difficulty, not the bucket it was
+            # drawn under: with difficulty targeting off the bucket is the
+            # pseudo-level "any", which carries no marks default.
             marks_list = [
                 resolve_default_marks(
-                    row.get("points"), level, blank_count=row.get("blank_count")
+                    row.get("points"),
+                    row.get("difficulty"),
+                    blank_count=row.get("blank_count"),
                 )
-                for level, row in to_insert
+                for _level, row in to_insert
             ]
             inserted_rows = await db.fetch(
                 """
@@ -1247,7 +1427,16 @@ async def apply_reconciliation(
         config_fields.setdefault("shuffle_strategy", None)
         config_fields.setdefault("randomization_seed", None)
         config_fields["questions_per_exam"] = int(target_questions_per_exam)
-        config_fields["difficulty_distribution"] = target
+        # `target` is the internal per-bucket planning representation. In
+        # untargeted mode that representation is {"any": N}; "any" is not a
+        # persisted difficulty and must never escape into construction config.
+        # The canonical stored representation of "no difficulty targeting" is
+        # an empty distribution.
+        config_fields["difficulty_distribution"] = (
+            normalize_distribution(target_distribution)
+            if is_difficulty_targeted(target_distribution)
+            else {}
+        )
 
         config_payload = ExamConstructionConfigUpdate(**config_fields)
         new_config = await save_exam_construction_config(
@@ -1263,7 +1452,7 @@ async def apply_reconciliation(
         "total_marks": float(total_marks),
         "reincluded_question_ids": [
             row["question_id"]
-            for level in DIFFICULTY_LEVELS
+            for level in levels
             for row in plan.reinclude_candidates_by_difficulty[level]
         ],
         "inserted_question_ids": inserted_ids,
