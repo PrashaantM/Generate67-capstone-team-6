@@ -155,7 +155,10 @@ export default function AddCollaboratorForm ({
       <h3 className={styles.addCollaboratorHeading}>Add collaborator</h3>
 
       <form className={styles.addCollaboratorForm} onSubmit={handleConfirm}>
-        <div className={styles.collaboratorSearchWrap} ref={wrapRef}>
+        <div
+          className={`${styles.collaboratorSearchWrap}${menuOpen ? ` ${styles.collaboratorSearchWrapMenuOpen}` : ''}`}
+          ref={wrapRef}
+        >
           <div className={styles.collaboratorSelectedChips} aria-label="Selected collaborators">
             {selected.map((person) => (
               <button

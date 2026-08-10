@@ -577,6 +577,11 @@
   width: 100%;
 }
 
+/* Reserve room for the absolute candidate list so Resource access is not covered. */
+.collaboratorSearchWrapMenuOpen {
+  margin-bottom: calc(1 * 3.35rem + 1.25rem);
+}
+
 .collaboratorSelectedChips {
   display: flex;
   flex-wrap: wrap;
@@ -669,7 +674,7 @@
 }
 
 .invitePermissions {
-  margin: 0;
+  margin: 0.35rem 0 0;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -762,24 +767,47 @@
   box-shadow: 0 0 0 2px var(--primary);
 }
 
+.taAccessPopover {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 0 !important;
+}
+
 .taAccessContent {
   display: grid;
   gap: 10px;
-  flex: 1 1 100%;
-  width: 100%;
   min-width: 220px;
-  max-width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  padding: 12px 14px;
   text-align: left;
+}
+
+.taAccessHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .taAccessTitle {
   margin: 0;
   font-size: 0.78rem;
   font-weight: 700;
+  color: var(--text);
+}
+
+.taAccessClose {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.taAccessClose:hover {
   color: var(--text);
 }
 
