@@ -19,6 +19,7 @@ from app.schemas.password_reset import (
     PasswordResetRequest,
     PasswordResetRequestResponse,
 )
+from app.security.password_rules import PASSWORD_REUSE_MESSAGE
 from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
@@ -54,9 +55,9 @@ async def login(
         SELECT user_id, first_name, last_name, email, password_hash, role,
                is_active, activated_at
         FROM "user"
-        WHERE email = $1
+        WHERE LOWER(email) = LOWER($1)
         """,
-        payload.email,
+        str(payload.email).strip(),
     )
 
     if user is None:
@@ -294,6 +295,16 @@ async def confirm_password_reset(
         )
         raise invalid
 
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=PASSWORD_REUSE_MESSAGE,
+        )
+
     password_hash = hash_password(payload.new_password)
 
     async with db.transaction():
@@ -381,6 +392,19 @@ async def confirm_account_activation(
             details="invalid_or_expired_otp",
         )
         raise invalid
+
+    # Invited accounts get a random placeholder hash at create time. Reject
+    # reusing that (or any previously set) password so TAs / instructors must
+    # choose a new credential on activation.
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=PASSWORD_REUSE_MESSAGE,
+        )
 
     password_hash = hash_password(payload.new_password)
 

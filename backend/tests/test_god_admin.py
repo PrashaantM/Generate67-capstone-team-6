@@ -110,7 +110,7 @@ def test_create_admin_sends_activation_email(client, monkeypatch):
     calls = {"email": 0}
 
     async def fetchrow_side_effect(query, *args):
-        if 'SELECT user_id FROM "user" WHERE email' in query:
+        if 'SELECT user_id FROM "user"' in query:
             return None
         if "INSERT INTO \"user\"" in query or "INSERT INTO \"user\"" in query.replace("\n", " "):
             return created
@@ -281,7 +281,7 @@ def test_create_admin_forces_active_invite(client, monkeypatch):
     insert_args = {}
 
     async def fetchrow_side_effect(query, *args):
-        if 'SELECT user_id FROM "user" WHERE email' in query:
+        if 'SELECT user_id FROM "user"' in query:
             return None
         insert_args["values"] = args
         return created

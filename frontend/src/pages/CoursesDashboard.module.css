@@ -634,19 +634,22 @@
 
 .addCollaboratorForm {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
 }
 
 .addCollaboratorPopover {
   width: min(680px, calc(100vw - 24px));
   min-width: min(420px, calc(100vw - 24px));
-  min-height: 150px;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
   resize: both;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
 }
 
 .addCollaboratorHeading {
@@ -674,6 +677,161 @@
   font-size: 0.82rem;
 }
 
+.collaboratorInviteForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+}
+
+.collaboratorSearchWrap {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Reserve room for the absolute candidate list so Resource access is not covered. */
+.collaboratorSearchWrapMenuOpen {
+  margin-bottom: calc(1 * 3.35rem + 1.25rem);
+}
+
+.collaboratorSelectedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  background: var(--surface);
+}
+
+.collaboratorChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+}
+
+.collaboratorChipRole {
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.collaboratorSearchInput {
+  flex: 1 1 140px;
+  min-width: 120px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 4px 6px;
+}
+
+.collaboratorCandidateList {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  /* One visible candidate row; remaining names scroll inside this list */
+  max-height: calc(1 * 3.35rem + 0.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.collaboratorCandidateEmpty {
+  padding: 0.55rem 0.65rem;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.collaboratorCandidateOption {
+  width: 100%;
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+}
+
+.collaboratorCandidateOption:hover {
+  background: var(--surface-hover);
+}
+
+.collaboratorCandidateMeta {
+  color: var(--text-2);
+  font-size: 0.74rem;
+}
+
+.invitePermissions {
+  margin: 0.35rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.invitePermissions legend {
+  padding: 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.invitePermissionOffering + .invitePermissionOffering {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.invitePermissionLabel {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.invitePermissionChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+}
+
+.invitePermissionCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+}
+
+.addCollaboratorForm > .addCollaboratorAction {
+  align-self: stretch;
+  width: 100%;
+  padding: 8px 12px;
+}
+
 @media (max-width: 520px) {
   .addCollaboratorPopover {
     min-width: calc(100vw - 24px);
@@ -696,6 +854,7 @@
 
 .memberAccessGroup {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
@@ -706,22 +865,64 @@
   font-weight: 700;
 }
 
-.taAccessTrigger {
+.chipSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
   background: transparent;
-  border: 0;
-  color: var(--primary);
+  color: inherit;
+  font: inherit;
   cursor: pointer;
-  font-size: 0.76rem;
-  font-weight: 600;
-  padding: 5px 2px;
-  white-space: nowrap;
+  padding: 0;
+}
+
+.chipSelected {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.taAccessPopover {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 0 !important;
 }
 
 .taAccessContent {
   display: grid;
   gap: 10px;
-  min-width: 260px;
-  padding: 8px;
+  min-width: 220px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.taAccessHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.taAccessTitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.taAccessClose {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.taAccessClose:hover {
+  color: var(--text);
 }
 
 .taAccessOffering {
@@ -744,7 +945,7 @@
 }
 
 .chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   background: var(--surface-2);
@@ -1016,8 +1217,27 @@
   min-width: 220px;
   height: 100%;
   padding: 0.9rem;
+  overflow-x: auto;
   overflow-y: auto;
   box-sizing: border-box;
+  text-align: left;
+}
+
+.memberHistorySection {
+  margin: 0 0 0.9rem;
+  text-align: left;
+}
+
+.memberHistorySection:last-child {
+  margin-bottom: 0;
+}
+
+.memberHistorySectionTitle {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
 }
 
 .historyResizeHandle {
@@ -1089,11 +1309,13 @@
 }
 
 .memberHistoryItem {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.55rem;
-  align-items: baseline;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
   font-size: 0.82rem;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .memberHistoryAction {
@@ -1107,7 +1329,7 @@
 
 .memberHistoryTime {
   color: var(--text-3);
-  white-space: nowrap;
+  font-size: 0.74rem;
 }
 
 @media (max-width: 900px) {

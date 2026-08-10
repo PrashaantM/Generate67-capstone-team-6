@@ -119,6 +119,60 @@ it('shows the Generate67 brand, never the old product name', () => {
   expect(screen.queryByText('Capstone')).toBeNull()
 })
 
+it('brand logo link returns instructors to the Courses home page', () => {
+  renderLayout('/exams', {
+    token: makeJwt({ sub: '1', role: 'instructor' }),
+    role: 'instructor',
+    user: {
+      first_name: 'Instructor',
+      last_name: 'User',
+      email: 'instructor@example.com',
+      role: 'instructor',
+    },
+  })
+
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+})
+
+it('brand logo link returns teaching assistants to the Courses home page', () => {
+  renderLayout('/exams', {
+    token: makeJwt({ sub: '9', role: 'ta' }),
+    role: 'ta',
+    user: {
+      first_name: 'Teaching',
+      last_name: 'Assistant',
+      email: 'ta@example.com',
+      role: 'ta',
+    },
+  })
+
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+})
+
+it('brand logo link returns admins to the admin dashboard', () => {
+  renderLayout('/dashboard', {
+    token: makeJwt({ sub: '2', role: 'admin' }),
+    role: 'admin',
+    user: {
+      first_name: 'Admin',
+      last_name: 'User',
+      email: 'admin@example.com',
+      role: 'admin',
+    },
+  })
+
+  const homeLink = screen.getByRole('link', { name: 'Go to home' })
+  expect(homeLink).toHaveAttribute('href', '/dashboard')
+  fireEvent.click(homeLink)
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+})
+
 // --- contextual sidebar: hidden by default, shown when a page opts in ---
 
 it('no contextual sidebar on top-level pages with no page meta', () => {
@@ -230,7 +284,10 @@ it('admin nav links visible for admin users', () => {
   expect(within(primaryNav).getByRole('link', { name: 'Overview' })).toBeInTheDocument()
   expect(within(primaryNav).getByRole('link', { name: 'Instructor Accounts' })).toBeInTheDocument()
   expect(within(primaryNav).getByRole('link', { name: 'Audit Logs' })).toBeInTheDocument()
-  expect(within(primaryNav).queryByRole('link', { name: 'Privacy & Retention' })).toBeNull()
+  expect(within(primaryNav).getByRole('link', { name: 'Privacy & Retention' })).toHaveAttribute(
+    'href',
+    '/admin/retention',
+  )
   expect(within(primaryNav).queryByRole('link', { name: 'Admin Accounts' })).toBeNull()
   expect(within(primaryNav).queryByRole('link', { name: 'Courses' })).toBeNull()
 })

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import client, { getBackendErrorMessage } from '../api/client'
+import { useNotify } from '../context/NotificationContext'
 import { deriveAccountStatus } from '../utils/accountStatus'
 import styles from './InstructorAccounts.module.css'
 
@@ -12,6 +13,7 @@ const EMPTY_FORM = {
 }
 
 export default function TaAccounts() {
+  const notify = useNotify()
   const [accounts, setAccounts] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [loading, setLoading] = useState(true)
@@ -42,12 +44,22 @@ export default function TaAccounts() {
     setSaving(true)
     setError('')
     try {
-      await client.post('/admin/tas', {
+      const response = await client.post('/admin/tas', {
         ...form,
         department: form.department.trim() || null,
       })
+      const created = response.data || {}
       setForm(EMPTY_FORM)
       await loadAccounts()
+      if (created.activation_email_sent === false) {
+        notify.warning(
+          `Teaching assistant created, but the activation email could not be sent to ${created.email || 'the account'}.`
+        )
+      } else {
+        notify.success(
+          `Activation link sent to ${created.email || form.email}. They can set their password from the email.`
+        )
+      }
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Could not create teaching assistant account.'))
     } finally {
@@ -72,7 +84,12 @@ export default function TaAccounts() {
     setError('')
     setResendingId(account.user_id)
     try {
-      await client.post(`/admin/tas/${account.user_id}/resend-activation`)
+      const response = await client.post(`/admin/tas/${account.user_id}/resend-activation`)
+      if (response.data?.activation_email_sent === false) {
+        notify.warning(`Could not resend the activation email to ${account.email}.`)
+      } else {
+        notify.success(`Activation link resent to ${account.email}.`)
+      }
     } catch (err) {
       setError(getBackendErrorMessage(err, 'Could not resend activation email.'))
     } finally {

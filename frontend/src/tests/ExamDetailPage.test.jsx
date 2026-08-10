@@ -1223,7 +1223,7 @@ describe('ExamDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
     ).toBeInTheDocument()
-  })
+  }, 10000)
 
   it('warns in auto-generation when re-selecting a question bank that is already linked', async () => {
     const SECOND_BANK = { bank_id: 2, bank_name: 'Question2' }

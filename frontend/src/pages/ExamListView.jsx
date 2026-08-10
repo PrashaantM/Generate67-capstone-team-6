@@ -9,6 +9,7 @@ import {
   updateExam,
 } from '../api/client'
 import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { useAuth } from '../context/AuthContext'
 import styles from './ExamListView.module.css'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import StatusBadge from '../components/common/StatusBadge'
@@ -61,6 +62,8 @@ const RESIZABLE_COLUMNS = new Set(['exam', 'course'])
 
 export default function ExamListView () {
   const navigate = useNavigate()
+  const { role } = useAuth() || {}
+  const canManageExams = role !== 'ta'
 
   const [searchParams] = useSearchParams()
   const courseId = searchParams.get('courseId')
@@ -176,6 +179,10 @@ export default function ExamListView () {
     () => selectedExams.filter(exam => exam.status === 'draft' || exam.status === 'archived'),
     [selectedExams]
   )
+  const visibleColumns = useMemo(
+    () => (canManageExams ? COLUMNS : COLUMNS.filter((column) => column.key !== 'actions')),
+    [canManageExams]
+  )
 
   async function loadExams () {
     setLoading(true)
@@ -228,6 +235,7 @@ export default function ExamListView () {
   }, [])
 
   function handleRowMouseDown (event, index) {
+    if (!canManageExams) return
     if (event.button !== 0) return
     if (event.target.closest('[data-row-selection-ignore]')) return
     if (event.shiftKey) {
@@ -250,6 +258,10 @@ export default function ExamListView () {
   }
 
   function handleRowClick (event, exam, index) {
+    if (!canManageExams) {
+      navigate(`/exams/${exam.exam_id}`)
+      return
+    }
     if (dragRef.current.moved) {
       dragRef.current.moved = false
       return
@@ -290,6 +302,7 @@ export default function ExamListView () {
   }
 
   function handleRowContextMenu (event, exam, index) {
+    if (!canManageExams) return
     event.preventDefault()
     if (savingRef.current) return
     setSelectedIds(current => (current.has(exam.exam_id) ? current : new Set([exam.exam_id])))
@@ -544,6 +557,8 @@ export default function ExamListView () {
         </div>
 
         <div className={styles.headerActions}>
+          {canManageExams && (
+            <>
           <button
             ref={createButtonRef}
             type="button"
@@ -598,6 +613,8 @@ export default function ExamListView () {
               </div>
             </div>
           </PopoverCard>
+            </>
+          )}
         </div>
       </div>
 
@@ -699,7 +716,7 @@ export default function ExamListView () {
               </div>
             </div>
 
-            {selectedIds.size > 0 && (
+            {canManageExams && selectedIds.size > 0 && (
               <div className={styles.selectionToolbar} role="toolbar" aria-label="Bulk exam actions">
                 <span className={styles.selectionCount}>{selectedIds.size} selected</span>
                 {archivableSelected.length > 0 && (
@@ -743,14 +760,18 @@ export default function ExamListView () {
             ) : filteredExams.length === 0 ? (
               <div className={styles.empty}>
                 <h3>No exams found</h3>
-                <p>Create a draft exam or adjust your filters.</p>
+                <p>
+                  {canManageExams
+                    ? 'Create a draft exam or adjust your filters.'
+                    : 'Adjust your filters or ask an instructor for access to more exams.'}
+                </p>
               </div>
             ) : (
               <div className={styles.tableWrap}>
                 <table className={styles.table} data-testid="exam-table">
                   <thead>
                     <tr>
-                      {COLUMNS.map(column => (
+                      {visibleColumns.map(column => (
                         <th
                           key={column.key}
                           scope="col"
@@ -819,6 +840,7 @@ export default function ExamListView () {
                         >
                           <StatusBadge status={exam.status} />
                         </td>
+                        {canManageExams && (
                         <td
                           className={`${styles.actionsCell} ${styles.fixedCell}`}
                           data-row-selection-ignore
@@ -912,6 +934,7 @@ export default function ExamListView () {
                           )}
                           </div>
                         </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -923,7 +946,7 @@ export default function ExamListView () {
       </section>
 
       <Modal
-        open={Boolean(duplicateDialogExam)}
+        open={canManageExams && Boolean(duplicateDialogExam)}
         onClose={() => setDuplicateDialogExam(null)}
         title="Duplicate Exam"
         footer={
@@ -952,7 +975,7 @@ export default function ExamListView () {
       </Modal>
 
       <ContextMenu
-        open={Boolean(contextMenu)}
+        open={canManageExams && Boolean(contextMenu)}
         x={contextMenu?.x ?? 0}
         y={contextMenu?.y ?? 0}
         onClose={() => setContextMenu(null)}

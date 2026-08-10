@@ -222,11 +222,20 @@ class CourseMemberHistoryEntry(BaseModel):
     created_at: datetime
 
 
+class TAOfferingPermission(BaseModel):
+    offering_id: int = Field(..., ge=1)
+    can_view_exams: bool = False
+    can_view_roster: bool = False
+    can_view_results: bool = False
+    can_view_analytics: bool = False
+
+
 class TAInviteCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     email: EmailStr
     department: Optional[str] = Field(default=None, max_length=200)
+    assignments: list[TAOfferingPermission] = Field(default_factory=list)
 
     @field_validator("first_name", "last_name")
     @classmethod
@@ -240,12 +249,53 @@ class TAInviteResponse(CourseMemberResponse):
     activation_email_sent: bool
 
 
-class TAOfferingPermission(BaseModel):
-    offering_id: int = Field(..., ge=1)
-    can_view_exams: bool = False
-    can_view_roster: bool = False
-    can_view_results: bool = False
-    can_view_analytics: bool = False
+class CollaboratorCandidate(BaseModel):
+    """An instructor or TA eligible to invite onto a course."""
+
+    user_id: int
+    email: str
+    first_name: str
+    last_name: str
+    role: Literal["instructor", "ta"]
+
+
+class CollaboratorBatchInvite(BaseModel):
+    user_ids: list[int] = Field(..., min_length=1)
+    assignments: list[TAOfferingPermission] = Field(default_factory=list)
+
+    @field_validator("user_ids")
+    @classmethod
+    def user_ids_unique(cls, value: list[int]) -> list[int]:
+        if len(value) != len(set(value)):
+            raise ValueError("each user may appear only once")
+        return value
+
+    @field_validator("assignments")
+    @classmethod
+    def offering_ids_must_be_unique(
+        cls,
+        value: list[TAOfferingPermission],
+    ) -> list[TAOfferingPermission]:
+        offering_ids = [assignment.offering_id for assignment in value]
+        if len(offering_ids) != len(set(offering_ids)):
+            raise ValueError("each offering may appear only once")
+        return value
+
+
+class CollaboratorInviteResult(BaseModel):
+    user_id: int
+    email: str
+    first_name: str
+    last_name: str
+    role: Literal["co_instructor", "ta"]
+    status: Literal["added", "error"]
+    detail: Optional[str] = None
+
+
+class CollaboratorBatchInviteResponse(BaseModel):
+    results: list[CollaboratorInviteResult]
+    added_count: int
+    error_count: int
 
 
 class TAOfferingPermissionResponse(TAOfferingPermission):

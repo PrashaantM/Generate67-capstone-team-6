@@ -142,12 +142,14 @@ async def test_account_activation_confirm_writes_audit_log_without_secrets(monke
                     "role": "instructor",
                     "is_active": True,
                     "activated_at": None,
+                    "password_hash": "hashed-placeholder",
                 },
                 True,
             )
         ),
     )
     monkeypatch.setattr(auth, "hash_password", lambda _password: "hashed")
+    monkeypatch.setattr(auth, "verify_password", lambda _plain, _hashed: False)
 
     response = await auth.confirm_account_activation(
         AccountActivationConfirmRequest(

@@ -48,9 +48,10 @@ vi.mock("../components/reports/ReportExportPreviewModal", () => ({
 }));
 
 vi.mock("../pages/StudentReportPage", () => ({
-  default: ({ studentId, onReturn }) => (
+  default: ({ studentId, initialAnonymize, onReturn }) => (
     <section aria-label="Individual student report">
       <span>Internal report for student {studentId}</span>
+      <span>{initialAnonymize ? "Anonymized report" : "Identified report"}</span>
       <button type="button" onClick={onReturn}>
         Return to all reports
       </button>
@@ -175,6 +176,7 @@ const OVERVIEW = {
     {
       student_exam_result_id: 101,
       student_id: 5,
+      anonymous_id: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
       student_number: "10010020",
       first_name: "Fatima",
       last_name: "Ali",
@@ -189,6 +191,7 @@ const OVERVIEW = {
     {
       student_exam_result_id: 102,
       student_id: 6,
+      anonymous_id: "STU-BBBBBBBBBBBBBBBBBBBBBBBB",
       student_number: "10010006",
       first_name: "Emma",
       last_name: "Brown",
@@ -201,6 +204,17 @@ const OVERVIEW = {
       percentile: 25,
     },
   ],
+};
+
+const ANONYMIZED_OVERVIEW = {
+  ...OVERVIEW,
+  students: OVERVIEW.students.map((student) => ({
+    ...student,
+    student_number: null,
+    first_name: null,
+    last_name: null,
+    email: null,
+  })),
 };
 
 function LocationProbe() {
@@ -280,7 +294,10 @@ beforeEach(() => {
 
   getReportFilterOptions.mockResolvedValue(FILTER_OPTIONS);
 
-  getExamReportOverview.mockResolvedValue(OVERVIEW);
+  getExamReportOverview.mockImplementation(
+    (_examId, { anonymize = false } = {}) =>
+      Promise.resolve(anonymize ? ANONYMIZED_OVERVIEW : OVERVIEW)
+  );
 
   fetchStudentReportExport.mockResolvedValue({
     blob: {},
@@ -392,6 +409,75 @@ describe("StudentReportsPage", () => {
         name: "Export PDF",
       })
     ).toHaveLength(2);
+  });
+
+  it("refetches anonymized overview data and removes direct PII from the view", async () => {
+    const user = userEvent.setup();
+
+    renderPage();
+
+    expect(await screen.findByText("Fatima Ali")).toBeInTheDocument();
+    expect(screen.getByText("fatima@example.edu")).toBeInTheDocument();
+    expect(screen.getByText("10010020")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Anonymize reports & exports",
+      })
+    );
+
+    expect(
+      await screen.findByText("STU-AAAAAAAAAAAAAAAAAAAAAAAA")
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("STU-BBBBBBBBBBBBBBBBBBBBBBBB")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Fatima Ali")).not.toBeInTheDocument();
+    expect(screen.queryByText("Emma Brown")).not.toBeInTheDocument();
+    expect(screen.queryByText("fatima@example.edu")).not.toBeInTheDocument();
+    expect(screen.queryByText("emma@example.edu")).not.toBeInTheDocument();
+    expect(screen.queryByText("10010020")).not.toBeInTheDocument();
+    expect(screen.queryByText("10010006")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sort by Anonymous ID ascending" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Sort by Student #/ })
+    ).not.toBeInTheDocument();
+
+    expect(getExamReportOverview).toHaveBeenLastCalledWith("99", {
+      anonymize: true,
+    });
+  });
+
+  it("opens embedded individual reports in the current anonymized mode", async () => {
+    const user = userEvent.setup();
+
+    renderEmbeddedPage();
+
+    await screen.findByText("Fatima Ali");
+
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Anonymize reports & exports",
+      })
+    );
+
+    await screen.findByText("STU-AAAAAAAAAAAAAAAAAAAAAAAA");
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "View report",
+      })[0]
+    );
+
+    expect(
+      screen.getByRole("region", {
+        name: "Individual student report",
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Anonymized report")).toBeInTheDocument();
   });
 
   it("opens an individual report internally and restores the same roster state", async () => {
@@ -516,7 +602,7 @@ describe("StudentReportsPage", () => {
 
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Anonymize exports",
+        name: "Anonymize reports & exports",
       })
     );
 
@@ -856,7 +942,7 @@ describe("StudentReportsPage", () => {
     await waitFor(() => {
       expect(
         getExamReportOverview
-      ).toHaveBeenLastCalledWith("100");
+      ).toHaveBeenLastCalledWith("100", { anonymize: false });
     });
 
     expect(

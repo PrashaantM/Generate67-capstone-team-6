@@ -416,7 +416,7 @@ export default function InstructorAccounts() {
       notify.warning(message)
     } else {
       setActionError(null)
-      notify.success(`Instructor invited: ${newInstructor.email}`)
+      notify.success(`Activation link sent to ${newInstructor.email}. They can set their password from the email.`)
     }
   }
 

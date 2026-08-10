@@ -20,6 +20,7 @@ const InstructorAccounts = lazy(() => import('./pages/InstructorAccounts'))
 const TaAccounts = lazy(() => import('./pages/TaAccounts'))
 const AdminAccounts = lazy(() => import('./pages/AdminAccounts'))
 const AuditLogs = lazy(() => import('./pages/AuditLogs'))
+const AdminRetention = lazy(() => import('./pages/AdminRetention'))
 const CoursesDashboard = lazy(() => import('./pages/CoursesDashboard'))
 const QuestionBankDetailPage = lazy(() => import('./pages/QuestionBankDetailPage'))
 const QuestionBanksOverview = lazy(() => import('./pages/QuestionBanksOverview'))
@@ -152,6 +153,7 @@ export function AppRoutes() {
             <Route path="/admin/tas" element={<TaAccounts />} />
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
+            <Route path="/admin/retention" element={<AdminRetention />} />
             <Route path="/admin/privacy" element={<Navigate to="/dashboard" replace />} />
             <Route path="/admin/permissions" element={<Navigate to="/dashboard" replace />} />
           </Route>

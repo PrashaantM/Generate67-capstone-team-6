@@ -103,15 +103,15 @@ describe('OfferingRoster page', () => {
     expect(screen.getByText('ada@example.com')).toBeInTheDocument()
   })
 
-  it('refetches the roster with anonymize=true when the privacy toggle is enabled', async () => {
+  it('refetches anonymized data and removes direct PII columns from the DOM', async () => {
     const user = userEvent.setup()
     const anonymizedRow = {
       ...ROSTER_ROW,
-      student_number: 'S000042',
-      first_name: 'Student',
-      last_name: '000042',
-      email: 'redacted@example.invalid',
-      anonymous_id: 'S000042',
+      student_number: null,
+      first_name: null,
+      last_name: null,
+      email: null,
+      anonymous_id: 'STU-0123456789ABCDEF01234567',
     }
     fetchRoster
       .mockResolvedValueOnce([ROSTER_ROW])
@@ -126,10 +126,16 @@ describe('OfferingRoster page', () => {
     await waitFor(() => {
       expect(fetchRoster).toHaveBeenCalledWith('5', { anonymize: true })
     })
-    await waitFor(() => {
-      expect(screen.getAllByText('S000042').length).toBeGreaterThan(0)
-    })
+
+    expect(await screen.findByText('STU-0123456789ABCDEF01234567')).toBeInTheDocument()
     expect(screen.queryByText('Ada')).not.toBeInTheDocument()
+    expect(screen.queryByText('12345678')).not.toBeInTheDocument()
+    expect(screen.queryByText('ada@example.com')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Student #' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'First Name' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Last Name' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Email' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Anonymous ID' })).toBeInTheDocument()
   })
 
   it('shows empty state when roster is empty', async () => {

@@ -56,15 +56,15 @@ async def verify_and_lock_otp(
             f"""
             SELECT t.token_id, t.token_hash, t.expires_at, t.used_at,
                    t.attempt_count, u.user_id, u.role, u.is_active,
-                   u.activated_at
+                   u.activated_at, u.password_hash
             FROM {table} t
             JOIN "user" u ON u.user_id = t.user_id
-            WHERE u.email = $1
+            WHERE LOWER(u.email) = LOWER($1)
             ORDER BY t.created_at DESC
             LIMIT 1
             FOR UPDATE OF t
             """,
-            email,
+            str(email).strip(),
         )
 
         valid = (
@@ -79,7 +79,12 @@ async def verify_and_lock_otp(
                 extra_result = await extra_result
             valid = bool(extra_result)
 
-        otp_matches = valid and hash_otp_code(otp_code) == row["token_hash"]
+        cleaned_otp = str(otp_code or "").strip()
+        otp_matches = bool(
+            valid
+            and row is not None
+            and hash_otp_code(cleaned_otp) == row["token_hash"]
+        )
 
         if valid and not otp_matches:
             await db.execute(
