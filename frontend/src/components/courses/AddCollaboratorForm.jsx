@@ -8,7 +8,16 @@ const TA_PERMISSION_OPTIONS = [
   ['can_view_roster', 'Roster'],
   ['can_view_results', 'Results'],
   ['can_view_analytics', 'Analytics'],
+  ['can_grade', 'Grading (in Analysis)'],
 ]
+
+// Mirrors CoursesDashboard: Grading writes scores, so it needs Results to see
+// what is being graded, and Analytics because the grading queue is a tab inside
+// the Analysis page. Kept in step with the copy there rather than shared, since
+// the two lists are separate today.
+const TA_PERMISSION_IMPLICATIONS = {
+  can_grade: ['can_view_results', 'can_view_analytics'],
+}
 
 function displayName (person) {
   return `${person.first_name} ${person.last_name}`.trim() || person.email
@@ -100,12 +109,16 @@ export default function AddCollaboratorForm ({
     setPermissions((current) => {
       const key = String(offeringId)
       const assignment = current[key] || { offering_id: Number(offeringId) }
+      const nextValue = !assignment[permission]
+      const nextAssignment = { ...assignment, [permission]: nextValue }
+      if (nextValue) {
+        for (const implied of TA_PERMISSION_IMPLICATIONS[permission] ?? []) {
+          nextAssignment[implied] = true
+        }
+      }
       return {
         ...current,
-        [key]: {
-          ...assignment,
-          [permission]: !assignment[permission],
-        },
+        [key]: nextAssignment,
       }
     })
   }
@@ -118,12 +131,14 @@ export default function AddCollaboratorForm ({
         can_view_roster: Boolean(assignment.can_view_roster),
         can_view_results: Boolean(assignment.can_view_results),
         can_view_analytics: Boolean(assignment.can_view_analytics),
+        can_grade: Boolean(assignment.can_grade),
       }))
       .filter((assignment) => (
         assignment.can_view_exams
         || assignment.can_view_roster
         || assignment.can_view_results
         || assignment.can_view_analytics
+        || assignment.can_grade
       ))
   }
 
