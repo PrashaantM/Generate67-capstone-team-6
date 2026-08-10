@@ -92,23 +92,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS origins are read from the environment so local dev, staging, and
-# production each use the correct frontend URL without code changes.
-_cors_origins = [
-    o.strip()
-    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-    if o.strip()
-]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Content-Disposition"],
-)
-
 
 @app.middleware("http")
 async def enforce_legal_notice_acceptance(request: Request, call_next):
@@ -155,6 +138,31 @@ async def enforce_legal_notice_acceptance(request: Request, call_next):
         )
 
     return await call_next(request)
+
+
+# CORS origins are read from the environment so local dev, staging, and
+# production each use the correct frontend URL without code changes.
+_cors_origins = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if o.strip()
+]
+
+# Registered last on purpose: Starlette wraps middleware in reverse
+# registration order, so adding CORS after the legal-notice gate makes CORS the
+# outermost layer. Any short-circuit response from the gate (the 403 above)
+# then still passes back out through CORS and gets Access-Control-Allow-Origin.
+# Registered before the gate, that 403 reaches the browser without CORS headers,
+# the browser blocks it, and the SPA sees a network error instead of the 403 it
+# redirects on. Pinned by tests/test_legal_notice.py.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
+)
 
 
 app.include_router(auth.router,      prefix="/api/v1")
