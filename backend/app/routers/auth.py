@@ -430,8 +430,11 @@ async def confirm_account_activation(
 
     async with db.transaction():
         # activated_at is TIMESTAMP (no tz); legal_notice_accepted_at is
-        # TIMESTAMPTZ. Postgres rejects one bind param used for both types,
-        # so pass the same instant twice.
+        # TIMESTAMPTZ. Postgres rejects one bind param used for both types, so
+        # pass the same instant twice -- and the TIMESTAMPTZ one must be aware:
+        # asyncpg encodes a naive datetime for timestamptz via astimezone(),
+        # which reads it as *process local time*, so a container running on
+        # anything but UTC would record the consent time off by its offset.
         await db.execute(
             """
             UPDATE "user"
@@ -443,7 +446,7 @@ async def confirm_account_activation(
             """,
             password_hash,
             now,
-            now,
+            now.replace(tzinfo=timezone.utc),
             LEGAL_NOTICE_VERSION,
             row["user_id"],
         )
@@ -535,7 +538,9 @@ async def accept_legal_notice(
             "legal_notice_version": LEGAL_NOTICE_VERSION,
         }
 
-    now = datetime.utcnow()
+    # Aware, not utcnow(): legal_notice_accepted_at is TIMESTAMPTZ, and asyncpg
+    # reads a naive datetime as process local time when encoding for it.
+    now = datetime.now(timezone.utc)
     await db.execute(
         """
         UPDATE "user"
