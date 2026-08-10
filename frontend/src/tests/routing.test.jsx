@@ -9,6 +9,7 @@ vi.mock('../api/client', () => ({
     post: vi.fn(),
   },
   setUnauthorizedHandler: vi.fn(),
+  setLegalNoticeRequiredHandler: vi.fn(),
   fetchAvailableExamQuestions: vi.fn(() => new Promise(() => {})),
   fetchExamQuestions: vi.fn(() => new Promise(() => {})),
   bulkAttachExamQuestions: vi.fn(),
@@ -84,9 +85,17 @@ function makeJwt(payload) {
   return `${enc({ alg: 'HS256' })}.${enc(payload)}.fakesig`
 }
 
-function renderAt(path, { token, role, state } = {}) {
+function renderAt(path, { token, role, user, state } = {}) {
   if (token) sessionStorage.setItem('token', token)
   if (role) sessionStorage.setItem('role', role)
+  if (token) {
+    sessionStorage.setItem(
+      'user',
+      JSON.stringify(
+        user ?? { legal_notice_accepted: true, legal_notice_version: '1.0' },
+      ),
+    )
+  }
   render(
     <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
       <NotificationProvider>
@@ -117,6 +126,11 @@ it('activate account route renders successfully', () => {
   expect(screen.getByRole('button', { name: 'Activate Account' })).toBeInTheDocument()
 })
 
+it('legal notice route is public', () => {
+  renderAt('/legal')
+  expect(screen.getByRole('heading', { name: 'Legal notice' })).toBeInTheDocument()
+})
+
 // --- protected routes ---
 
 it('instructors visiting /dashboard are redirected to the Courses Dashboard', async () => {
@@ -129,6 +143,34 @@ it('instructors visiting /dashboard are redirected to the Courses Dashboard', as
 it('unauthenticated users are redirected to login', () => {
   renderAt('/dashboard')
   expect(screen.getByRole('button', { name: 'Log In' })).toBeInTheDocument()
+})
+
+it('authenticated users who have not accepted the legal notice are gated', () => {
+  renderAt('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'admin' }),
+    role: 'admin',
+    user: { legal_notice_accepted: false },
+  })
+  expect(screen.getByText(/Quick one-time step/i)).toBeInTheDocument()
+})
+
+it('authenticated users who already accepted skip the legal notice gate', async () => {
+  renderAt('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'admin' }),
+    role: 'admin',
+    user: { legal_notice_accepted: true, legal_notice_version: '1.0' },
+  })
+  expect(await screen.findByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
+  expect(screen.queryByText(/Quick one-time step/i)).not.toBeInTheDocument()
+})
+
+it('authenticated users with a stale legal notice version are gated again', () => {
+  renderAt('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'admin' }),
+    role: 'admin',
+    user: { legal_notice_accepted: true, legal_notice_version: '0.9' },
+  })
+  expect(screen.getByText(/Quick one-time step/i)).toBeInTheDocument()
 })
 
 // --- /courses compatibility redirects ---

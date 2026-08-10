@@ -5,11 +5,15 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { NotificationProvider } from './context/NotificationContext'
 import NotificationViewport from './components/common/NotificationViewport'
-import { setUnauthorizedHandler } from './api/client'
+import { setLegalNoticeRequiredHandler, setUnauthorizedHandler } from './api/client'
 import { decodeJwtPayload } from './utils/jwt'
+import { hasAcceptedCurrentLegalNotice } from './content/legalNotice'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
+import LegalNoticePage from './pages/LegalNoticePage'
+import AcceptLegalNoticePage from './pages/AcceptLegalNoticePage'
+import AdminLegalNoticePage from './pages/AdminLegalNoticePage'
 import Layout from './components/Layout'
 
 // Everything below is on the authenticated side of the app -- lazy-loaded
@@ -39,22 +43,37 @@ const StudentReportPage = lazy(() => import('./pages/StudentReportPage'))
 /*                        auth-related helpers                        */
 /* ------------------------------------------------------------------ */
 function AuthSetup() {
-  const { logout } = useAuth()
+  const { logout, updateUser } = useAuth()
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       logout()
       window.location.href = '/login'
     })
-    return () => setUnauthorizedHandler(null)
-  }, [logout])
+    setLegalNoticeRequiredHandler(() => {
+      // Clear the cached acceptance flag so the SPA gate matches the server.
+      updateUser({
+        legal_notice_accepted: false,
+        legal_notice_version: null,
+      })
+      window.location.href = '/accept-legal-notice'
+    })
+    return () => {
+      setUnauthorizedHandler(null)
+      setLegalNoticeRequiredHandler(null)
+    }
+  }, [logout, updateUser])
 
   return null
 }
 
 export function ProtectedRoute() {
-  const { token } = useAuth()
-  return token ? <Outlet /> : <Navigate to="/login" replace />
+  const { token, user } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  if (!hasAcceptedCurrentLegalNotice(user)) {
+    return <Navigate to="/accept-legal-notice" replace />
+  }
+  return <Outlet />
 }
 
 export function InstructorOnlyRoute() {
@@ -116,6 +135,10 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/activate-account" element={<ActivateAccountPage />} />
+      <Route path="/legal" element={<LegalNoticePage />} />
+
+      {/* authenticated, but may still need to accept the legal notice */}
+      <Route path="/accept-legal-notice" element={<AcceptLegalNoticePage />} />
 
       {/* protected */}
       <Route element={<ProtectedRoute />}>
@@ -154,7 +177,8 @@ export function AppRoutes() {
             <Route path="/admin/admins" element={<AdminAccounts />} />
             <Route path="/admin/audit-logs" element={<AuditLogs />} />
             <Route path="/admin/retention" element={<AdminRetention />} />
-            <Route path="/admin/privacy" element={<Navigate to="/dashboard" replace />} />
+            {/* FR12.2 legal notice lives at /admin/privacy; retention tools stay at /admin/retention. */}
+            <Route path="/admin/privacy" element={<AdminLegalNoticePage />} />
             <Route path="/admin/permissions" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Route>

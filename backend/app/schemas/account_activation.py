@@ -11,6 +11,11 @@ class AccountActivationConfirmRequest(BaseModel):
     email: EmailStr
     otp_code: str
     new_password: str = Field(min_length=8)
+    # Required, not `bool = False`: Pydantic v2 does not run field validators
+    # over default values, so a default would let a client omit the field and
+    # activate without consent -- while the endpoint still stamps
+    # legal_notice_accepted_at, recording an agreement that never happened.
+    accept_legal_notice: bool
 
     @field_validator("otp_code", mode="before")
     @classmethod
@@ -24,6 +29,13 @@ class AccountActivationConfirmRequest(BaseModel):
     @classmethod
     def strong_password(cls, value: str) -> str:
         return validate_new_password(value)
+
+    @field_validator("accept_legal_notice")
+    @classmethod
+    def must_accept_legal_notice(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("You must accept the Legal & Privacy Notice to activate your account")
+        return value
 
 
 class AccountActivationConfirmResponse(BaseModel):

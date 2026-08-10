@@ -7,10 +7,18 @@ const client = axios.create({
 })
 
 let _onUnauthorized = null
+let _onLegalNoticeRequired = null
 
 export function setUnauthorizedHandler(handler) {
   _onUnauthorized = handler
 }
+
+export function setLegalNoticeRequiredHandler(handler) {
+  _onLegalNoticeRequired = handler
+}
+
+const LEGAL_NOTICE_REQUIRED_DETAIL =
+  'Legal & Privacy Notice acceptance required'
 
 // The exam endpoints answer 409 for several unrelated conflicts (an archived
 // course, a locked exam), so the status alone cannot tell us the title is at
@@ -80,9 +88,13 @@ export function getBackendValidationSummary(error) {
 
 // "Remember me" persists the session in localStorage instead of the default
 // sessionStorage — check both so a remembered session still authenticates
-// requests (see AuthContext's matching readStored helper).
+// requests. Order must match AuthContext's readStored: sessionStorage first,
+// because localStorage is shared across tabs. Reading localStorage first meant
+// a tab logged in as B (sessionStorage) sent every request as the remembered
+// account A from another tab — the UI showing one user while the API answered
+// as another, up to and including recording A's legal notice acceptance.
 function getStoredToken() {
-  return localStorage.getItem('token') ?? sessionStorage.getItem('token')
+  return sessionStorage.getItem('token') ?? localStorage.getItem('token')
 }
 
 client.interceptors.request.use((config) => {
@@ -98,6 +110,15 @@ client.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401 && _onUnauthorized && getStoredToken()) {
       _onUnauthorized()
+    }
+    if (
+      error.response?.status === 403 &&
+      error.response?.data?.detail === LEGAL_NOTICE_REQUIRED_DETAIL &&
+      _onLegalNoticeRequired &&
+      getStoredToken() &&
+      !error.config?.url?.includes('/auth/legal-notice/accept')
+    ) {
+      _onLegalNoticeRequired()
     }
     return Promise.reject(error)
   }

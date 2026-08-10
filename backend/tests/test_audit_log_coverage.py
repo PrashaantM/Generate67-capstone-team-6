@@ -156,6 +156,7 @@ async def test_account_activation_confirm_writes_audit_log_without_secrets(monke
             email="new.instructor@example.com",
             otp_code="654321",
             new_password="ActivateMe123!",
+            accept_legal_notice=True,
         ),
         db,
     )
@@ -538,6 +539,7 @@ async def test_failed_otp_activation_writes_audit(monkeypatch):
                 email="new@example.com",
                 otp_code="000000",
                 new_password="ActivateMe123!",
+                accept_legal_notice=True,
             ),
             db,
         )
