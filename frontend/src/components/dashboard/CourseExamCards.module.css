@@ -1,0 +1,135 @@
+/* One exam per row (a wide list card), not a multi-column grid — mirrors
+   the Question Banks table's one-row-per-item layout. */
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.card.dragging {
+  opacity: 0.45;
+}
+
+.dragHandle {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  margin-left: 6px;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.dragHandle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card:hover .dragHandle {
+  opacity: 1;
+}
+
+.dragHandle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+/* Header row on top, meta row always directly beneath it -- a fixed
+   two-row stack so the date/question/variant/score line never shifts
+   sideways or wraps to an unpredictable spot depending on card width. */
+.cardMain {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 14px 8px;
+  cursor: pointer;
+  font-family: var(--font);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+.cardMain:hover {
+  background: var(--surface-hover);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.cardTitle {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.overrideBadges {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.overridePill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ongoingPill {
+  background: var(--amber-light);
+  color: var(--amber-h);
+}
+
+.gradedPill {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.76rem;
+  color: var(--text-2);
+}
+
+.muted {
+  color: var(--text-3);
+  font-size: 0.85rem;
+}
+
+.error {
+  color: var(--red);
+  font-size: 0.85rem;
+}

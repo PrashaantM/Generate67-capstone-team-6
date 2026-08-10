@@ -1,0 +1,168 @@
+# MCQ Exam Management Platform — Docker Compose
+# Manages four isolated services on a shared bridge network.
+# Usage:
+#   cp .env.example .env   (fill in real values)
+#   docker compose up --build
+
+networks:
+  mcq_network:
+    driver: bridge
+
+volumes:
+  postgres_data:      # persists PostgreSQL data across container restarts
+  backend_cache:      # isolates Python __pycache__ from the bind-mount
+
+services:
+
+  # ─── Database ────────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: mcq_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB}
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Named volume keeps data alive when the container is recreated
+      - postgres_data:/var/lib/postgresql/data
+      # SQL files in this directory run once on first container startup (alphabetically)
+      - ./infrastructure/database/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - mcq_network
+    healthcheck:
+      # pg_isready exits 0 only when the server is accepting connections
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    ports:
+      # Exposed to host so developers can connect via psql, DBeaver, etc.
+      - "5432:5432"
+
+  # ─── Backend ─────────────────────────────────────────────────────────────────
+  backend:
+    build:
+      # Root context (not ./backend) so the image can also COPY
+      # infrastructure/database/migrations — see backend/Dockerfile.
+      context: .
+      dockerfile: backend/Dockerfile
+      # "development" stage enables hot-reload via uvicorn --reload
+      target: development
+    container_name: mcq_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL:    ${DATABASE_URL}
+      JWT_SECRET_KEY:  ${JWT_SECRET_KEY}
+      JWT_ALGORITHM:   ${JWT_ALGORITHM}
+      ENVIRONMENT:     ${ENVIRONMENT}
+      CORS_ORIGINS:    ${CORS_ORIGINS:-http://localhost:5173}
+      APP_FRONTEND_URL:                     ${APP_FRONTEND_URL:-http://localhost:5173}
+      PASSWORD_RESET_TOKEN_EXPIRY_MINUTES:  ${PASSWORD_RESET_TOKEN_EXPIRY_MINUTES:-15}
+      ACCOUNT_ACTIVATION_CODE_EXPIRY_MINUTES: ${ACCOUNT_ACTIVATION_CODE_EXPIRY_MINUTES:-1440}
+      # Pass through blank when unset so production-style startups fail closed
+      # in the backend (no Compose-level seed fallback to admin@example.com).
+      GOD_ADMIN_EMAIL: ${GOD_ADMIN_EMAIL:-}
+      EMAIL_BACKEND:   ${EMAIL_BACKEND:-}
+      SMTP_HOST:       ${SMTP_HOST:-}
+      SMTP_PORT:       ${SMTP_PORT:-587}
+      SMTP_USERNAME:   ${SMTP_USERNAME:-}
+      SMTP_PASSWORD:   ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS:    ${SMTP_USE_TLS:-true}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@localhost}
+    volumes:
+      # Bind-mount lets uvicorn --reload pick up source changes without rebuilding
+      - ./backend:/app
+      # Read-only mount so pytest can validate SQL init files from the container
+      - ./infrastructure:/infrastructure:ro
+      # Separate volume for __pycache__ prevents macOS permission conflicts
+      - backend_cache:/app/__pycache__
+    networks:
+      - mcq_network
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    ports:
+      - "8000:8000"
+
+  # ─── Frontend ─────────────────────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      # "development" stage runs the Vite dev server with HMR
+      target: development
+    container_name: mcq_frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: ${VITE_API_URL}
+    volumes:
+      # Bind-mount for Vite HMR (hot module replacement)
+      - ./frontend:/app
+      # Anonymous volume keeps the container's node_modules from being
+      # overwritten by the host bind-mount (which may have no node_modules)
+      - /app/node_modules
+    networks:
+      - mcq_network
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:5173"
+
+  # ─── Mailpit (dev profile only — local SMTP catcher) ────────────────────────
+  # Start with: docker compose --profile dev up -d
+  # Web UI (loopback only): http://127.0.0.1:8025
+  # SMTP stays on the compose network at mailpit:1025 (not published to the host)
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: mcq_mailpit
+    profiles: ["dev"]
+    restart: unless-stopped
+    networks:
+      - mcq_network
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  # ─── Worker ──────────────────────────────────────────────────────────────────
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+      target: development
+    container_name: mcq_worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL:                  ${DATABASE_URL}
+      WORKER_CONCURRENCY:            ${WORKER_CONCURRENCY:-4}
+      ENVIRONMENT:                   ${ENVIRONMENT}
+      # Optional tuning — unset means worker_app/main.py's built-in defaults
+      # apply (see .env.example for what each one does).
+      WORKER_DB_POOL_MIN:            ${WORKER_DB_POOL_MIN:-}
+      WORKER_DB_POOL_MAX:            ${WORKER_DB_POOL_MAX:-}
+      WORKER_POLL_INTERVAL:          ${WORKER_POLL_INTERVAL:-}
+      WORKER_LEASE_SECONDS:          ${WORKER_LEASE_SECONDS:-}
+      WORKER_MAX_ATTEMPTS:           ${WORKER_MAX_ATTEMPTS:-}
+      WORKER_SHUTDOWN_GRACE_SECONDS: ${WORKER_SHUTDOWN_GRACE_SECONDS:-}
+    volumes:
+      - ./worker:/app
+      # The worker's own package now lives at ./worker/worker_app (mounted
+      # above as /app/worker_app) specifically so it doesn't collide with
+      # this mount: the backend's "app" package needs to be importable as
+      # literally `app` for its own internal absolute imports
+      # (e.g. `from app.services...`) to resolve, both here and in the
+      # backend container itself. Read-only: the worker only calls into
+      # backend services (variant generation, audit log), it never edits them.
+      - ./backend/app:/app/app:ro
+    networks:
+      - mcq_network
+    depends_on:
+      db:
+        condition: service_healthy

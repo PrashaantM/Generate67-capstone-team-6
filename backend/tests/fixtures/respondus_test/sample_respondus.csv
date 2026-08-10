@@ -1,0 +1,8 @@
+MC,Speed of Light,2.5,Who determined the exact speed of light?,B,Albert Einstein,Albert Michelson,Thomas Edison,Guglielmo Marconi
+TF,Stack ordering,1,A stack uses LIFO ordering?,true,,
+MR,Sorting,1,Which of the following are sorting algorithms?,"b,c",Binary Search,Merge Sort,Quick Sort,Hash Table
+MC,,1,Which HTTP method is idempotent and used to update a resource?,2,POST,PUT,CONNECT
+TF,,1,Merge sort has a worst-case complexity of O(n^2)?,B,,
+MR,Primes,1,Which of these are prime?,"a c",2,4,7,9
+ES,Essay one,5,Explain normalization versus denormalization.,,A strong answer covers write cost versus read cost.
+FB,Fill one,1,A stack uses _____ ordering.,"LIFO; lifo",,,,,

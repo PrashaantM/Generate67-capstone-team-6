@@ -1,0 +1,470 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pageHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.4px;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-top: 4px;
+}
+
+.embeddedActionBar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btnWithIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rosterHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rosterHeaderRow .sectionToggle {
+  width: auto;
+  flex: 1;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.addStudentToggle {
+  align-self: flex-start;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 10px 16px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.addStudentToggle:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.addStudentToggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addRowWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.addRowContent {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.addRowTableWrapper {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.addRowInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  outline: none;
+}
+
+.addRowInput:focus {
+  border-color: var(--primary);
+}
+
+.addRowInput:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addRowTable {
+  table-layout: fixed;
+  width: auto;
+}
+
+.addRowCol {
+  width: 140px;
+}
+
+.addRowActions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.required {
+  color: var(--red);
+}
+
+.invalidInput {
+  border-color: var(--red);
+}
+
+.fieldError {
+  margin: 4px 0 0;
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--red);
+}
+
+.addRowErrorText {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.btn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btnPrimary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.btnSecondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btnDanger {
+  background: var(--red);
+  color: var(--on-color);
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--red-h);
+}
+
+.previewTitle {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.readyMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.structuralErrorMessage {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.csvPreviewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+
+.hint {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 8px;
+}
+
+.hintRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sampleDownload {
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.sampleDownload:hover {
+  color: var(--primary-h);
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.alertError {
+  background: var(--red-light);
+  color: var(--red);
+  border: 1px solid var(--red-light);
+}
+
+.alertSuccess {
+  background: var(--green-light);
+  color: var(--green);
+  border: 1px solid var(--green-light);
+}
+
+.errorList {
+  margin: 8px 0 0 18px;
+}
+
+.actionBarSlot {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-bottom: 10px;
+}
+
+.actionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  animation: actionBarIn 160ms ease-out;
+  overflow: hidden;
+}
+
+@keyframes actionBarIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.actionBarCount {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.actionBarError {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.actionBarButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.checkboxCell {
+  width: 36px;
+  text-align: center;
+}
+
+.checkboxHeaderCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  white-space: nowrap;
+}
+
+.checkboxHeaderLabel {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+.checkboxHeaderLabelActive {
+  color: var(--red);
+}
+
+.rosterLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rosterTableWrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rosterTable th,
+.rosterTable td {
+  height: 44px;
+  box-sizing: border-box;
+}
+
+.rosterTable th {
+  resize: horizontal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 64px;
+  max-width: 480px;
+}
+
+.enrolledCell {
+  color: var(--text-2);
+}
+
+.emptyState {
+  padding: 32px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.loading {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.anonymizeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.9rem;
+  color: var(--text-2);
+  cursor: pointer;
+}

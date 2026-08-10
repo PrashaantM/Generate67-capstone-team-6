@@ -1,0 +1,3 @@
+MC,Java basics,1,Which keyword declares a class?,A,class,struct,type,define
+TF,Collections,1,A Set prevents duplicate values.,true,,
+MR,Algorithms,2,Which are sorting algorithms?,"b,c",Binary Search,Merge Sort,Quick Sort,Hash Table

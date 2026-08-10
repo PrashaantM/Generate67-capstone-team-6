@@ -1,0 +1,898 @@
+/* Same containment contract as the Exams and Courses pages: the page fills the
+   content area exactly and never grows it, so scrolling happens inside the list
+   panel below rather than turning .contentArea into a second scroller. */
+.page {
+  /* No bottom padding: the scrolling list below already sits on .contentArea's
+     own bottom padding, and doubling it just shortens the visible list. */
+  padding: 2rem 2rem 0;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 20px;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.titleBlock h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.description {
+  color: var(--text-2);
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.primary,
+.secondary,
+.danger {
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+  white-space: nowrap;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+
+.primary {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.danger {
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
+}
+
+.danger:hover {
+  background: var(--red-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.success,
+.error {
+  border-radius: var(--radius-sm);
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.success {
+  border: 1px solid var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.error {
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.message {
+  color: var(--text-2);
+}
+
+.linkButton {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--red);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--red-h);
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.label {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.input,
+.select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.input:focus,
+.select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.listCard {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+}
+
+.headingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.sectionToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.chevron {
+  color: var(--text-2);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.pageTabs {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.pageTab {
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.65rem 0.25rem 0.85rem;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color 140ms ease, box-shadow 140ms ease;
+}
+
+.pageTab:hover {
+  color: var(--text);
+}
+
+.pageTabActive {
+  color: var(--primary-h);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.permissionBadge {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.filterBtn {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-2);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.filterBtn:hover {
+  background: var(--surface-hover);
+}
+
+.filterBtn.active {
+  background: var(--surface-selected);
+  color: var(--primary-h);
+  border-color: var(--surface-selected-border);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  cursor: pointer;
+  border-top: 3px solid var(--primary);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 140ms ease, transform 140ms ease, opacity 140ms ease;
+  min-width: 0;
+}
+
+.card:hover {
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.card.dragging,
+.bankCard.dragging {
+  opacity: 0.45;
+}
+
+.dragHandle {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  cursor: grab;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.dragHandle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.card:hover .dragHandle,
+.bankCard:hover .dragHandle {
+  opacity: 1;
+}
+
+.dragHandle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+/* ── overview page: courses + vertically-wrapping bank grids, collapsible index ── */
+
+/* Absorbs whatever height the header, toolbar and filters above leave over.
+   align-items is stretch (not flex-start) so the index panel runs the full
+   height and scrolls on its own instead of being pinned with sticky. */
+.overviewLayout {
+  display: flex;
+  align-items: stretch;
+  gap: 1.5rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.overviewMain {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.courseSection {
+  margin-bottom: 2rem;
+  scroll-margin-top: 1rem;
+}
+
+.courseSection + .courseSection {
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+}
+
+.courseSectionHeader {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+  color: var(--text);
+}
+
+.courseSectionHeader span {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/*
+ * Four cards per row, wrapping downward instead of horizontal scrolling.
+ */
+.bankGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.bankGrid > .bankCard {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .bankGrid > .bankCard {
+    flex: 0 1 320px;
+  }
+}
+
+/*
+ * Unassigned / Assigned-<offering> sub-sections stack vertically so bank
+ * cards wrap in a 4-column grid and scroll down the page.
+ */
+.offeringColumns {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .offeringColumns {
+    flex-direction: column;
+  }
+}
+
+.offeringGroup {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.offeringGroupHeader {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  margin: 0 0 0.6rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+/* Assign/Switch, Unassign, and Archive must always sit side-by-side, never stack. */
+.cardFooterActions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.cardFooterActions .secondary,
+.cardFooterActions .danger {
+  padding: 0.35rem 0.45rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fixed-height slot below the card footer so an inline assignment error
+   never shifts the card's height when it appears/disappears. */
+.cardInlineErrorSlot {
+  min-height: 1rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1rem;
+  color: var(--red);
+}
+
+.showMoreBtn {
+  display: block;
+  margin: 0.75rem auto 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.35rem 0.75rem;
+}
+
+.showMoreBtn:hover {
+  text-decoration: underline;
+}
+
+.bankCard {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  cursor: pointer;
+  border-top: 3px solid var(--primary);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 140ms ease, transform 140ms ease, opacity 140ms ease;
+  min-width: 0;
+}
+
+.bankCard:hover {
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+/* ── collapsible course/bank index ── */
+
+.indexPanel {
+  flex-shrink: 0;
+  width: 240px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 1rem;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.indexPanelCollapsed {
+  width: auto;
+  padding: 0.5rem;
+}
+
+.indexToggle {
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.4rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.indexBody {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.indexCourse {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.indexCourseName {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.indexCourseName:hover {
+  color: var(--primary);
+}
+
+.indexOffering {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-left: 0.5rem;
+}
+
+.indexOfferingName {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-3);
+}
+
+.indexBankList {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0 0 0 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.indexBankLink {
+  border: none;
+  background: none;
+  padding: 0.15rem 0;
+  text-align: left;
+  font-size: 0.825rem;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.indexBankLink:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .overviewLayout {
+    flex-direction: column;
+  }
+
+  .indexPanel {
+    width: 100%;
+    position: static;
+    max-height: none;
+  }
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardDesc {
+  font-size: 0.875rem;
+  color: var(--text-2);
+  margin: 0 0 0.75rem;
+}
+
+.cardMeta {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  margin-bottom: 0.75rem;
+}
+
+.cardMetaRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.shareBadge {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.shareBadgeButton {
+  border: none;
+  cursor: pointer;
+}
+
+.shareBadgeButton:hover {
+  background: var(--surface-3);
+}
+
+.manageShareCard {
+  cursor: pointer;
+}
+
+.manageShareCard:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.manageShareCard:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* Overview page bank cards: Status badge and action buttons must always
+   stay on one line, never wrap under each other, even at the card's
+   narrowest fixed width. */
+.bankCardFooter {
+  flex-wrap: nowrap;
+}
+
+.bankCardFooter > span {
+  flex-shrink: 0;
+}
+
+.cardFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.form {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 400px;
+}
+
+.form form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.form input {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.formActions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.fieldError {
+  color: var(--red);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.editInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--scrim) 40%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.dialog {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 1.75rem;
+  max-width: 400px;
+  width: 90%;
+  box-shadow: var(--shadow-lg);
+}
+
+.dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.dialog p {
+  color: var(--text-2);
+  margin: 0 0 1.25rem;
+  font-size: 0.9rem;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.tooltipWrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.tooltipWrap::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  width: max-content;
+  max-width: 240px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 60ms ease;
+  z-index: 30;
+}
+
+.tooltipWrap:hover::after,
+.tooltipWrap:focus-within::after {
+  opacity: 1;
+  visibility: visible;
+}

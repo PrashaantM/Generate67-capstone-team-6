@@ -1,0 +1,98 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--scrim) 45%, transparent);
+  padding: 1rem;
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+  box-shadow: var(--shadow-lg);
+  outline: none;
+  overflow: hidden;
+}
+
+.modal.wide {
+  width: min(760px, 100%);
+}
+
+/* For content with a wide, mostly-fixed-width table (e.g. the question
+   import preview) that would otherwise scroll horizontally inside a
+   narrower card even at .wide. */
+.modal.xwide {
+  width: min(1200px, 100%);
+}
+
+/* Wider still, for the manual grading grid: nine columns, one of them a
+   textarea, and the widest table in the app. At .xwide it scrolls sideways, so
+   a student's feedback box sits half off the card while their marks are being
+   entered. Its own size rather than a larger .xwide, because .xwide is shared
+   with modals whose tables are already comfortable at 1200. */
+.modal.xxwide {
+  width: min(1440px, 100%);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-shrink: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.closeButton {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms ease;
+}
+
+.closeButton:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.body {
+  color: var(--text);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  flex-shrink: 0;
+}

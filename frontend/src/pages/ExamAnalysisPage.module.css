@@ -1,0 +1,1246 @@
+.page {
+  width: min(1440px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 2rem 2rem 5rem;
+  color: var(--legacy-slate-900);
+  background: var(--legacy-slate-50);
+}
+
+/* ------------------------------------------------------------------ */
+/* Header                                                             */
+/* ------------------------------------------------------------------ */
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.topNavigationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.headerActionsCluster {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.headerActionButton,
+.headerDangerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.headerActionButton {
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.headerActionButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.headerActionButton:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.headerDangerButton {
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+
+.headerDangerButton:hover:not(:disabled) {
+  color: var(--red);
+  background: var(--red-light);
+  border-color: var(--red);
+}
+
+.headerActionButton:disabled,
+.headerDangerButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.headerActionButton:focus-visible,
+.headerDangerButton:focus-visible,
+.error button:focus-visible,
+.filterBar select:focus-visible,
+.variantFilter select:focus-visible,
+.secondaryButton:focus-visible,
+.downloadButton:focus-visible {
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Workspace tabs                                                     */
+/* ------------------------------------------------------------------ */
+
+.workspaceTabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspaceTab {
+  position: relative;
+  padding: 0.8rem 1.1rem;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.workspaceTab::after {
+  content: "";
+  position: absolute;
+  right: 0.75rem;
+  bottom: -1px;
+  left: 0.75rem;
+  height: 2px;
+  background: transparent;
+}
+
+.workspaceTab:hover {
+  color: var(--text);
+}
+
+.workspaceTabActive {
+  color: var(--primary);
+}
+
+.workspaceTabActive::after {
+  background: var(--primary);
+}
+
+.studentReportWorkspace {
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Intro / filters                                                    */
+/* ------------------------------------------------------------------ */
+
+.analysisTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.analysisTitleRow h1 {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.variantFilter {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.variantFilter label {
+  color: var(--legacy-slate-600);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.variantFilter select {
+  width: 11rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 2rem 0.45rem 0.7rem;
+  color: var(--legacy-slate-900);
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 0.5rem;
+}
+
+.variantFilter select:disabled {
+  color: var(--legacy-slate-400);
+  background: var(--legacy-slate-50);
+  cursor: not-allowed;
+}
+
+.filterBar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.15rem;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px var(--legacy-shadow-04);
+}
+
+.filterBar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 15rem;
+}
+
+.filterBar label {
+  color: var(--legacy-slate-700);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.filterBar select {
+  min-height: 2.55rem;
+  padding: 0.55rem 2.25rem 0.55rem 0.75rem;
+  color: var(--legacy-slate-900);
+  font: inherit;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 0.5rem;
+}
+
+.filterBar select:disabled {
+  color: var(--legacy-slate-400);
+  background: var(--legacy-slate-50);
+  cursor: not-allowed;
+}
+
+.filterStatus {
+  margin: 0 0 0.55rem;
+  color: var(--legacy-slate-500);
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Loading / errors / empty                                           */
+/* ------------------------------------------------------------------ */
+
+.loadingState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  min-height: 24rem;
+  color: var(--legacy-slate-600);
+}
+
+.spinner {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 3px solid var(--legacy-slate-300);
+  border-top-color: var(--legacy-indigo-600);
+  border-radius: 999px;
+  animation: spin 800ms linear infinite;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.15rem;
+  color: var(--legacy-red-800);
+  background: var(--legacy-red-50);
+  border: 1px solid var(--legacy-red-200);
+  border-radius: 0.75rem;
+}
+
+.error strong {
+  color: var(--legacy-red-900);
+}
+
+.error p {
+  margin: 0.3rem 0 0;
+  line-height: 1.5;
+}
+
+.error button {
+  flex: 0 0 auto;
+  padding: 0.6rem 0.9rem;
+  color: var(--legacy-red-800);
+  font: inherit;
+  font-weight: 700;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-red-300);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.error button:hover {
+  background: var(--legacy-red-100);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 12rem;
+  padding: 2rem;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 3px var(--legacy-shadow-05);
+}
+
+.emptyIcon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  color: var(--legacy-indigo-700);
+  font-size: 1.4rem;
+  font-weight: 700;
+  background: var(--legacy-indigo-50);
+  border-radius: 999px;
+}
+
+.empty h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.empty p {
+  margin: 0.4rem 0 0;
+  color: var(--legacy-slate-500);
+  line-height: 1.55;
+}
+
+.refreshing {
+  opacity: 0.62;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+/* ------------------------------------------------------------------ */
+/* Analysis content                                                   */
+/* ------------------------------------------------------------------ */
+
+.analysisContent {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding-bottom: 5rem;
+}
+
+.analysisOverview {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.sectionHeading h2 {
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: clamp(1.35rem, 2vw, 1.7rem);
+  line-height: 1.25;
+}
+
+/* ------------------------------------------------------------------ */
+/* Summary metric cards                                               */
+/* ------------------------------------------------------------------ */
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.summaryCard {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 8rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+  background: var(--legacy-indigo-50);
+  border: 2px solid var(--legacy-indigo-500);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 2px 5px var(--legacy-shadow-04),
+    0 8px 20px var(--legacy-shadow-045);
+}
+
+.summaryCard strong {
+  display: block;
+  margin: 0;
+  color: var(--legacy-indigo-700);
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryCard span {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.8rem;
+  left: 0.75rem;
+  display: block;
+  color: var(--legacy-slate-600);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.summaryCard small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--legacy-slate-400);
+  font-size: 0.72rem;
+}
+
+.metricBlue,
+.metricPurple,
+.metricTeal,
+.metricOrange,
+.metricRed,
+.metricGreen,
+.metricReview {
+  border: 2px solid var(--legacy-indigo-500);
+}
+
+.metricBlue strong,
+.metricPurple strong,
+.metricTeal strong,
+.metricOrange strong,
+.metricRed strong,
+.metricGreen strong,
+.metricReview strong {
+  color: var(--legacy-indigo-700);
+}
+
+/* ------------------------------------------------------------------ */
+/* Analytics quadrant layout                                          */
+/* ------------------------------------------------------------------ */
+
+.analyticsQuadrantGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.analyticsQuadrant {
+  display: flex;
+  min-width: 0;
+  height: 42rem;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.9rem;
+  box-shadow: 0 2px 6px var(--legacy-shadow-05);
+}
+
+.analyticsQuadrantWide {
+  grid-column: 1 / -1;
+  height: auto;
+  min-height: 29rem;
+}
+
+/* The grading tab's card. Not .analyticsQuadrant: that is a fixed 42rem box with
+   overflow hidden, sized to hold one chart, and grading is a table that grows
+   with the exam. Borrowing it clipped the queue with no way to scroll; borrowing
+   only .analyticsQuadrantWide dropped the card's background and border along
+   with the height. */
+.gradingWorkspace {
+  min-width: 0;
+  overflow: visible;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.9rem;
+  box-shadow: 0 2px 6px var(--legacy-shadow-05);
+}
+
+.gradingWorkspaceBody {
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.quadrantHeader {
+  flex: 0 0 auto;
+  padding: 1rem 1.2rem;
+  background: var(--legacy-white);
+  border-bottom: 1px solid var(--legacy-slate-200);
+}
+
+.quadrantHeader h2 {
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.quadrantHeader p {
+  margin: 0.3rem 0 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/*
+ * The visual stays fixed at the top of the quadrant.
+ * Only the data/details area below scrolls.
+ */
+
+.quadrantFixed {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 22rem;
+  padding: 1rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--legacy-slate-200);
+}
+
+.quadrantScrollable {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.courseTrendContent {
+  min-width: 0;
+  padding: 1.25rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Score detail list                                                  */
+/* ------------------------------------------------------------------ */
+
+.quadrantMetricList {
+  display: grid;
+  width: 100%;
+}
+
+.quadrantMetricList > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.25rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--legacy-slate-100);
+}
+
+.quadrantMetricList > div:last-child {
+  border-bottom: 0;
+}
+
+.quadrantMetricList span {
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.quadrantMetricList strong {
+  color: var(--legacy-slate-900);
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quadrant tables                                                    */
+/* ------------------------------------------------------------------ */
+
+.quadrantTable {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+}
+
+.quadrantTable th,
+.quadrantTable td {
+  padding: 0.72rem 0.8rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--legacy-slate-100);
+}
+
+.quadrantTable th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  color: var(--legacy-slate-600);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: var(--legacy-slate-50);
+  box-shadow: 0 1px 0 var(--legacy-slate-200);
+}
+
+.quadrantTable td {
+  color: var(--legacy-slate-700);
+  font-size: 0.78rem;
+}
+
+.quadrantTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.quadrantTable tbody tr:hover {
+  background: var(--legacy-slate-50);
+}
+
+/* ------------------------------------------------------------------ */
+/* Question statistics                                                */
+/* ------------------------------------------------------------------ */
+
+.statisticCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.statisticCell strong {
+  color: var(--legacy-slate-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.statusPositive {
+  color: var(--legacy-green-800);
+  background: var(--legacy-green-100);
+}
+
+.statusNeutral {
+  color: var(--legacy-blue-800);
+  background: var(--legacy-blue-100);
+}
+
+.statusWarning {
+  color: var(--legacy-orange-800);
+  background: var(--legacy-orange-100);
+}
+
+.feedbackBadge {
+  display: inline-block;
+  cursor: help;
+}
+
+/* ------------------------------------------------------------------ */
+/* Similarity details                                                 */
+/* ------------------------------------------------------------------ */
+
+.similarityValue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+}
+
+.similarityHigh {
+  color: var(--legacy-emerald-700);
+  background: var(--legacy-emerald-100);
+  border: 1px solid var(--legacy-emerald-200);
+}
+
+.similarityLow {
+  color: var(--legacy-orange-700);
+  background: var(--legacy-orange-100);
+  border: 1px solid var(--legacy-orange-200);
+}
+
+.variantList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.variantList > span {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.38rem 0.55rem;
+  color: var(--legacy-indigo-800);
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--legacy-indigo-50);
+  border-radius: 0.45rem;
+}
+
+.variantList > span > span {
+  color: var(--legacy-indigo-800);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.variantList small {
+  color: var(--legacy-slate-500);
+  font-size: 0.66rem;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared empty state inside quadrants                                */
+/* ------------------------------------------------------------------ */
+
+.sectionEmpty {
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--legacy-slate-500);
+  text-align: center;
+  background: var(--legacy-slate-50);
+  border: 1px dashed var(--legacy-slate-300);
+  border-radius: 0.625rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Export                                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Screen mode keeps the dashboard compact and scrollable.
+ * Export mode is a separate printable layout used only while html2canvas
+ * creates PDF assets.
+ */
+.analysisContentExport {
+  width: 960px;
+  max-width: none;
+}
+
+.analysisContentExport .summaryGrid {
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.analysisContentExport .summaryCard {
+  min-height: 7.25rem;
+}
+
+.analysisContentExport .summaryCard span {
+  right: 0.6rem;
+  bottom: 0.65rem;
+  left: 0.6rem;
+  font-size: 0.88rem;
+  word-spacing: 0.14em;
+}
+
+.analysisContentExport .analyticsQuadrantGrid {
+  grid-template-columns: 1fr;
+}
+
+.analysisContentExport .analyticsQuadrant,
+.analysisContentExport .analyticsQuadrantWide {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.analysisContentExport .quadrantHeader {
+  display: none;
+}
+
+.analysisContentExport .quadrantFixed {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  padding: 1rem;
+}
+
+.analysisContentExport .quadrantScrollable {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+.analysisContentExport .quadrantTable {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  background: var(--legacy-white);
+}
+
+.analysisContentExport .quadrantTable th,
+.analysisContentExport .quadrantTable td {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+
+.analysisContentExport .quadrantTable th {
+  position: static;
+}
+
+.analysisContentExport .variantList {
+  display: grid;
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.analysisContentExport .variantList > span {
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  line-height: 1.25;
+}
+
+.analysisContentExport .variantList > span > span,
+.analysisContentExport .variantList small {
+  line-height: 1.3;
+  white-space: normal;
+  word-spacing: 0.12em;
+}
+
+/*
+ * The PDF already supplies a native section title/subtitle. The long
+ * explanatory captions below the scatter/similarity/course charts were
+ * rasterizing with collapsed-looking word spacing, so omit only those
+ * captions in export mode. Empty-state messages remain untouched because
+ * they are direct children of the quadrant rather than nested chart captions.
+ */
+.analysisContentExport
+  [data-analysis-section="scores"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="questions"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="similarity"]
+  .quadrantFixed
+  > div
+  > p,
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  .courseTrendContent
+  > div
+  > p {
+  display: none;
+}
+
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  table,
+.analysisContentExport
+  [data-analysis-section="course-performance"]
+  table caption {
+  word-spacing: 0.1em;
+}
+
+.exportCaptureHost {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: -12000px;
+  width: 960px;
+  padding: 0;
+  background: var(--legacy-white);
+  pointer-events: none;
+}
+
+.exportCaptureHost .quadrantTable {
+  border: 1px solid
+    var(--legacy-slate-200);
+  border-radius: 0.75rem;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(1) {
+  width: 9%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(3),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(4) {
+  width: 17%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(5),
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(6) {
+  width: 13%;
+}
+
+.exportCaptureHost[data-export-section="questions"]
+  .quadrantTable th:nth-child(7) {
+  width: 16%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(1) {
+  width: 12%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(2) {
+  width: 15%;
+}
+
+.exportCaptureHost[data-export-section="similarity"]
+  .quadrantTable th:nth-child(3) {
+  width: 73%;
+}
+
+.exportOverlay {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: var(--legacy-shadow-62);
+  backdrop-filter: blur(3px);
+}
+
+.exportProgress {
+  display: flex;
+  width: min(24rem, 100%);
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem;
+  text-align: center;
+  background: var(--legacy-white);
+  border-radius: 0.9rem;
+  box-shadow: 0 24px 60px var(--legacy-shadow-30);
+}
+
+.exportProgress strong {
+  margin-top: 1rem;
+  color: var(--legacy-slate-900);
+}
+
+.exportProgress p {
+  margin: 0.4rem 0 0;
+  color: var(--legacy-slate-500);
+}
+
+.pdfModalContent {
+  display: flex;
+  height: min(70vh, 700px);
+  min-height: 28rem;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pdfPreviewDescription {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.pdfPreview {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 1rem;
+  background: var(--legacy-slate-200);
+  border-radius: 0.5rem;
+}
+
+.pdfPreview iframe {
+  width: 100%;
+  height: 100%;
+  background: var(--legacy-white);
+  border: 0;
+  border-radius: 0.4rem;
+}
+
+.secondaryButton,
+.downloadButton {
+  min-height: 2.6rem;
+  padding: 0.65rem 1.1rem;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.secondaryButton {
+  color: var(--legacy-slate-700);
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+}
+
+.secondaryButton:hover {
+  background: var(--legacy-slate-50);
+}
+
+.downloadButton {
+  color: var(--legacy-white);
+  background: var(--legacy-indigo-600);
+  border: 1px solid var(--legacy-indigo-600);
+}
+
+.downloadButton:hover {
+  background: var(--legacy-indigo-700);
+  border-color: var(--legacy-indigo-700);
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1180px) {
+  .summaryGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1050px) {
+  .analyticsQuadrantGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .analyticsQuadrantWide {
+    grid-column: auto;
+  }
+
+  .analyticsQuadrant {
+    height: 40rem;
+  }
+}
+
+@media (max-width: 800px) {
+  .topNavigationRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .headerActionsCluster {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .workspaceTabs {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 1.25rem 1.25rem 4rem;
+  }
+
+  .analysisTitleRow {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .variantFilter {
+    justify-content: space-between;
+  }
+
+  .variantFilter select {
+    width: min(12rem, 100%);
+  }
+
+  .filterBar,
+  .empty,
+  .error {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .filterBar > div {
+    min-width: 0;
+  }
+
+  .filterStatus {
+    margin: 0;
+  }
+
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .analyticsQuadrant {
+    height: auto;
+    min-height: 0;
+  }
+
+  .quadrantFixed {
+    height: auto;
+    min-height: 18rem;
+    overflow-x: auto;
+  }
+
+  .quadrantScrollable {
+    max-height: 22rem;
+  }
+
+  .error button {
+    width: 100%;
+  }
+
+  .pdfModalContent {
+    height: 68vh;
+    min-height: 22rem;
+  }
+
+  .secondaryButton,
+  .downloadButton {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .page {
+    padding: 1rem 1rem 3.5rem;
+  }
+
+  .variantFilter {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .variantFilter select {
+    width: 100%;
+  }
+
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .summaryCard {
+    padding: 1rem;
+  }
+
+  .quadrantHeader {
+    padding: 0.9rem 1rem;
+  }
+
+  .quadrantFixed {
+    padding: 0.8rem;
+  }
+
+  .quadrantMetricList > div {
+    padding: 0.7rem 0.85rem;
+  }
+}
+
+/* Grading still outstanding. Sits above the statistics because it explains why
+   some of them are missing, which is the question a reader arrives with. */
+.gradingBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--legacy-amber-300);
+  border-radius: var(--radius);
+  background: var(--amber-light);
+  color: var(--legacy-amber-900);
+  font-size: 13px;
+}
+
+.gradingBanner p {
+  margin: 0;
+}
+
+.gradingBannerCount {
+  font-weight: 700;
+}
+
+.gradingBannerButton {
+  flex: 0 0 auto;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--legacy-amber-500);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--legacy-amber-900);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gradingBannerButton:hover {
+  background: var(--legacy-amber-50);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  .refreshing {
+    transition: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+

@@ -1,0 +1,23 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+  cursor: help;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.wrap svg {
+  width: 16px;
+  height: 16px;
+}
+
+.wrap:hover,
+.wrap:focus-visible {
+  color: var(--primary);
+  outline: none;
+}

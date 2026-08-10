@@ -1,0 +1,588 @@
+.page {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.section {
+  border: 1px solid var(--legacy-gray-200);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  background: var(--legacy-white);
+}
+
+.templatesRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.templateSelect {
+  flex: 1 1 auto;
+  min-width: 200px;
+  max-width: 360px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  background: var(--surface);
+  /* The themed background was here without a matching color, so the text kept
+     whatever the browser defaults a select to -- black, unreadable against the
+     dark and gray surfaces. Matches the other selects in the app. */
+  color: var(--text);
+}
+
+/* Some browsers render the dropdown list from the option's own colors rather
+   than the select's, so the placeholder and each entry need them too. */
+.templateSelect option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.configurationNotice {
+  border: 1px solid var(--legacy-amber-500);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  background: var(--legacy-amber-50);
+}
+
+.configurationNotice h3 {
+  margin: 0 0 0.35rem;
+  color: var(--legacy-amber-800);
+}
+
+.configurationNotice p {
+  margin: 0 0 0.85rem;
+  color: var(--legacy-amber-900);
+}
+
+.configurationGrid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.configurationSection {
+  font-size: 0.88rem;
+}
+
+.compactSection {
+  border: 0;
+  padding: 0;
+}
+
+/* Questions per exam sits on its own row -- the one field that isn't
+   per-difficulty, so it reads as the overall target the three difficulty
+   cards below have to add up to. */
+.questionsPerExamRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.questionsPerExamRow label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.questionsPerExamRow .numberInput {
+  width: 7ch;
+}
+
+.configurationTotal {
+  color: var(--legacy-gray-700);
+  font-size: 0.85rem;
+}
+
+/* One card per difficulty level -- count and marks for that level live
+   together, since they're one decision ("how many, worth how much"), not
+   two fields spread across separate groups. */
+.difficultyCards {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.difficultyCard {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--legacy-gray-200);
+  border-radius: 8px;
+  padding: 0.85rem;
+  background: var(--legacy-gray-50);
+}
+
+.difficultyCard h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.difficultyCardField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.difficultyCardField label {
+  font-size: 0.82rem;
+  color: var(--legacy-gray-700);
+}
+
+.numberInput {
+  border: 1px solid var(--legacy-gray-300);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+  width: 6.5ch;
+  min-width: 4.5rem;
+  text-align: center;
+}
+
+.availabilityMeta {
+  display: grid;
+  gap: 0.1rem;
+  line-height: 1.25;
+}
+
+.configurationGroup > p {
+  margin: 0;
+}
+
+.configurationTotal {
+  color: var(--legacy-gray-700);
+  font-weight: 700;
+}
+
+.totalMarksSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  margin: 0.85rem 0 0 !important;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--legacy-gray-300);
+  color: var(--legacy-gray-900) !important;
+}
+
+.totalMarksSummary strong {
+  font-size: 0.95rem;
+}
+
+.totalMarksSummary span {
+  color: var(--legacy-gray-500);
+  font-size: 0.85rem;
+}
+
+.configurationNotice {
+  border-left: 4px solid var(--legacy-blue-600);
+  border-radius: 4px;
+  padding: 0.65rem 0.8rem;
+  background: var(--legacy-blue-50);
+  color: var(--legacy-blue-900) !important;
+}
+
+.section h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.section p {
+  margin: 0 0 0.85rem;
+  color: var(--legacy-gray-600);
+}
+
+.grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.field input,
+.field select {
+  border: 1px solid var(--legacy-gray-300);
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+}
+
+.errorText {
+  color: var(--red);
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0;
+}
+
+.warningText {
+  color: var(--amber);
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0;
+}
+
+.successText {
+  color: var(--legacy-green-800);
+  font-size: 0.9rem;
+}
+
+.questionTableWrap { overflow-x: auto; }
+
+.questionTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.questionTable th,
+.questionTable td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--legacy-gray-200);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.questionTable th {
+  color: var(--legacy-gray-600);
+  background: var(--legacy-gray-50);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.questionText { min-width: 260px; }
+.questionText strong { display: block; margin-bottom: 0.2rem; }
+.labelList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.mandatoryCell { text-align: center !important; }
+
+.meta {
+  color: var(--legacy-gray-500);
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.generationContextRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 42px;
+}
+
+.generationContextRow > p { margin: 0; }
+
+.generationActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.generationSuccessMessage {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--legacy-gray-700);
+}
+
+@media (max-width: 700px) {
+  .generationContextRow { align-items: flex-start; flex-direction: column; }
+  .generationActions { margin-left: 0; flex-wrap: wrap; }
+}
+
+.primary,
+.secondary {
+  min-height: 42px;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+}
+
+.primary {
+  border: 1px solid var(--legacy-blue-600);
+  background: var(--legacy-blue-600);
+  color: var(--legacy-white);
+}
+
+.secondary {
+  border: 1px solid var(--legacy-gray-400);
+  background: var(--legacy-white);
+  color: var(--legacy-gray-900);
+}
+
+.danger {
+  border: 1px solid var(--legacy-red-600);
+  background: var(--legacy-white);
+  color: var(--legacy-red-600);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1000px) {
+  .configurationRows {
+    grid-template-columns: 1fr;
+  }
+}
+
+.availabilityGrid {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.availabilityCell {
+  border: 1px solid var(--legacy-gray-200);
+  border-radius: 6px;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem;
+  text-align: center;
+}
+
+.availabilityCell strong {
+  display: block;
+  font-size: 1.4rem;
+}
+
+.availabilityLevel {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.availabilityStatus {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.availabilityReady {
+  border-color: var(--legacy-green-300);
+  background: var(--legacy-green-50);
+  color: var(--legacy-green-800);
+}
+
+.availabilityShortage {
+  border-color: var(--legacy-red-300);
+  background: var(--legacy-red-50);
+  color: var(--legacy-red-800);
+}
+
+.availabilityWarning {
+  border: 1px solid var(--legacy-amber-300);
+  border-radius: 6px;
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--legacy-amber-50);
+  color: var(--legacy-amber-800);
+}
+
+.availabilityWarning p {
+  margin: 0;
+  color: inherit;
+}
+
+.availabilityWarning p + p {
+  margin-top: 0.35rem;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--legacy-gray-900-a45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 40;
+}
+
+.modal {
+  width: min(720px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  background: var(--legacy-white);
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.modalHeader h3 {
+  margin: 0;
+}
+
+.previewList {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.previewHeading {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1rem;
+}
+
+.inlineErrors {
+  border: 1px solid var(--legacy-red-200);
+  background: var(--legacy-red-50);
+  color: var(--legacy-red-800);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.inlineErrors ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* The two settings the ordinary auto-generate flow needs, side by side above
+   the Advanced disclosure. Same field metrics as .questionsPerExamRow, which
+   this replaces as the place Questions per exam is edited. */
+.baseConfigRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.baseConfigField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.baseConfigField label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.baseConfigField .numberInput {
+  width: 7ch;
+}
+
+.advancedOptions {
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+}
+
+.advancedToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.advancedToggle input {
+  cursor: pointer;
+}
+
+.seedRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+
+.historyList ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.historyList li {
+  font-size: 0.85rem;
+}
+
+.historyList .meta {
+  margin-left: 0.5rem;
+}
+
+/* Shown when a count corrected itself to what the linked banks can supply --
+   information, not an error, so it is styled as a notice rather than a fault. */
+.adjustmentNotice {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.12));
+  font-size: 0.85rem;
+}
+
+/* An excluded question stays listed (it is still attached, and un-excluding is
+   how you get it back) but reads as out of play. */
+.excludedQuestionRow {
+  opacity: 0.55;
+}
+
+.excludedQuestionRow .questionText strong {
+  text-decoration: line-through;
+}
+
+.templatePreview dl {
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.templatePreview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.templatePreview dt {
+  font-weight: 600;
+}
+
+.templateNameLabel {
+  display: block;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  margin-bottom: 0.35rem;
+}

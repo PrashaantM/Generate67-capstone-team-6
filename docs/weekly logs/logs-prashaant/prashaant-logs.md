@@ -1,0 +1,213 @@
+## Date Range (6/2 - 6/4)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_june4.png)
+
+### Current Tasks (Provide sufficient detail)
+  * Update Documentation Logs and Naming Standards
+    * Updated document log information to reflect feedback and recommendations provided during the team meeting. Created and refined individual log labels, team log labels, and a consistent naming convention to improve project organization and traceability.
+  * Align Use Case Diagram, Prototype, and ER Diagram
+    * Reviewed and matched the Use Case Diagram workflows and prototype mockups against the ER Diagram to ensure consistency between system requirements, user interactions, and database design. Identified discrepancies and updated artifacts as needed.
+  * Backlog Cleanup and Duplicate Resolution
+    * Audited the project backlog to identify duplicate tasks, stories, and entries. Removed redundant items and reorganized backlog content to improve clarity and maintain an accurate project backlog.
+  * Docker Infrastructure Setup
+    * Assisted with Docker infrastructure setup, including environment configuration, containerization planning, and preparation of supporting documentation for future development and deployment workflows.
+
+### Progress Update (since 6/1/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Documentation Log Updates and Naming Standard Creation</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Use Case, Prototype, and ER Diagram Alignment</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Backlog Duplicate Identification and Cleanup</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Docker Infrastructure Setup</td>
+        <td>Complete</td>
+        <td>L</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on improving project organization, design consistency, and development infrastructure.
+
+Documentation logs were updated based on feedback received during team meetings, and a standardized naming convention was established for both individual and team logs to improve project traceability.
+
+Significant effort was spent ensuring consistency between the Use Case Diagram, prototype mockups, and ER Diagram. These reviews helped align system requirements, user workflows, and database design before implementation activities begin.
+
+The project backlog was audited to identify and remove duplicate tasks and stories, resulting in a cleaner and more manageable planning process.
+
+Initial Docker infrastructure setup was also completed to support future development, testing, and deployment workflows. Supporting configuration and documentation were prepared to establish a foundation for upcoming implementation work.
+
+### Next Cycle Goals
+
+  * Break large Docker pull request into smaller focused pull requests
+    * Separate Docker Compose configuration, backend API setup, database configuration, and documentation updates into manageable and reviewable changes.
+  * Complete Design Demonstration Video
+    * Finalize and record the design walkthrough video showcasing project architecture, diagrams, prototype functionality, and key design decisions.
+  * Feature Brainstorming and Planning
+    * Collaborate with team members to identify, evaluate, and prioritize upcoming features. Refine requirements and prepare implementation plans for future development cycles.
+
+
+
+<br><br>
+
+
+
+## Date Range (5/30 - 6/1)
+
+### Timesheet
+Clockify report
+
+![alt text](prashaant_clockify_june1.png)
+
+### Current Tasks (Provide sufficient detail)
+  * Finalize and Review Design Diagrams
+    * Participated in team review sessions to evaluate and finalize the UML, Use Case, ER, DFD Level 0 & 1, prototype, and system architecture diagrams. Ensured consistency across all design artifacts.
+  * Refine Use Case Diagram and Prototype
+    * Modified the Use Case Diagram and prototype using Figma, Mermaid, and Claude. Incorporated team feedback and prepared documents for final approval.
+  * Planning and Documentation Activities
+    * Attended planning meetings to discuss upcoming deliverables, design document progress, and task assignments. Reviewed team documentation and implemented feedback on design architecture documents.
+
+### Progress Update (since 5/30/2026)
+
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong></td>
+        <td><strong>STATUS</strong></td>
+        <td><strong>SIZE</strong></td>
+    </tr>
+    <tr>
+        <td>Week 2 Planning Meeting</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Use Case Diagram and Prototype Refinement</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+    <tr>
+        <td>Design Diagram Review Meeting</td>
+        <td>Complete</td>
+        <td>M</td>
+    </tr>
+    <tr>
+        <td>Review and Feedback Implementation for Design Documents</td>
+        <td>Complete</td>
+        <td>S</td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+This cycle focused on refining and finalizing the project's design artifacts. 
+
+Significant progress was made through collaborative review sessions where the UML, Use Case, ER, DFD, prototype, and architecture diagrams were evaluated and improved. 
+
+Feedback received from team members was incorporated into the Use Case Diagram and supporting documentation. 
+
+Collaboration using tools such as Figma, Mermaid, and Claude streamlined the design process and improved overall diagram quality. 
+
+Some work required waiting for additional team input before final approval, but the major design deliverables were successfully completed and reviewed.
+
+### Next Cycle Goals
+
+  * Complete any remaining updates to design architecture documentation
+  * Create system testing workflows using GitHub Actions
+  * Begin dashboard development and implementation tasks
+  * Maintain project logs and supporting documentation
+
+
+
+<br><br>
+
+
+
+## Date Range: (5/27 - 5/29)
+
+### Timesheet
+Clockify report
+![alt text](prashaant_clockify_may29.png)
+
+### Current Tasks
+  * Complete and finalize Use Case Diagram
+    * Finalize all actors, use cases, and relationships for the Exam Generation and Analysis System. Ensure diagram is reviewed and approved by team members.
+  * Complete and finalize Mockups (Prototype)
+    * Finalize UI mockups/prototypes for the system. Ensure screens cover core workflows and are ready for team review.
+
+### Progress Update (since 5/27/2026)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Use Case Diagram and Prototype
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Video Presentation and Script Creation
+        </td>
+        <td>In Progress
+        </td>
+        <td>M
+        </td>
+    </tr>
+    <tr>
+        <td>Video Presentation
+        </td>
+        <td>In Progress
+        </td>
+        <td>S
+        </td>
+    </tr>
+    <tr>
+        <td>Team Log Creation - Week 1
+        </td>
+        <td>Complete
+        </td>
+        <td>XS
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review
+
+Primary focus this cycle was the Use Case Diagram and Prototype work, which took the bulk of tracked time. 
+
+Video presentation and script creation also had meaningful progress. 
+
+Team log was completed. 
+
+The DFD and diagram work is progressing but still needs team review before it can be finalized.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+  * Complete and finalize Use Case Diagram
+  * Complete and finalize Mockups (Prototype)

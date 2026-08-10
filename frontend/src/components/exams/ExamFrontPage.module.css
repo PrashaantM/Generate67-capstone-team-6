@@ -1,0 +1,210 @@
+/* A literal sheet of paper: fixed to US Letter proportions (8.5in x 11in
+   at 96px/in, the same box Google Docs renders a page preview at) and
+   always white/black -- intentionally ignores the app's --surface/--text
+   theme variables so it reads as "the actual exam paper" in every theme,
+   the same way a PDF page doesn't re-theme itself. */
+.page {
+  width: min(816px, 100%);
+  min-height: 1056px;
+  margin: 0 auto;
+  padding: 96px 76px;
+  background: #ffffff;
+  color: #1a1a1a;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-size: 15px;
+  line-height: 1.5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15), 0 12px 32px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 48px 28px;
+  }
+}
+
+.letterhead {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.university {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.campus {
+  margin: 0.15rem 0 0;
+  font-size: 0.95rem;
+  color: #4a4a4a;
+}
+
+.courseBlock {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.courseName {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.termLine {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+  color: #4a4a4a;
+}
+
+.examTitle {
+  margin: 0 0 1.5rem;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+/* Same size/weight/alignment as the static heading text it replaces in edit
+   mode, styled with the same dashed-box treatment as the rich-text fields
+   below so editing reads as annotating the page itself. */
+.examTitleInput {
+  width: 100%;
+  padding: 0.15rem 0.4rem;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.02);
+  color: #1a1a1a;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.examTitleInput:hover,
+.examTitleInput:focus {
+  border-color: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.04);
+  outline: none;
+}
+
+.variantTag {
+  font-weight: 400;
+  color: #4a4a4a;
+}
+
+.factsRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  margin-bottom: 1.5rem;
+  border-top: 1.5px solid #1a1a1a;
+  border-bottom: 1.5px solid #1a1a1a;
+}
+
+.factCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1 1 0;
+}
+
+.factLabel {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #4a4a4a;
+}
+
+/* min-height keeps the row the same depth whether or not a fact has a value,
+   now that an empty one prints nothing at all. */
+.factValue {
+  min-height: 1.4em;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studentInfoRow {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+/* The gap is room to write in, not typographic separation: a student writes
+   above the rule, and a label sitting on top of the line leaves nowhere to do
+   it. 1.75rem is 28px, which the exported paper matches at 21pt -- see
+   _FIELD_WRITING_SPACE in the backend's routers/exports.py. */
+.studentInfoField {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  flex: 1 1 0;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #4a4a4a;
+}
+
+.fillLine {
+  height: 0;
+  border-bottom: 1px solid #1a1a1a;
+}
+
+.instructionsSection {
+  margin-bottom: 2rem;
+}
+
+.sectionHeading {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.instructionsText {
+  margin: 0 0 0.9rem;
+}
+
+.standardRules {
+  margin: 0;
+}
+
+.standardRules li {
+  margin-bottom: 0.35rem;
+}
+
+/* Rich-text fields (Instructions/Standard Rules/Academic Integrity
+   Statement) become directly editable in place on the page itself (the
+   same font/size/width the read-only text used) instead of swapping the
+   whole front page out for a separate box -- editing should feel like
+   annotating the printed page, not leaving it. RichTextEditor supplies its
+   own dashed-box chrome; this just carries the same bottom margin the
+   read-only text had. */
+.richTextEditable {
+  margin: 0 0 0.9rem;
+}
+
+.integritySection {
+  padding-top: 1.25rem;
+  border-top: 1px solid #d0d0d0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.integrityText p {
+  margin: 0;
+  font-style: italic;
+  color: #333333;
+}
+
+.integritySection .studentInfoField {
+  max-width: 320px;
+}

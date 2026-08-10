@@ -1,0 +1,1382 @@
+.page {
+  flex: 1;
+  display: flex;
+  gap: 0;
+  min-height: 0;
+}
+
+/* ==================== LEFT SIDEBAR ==================== */
+.sidebar {
+  flex: 0 0 28%;
+  max-width: 340px;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.sidebarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebarHeader h1 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+/* Half the height of a .courseCard below. Blue, like every other
+   create/add action on the platform. */
+.createCourseCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  padding: 4px 0;
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.createCourseCard:hover {
+  background: var(--primary-h);
+}
+
+.searchInput {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13.5px;
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s;
+}
+.searchInput:focus {
+  border-color: var(--primary);
+}
+
+.statusToggle {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.statusToggleBtn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 5px;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.statusToggleBtn.active {
+  background: var(--surface);
+  color: var(--primary-h);
+  box-shadow: var(--shadow-sm);
+}
+
+.courseList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.courseCard {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.courseCard:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+.courseCard.selected {
+  border-color: var(--primary);
+  background: var(--surface-selected);
+}
+
+.courseCardId {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+.courseCard.selected .courseCardId {
+  color: var(--primary-h);
+}
+
+.courseCardSub {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+.emptyList {
+  color: var(--text-3);
+  font-size: 0.85rem;
+  padding: 12px 4px;
+}
+
+/* ==================== RIGHT WORKSPACE ==================== */
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.detailsPanel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.detailsHeaderRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.detailsTitleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detailsTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+/* Smaller than IconButton's default 30px so it sits comfortably next to
+   the "Course Details" heading text instead of dominating it. */
+.courseArchiveIcon {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.courseArchiveIcon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Matches .detailsTitle so every section heading in the workspace ("Course
+   Details", "Exams", "Question Banks", ...) reads as the same type scale. */
+.sectionTitle {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.detailsSubtitle {
+  font-size: 0.82rem;
+  color: var(--text-2);
+}
+
+/* Offering (left) and the Analytics/Student Roster rail (right) share one
+   row so the feature cards don't add a whole extra full-width band to the
+   Course Details panel's height. Uses the exact same grid-template-columns
+   as .bottomSplit below (same 1fr/1fr split, same 24px column gap) so the
+   offering column's right edge lines up with the Exams column's right
+   edge one section down -- that's what keeps New Offering and Create Exam
+   on the same column despite living in separate panels. This only works
+   because .detailsPanel and .workspaceContent share the same horizontal
+   padding (20px). */
+.detailsBodyRow {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 0 24px;
+}
+
+.offeringRow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.offeringRowTopLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offeringCards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The offering picker: a single dropdown that fills the row, stretching
+   all the way to New Offering's right edge above it. Outline-only (no
+   fill) so it doesn't compete with the actual primary-filled buttons on
+   the page -- the only solid color anywhere on it is the chevron box,
+   which exists purely to signal "this opens a dropdown". */
+.offeringSelectTrigger {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  align-items: stretch;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.offeringSelectTrigger:hover {
+  border-color: var(--primary);
+}
+.offeringSelectTrigger.hasSelection {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.offeringSelectTriggerMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font);
+  color: inherit;
+  text-align: left;
+}
+
+/* The dropdown's one and only fill -- a big, unmissable blue chevron
+   button anchoring the left edge of the trigger. */
+.offeringSelectCaretBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 48px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.offeringSelectCaretBox svg {
+  width: 24px;
+  height: 24px;
+}
+.offeringSelectTrigger:hover .offeringSelectCaretBox {
+  background: var(--primary-h);
+}
+
+.offeringSelectMainBody {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px 10px 0;
+}
+
+.offeringSelectInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.offeringSelectPlaceholder {
+  font-size: 0.82rem;
+  color: var(--text-3);
+}
+
+.offeringSelectTrigger.hasSelection .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringSelectActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 3px 3px 3px 0;
+}
+
+.offeringSelectPanel {
+  min-width: 0;
+  max-width: 90vw;
+}
+
+.offeringSelectList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.offeringSelectRow {
+  position: relative;
+  width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.offeringSelectRow:hover {
+  border-color: var(--border-strong);
+}
+.offeringSelectRow.selected {
+  border-color: var(--primary);
+  background: var(--surface-selected);
+}
+
+/* The row's own clickable region -- the overflow menu sits in the
+   top-right corner (see the sibling button rendered after it) so it needs
+   room on that side, same as the old card row used to. */
+.offeringSelectRowMain {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  padding: 9px 34px 9px 14px;
+  font-family: var(--font);
+  color: inherit;
+  border-radius: var(--radius);
+}
+
+.offeringSelectRow.selected .offeringCardTerm {
+  color: var(--primary-h);
+}
+
+.offeringSelectRowMenu {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+.offeringCardTerm {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.offeringCardSection {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+
+/* Sized to match .createExamBtn in the Exams column below (same
+   border/radius/padding/font-size), so the two primary "add" actions read
+   as the same button across the panel -- this one just keeps the primary
+   fill it always had. */
+.offeringCardNew {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.offeringCardNew:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+.offeringCardNew:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Small, deliberately understated trigger -- archived offerings are a
+   rarely-used escape hatch (unarchive only), not a peer of the New
+   Offering action. */
+.archivedOfferingsTrigger {
+  align-self: center;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.archivedOfferingsTrigger:hover {
+  color: var(--text-2);
+  text-decoration: underline;
+}
+
+.archivedOfferingsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+
+.archivedOfferingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.archivedOfferingLabel {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.archivedOfferingUnarchiveBtn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.archivedOfferingUnarchiveBtn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.archivedOfferingUnarchiveBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ==================== ANALYTICS / STUDENT ROSTER RAIL ==================== */
+/* Side by side, each 1.5x the width and 2x the height of the previous
+   compact rail card (190px/~51px), docked to the right of the offering row. */
+.featureCards {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
+.featureCard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 285px;
+  height: 102px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.featureCard:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+}
+
+/* Tinted to match the "Analytics Available" status badge, since this card
+   links straight into that same analytics view. */
+.featureCardAnalytics {
+  border-color: var(--status-results-bg);
+  background: var(--status-results-bg);
+}
+.featureCardAnalytics:hover {
+  border-color: var(--status-results-text);
+  background: var(--status-results-bg);
+}
+
+.featureCardRoster {
+  border-color: var(--primary-light);
+  background: var(--primary-light);
+}
+.featureCardRoster:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.featureIcon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.featureIconAnalytics {
+  background: var(--surface);
+  color: var(--status-results-text);
+}
+
+.featureIconRoster {
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.featureTitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Sits on the same line as the Course Details heading (detailsHeaderRow is
+   a flex row with space-between), wrapping onto its own line only when the
+   title + collaborators together don't fit. */
+.collaboratorsInline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.collaboratorsLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+}
+
+.addCollaboratorBtn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addCollaboratorBtn:hover {
+  background: var(--surface-hover);
+}
+
+.addCollaboratorAction {
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.addCollaboratorAction:hover {
+  background: var(--primary-h);
+}
+.addCollaboratorAction:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addCollaboratorForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.addCollaboratorPopover {
+  width: min(680px, calc(100vw - 24px));
+  min-width: min(420px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  resize: both;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+.addCollaboratorHeading {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.addCollaboratorForm + .addCollaboratorHeading {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.collaboratorForms {
+  display: grid;
+  gap: 8px;
+}
+.addCollaboratorForm input {
+  flex: 1 1 170px;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.collaboratorInviteForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+}
+
+.collaboratorSearchWrap {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Reserve room for the absolute candidate list so Resource access is not covered. */
+.collaboratorSearchWrapMenuOpen {
+  margin-bottom: calc(1 * 3.35rem + 1.25rem);
+}
+
+.collaboratorSelectedChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  background: var(--surface);
+}
+
+.collaboratorChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+}
+
+.collaboratorChipRole {
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.collaboratorSearchInput {
+  flex: 1 1 140px;
+  min-width: 120px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 4px 6px;
+}
+
+.collaboratorCandidateList {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  /* One visible candidate row; remaining names scroll inside this list */
+  max-height: calc(1 * 3.35rem + 0.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.collaboratorCandidateEmpty {
+  padding: 0.55rem 0.65rem;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.collaboratorCandidateOption {
+  width: 100%;
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+}
+
+.collaboratorCandidateOption:hover {
+  background: var(--surface-hover);
+}
+
+.collaboratorCandidateMeta {
+  color: var(--text-2);
+  font-size: 0.74rem;
+}
+
+.invitePermissions {
+  margin: 0.35rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.invitePermissions legend {
+  padding: 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.invitePermissionOffering + .invitePermissionOffering {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.invitePermissionLabel {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.invitePermissionChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.85rem;
+}
+
+.invitePermissionCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+}
+
+.addCollaboratorForm > .addCollaboratorAction {
+  align-self: stretch;
+  width: 100%;
+  padding: 8px 12px;
+}
+
+@media (max-width: 520px) {
+  .addCollaboratorPopover {
+    min-width: calc(100vw - 24px);
+    resize: vertical;
+  }
+
+  .addCollaboratorForm input,
+  .addCollaboratorForm .addCollaboratorAction {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.memberAccessGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.memberRole {
+  color: var(--text-3);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.chipSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.chipSelected {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.taAccessPopover {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 0 !important;
+}
+
+.taAccessContent {
+  display: grid;
+  gap: 10px;
+  min-width: 220px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.taAccessHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.taAccessTitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.taAccessClose {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.taAccessClose:hover {
+  color: var(--text);
+}
+
+.taAccessOffering {
+  border: 0;
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+
+.taAccessOffering legend {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+/* Explains the Grading/Results pairing that toggleTaPermission applies. */
+.taAccessHint {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  margin: 2px 0 0;
+}
+
+.taAccessOffering label {
+  align-items: center;
+  display: flex;
+  gap: 7px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 4px 6px 4px 4px;
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+.chipAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.chipRemove {
+  border: none;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0 2px;
+}
+.chipRemove:hover {
+  color: var(--red);
+}
+
+.expandToggle {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+}
+.expandToggle:hover {
+  text-decoration: underline;
+}
+
+.collaboratorsHint {
+  font-size: 0.78rem;
+  color: var(--text-3);
+}
+
+.collaboratorsError {
+  color: var(--red);
+}
+
+/* ==================== SECTION 2: MAIN CONTENT WORKSPACE ==================== */
+/* Single big card filling the remaining vertical space below the compact
+   Course Details panel above — the same shape/size this section always
+   had; only its inner content (Exams | Question Banks split, or an
+   embedded Roster/Reports/Analytics panel) changes. */
+.workspaceContent {
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Default "Exams" view: exams and question banks each take half the
+   workspace width, divided by a hairline rather than a second nested card. */
+.bottomSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+
+.bottomSplitPane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.bottomSplitPaneDivider {
+  border-left: 1px solid var(--border);
+  padding-left: 24px;
+}
+
+.splitCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.workspaceEmptyState {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+
+.workspaceEmptyIcon {
+  font-size: 2rem;
+  margin-bottom: 6px;
+}
+
+.workspaceEmptyState h3 {
+  margin: 0;
+  color: var(--text);
+}
+
+.workspaceEmptyState p {
+  margin: 0;
+  max-width: 360px;
+  font-size: 0.85rem;
+}
+
+.createExamBtn {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.createExamBtn:hover {
+  background: var(--primary-h);
+}
+
+.assignBankBtn {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.assignBankBtn:hover {
+  background: var(--primary-h);
+}
+
+.analyticsView {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ==================== CREATE COURSE MODAL ==================== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--scrim) 50%, transparent);
+  padding: 1rem;
+  backdrop-filter: blur(4px);
+}
+.modal {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.modal label {
+  font-weight: 700;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+.modal input {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+}
+.modal form > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.modal button {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+  font-family: var(--font);
+  font-weight: 600;
+}
+.modal button[type='submit'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.modalHeader { display: flex; justify-content: space-between; gap: 18px; padding: 22px 24px 18px; border-bottom: 1px solid var(--border); }
+.modalEyebrow { display: block; margin-bottom: 4px; color: var(--primary); font-size: 0.7rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.modalHeader h2 { margin: 0; font-size: 1.38rem; }
+.modalHeader p { margin: 7px 0 0; color: var(--text-2); font-size: 0.82rem; line-height: 1.45; }
+.modalCloseButton { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; padding: 0 !important; border-radius: 9px !important; }
+.modalCloseButton:hover:not(:disabled) { background: var(--surface-2); }
+.modalCloseButton svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.modalForm { gap: 16px !important; margin: 0 !important; padding: 20px 24px 22px; }
+.modalField { display: flex; flex-direction: column; gap: 7px; }
+.modalField label { margin: 0; }
+.modalLabelRow { display: flex; justify-content: space-between; gap: 12px; }
+.courseCodeInputShell { position: relative; }
+.courseCodeInput, .modalTextInput { width: 100%; min-height: 44px; padding: 0 12px !important; border-radius: 9px !important; outline: none; }
+.courseCodeInput { padding-right: 86px !important; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.courseCodeInput:focus, .modalTextInput:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.courseCodePattern { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); padding: 4px 7px; border: 1px solid var(--border-strong); border-radius: 6px; background: transparent; color: var(--text-2); font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; pointer-events: none; }
+.modalError { margin: 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--red) 30%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--red) 7%, var(--surface)); color: var(--red); font-size: 0.76rem; font-weight: 600; }
+.modalFooter { display: flex !important; justify-content: flex-end; gap: 10px !important; margin: 0 !important; }
+.modalCancelButton, .modalSubmitButton { min-height: 40px; border-radius: 8px !important; padding: 0 16px !important; font-weight: 700 !important; }
+.modalSubmitButton:hover:not(:disabled) { background: var(--primary-h) !important; border-color: var(--primary-h) !important; }
+.modal button:disabled { cursor: not-allowed; opacity: 0.58; }
+@media (max-width: 560px) {
+  .overlay { align-items: end; padding: 12px; }
+  .modal { width: 100%; }
+  .modalHeader, .modalForm { padding-left: 18px; padding-right: 18px; }
+  .modalFooter { display: grid !important; grid-template-columns: 1fr 1fr; }
+}
+
+/* PopoverCard's own padding is zeroed for this instance (see
+   .historyPopoverCard) so this panel owns it instead -- that keeps the
+   resize handles flush with the popover's true outer edge. Overflow is
+   forced back to visible (PopoverCard defaults to auto, which per the CSS
+   overflow spec would also clip the x-axis) so the resize handles, which
+   sit a few px outside the box on purpose, stay reachable; the inner
+   .memberHistoryPanel does its own scrolling instead. */
+.historyPopoverCard {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+.memberHistoryPanel {
+  min-width: 220px;
+  height: 100%;
+  padding: 0.9rem;
+  overflow-x: auto;
+  overflow-y: auto;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.memberHistorySection {
+  margin: 0 0 0.9rem;
+  text-align: left;
+}
+
+.memberHistorySection:last-child {
+  margin-bottom: 0;
+}
+
+.memberHistorySectionTitle {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+}
+
+.historyResizeHandle {
+  position: absolute;
+  z-index: 2;
+}
+.historyResizeN,
+.historyResizeS {
+  left: 6px;
+  right: 6px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.historyResizeN {
+  top: -4px;
+}
+.historyResizeS {
+  bottom: -4px;
+}
+.historyResizeE,
+.historyResizeW {
+  top: 6px;
+  bottom: 6px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.historyResizeE {
+  right: -4px;
+}
+.historyResizeW {
+  left: -4px;
+}
+.historyResizeNE,
+.historyResizeSW {
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.historyResizeNE {
+  top: -4px;
+  right: -4px;
+}
+.historyResizeSW {
+  bottom: -4px;
+  left: -4px;
+}
+.historyResizeNW,
+.historyResizeSE {
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.historyResizeNW {
+  top: -4px;
+  left: -4px;
+}
+.historyResizeSE {
+  bottom: -4px;
+  right: -4px;
+}
+
+.memberHistoryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.memberHistoryItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  font-size: 0.82rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.memberHistoryAction {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.memberHistoryDetails {
+  color: var(--text-2);
+}
+
+.memberHistoryTime {
+  color: var(--text-3);
+  font-size: 0.74rem;
+}
+
+@media (max-width: 900px) {
+  .page {
+    flex-direction: column;
+  }
+  .sidebar {
+    max-width: none !important;
+    flex: none !important;
+  }
+  .sidebarResizer {
+    display: none;
+  }
+  .bottomSplit {
+    grid-template-columns: 1fr;
+    gap: 20px 0;
+  }
+  .bottomSplitPaneDivider {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+  }
+  .detailsBodyRow {
+    grid-template-columns: 1fr;
+    gap: 20px 0;
+  }
+  .featureCards {
+    width: 100%;
+  }
+  .featureCard {
+    max-width: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .featureCards {
+    flex-direction: column;
+  }
+  .featureCard {
+    max-width: none;
+  }
+}

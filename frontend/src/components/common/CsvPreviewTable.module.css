@@ -1,0 +1,65 @@
+.wrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.tableScroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.table th,
+.table td {
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.table th {
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.meta {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  color: var(--text-2);
+  font-size: 0.8rem;
+  background: var(--surface);
+}
+
+.invalidRow td {
+  background: var(--red-light);
+}
+
+.issueCell {
+  color: var(--red);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.table th.invalidHeaderCell {
+  background: color-mix(in srgb, var(--red) 22%, var(--surface-2));
+  color: var(--red);
+}

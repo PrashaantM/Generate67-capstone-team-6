@@ -1,0 +1,134 @@
+/* Row 1: Course/Term/Sort on the left, status filter pills consuming the
+   right half of the row. */
+.topFilterRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.filterCluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  flex: 1 1 320px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.statusPillRow {
+  display: flex;
+  gap: 0.6rem;
+  width: 50%;
+  min-width: 340px;
+  flex: 1 1 340px;
+}
+
+.bigFilterPill {
+  flex: 1 1 0;
+  padding: 0.7rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.bigFilterPill:hover {
+  background: var(--surface-hover);
+  border-color: var(--text-3);
+}
+
+.bigFilterPillActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.bigFilterPillActive:hover {
+  background: var(--primary-h);
+  border-color: var(--primary-h);
+}
+
+/* Row 2: the rich exam picker, sized to the left half of the row. */
+.examDropdownRow {
+  display: flex;
+}
+
+.examDropdownHalf {
+  width: 50%;
+  min-width: 320px;
+}
+
+.sectionDivider {
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.emptyExamHint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+/* Row 4: the four bulk-export buttons. */
+.bottomExportBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--border);
+}
+
+.bottomExportButton {
+  flex: 1 1 220px;
+  padding: 0.85rem 1.1rem;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.bottomExportButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.bottomExportPdf {
+  background: var(--red);
+  color: var(--on-color);
+  border: 1px solid var(--red);
+}
+
+.bottomExportPdf:not(:disabled):hover {
+  background: var(--red-h);
+}
+
+.bottomExportDocx {
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid var(--primary);
+}
+
+.bottomExportDocx:not(:disabled):hover {
+  background: var(--primary-h);
+}
+
+@media (max-width: 900px) {
+  .statusPillRow,
+  .examDropdownHalf {
+    width: 100%;
+  }
+}

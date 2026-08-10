@@ -1,0 +1,221 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+}
+
+.inputRow {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.textInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+}
+
+.textInput:focus {
+  outline: none;
+}
+
+.calendarTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.calendarTrigger svg {
+  width: 16px;
+  height: 16px;
+}
+
+.calendarTrigger:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 260px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 0.75rem;
+}
+
+.popoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.navButton {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.navButton:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.monthYearControl {
+  display: flex;
+  gap: 0.3rem;
+  flex: 1;
+  justify-content: center;
+}
+
+.monthYearControl select {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0.25rem 0.3rem;
+  max-width: 92px;
+}
+
+.yearControl {
+  position: relative;
+}
+
+.yearTrigger {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0.25rem 0.4rem;
+  width: 64px;
+  cursor: pointer;
+}
+
+.yearTrigger:hover {
+  background: var(--surface-hover);
+}
+
+/* Capped, always-scrollable list — kept the same visible size the old
+   native <select> had, regardless of how many years it now contains. */
+.yearMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 45;
+  width: 76px;
+  max-height: 160px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+
+.yearOption {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 0.3rem 0.2rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.yearOption:hover {
+  background: var(--surface-hover);
+}
+
+.yearOptionSelected {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+
+.weekdayRow {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+}
+
+.dayGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dayButton {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.dayButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.dayButton:disabled {
+  color: var(--text-3);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.daySelected {
+  background: var(--primary) !important;
+  color: var(--on-primary) !important;
+  font-weight: 700;
+}

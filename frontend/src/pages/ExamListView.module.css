@@ -1,0 +1,563 @@
+.page {
+  padding: 2rem;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.header,
+.headerActions,
+.toolbar,
+.tableActions,
+.formGrid,
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.header {
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.header h1,
+.panel h2,
+.empty h3 {
+  margin: 0;
+}
+
+.description {
+  margin: 0.5rem 0 0;
+}
+
+.primary,
+.secondary,
+.danger,
+.smallButton {
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+
+.primary {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 0.65rem 1rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.secondary,
+.smallButton {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover,
+.smallButton:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.secondary {
+  padding: 0.65rem 1rem;
+}
+
+.smallButton {
+  padding: 0.45rem 0.65rem;
+  white-space: nowrap;
+}
+
+.danger {
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
+  padding: 0.45rem 0.65rem;
+}
+
+.danger:hover {
+  background: var(--red-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:disabled,
+.secondary:disabled,
+.smallButton:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.success,
+.error {
+  border-radius: var(--radius-sm);
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.success {
+  border: 1px solid var(--green-light);
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.error {
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.warning {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--amber-light);
+  background: var(--amber-light);
+  color: var(--amber);
+  padding: 0.75rem 1rem;
+  margin: 0;
+}
+
+.duplicateVariantsList {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.search {
+  min-width: 18rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem;
+  font: inherit;
+}
+
+.filter {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.filter option {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.stats {
+  flex-wrap: wrap;
+}
+
+.stat {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 0.35rem 0.7rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.stat:hover {
+  background: var(--surface-hover);
+}
+
+.statActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.statActive:hover {
+  background: var(--primary);
+}
+
+.tableWrap {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--text-2);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.table .serialCell {
+  width: 3rem;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.table .serialCell {
+  width: 3rem;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.titleCell strong {
+  display: block;
+}
+
+.meta {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty p {
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 900px) {
+  .header,
+  .toolbar,
+  .tableActions,
+  .createHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+}
+
+
+/* ---- per-row actions ---- */
+
+.actionsCell {
+  white-space: nowrap;
+}
+
+.actionsRow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* ---- resizable columns (native CSS resize, matches OfferingRoster) ----
+   Only the header cell carries the resize handle — never the body cells —
+   and only horizontally, so row hover isn't broken by mismatched cell
+   heights. */
+
+.resizableHeader {
+  resize: horizontal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 96px;
+  max-width: 480px;
+}
+
+/* ---- fixed, non-adjustable columns: as thin as their content allows ---- */
+
+.fixedHeader {
+  width: 1%;
+  padding: 0.55rem 0.6rem;
+  white-space: nowrap;
+}
+
+.fixedCell {
+  width: 1%;
+  padding: 0.55rem 0.6rem;
+  white-space: nowrap;
+}
+
+/* ---- collapsible section header (matches OfferingRoster's roster panel) ---- */
+
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 1rem;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+}
+
+/* Only this button collapses the section -- the label text next to it is
+   not clickable, so scanning the exam list doesn't risk an accidental
+   collapse. */
+.chevronButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---- whole-row click target: any cell besides Status/Actions opens Exam Details ---- */
+
+.clickableRow {
+  cursor: pointer;
+  transition: background-color 140ms ease;
+  user-select: none;
+}
+
+.clickableRow:hover {
+  background: var(--surface-hover);
+}
+
+.clickableRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* ---- multi-select (click-and-drag, Ctrl/Shift-click, right-click) ---- */
+
+.selectedRow,
+.selectedRow:hover {
+  background: var(--surface-selected);
+}
+
+.selectionToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid var(--surface-selected-border);
+  background: var(--surface-selected);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.selectionCount {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 0.25rem;
+}
+
+.examTitle {
+  display: inline-block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.clickableRow:hover .examTitle {
+  color: var(--primary-h);
+}
+
+/* ---- course & question bank cell ---- */
+
+.courseCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.courseName {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.courseCode {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.bankChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.bankChip {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  white-space: nowrap;
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 720px;
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.85rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+/* Wider than PopoverCard's shared 280px default so the full "Course *
+   Offering * Year * Section" option text isn't clipped, and its native
+   dropdown list -- which browsers size to the widest option -- doesn't
+   spill past the card's own edge. */
+.createExamPopoverCard {
+  width: min(420px, calc(100vw - 24px));
+}
+
+.createExamPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.createExamPopover h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.createExamPopover select {
+  width: 100%;
+}
+
+.createExamPopover .formActions {
+  padding-top: 0;
+}

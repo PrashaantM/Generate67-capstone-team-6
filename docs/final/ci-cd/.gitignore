@@ -1,0 +1,19 @@
+# Generated CI evidence files.
+# These are produced during GitHub Actions runs and uploaded as artifacts.
+*.log
+*.json
+backend-ci-summary.md
+frontend-ci-summary.md
+
+# Keep the documentation and ignore rules committed.
+!README.md
+!.gitignore
+
+# The coverage-delta baselines are the one exception to "*.json is
+# generated evidence, don't commit it": scripts/check-coverage-delta.py
+# compares each run's coverage against these committed files and fails the
+# build on regression. Without them committed, the delta check always takes
+# its "no baseline found, skipping" path and never actually enforces
+# anything (see docs/final/ci-cd/README.md for how to refresh them).
+!backend-coverage-baseline.json
+!frontend-coverage-baseline.json

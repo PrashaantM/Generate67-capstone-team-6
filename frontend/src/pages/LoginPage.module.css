@@ -1,0 +1,484 @@
+.loginScreen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* Theme tokens only, so light/dark/grey each get their own tint for free
+     instead of a fixed color needing its own per-theme overrides. */
+  background: linear-gradient(160deg, var(--bg) 0%, var(--surface-2) 100%);
+  position: relative;
+  overflow: hidden;
+  padding: 24px;
+}
+
+/* Two soft, blurred color blobs behind the glass card -- the "cool" part of
+   the effect the card's backdrop-filter picks up as tinted blur. Kept to
+   var(--primary)/var(--green) so the hue shifts automatically per theme
+   (brand blue in light/dark, neon cyan in grey). */
+.bgCircles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bgCircles::before {
+  content: '';
+  position: absolute;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  background: var(--primary);
+  opacity: 0.3;
+  filter: blur(90px);
+  top: -180px;
+  right: -140px;
+}
+.bgCircles::after {
+  content: '';
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  border-radius: 50%;
+  background: var(--green);
+  opacity: 0.22;
+  filter: blur(100px);
+  bottom: -160px;
+  left: -120px;
+}
+
+/* ---- Per-theme background identity ---------------------------------------
+   Grey/dark/light each get their own decorative treatment on top of the
+   shared gradient + blobs above, built from the same tokens so nothing here
+   is a fresh hardcoded color. mask-image "black"/"transparent" stops below
+   are luminance masking, not visible paint -- same intentional exception as
+   --scrim not reacting to theme. */
+
+/* Grey: neon circuit/HUD -- faint cyan grid glow, a slow scanline sweep,
+   and glowing corner brackets on the card. */
+[data-theme="grey"] .bgCircles {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--primary) 16%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--primary) 16%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 65% 65% at 50% 35%, black 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 65% 65% at 50% 35%, black 0%, transparent 78%);
+}
+[data-theme="grey"] .bgCircles::before,
+[data-theme="grey"] .bgCircles::after {
+  background: var(--primary);
+  opacity: 0.28;
+}
+[data-theme="grey"] .loginScreen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--primary) 12%, transparent) 50%, transparent 100%);
+  background-size: 100% 260px;
+  background-repeat: no-repeat;
+  animation: loginScanline 6s linear infinite;
+}
+@keyframes loginScanline {
+  0%   { background-position: 0 -260px; }
+  100% { background-position: 0 110vh; }
+}
+[data-theme="grey"] .loginCard::before,
+[data-theme="grey"] .loginCard::after {
+  content: '';
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--primary);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 60%, transparent));
+  pointer-events: none;
+}
+[data-theme="grey"] .loginCard::before {
+  top: -9px;
+  left: -9px;
+  border-right: none;
+  border-bottom: none;
+}
+[data-theme="grey"] .loginCard::after {
+  bottom: -9px;
+  right: -9px;
+  border-left: none;
+  border-top: none;
+}
+
+/* Dark: deep ocean -- blue-teal vertical wash, faint sunbeam shafts from
+   above, a drifting wave-glow along the bottom edge, and slow-rising
+   bubbles. */
+[data-theme="dark"] .loginScreen {
+  background: linear-gradient(
+    180deg,
+    var(--bg) 0%,
+    color-mix(in srgb, var(--primary) 10%, var(--bg)) 55%,
+    color-mix(in srgb, var(--green) 12%, var(--bg)) 100%
+  );
+}
+[data-theme="dark"] .loginScreen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    100deg,
+    transparent 0px,
+    transparent 90px,
+    color-mix(in srgb, var(--primary-h) 5%, transparent) 90px,
+    color-mix(in srgb, var(--primary-h) 5%, transparent) 180px
+  );
+  mask-image: linear-gradient(180deg, black 0%, transparent 65%);
+  -webkit-mask-image: linear-gradient(180deg, black 0%, transparent 65%);
+}
+[data-theme="dark"] .loginScreen::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -70px;
+  height: 200px;
+  pointer-events: none;
+  background:
+    radial-gradient(50% 100% at 18% 100%, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 70%),
+    radial-gradient(45% 100% at 54% 100%, color-mix(in srgb, var(--green) 18%, transparent) 0%, transparent 70%),
+    radial-gradient(50% 100% at 86% 100%, color-mix(in srgb, var(--primary) 20%, transparent) 0%, transparent 70%);
+  filter: blur(6px);
+  animation: loginWaveDrift 16s ease-in-out infinite alternate;
+}
+@keyframes loginWaveDrift {
+  from { transform: translateX(0); }
+  to   { transform: translateX(4%); }
+}
+[data-theme="dark"] .bgCircles {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--primary-h) 55%, transparent) 1.5px, transparent 1.6px);
+  background-size: 46px 46px;
+  mask-image: linear-gradient(180deg, transparent 0%, black 35%, black 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 35%, black 100%);
+  animation: loginBubbleRise 20s linear infinite;
+}
+@keyframes loginBubbleRise {
+  from { background-position: 0 0; }
+  to   { background-position: 0 -460px; }
+}
+
+/* Light: lines & geometry -- faint diagonal hairline texture behind the
+   card, plus a scattering of thin outline shapes instead of soft blur. */
+[data-theme="light"] .bgCircles {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--border-strong) 60%, transparent) 0px,
+    color-mix(in srgb, var(--border-strong) 60%, transparent) 1px,
+    transparent 1px,
+    transparent 34px
+  );
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, black 0%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, black 0%, transparent 80%);
+}
+[data-theme="light"] .bgCircles::before,
+[data-theme="light"] .bgCircles::after {
+  background: transparent;
+  border-radius: 50%;
+  filter: none;
+  opacity: 1;
+}
+[data-theme="light"] .bgCircles::before {
+  border: 1.5px solid color-mix(in srgb, var(--primary) 30%, transparent);
+}
+[data-theme="light"] .bgCircles::after {
+  border: 1.5px solid color-mix(in srgb, var(--green) 30%, transparent);
+}
+[data-theme="light"] .loginScreen::before {
+  content: '';
+  position: absolute;
+  top: 12%;
+  right: 9%;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 26%, transparent);
+  pointer-events: none;
+}
+[data-theme="light"] .loginScreen::after {
+  content: '';
+  position: absolute;
+  bottom: 11%;
+  left: 8%;
+  width: 130px;
+  height: 130px;
+  border: 1.5px solid color-mix(in srgb, var(--green) 28%, transparent);
+  transform: rotate(24deg);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="grey"] .loginScreen::after,
+  [data-theme="dark"] .loginScreen::after,
+  [data-theme="dark"] .bgCircles {
+    animation: none;
+  }
+}
+
+.loginCard {
+  /* Frosted glass: translucent surface + blur so the blobs above show
+     through softly instead of a flat card. color-mix keeps both the tint
+     and the border reacting to the active theme. */
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-strong) 45%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-radius: 20px;
+  padding: 52px 48px;
+  max-width: 480px;
+  width: 100%;
+  /* Absorbs the free space above and below so the card stays centred while the
+     footer is pushed to the bottom of the screen. */
+  margin: auto 0;
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  z-index: 1;
+  animation: fadeUp 0.4s ease;
+}
+
+/* Placement of the shared SiteFooter on the three auth screens. Sits under the
+   card, inside .loginScreen's column, above the decorative background circles. */
+.authFooter {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 640px;
+  padding-top: 28px;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.loginLogo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+  margin-bottom: 32px;
+}
+
+.loginLogoIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  box-shadow: var(--shadow);
+  flex-shrink: 0;
+}
+
+/* Login screen only: the full Generate67 wordmark lockup, shown large and
+   on its own instead of the small icon + separate text name used on the
+   other auth screens (see .loginLogoIcon/.loginLogoName above). */
+.loginLogoImage {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.loginLogoName {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--text);
+}
+.loginLogoName span { color: var(--primary); }
+
+.loginSubtitle {
+  text-align: center;
+  color: var(--text-2);
+  font-size: 14px;
+  margin-bottom: 28px;
+}
+
+.formGroup {
+  margin-bottom: 18px;
+}
+.formGroup label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 7px;
+}
+.formGroup input {
+  width: 100%;
+  padding: 13px 16px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--text);
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+}
+.formGroup input:focus {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-focus);
+  background: var(--surface);
+}
+
+.passwordField {
+  position: relative;
+  display: flex;
+}
+
+.passwordField input {
+  padding-right: 44px;
+}
+
+.passwordToggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.15s, color 0.15s;
+}
+.passwordToggle:hover {
+  background: var(--surface-hover);
+  color: var(--text-2);
+}
+.passwordToggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.rememberRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.rememberLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+.rememberLabel input {
+  width: auto;
+  cursor: pointer;
+}
+
+.rememberRow a {
+  color: var(--primary);
+  text-decoration: none;
+}
+.rememberRow a:hover {
+  text-decoration: underline;
+}
+
+.fieldError {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--red);
+}
+
+.serverError {
+  background: var(--red-light);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+
+.submitBtn {
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.18s, transform 0.18s, box-shadow 0.18s;
+}
+.submitBtn:hover {
+  background: var(--primary-h);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+.submitBtn:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+.loginHint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 14px;
+}
+
+.accountNotice {
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin-top: 22px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.loginHint a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.loginHint a:hover {
+  text-decoration: underline;
+}
+
+.successMessage {
+  background: var(--green-light);
+  color: var(--green);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+
+.devResetLink {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 16px;
+  word-break: break-all;
+}
+
+.devResetLink a {
+  color: var(--primary);
+}

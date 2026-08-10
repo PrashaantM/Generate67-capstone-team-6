@@ -1,0 +1,1048 @@
+.page {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 0 5rem;
+  color: var(--legacy-slate-900);
+}
+
+/* ------------------------------------------------------------------ */
+/* Breadcrumb                                                         */
+/* ------------------------------------------------------------------ */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator,
+.breadcrumbCurrent {
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------------------ */
+/* Context filters                                                    */
+/* ------------------------------------------------------------------ */
+
+.contextToolbar {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 0.75fr)
+    minmax(82px, 0.42fr)
+    minmax(145px, 0.8fr)
+    minmax(240px, 1.45fr)
+    minmax(170px, 0.9fr);
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.15rem;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px var(--legacy-shadow-04);
+}
+
+.contextField {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: var(--legacy-slate-600);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+.contextField select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 7px 30px 7px 10px;
+  overflow: hidden;
+  color: var(--legacy-slate-900);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 0.5rem;
+}
+
+.contextField select:hover:not(:disabled),
+.contextField select:focus-visible {
+  border-color: var(--legacy-indigo-600);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
+}
+
+.contextField select:disabled {
+  color: var(--legacy-slate-400);
+  background: var(--legacy-slate-50);
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------------ */
+/* Standalone page header                                             */
+/* ------------------------------------------------------------------ */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-bottom: 24px;
+}
+
+.header h1 {
+  margin: 3px 0 0;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.05;
+}
+
+.eyebrow,
+.visualEyebrow {
+  margin: 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.visualEyebrow {
+  margin-bottom: 4px;
+  color: var(--legacy-slate-500);
+  font-size: 0.72rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Help popover                                                       */
+/* ------------------------------------------------------------------ */
+
+.headingWithHelp,
+.metricLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headingWithHelp h2 {
+  margin: 0;
+}
+
+.helpPopover {
+  position: relative;
+  z-index: 8;
+  display: inline-flex;
+}
+
+.helpButton {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--legacy-indigo-700);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 999px;
+  cursor: help;
+}
+
+.helpButton:hover,
+.helpButton:focus-visible {
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-500);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
+}
+
+.helpContent {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  width: min(320px, 72vw);
+  padding: 11px 12px;
+  color: var(--legacy-slate-600);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.625rem;
+  box-shadow: 0 8px 24px var(--legacy-shadow-10);
+  transform: translateX(-50%) translateY(-4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+
+.helpPopover:hover .helpContent,
+.helpPopover:focus-within .helpContent {
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Cohort summary cards                                               */
+/* ------------------------------------------------------------------ */
+
+.summaryGrid {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  width: 100%;
+  margin: 0 auto 2.5rem;
+  padding: 0 2rem;
+  box-sizing: border-box;
+}
+
+.summaryCard {
+  position: relative;
+  display: flex;
+  flex: 0 0 210px;
+  width: 210px;
+  min-width: 210px;
+  max-width: 210px;
+  min-height: 8rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 1.1rem 2.7rem;
+  text-align: center;
+  box-sizing: border-box;
+  background: var(--legacy-indigo-50);
+  border: 2px solid var(--legacy-indigo-500);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 2px 5px var(--legacy-shadow-04),
+    0 8px 20px var(--legacy-shadow-045);
+}
+
+.summaryCard strong {
+  display: block;
+  max-width: 100%;
+  margin: 0;
+  color: var(--legacy-indigo-700);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.summaryCard > span,
+.metricLabel {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.8rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--legacy-slate-600);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.metricLabel span {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.rangeSummaryCard {
+  flex: 0 0 280px;
+  width: 280px;
+  min-width: 280px;
+  max-width: 280px;
+}
+
+.rangeSummaryCard strong {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 1.55rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Main report cards                                                  */
+/* ------------------------------------------------------------------ */
+
+.visualCard,
+.reportCard,
+.emptyCard {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.9rem;
+  box-shadow: 0 2px 6px var(--legacy-shadow-05);
+}
+
+.visualCard {
+  margin-bottom: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.reportCard {
+  margin-bottom: 1.25rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Distribution card header                                          */
+/* ------------------------------------------------------------------ */
+
+.visualHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 1rem 1.2rem;
+  background: var(--legacy-white);
+  border-bottom: 1px solid var(--legacy-slate-200);
+}
+
+.visualHeader h2 {
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.visualDescription {
+  max-width: 760px;
+  margin: 0.3rem 0 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.visualActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.cohortSize,
+.activeScoreBand {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  color: var(--legacy-slate-600);
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--legacy-slate-50);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 999px;
+}
+
+.activeScoreBand {
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-300);
+}
+
+.clearScoreFilter {
+  min-height: 34px;
+  padding: 7px 12px;
+  color: var(--legacy-slate-700);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.clearScoreFilter:hover,
+.clearScoreFilter:focus-visible {
+  color: var(--legacy-indigo-700);
+  border-color: var(--legacy-indigo-500);
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Distribution chart                                                */
+/* ------------------------------------------------------------------ */
+
+.chartSurface {
+  padding: 1rem 1.2rem 0;
+}
+
+.chartMeta {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 10px;
+}
+
+.chartMetaLabel {
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.chartLegend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.legendLine {
+  width: 30px;
+  height: 0;
+  border-top: 3px solid;
+}
+
+.legendMean {
+  border-color: var(--legacy-slate-900);
+}
+
+.legendMedian {
+  border-color: var(--legacy-slate-500);
+  border-top-style: dashed;
+}
+
+.chartViewport {
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-200);
+  border-radius: 0.75rem;
+}
+
+.distributionSvg {
+  display: block;
+  width: 100%;
+  min-width: 1080px;
+  height: auto;
+  overflow: visible;
+  font-family: inherit;
+}
+
+.svgYAxisTitle,
+.svgXAxisTitle {
+  fill: var(--legacy-slate-600);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.svgYAxisTick {
+  fill: var(--legacy-slate-600);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.svgXAxisLabel {
+  fill: var(--legacy-slate-600);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.svgXAxisLabelActive {
+  fill: var(--legacy-indigo-700);
+  font-weight: 900;
+}
+
+.svgBarValue {
+  fill: var(--legacy-slate-900);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.svgGridLine {
+  stroke: var(--legacy-slate-200);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgVerticalGridLine {
+  stroke: var(--legacy-slate-100);
+  stroke-width: 1.15;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgAxisLine {
+  stroke: var(--legacy-slate-300);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgBandHighlight {
+  pointer-events: none;
+}
+
+.svgBandHighlightHover {
+  fill: var(--legacy-indigo-50);
+}
+
+.svgBandHighlightActive {
+  fill: var(--legacy-indigo-100);
+}
+
+.svgBar {
+  fill: var(--legacy-indigo-600);
+  opacity: 0.86;
+}
+
+.svgBarActive {
+  fill: var(--legacy-indigo-700);
+  opacity: 1;
+  stroke: var(--legacy-indigo-900);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.svgReferenceHalo {
+  stroke: var(--legacy-white);
+  stroke-width: 8;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.svgMedianHalo {
+  stroke-dasharray: 9 7;
+}
+
+.svgReferenceLine {
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.svgMeanLine {
+  stroke: var(--legacy-slate-900);
+}
+
+.svgMedianLine {
+  stroke: var(--legacy-slate-500);
+  stroke-dasharray: 9 7;
+}
+
+.histogramHitGrid {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.histogramHitButton {
+  min-width: 0;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.histogramHitButton:focus-visible {
+  border-color: var(--legacy-indigo-600);
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--legacy-white);
+}
+
+.histogramHitButton:disabled {
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ */
+/* Distribution insight cards                                        */
+/* ------------------------------------------------------------------ */
+
+.distributionInsights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.distributionInsights > div {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 6.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  text-align: center;
+  background: var(--legacy-indigo-50);
+  border: 2px solid var(--legacy-indigo-500);
+  border-radius: 0.9rem;
+  box-shadow:
+    0 2px 5px var(--legacy-shadow-04),
+    0 8px 20px var(--legacy-shadow-045);
+}
+
+.distributionInsights span {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.7rem;
+  left: 0.75rem;
+  color: var(--legacy-slate-600);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.distributionInsights strong {
+  color: var(--legacy-indigo-700);
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ */
+/* Student roster card                                               */
+/* ------------------------------------------------------------------ */
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 1rem 1.2rem;
+  background: var(--legacy-white);
+  border-bottom: 1px solid var(--legacy-slate-200);
+}
+
+.cardHeader h2 {
+  margin: 0;
+  color: var(--legacy-slate-900);
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.cardHeader p {
+  margin: 0.3rem 0 0;
+  color: var(--legacy-slate-500);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.exportOptions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 14px 20px;
+  color: var(--legacy-slate-600);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.exportOptions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.exportOptions input {
+  accent-color: var(--legacy-indigo-600);
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulk export bar                                                    */
+/* ------------------------------------------------------------------ */
+
+.bulkBar {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 1.2rem;
+  color: var(--legacy-slate-600);
+  font-size: 0.8rem;
+  background: var(--legacy-slate-50);
+  border-bottom: 1px solid var(--legacy-slate-200);
+}
+
+.bulkButtons,
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                            */
+/* ------------------------------------------------------------------ */
+
+.primaryButton,
+.secondaryButton,
+.viewButton,
+.exportButton {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.primaryButton,
+.viewButton {
+  color: var(--legacy-white);
+  background: var(--legacy-indigo-600);
+  border: 1px solid var(--legacy-indigo-600);
+}
+
+.primaryButton:hover:not(:disabled),
+.viewButton:hover {
+  background: var(--legacy-indigo-700);
+  border-color: var(--legacy-indigo-700);
+}
+
+.secondaryButton,
+.exportButton {
+  color: var(--legacy-slate-700);
+  background: var(--legacy-white);
+  border: 1px solid var(--legacy-slate-300);
+}
+
+.secondaryButton:hover:not(:disabled),
+.exportButton:hover:not(:disabled) {
+  color: var(--legacy-indigo-700);
+  background: var(--legacy-indigo-50);
+  border-color: var(--legacy-indigo-500);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.exportButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.viewButton:focus-visible,
+.exportButton:focus-visible {
+  outline: 3px solid var(--legacy-indigo-glow);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Student table                                                      */
+/* ------------------------------------------------------------------ */
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.72rem 0.8rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--legacy-slate-100);
+}
+
+.table th {
+  color: var(--legacy-slate-600);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  background: var(--legacy-slate-50);
+}
+
+.table td {
+  color: var(--legacy-slate-700);
+  font-size: 0.78rem;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--legacy-slate-50);
+}
+
+.sortButton {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sortButton:hover,
+.sortButton:focus-visible {
+  color: var(--legacy-indigo-700);
+  outline: none;
+}
+
+.sortIndicator {
+  min-width: 14px;
+  color: var(--legacy-indigo-700);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.checkboxCell {
+  width: 44px;
+  text-align: center !important;
+}
+
+.checkboxCell input {
+  accent-color: var(--legacy-indigo-600);
+}
+
+.actionsHeader {
+  min-width: 220px;
+}
+
+.studentEmail {
+  display: block;
+  margin-top: 3px;
+  color: var(--legacy-slate-400);
+  font-size: 0.72rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Empty / loading / error                                            */
+/* ------------------------------------------------------------------ */
+
+.emptyCard {
+  min-height: 12rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.emptyCard h2 {
+  margin: 0 0 8px;
+  color: var(--legacy-slate-900);
+  font-size: 1.25rem;
+}
+
+.emptyCard p,
+.tableEmpty {
+  color: var(--legacy-slate-500);
+}
+
+.tableEmpty {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+  background: var(--legacy-slate-50);
+  border-top: 1px solid var(--legacy-slate-100);
+}
+
+.loading {
+  padding: 36px;
+  color: var(--legacy-slate-500);
+  text-align: center;
+}
+
+.error {
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.15rem;
+  color: var(--legacy-red-800);
+  background: var(--legacy-red-50);
+  border: 1px solid var(--legacy-red-200);
+  border-radius: 0.75rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                         */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1180px) {
+  .summaryGrid {
+    padding-inline: 1rem;
+  }
+
+  .summaryCard {
+    flex: 0 0 200px;
+    width: 200px;
+    min-width: 200px;
+    max-width: 200px;
+  }
+
+  .rangeSummaryCard {
+    flex: 0 0 270px;
+    width: 270px;
+    min-width: 270px;
+    max-width: 270px;
+  }
+
+  .contextToolbar {
+    grid-template-columns: repeat(3, minmax(150px, 1fr));
+  }
+
+  .header,
+  .cardHeader,
+  .bulkBar,
+  .visualHeader {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .visualActions,
+  .exportOptions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding-bottom: 4rem;
+  }
+
+  .summaryGrid {
+    gap: 1rem;
+    padding-inline: 0;
+  }
+
+  .summaryCard {
+    flex: 1 1 190px;
+    width: auto;
+    min-width: 190px;
+    max-width: 240px;
+  }
+
+  .rangeSummaryCard {
+    flex: 1 1 260px;
+    width: auto;
+    min-width: 260px;
+    max-width: 300px;
+  }
+
+  .contextToolbar,
+  .distributionInsights {
+    grid-template-columns: 1fr;
+  }
+
+  .visualActions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .bulkButtons,
+  .rowActions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .primaryButton,
+  .secondaryButton,
+  .viewButton,
+  .exportButton {
+    width: 100%;
+  }
+
+  .chartSurface {
+    padding: 0.8rem;
+  }
+
+  .distributionInsights {
+    padding: 0.8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .summaryGrid {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .summaryCard,
+  .rangeSummaryCard {
+    flex-basis: auto;
+    width: min(100%, 320px);
+    min-width: 0;
+    max-width: 320px;
+  }
+
+  .summaryCard {
+    min-height: 8rem;
+  }
+
+  .visualHeader,
+  .cardHeader {
+    padding: 0.9rem 1rem;
+  }
+
+  .bulkBar {
+    padding: 0.75rem 1rem;
+  }
+}

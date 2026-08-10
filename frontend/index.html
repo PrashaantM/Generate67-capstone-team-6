@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Pages like /forgot-password carry an email address in the query
+         string. strict-origin-when-cross-origin keeps the full URL (path +
+         query) out of the Referer header on cross-origin navigation, and
+         limits same-origin Referer to the full URL only when staying on
+         this origin over an equally-secure connection. -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Generate67</title>
+    <link rel="icon" type="image/png" href="/GenerateLogo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

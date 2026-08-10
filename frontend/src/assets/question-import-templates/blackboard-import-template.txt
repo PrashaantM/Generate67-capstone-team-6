@@ -1,0 +1,8 @@
+MC	What is the time complexity of binary search on a sorted array of size n?	O(1)	incorrect	O(log n)	correct	O(n)	incorrect	O(n log n)	incorrect
+MC	Which data structure uses LIFO ordering?	Queue	incorrect	Stack	correct	Linked List	incorrect	Hash Table	incorrect
+TF	A primary key uniquely identifies a row within its own table.	true
+MA	Which of the following are valid HTTP methods?	GET	correct	PUT	correct	FETCH	incorrect	DELETE	correct
+MC	What does REST stand for in the context of web APIs?	Representational State Transfer	correct	Remote State Transfer	incorrect	Reliable State Transfer	incorrect	Representational Server Transfer	incorrect
+SR	Name the sorting algorithm that repeatedly merges sorted sublists into a larger sorted list.	Merge Sort	merge sort	mergesort
+FIB	A relational database key that enforces a link between two tables is called a ____ key.	foreign	foreign key
+FIB_PLUS	Binary search runs in ____ time on a sorted array, while linear search runs in ____ time.	1	O(log n)	log n		2	O(n)	n

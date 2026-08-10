@@ -1,0 +1,71 @@
+.labelsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.historyToggle {
+  align-self: flex-start;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.historyToggle:hover {
+  background: var(--surface-hover);
+}
+
+.labelError {
+  color: var(--red);
+  font-size: 0.8rem;
+  margin-top: 0.35rem;
+}
+
+.historyPanel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  background: var(--surface-2);
+}
+
+.historyEmpty {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  margin: 0;
+}
+
+.historyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.historyList li {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-2);
+}
+
+.historyAction {
+  font-weight: 700;
+  text-transform: capitalize;
+  min-width: 4.5rem;
+}
+
+.historyLabel {
+  flex: 1;
+}
+
+.historyTime {
+  color: var(--text-3);
+}

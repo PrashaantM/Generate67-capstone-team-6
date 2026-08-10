@@ -1,0 +1,770 @@
+/* Same containment contract as the Exams and Courses pages: the page fills the
+   content area exactly and never grows it, so scrolling happens inside the
+   question table rather than turning .contentArea into a second scroller. */
+.page {
+  padding: 2rem;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.questionIdentity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  min-width: 0;
+}
+
+.typeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.acceptedAnswers {
+  margin: 0 0 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.answerHeading {
+  margin: 0 0 0.45rem;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.acceptedList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.blankKey {
+  display: inline-flex;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+
+.header,
+.questionHeader,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.header,
+.questionHeader {
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Boxed so the page-level actions read as one action bar rather than as
+   buttons floating beside the title, matching .headerActionsCluster on the
+   exam pages. Applied on top of .headerActions rather than folded into it,
+   because .headerActions is also the footer row of the bulk-label modal,
+   where a bordered box inside a dialog would be wrong. */
+.headerActionsCluster {
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.csvPreviewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0.75rem;
+}
+
+.header h1 {
+  margin: 0.35rem 0 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.titleRow h1 {
+  margin: 0.35rem 0 0;
+}
+
+/* The course, then the question count, on one line that wraps rather than
+   overrunning the title. */
+.bankMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  margin: 0.25rem 0 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+/* The course scopes the bank, so it leads the line and is not greyed out. The
+   code and the name are separate elements with a gap between them rather than
+   one string, because a run of spaces in the markup would collapse to one. */
+.bankCourse {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+
+/* Rename/Archive icons next to the title: no border, a light hover
+   surface, and a tooltip that appears immediately (no hover delay) below
+   the icon -- reuses the existing .tooltipWrap CSS-only tooltip, just
+   flipped to sit below its trigger instead of above. Sized to match the
+   .primary/.secondary text buttons in the header (see IconButton.module.css,
+   the same 30px convention used for icon-only buttons elsewhere). */
+.iconButtonBorderless {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.iconButtonBorderless svg {
+  width: 16px;
+  height: 16px;
+}
+
+.iconButtonBorderless:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.iconButtonBorderless:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Compound selector (both classes on the trigger) so this reliably beats
+   .tooltipWrap::after's own bottom/top/transform regardless of which rule
+   happens to sit later in the file -- with two separate single-class
+   selectors of equal specificity, source order decided the winner, which
+   left the tooltip trying to open *above* the title row (right at the top
+   of the page) and getting clipped by the viewport edge. */
+.tooltipWrap.tooltipWrapBelow::after {
+  bottom: auto;
+  top: calc(100% + 8px);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.tooltipWrap.tooltipWrapBelow[data-tooltip]:hover::after,
+.tooltipWrap.tooltipWrapBelow[data-tooltip]:focus-within::after {
+  transform: translateX(-50%) translateY(0);
+}
+
+.moreMenuPanel {
+  width: 250px;
+}
+
+.moreMenuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.moreMenuItem:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.moreMenuItem:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--primary-h);
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--text-3);
+}
+
+.breadcrumbCurrent {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.primary,
+.secondary,
+.danger {
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.9rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.danger:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.tooltipWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltipWrap::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  width: max-content;
+  max-width: 240px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 60ms ease;
+  z-index: 30;
+}
+
+.tooltipWrap[data-tooltip]:hover::after,
+.tooltipWrap[data-tooltip]:focus-within::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.primary {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.danger {
+  border: 1px solid var(--red);
+  background: var(--surface);
+  color: var(--red);
+}
+
+.danger:hover {
+  background: var(--red-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.actions {
+  gap: 0.5rem;
+}
+
+.error,
+.saving,
+.message {
+  margin: 0 0 1rem;
+}
+
+.error {
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+}
+
+.saving {
+  color: var(--text-2);
+}
+
+.readOnlyBanner {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.formSection {
+  width: 100%;
+}
+
+.modalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.label {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.input,
+.select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.input:focus,
+.select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.importError {
+  margin: 0 0 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--red-light);
+  background: var(--red-light);
+  color: var(--red);
+  padding: 0.75rem 1rem;
+}
+
+.errorList {
+  margin: 0.5rem 0 0 1.1rem;
+  padding: 0;
+}
+
+.selectToggleActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+/* Selection toolbar: keeps "which questions are selected" and "what to do
+   with them" in one place, directly above the list, instead of a small
+   checkbox on each card and a separate action bar far above it. */
+.selectionToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-light);
+  /* No sticky needed: this bar now sits above the scrolling table instead of
+     inside it, so it stays put on its own. */
+  flex-shrink: 0;
+}
+
+.selectionToolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.selectAllChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary-h);
+  cursor: pointer;
+}
+
+.selectAllChip input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.selectionCount {
+  color: var(--primary-h);
+  font-size: 0.85rem;
+}
+
+/* Dense, table-based question list: a collapsed row per question (so
+   hundreds/thousands scan quickly and use the page's full width instead of
+   one mostly-empty wide card each), expanding inline on click to reveal
+   options, the learning outcome, and the label editor. Mirrors the same
+   table language used on the Question Banks overview for consistency. */
+/* Takes the height left over below the header and the bulk-actions bar, and is
+   the page's scroller. Vertical overflow here is also what finally makes the
+   sticky table header do its job. */
+.questionTableWrap {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.questionTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.questionTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.qActionsHeader {
+  text-align: left;
+}
+
+.questionTable tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.questionTable tbody tr {
+  cursor: pointer;
+  transition: background-color 100ms ease;
+}
+
+.questionTable tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.questionDetailRow,
+.questionDetailRow:hover {
+  cursor: default;
+  background: var(--surface);
+}
+
+.questionRowSelected,
+.questionRowSelected:hover {
+  background: var(--primary-light);
+}
+
+.qCheckboxCell {
+  width: 2.25rem;
+  cursor: default;
+}
+
+.selectCheckbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  /* The row itself owns click/drag selection; the checkbox is a purely
+     visual indicator so clicks land on the row underneath it instead of
+     toggling twice. */
+  pointer-events: none;
+}
+
+.qNumHeader {
+  width: 3.5rem;
+}
+
+.qNumCell {
+  white-space: nowrap;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.expandCaret {
+  display: inline-block;
+  width: 0.9rem;
+  color: var(--text-3);
+}
+
+.qTextCell {
+  max-width: 480px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.qTextCell > div:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qMuted {
+  color: var(--text-3);
+}
+
+.coverageCell {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.coverageHint {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qActionsCell {
+  cursor: default;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.qActionsCell .secondary,
+.qActionsCell .danger {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.78rem;
+  margin-left: 0.35rem;
+}
+
+.questionDetail {
+  padding: 0.25rem 0.5rem 0.75rem 2.25rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.detailLeftColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 50%;
+}
+
+.questionHighlighted {
+  box-shadow: inset 3px 0 0 var(--primary);
+  animation: questionHighlightFade 2.5s ease-out 1;
+}
+
+@keyframes questionHighlightFade {
+  0% { background: color-mix(in srgb, var(--primary) 15%, transparent); }
+  100% { background: var(--surface); }
+}
+
+.statusTabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.statusTab {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.statusTab:hover {
+  background: var(--surface-hover);
+}
+
+.statusTabActive {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+.options {
+  margin: 0;
+  padding-left: 1.6rem;
+}
+
+.options li {
+  margin: 0.35rem 0;
+}
+
+.correct {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.outcome {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.pointsLine {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.optionFeedback {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.generalFeedback {
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.empty {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2rem;
+  text-align: center;
+}
+
+.empty h2,
+.empty p {
+  margin: 0.25rem 0;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 1rem;
+  }
+
+  .header,
+  .questionHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+}
+
+.importHint {
+  color: var(--text-2);
+  font-size: 0.85rem;
+}

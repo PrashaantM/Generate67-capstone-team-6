@@ -1,0 +1,10 @@
+MC	What is the time complexity of binary search on a sorted array of size n?	O(1)	incorrect	O(log n)	correct	O(n)	incorrect	O(n log n)	incorrect
+MC	Which data structure uses LIFO ordering?	Queue	incorrect	Stack	correct	Linked List	incorrect	Hash Table	incorrect
+TF	A primary key uniquely identifies a row within its own table.	true
+MA	Which of the following are valid HTTP methods?	GET	correct	PUT	correct	FETCH	incorrect	DELETE	correct
+MC	What does SQL stand for?	Structured Query Language	correct	Sequential Query Language	incorrect	Simple Query Language	incorrect
+TF	Merge sort has a worst-case time complexity of O(n^2).	false
+MA	Which of the following are sorting algorithms?	Merge Sort	correct	Binary Search	incorrect	Quick Sort	correct	Bubble Sort	correct
+MC	Which HTTP method is idempotent and used to update an existing resource?	POST	incorrect	PUT	correct	CONNECT	incorrect
+TF	A foreign key enforces a link between two tables.	true
+MC	What does REST stand for in the context of web APIs?	Representational State Transfer	correct	Remote State Transfer	incorrect	Reliable State Transfer	incorrect	Representational Server Transfer	incorrect

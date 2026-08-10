@@ -1,0 +1,714 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panelTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Generate Variants / Export Variants / Upload Results / View Analytics --
+   independent actions, not exclusive tabs, so each is its own outlined
+   "pill" button (blue border, unfilled) rather than a joined tab strip. */
+.variantActionsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.variantActionBtn {
+  min-width: 9.5rem;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.variantActionBtn:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.variantActionBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-color: var(--border-strong);
+  color: var(--text-3);
+}
+
+.btn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+  pointer-events: auto;
+}
+
+.btnPrimary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-h);
+}
+
+.btnSecondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.alert {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.alertError {
+  background: var(--red-light);
+  color: var(--red);
+  border: 1px solid var(--legacy-red-200);
+}
+
+.alertSuccess {
+  background: var(--green-light);
+  color: var(--green);
+  border: 1px solid var(--legacy-green-200);
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  text-align: left;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.table tr:hover {
+  background: var(--surface-hover);
+}
+
+.variantLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.emptyState,
+.loading {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--legacy-shadow-45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.modal {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.editText {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  min-height: 64px;
+  resize: vertical;
+}
+
+.modalTitle {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.modalText {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.input {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.inputError {
+  border-color: var(--red);
+}
+
+.fieldError {
+  font-size: 12px;
+  color: var(--red);
+}
+
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radioOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.issueList {
+  margin: 0.75rem 0 1rem;
+  padding-left: 1.5rem;
+  color: var(--legacy-red-800);
+}
+
+.issueList li {
+  margin-bottom: 0.35rem;
+}
+
+.modalWide {
+  max-width: 760px;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+/* Wide enough to fit the fixed-width paper preview (ExamFrontPage, 816px)
+   plus some breathing room -- stacks with .modalWide's max-height/overflow. */
+.modalXWide {
+  max-width: 940px;
+}
+
+/* Gray document-viewer backdrop the whole "document" (front page, then the
+   question pages) sits on -- the same treatment as the Finalize preview, so
+   this reads as the actual printed exam paper rather than an app panel.
+   Front page and question pages stack as one continuous document instead
+   of the front page floating alone above an otherwise app-styled list. */
+.frontPageCanvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  background: var(--surface-2);
+  padding: 1.5rem 1rem;
+  margin: 0 0 1rem;
+  border-radius: var(--radius);
+}
+
+/* The question pages that continue the front page -- same fixed page
+   width/margins/white background as ExamFrontPage and the Finalize
+   preview's question page, so a variant's Preview/Answer Key reads as more
+   pages of the same paper document instead of switching styles partway
+   through. */
+.paperPage {
+  width: min(816px, 100%);
+  min-height: 1056px;
+  background: #ffffff;
+  color: #1a1a1a;
+  padding: 48px 76px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15), 0 12px 32px rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+}
+
+.paperPage > p {
+  color: #4a4a4a;
+  margin: 0 0 1rem;
+}
+
+.paperQuestionList {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.paperQuestionCard {
+  border: 1px solid #ffffff;
+  border-radius: 6px;
+  padding: 0.85rem 1rem;
+}
+
+.paperQuestionCard.questionPreviewInvalid {
+  border-color: var(--legacy-red-300);
+}
+
+.paperQuestionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.paperQuestionNumber {
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.paperEditText,
+.paperEditInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #1a1a1a;
+  font: inherit;
+  padding: 0.2rem 0.3rem;
+  margin: 0 -0.3rem;
+}
+
+.paperEditText {
+  min-height: 48px;
+  resize: vertical;
+  font-weight: 700;
+}
+
+/* :not(:read-only) on focus as well as hover -- a read-only prompt can still be
+   clicked into, and highlighting it the way an editable one is highlighted
+   would promise an edit that is never accepted. */
+.paperEditText:hover:not(:read-only),
+.paperEditInput:hover:not(:read-only),
+.paperEditText:focus:not(:read-only),
+.paperEditInput:focus:not(:read-only) {
+  border-color: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+/* A locked prompt renders as text rather than a read-only input. A read-only
+   input still takes focus and draws the browser's focus ring, which reads as an
+   invitation to type. Padding and margin match .paperEditText so a locked
+   prompt sits in the same place on the paper as an editable one. */
+.paperStaticText {
+  margin: 0 -0.3rem;
+  padding: 0.2rem 0.3rem;
+  color: #1a1a1a;
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+
+/* Why a prompt on this page cannot be edited. Sits on the paper, so it takes
+   the same ink colour as the rest of the sheet rather than a theme variable. */
+.editLockNote {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #555;
+}
+
+.paperOptionStack {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.paperOptionRow {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  overflow-wrap: anywhere;
+}
+
+/* Fixed light-mode green regardless of app theme -- same reasoning as
+   ExamFrontPage.module.css's hardcoded paper colors: this highlight sits on
+   the exam preview's literal white page, which never re-themes itself, so
+   the highlight can't either. Sourcing it from the theme-aware
+   --legacy-green-* variables put a dark-on-dark pairing here in dark/grey
+   mode (their dark-theme values are meant for a dark surface, not this
+   always-white page), making the correct-answer text unreadable. */
+.paperOptionRow.correctOption {
+  background: #dcfce7;
+  color: #166534;
+  border-radius: 4px;
+}
+
+/* The "selected label -> mapped option text" row in the Answer Key's
+   correct-answer mapping list -- a different shape (one text block plus a
+   checkmark) than .paperOptionRow's letter/input/blank three-column grid,
+   so it needs its own two-column layout rather than reusing that one. */
+.paperAnswerMappingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.paperAnswerMappingRow.correctOption {
+  background: #dcfce7;
+  color: #166534;
+  border-radius: 4px;
+}
+
+.paperOptionLabel {
+  font-weight: 700;
+  color: #4a4a4a;
+}
+
+.paperAnswerKeySummary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.15);
+  font-size: 0.85rem;
+  color: #4a4a4a;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.modalEyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.previewBanner {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.previewTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.previewSubtitle {
+  margin: 0.35rem 0 0;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.validationPill,
+.questionStatus {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.validationPillValid,
+.questionStatusValid {
+  background: var(--legacy-green-100);
+  color: var(--legacy-green-800);
+}
+
+.validationPillInvalid,
+.questionStatusInvalid {
+  background: var(--legacy-red-100);
+  color: var(--legacy-red-800);
+}
+
+.answerKeyContent {
+  display: grid;
+  gap: 1rem;
+}
+
+.validationBanner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.validationBannerValid {
+  border: 1px solid var(--legacy-green-300);
+  background: var(--legacy-green-50);
+  color: var(--legacy-green-800);
+}
+
+.validationBannerInvalid {
+  border: 1px solid var(--legacy-red-300);
+  background: var(--legacy-red-50);
+  color: var(--legacy-red-800);
+}
+
+.validationIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  background: currentColor;
+  color: var(--legacy-white);
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.issuePanel {
+  border: 1px solid var(--legacy-red-300);
+  border-radius: 6px;
+  background: var(--legacy-red-50);
+  color: var(--legacy-red-800);
+  padding: 0.85rem 1rem;
+}
+
+.issuePanel strong {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.issueList {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--legacy-red-800);
+}
+
+.issueList li {
+  margin-bottom: 0.35rem;
+}
+
+.questionPreviewInvalid {
+  border-color: var(--legacy-red-300);
+}
+
+.answerKeyLabel {
+  font-weight: 800;
+}
+
+.correctLabels {
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  padding: 0.2rem 0.55rem;
+  font-weight: 800;
+}
+
+.missingAnswer {
+  border-radius: 999px;
+  background: var(--legacy-red-100);
+  color: var(--legacy-red-800);
+  padding: 0.2rem 0.55rem;
+  font-weight: 800;
+}
+
+.correctOption {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.correctMark {
+  color: #047857;
+  font-weight: 900;
+}
+
+.instructionsBox {
+  border: 1px solid var(--legacy-gray-300);
+  border-radius: 6px;
+  background: var(--legacy-gray-50);
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.instructionsBox span {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--legacy-gray-700);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.instructionsBox p {
+  margin: 0;
+  color: var(--legacy-gray-600);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .modalWide {
+    max-width: none;
+    min-height: 100vh;
+    border-radius: 0;
+  }
+
+  .modalHeader,
+  .previewBanner {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.answerMapping {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.answerMappingLabel {
+  color: #166534;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.answerMappingText {
+  color: #14532d;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Accepted answers in the Answer Key: a label like "Blank (x)" plus a list of
+   strings. Deliberately not .paperOptionRow, whose first column is 1.5rem wide
+   for a lettered "A." and wraps a longer label one character per line. */
+.acceptedAnswerStack {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.acceptedAnswerRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.acceptedAnswerBlank {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}

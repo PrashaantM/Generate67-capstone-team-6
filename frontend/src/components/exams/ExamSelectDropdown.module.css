@@ -1,0 +1,158 @@
+.wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.fieldLabel {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-2);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.trigger:hover {
+  border-color: var(--primary);
+}
+
+.trigger:disabled {
+  background: var(--surface-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.triggerValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.triggerMeta {
+  font-weight: 500;
+  color: var(--text-2);
+  text-transform: capitalize;
+}
+
+.triggerPlaceholder {
+  flex: 1;
+  color: var(--text-3);
+}
+
+.caret {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.menu {
+  z-index: 40;
+  max-height: 360px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.emptyState {
+  padding: 0.75rem;
+  color: var(--text-3);
+  font-size: 0.85rem;
+}
+
+.groupHeading {
+  margin: 0.4rem 0.5rem 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.groupList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.examRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.examRow:hover {
+  background: var(--surface-hover);
+}
+
+li[aria-selected='true'] .examRow {
+  background: var(--primary-light);
+}
+
+.examRowMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.examRowTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.examRowMeta {
+  display: flex;
+  flex-shrink: 0;
+  gap: 14px;
+  font-size: 0.76rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}

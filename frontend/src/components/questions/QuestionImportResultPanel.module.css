@@ -1,0 +1,66 @@
+.resultBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid var(--green-light);
+  border-radius: var(--radius-sm);
+  background: var(--green-light);
+  padding: 0.9rem 1rem;
+}
+
+.resultHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.successMessage {
+  margin: 0;
+  color: var(--green);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.errorBox {
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.errorList {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.noteBox {
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-sm);
+  background: var(--amber-light);
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.removeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.removeButton:hover:not(:disabled) {
+  background: var(--red-light);
+  color: var(--red);
+}

@@ -1,0 +1,3 @@
+MC,Java basics,1,Which keyword declares a class?,A,class,struct,type,define
+MC,Collections,1,Which collection prevents duplicate values?,B,List,Set,Map,Queue
+MC,Runtime,1,What does JVM stand for?,B,Java Variable Method,Java Virtual Machine,Java Verified Module,Joined Version Manager
