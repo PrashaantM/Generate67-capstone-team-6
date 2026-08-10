@@ -253,6 +253,27 @@ describe('QuestionBankDetailPage', () => {
     expect(screen.getByText('Midterm Bank', { selector: 'span' })).toBeInTheDocument()
   })
 
+  it('names the course the bank belongs to', async () => {
+    fetchQuestionBank.mockResolvedValue({
+      data: {
+        bank_id: 7,
+        course_id: 3,
+        bank_name: 'Midterm Bank',
+        created_by_user_id: 1,
+        question_count: 1,
+        status: 'active',
+        course_code: 'COSC 499',
+        course_name: 'Software Engineering Capstone',
+        ...FULL_ACCESS,
+      },
+    })
+    renderPage()
+    await screen.findByText('Existing question')
+
+    expect(screen.getByText('COSC 499')).toBeInTheDocument()
+    expect(screen.getByText('Software Engineering Capstone')).toBeInTheDocument()
+  })
+
   it('shows a Back to Exam breadcrumb that returns to the exam draft this page was reached from', async () => {
     renderPage({ pathname: '/banks/7', state: { backExamId: 55 } })
     await screen.findByText('Existing question')

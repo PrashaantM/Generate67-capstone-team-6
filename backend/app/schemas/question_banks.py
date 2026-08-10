@@ -50,6 +50,7 @@ class QuestionBankResponse(BaseModel):
 
 class QuestionBankDetailResponse(QuestionBankResponse):
     course_name: str
+    course_code: str | None = None
     can_edit: bool
     can_copy: bool
     can_manage_shares: bool

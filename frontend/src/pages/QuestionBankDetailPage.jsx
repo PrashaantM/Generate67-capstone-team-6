@@ -619,14 +619,25 @@ export default function QuestionBankDetailPage () {
             )}
           </div>
           {bank && (
-            <p className={styles.bankMeta}>
-              {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
-            </p>
+            /* The course only. A bank belongs to the course rather than to one
+               of its offerings, so there is no offering of the bank's to name
+               here. */
+            <div className={styles.bankMeta}>
+              {(bank.course_code || bank.course_name) && (
+                <span className={styles.bankCourse}>
+                  {bank.course_code && <span>{bank.course_code}</span>}
+                  {bank.course_name && <span>{bank.course_name}</span>}
+                </span>
+              )}
+              <span>
+                {bank.question_count ?? 0} question{bank.question_count === 1 ? '' : 's'}
+              </span>
+            </div>
           )}
         </div>
 
         {!formOpen && (
-          <div className={styles.headerActions}>
+          <div className={`${styles.headerActions} ${styles.headerActionsCluster}`}>
             {(!validBankId || canEditBank) && (
               <>
                 <span
