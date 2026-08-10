@@ -94,10 +94,10 @@ print('ok')
   [[ "$CREATE_STATUS" == "404" ]] || fail "Instructor2 must not create on view share (got $CREATE_STATUS)"
   pass "Instructor2 cannot add questions to view-only Share Workflow Demo"
 else
-  pass "Share Workflow Demo not seeded — run infrastructure/database/init/20_question_bank_share_demo_seed.sql"
+  pass "Share Workflow Demo not seeded — run infrastructure/database/init/21_question_bank_share_demo_seed.sql"
 fi
 
-# COLLAB101: co-instructor + view share must still be read-only (regression test).
+# COLL101: co-instructor + view share must still be read-only (regression test).
 COLLAB_BANK_ID=$(curl -sf "$API/banks/shared-with-me" -H "Authorization: Bearer $TOKEN2" \
   | python3 -c "import sys,json; banks=json.load(sys.stdin); m=[b for b in banks if b.get('bank_name')=='Share Demo Bank']; print(m[0]['bank_id'] if m else '')" 2>/dev/null || true)
 if [[ -n "$COLLAB_BANK_ID" ]]; then
@@ -107,7 +107,7 @@ import sys, json
 b = json.load(sys.stdin)
 assert b['can_edit'] is False, b
 print('ok')
-" || fail "Co-instructor view share on COLLAB101 must be read-only"
+" || fail "Co-instructor view share on COLL101 must be read-only"
   QID=$(curl -sf "$API/banks/$COLLAB_BANK_ID/questions" -H "Authorization: Bearer $TOKEN2" \
     | python3 -c "import sys,json; qs=json.load(sys.stdin); print(qs[0]['question_id'] if qs else '')")
   if [[ -n "$QID" ]]; then
@@ -118,20 +118,20 @@ print('ok')
   fi
 fi
 
-# Resolve DEMO 101 (instructor1) and INST2-101 (instructor2) courses
+# Resolve DEMO101 (instructor1) and INST101 (instructor2) courses
 DEMO_COURSE=$(curl -sf "$API/courses" -H "Authorization: Bearer $TOKEN1" \
-  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next(c['course_id'] for c in cs if c['course_code']=='DEMO 101'))")
+  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next(c['course_id'] for c in cs if c['course_code']=='DEMO101'))")
 INST2_COURSE=$(curl -sf "$API/courses" -H "Authorization: Bearer $TOKEN2" \
-  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next((c['course_id'] for c in cs if c['course_code']=='INST2-101'), ''))")
+  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next((c['course_id'] for c in cs if c['course_code']=='INST101'), ''))")
 
 if [[ -z "$INST2_COURSE" ]]; then
   CREATE_COURSE=$(curl -sf -X POST "$API/courses" -H "Authorization: Bearer $TOKEN2" \
     -H 'Content-Type: application/json' \
-    -d '{"course_code":"INST2-101","course_name":"Instructor Two Course"}')
+    -d '{"course_code":"INST101","course_name":"Instructor Two Course"}')
   INST2_COURSE=$(echo "$CREATE_COURSE" | json_get "d['course_id']")
-  pass "Created instructor2 course INST2-101 (id=$INST2_COURSE)"
+  pass "Created instructor2 course INST101 (id=$INST2_COURSE)"
 else
-  pass "Found instructor2 course INST2-101 (id=$INST2_COURSE)"
+  pass "Found instructor2 course INST101 (id=$INST2_COURSE)"
 fi
 
 SUFFIX=$(date +%s)
@@ -144,7 +144,7 @@ CREATE_BANK=$(curl -sf -X POST "$API/banks" \
 BANK_ID=$(echo "$CREATE_BANK" | json_get "d['bank_id']")
 CAN_MANAGE=$(echo "$CREATE_BANK" | json_get "d['can_manage_shares']")
 [[ "$CAN_MANAGE" == "True" ]] || fail "Create response missing can_manage_shares=true (got $CAN_MANAGE)"
-pass "Instructor1 created bank $BANK_ID on DEMO 101"
+pass "Instructor1 created bank $BANK_ID on DEMO101"
 
 seed_demo_bank_questions "$TOKEN1" "$BANK_ID"
 DETAIL=$(curl -sf "$API/banks/detail/$BANK_ID" -H "Authorization: Bearer $TOKEN1")
@@ -152,7 +152,7 @@ QCOUNT=$(echo "$DETAIL" | json_get "d['question_count']")
 [[ "$QCOUNT" == "3" ]] || fail "Expected 3 questions in new bank, got $QCOUNT"
 pass "Added 3 questions to bank $BANK_ID"
 
-# Verify pre-seeded workflow demo bank (from 20_question_bank_share_demo_seed.sql)
+# Verify pre-seeded workflow demo bank (from 21_question_bank_share_demo_seed.sql)
 SEEDED=$(curl -sf "$API/banks/$DEMO_COURSE" -H "Authorization: Bearer $TOKEN1" \
   | python3 -c "import sys,json; banks=json.load(sys.stdin); m=[b for b in banks if b.get('bank_name')=='Share Workflow Demo']; print(m[0]['question_count'] if m else '')" 2>/dev/null || true)
 if [[ -n "$SEEDED" && "$SEEDED" -ge 3 ]]; then
@@ -239,7 +239,7 @@ echo ""
 echo -e "${GREEN}All smoke checks passed.${NC}"
 echo "Manual UI test: http://localhost:5173 → Question Banks"
 echo "  Pre-seeded banks (if seed applied):"
-echo "    - Share Workflow Demo (DEMO 101, 3 questions, shared view → instructor2)"
-echo "    - Instructor Two Demo Bank (INST2-101, 3 questions, shared edit → instructor1)"
+echo "    - Share Workflow Demo (DEMO101, 3 questions, shared view → instructor2)"
+echo "    - Instructor Two Demo Bank (INST101, 3 questions, shared edit → instructor1)"
 echo "  Instructor1: $INSTRUCTOR1 / $PASS"
 echo "  Instructor2: $INSTRUCTOR2 / $PASS"

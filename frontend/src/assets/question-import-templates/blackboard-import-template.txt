@@ -2,9 +2,7 @@ MC	What is the time complexity of binary search on a sorted array of size n?	O(1
 MC	Which data structure uses LIFO ordering?	Queue	incorrect	Stack	correct	Linked List	incorrect	Hash Table	incorrect
 TF	A primary key uniquely identifies a row within its own table.	true
 MA	Which of the following are valid HTTP methods?	GET	correct	PUT	correct	FETCH	incorrect	DELETE	correct
-MC	What does SQL stand for?	Structured Query Language	correct	Sequential Query Language	incorrect	Simple Query Language	incorrect
-TF	Merge sort has a worst-case time complexity of O(n^2).	false
-MA	Which of the following are sorting algorithms?	Merge Sort	correct	Binary Search	incorrect	Quick Sort	correct	Bubble Sort	correct
-MC	Which HTTP method is idempotent and used to update an existing resource?	POST	incorrect	PUT	correct	CONNECT	incorrect
-TF	A foreign key enforces a link between two tables.	true
 MC	What does REST stand for in the context of web APIs?	Representational State Transfer	correct	Remote State Transfer	incorrect	Reliable State Transfer	incorrect	Representational Server Transfer	incorrect
+SR	Name the sorting algorithm that repeatedly merges sorted sublists into a larger sorted list.	Merge Sort	merge sort	mergesort
+FIB	A relational database key that enforces a link between two tables is called a ____ key.	foreign	foreign key
+FIB_PLUS	Binary search runs in ____ time on a sorted array, while linear search runs in ____ time.	1	O(log n)	log n		2	O(n)	n

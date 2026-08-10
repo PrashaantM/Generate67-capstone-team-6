@@ -117,6 +117,7 @@ DECLARE
     instructor2_id INTEGER;
     inst2_course_id INTEGER;
     collab_course_id INTEGER;
+    loser_id INTEGER;
 BEGIN
     SELECT user_id INTO instructor1_id FROM "user" WHERE email = 'instructor@example.com';
     SELECT user_id INTO instructor2_id FROM "user" WHERE email = 'instructor2@example.com';
@@ -127,10 +128,26 @@ BEGIN
     END IF;
 
     -- Instructor 2 needs their own course to create banks and share back.
+    -- Prefer rows that already hold exams/results, then offerings (roster/TA),
+    -- then banks, then the normalized code.
     SELECT course_id INTO inst2_course_id
     FROM course
     WHERE created_by_user_id = instructor2_id
-      AND course_code = 'INST2-101'
+      AND course_code IN ('INST101', 'INST2-101')
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM course_offering co
+        JOIN exam e ON e.offering_id = co.offering_id
+        WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM course_offering co WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM question_bank qb WHERE qb.course_id = course.course_id
+    ) DESC,
+    CASE WHEN course_code = 'INST101' THEN 0 ELSE 1 END,
+    course_id ASC
     LIMIT 1;
 
     IF inst2_course_id IS NULL THEN
@@ -140,7 +157,7 @@ BEGIN
         VALUES (
             instructor2_id,
             'Instructor Two Course',
-            'INST2-101',
+            'INST101',
             'Owned by instructor2@example.com for UR2.27 share demos.',
             'active'
         )
@@ -158,13 +175,71 @@ BEGIN
             2026,
             'active'
         );
+    ELSE
+        UPDATE course
+        SET course_code = 'INST101',
+            course_name = 'Instructor Two Course',
+            course_description = 'Owned by instructor2@example.com for UR2.27 share demos.',
+            status = 'active'
+        WHERE course_id = inst2_course_id;
     END IF;
+
+    -- Merge duplicates onto the keeper. Move offerings (roster/TA/exams stay
+    -- attached via offering_id) instead of deleting non-empty offerings.
+    FOR loser_id IN
+        SELECT course_id
+        FROM course
+        WHERE created_by_user_id = instructor2_id
+          AND course_code IN ('INST101', 'INST2-101')
+          AND course_id <> inst2_course_id
+    LOOP
+        UPDATE question_bank
+        SET course_id = inst2_course_id
+        WHERE course_id = loser_id;
+
+        UPDATE question_label
+        SET course_id = inst2_course_id
+        WHERE course_id = loser_id;
+
+        INSERT INTO course_member (course_id, user_id, role)
+        SELECT inst2_course_id, cm.user_id, cm.role
+        FROM course_member cm
+        WHERE cm.course_id = loser_id
+        ON CONFLICT (course_id, user_id) DO NOTHING;
+
+        DELETE FROM course_member WHERE course_id = loser_id;
+
+        UPDATE course_offering
+        SET course_id = inst2_course_id
+        WHERE course_id = loser_id;
+
+        DELETE FROM course WHERE course_id = loser_id;
+        RAISE NOTICE 'Merged INST duplicate course_id=% into keeper course_id=%',
+            loser_id, inst2_course_id;
+    END LOOP;
 
     -- UR2.20 collab course: instructor1 owns, instructor2 is co-instructor.
     SELECT course_id INTO collab_course_id
     FROM course
     WHERE created_by_user_id = instructor1_id
-      AND course_code = 'COLLAB101'
+      AND course_code IN ('COLL101', 'COLLAB101')
+    ORDER BY (
+        SELECT COUNT(*)
+        FROM course_offering co
+        JOIN exam e ON e.offering_id = co.offering_id
+        WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM course_offering co WHERE co.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM course_member cm WHERE cm.course_id = course.course_id
+    ) DESC,
+    (
+        SELECT COUNT(*) FROM question_bank qb WHERE qb.course_id = course.course_id
+    ) DESC,
+    CASE WHEN course_code = 'COLL101' THEN 0 ELSE 1 END,
+    course_id ASC
     LIMIT 1;
 
     IF collab_course_id IS NULL THEN
@@ -174,7 +249,7 @@ BEGIN
         VALUES (
             instructor1_id,
             'Collab Demo Course',
-            'COLLAB101',
+            'COLL101',
             'Course collaboration demo (UR2.20).',
             'active'
         )
@@ -192,7 +267,46 @@ BEGIN
             2026,
             'active'
         );
+    ELSE
+        UPDATE course
+        SET course_code = 'COLL101',
+            course_name = 'Collab Demo Course',
+            course_description = 'Course collaboration demo (UR2.20).',
+            status = 'active'
+        WHERE course_id = collab_course_id;
     END IF;
+
+    FOR loser_id IN
+        SELECT course_id
+        FROM course
+        WHERE created_by_user_id = instructor1_id
+          AND course_code IN ('COLL101', 'COLLAB101')
+          AND course_id <> collab_course_id
+    LOOP
+        UPDATE question_bank
+        SET course_id = collab_course_id
+        WHERE course_id = loser_id;
+
+        UPDATE question_label
+        SET course_id = collab_course_id
+        WHERE course_id = loser_id;
+
+        INSERT INTO course_member (course_id, user_id, role)
+        SELECT collab_course_id, cm.user_id, cm.role
+        FROM course_member cm
+        WHERE cm.course_id = loser_id
+        ON CONFLICT (course_id, user_id) DO NOTHING;
+
+        DELETE FROM course_member WHERE course_id = loser_id;
+
+        UPDATE course_offering
+        SET course_id = collab_course_id
+        WHERE course_id = loser_id;
+
+        DELETE FROM course WHERE course_id = loser_id;
+        RAISE NOTICE 'Merged COLL duplicate course_id=% into keeper course_id=%',
+            loser_id, collab_course_id;
+    END LOOP;
 
     IF NOT EXISTS (
         SELECT 1 FROM course_member
@@ -205,15 +319,15 @@ BEGIN
     -- Stable question banks with sample questions for UR2.27 manual + smoke testing.
     PERFORM _seed_share_workflow_bank(
         instructor1_id,
-        'DEMO 101',
+        'DEMO101',
         'Share Workflow Demo',
-        'Pre-seeded bank on DEMO 101 for share testing (instructor1 → instructor2).'
+        'Pre-seeded bank on DEMO101 for share testing (instructor1 → instructor2).'
     );
     PERFORM _seed_share_workflow_bank(
         instructor2_id,
-        'INST2-101',
+        'INST101',
         'Instructor Two Demo Bank',
-        'Pre-seeded bank on INST2-101 for share testing (instructor2 → instructor1).'
+        'Pre-seeded bank on INST101 for share testing (instructor2 → instructor1).'
     );
 
     -- Pre-share demo banks so both instructors can test immediately.

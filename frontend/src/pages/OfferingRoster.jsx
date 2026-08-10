@@ -23,6 +23,8 @@ import {
   mapRosterFieldErrorsFromResponse,
   validateRosterRows,
 } from '../utils/csvRosterValidation'
+import { downloadTextFile } from '../utils/downloadTextFile'
+import { ROSTER_IMPORT_TEMPLATE } from '../utils/rosterImportTemplate'
 import previewTableStyles from '../components/common/CsvPreviewTable.module.css'
 import styles from './OfferingRoster.module.css'
 
@@ -308,6 +310,14 @@ export default function OfferingRoster({
     setImportErrors([])
   }
 
+  function handleDownloadSample() {
+    downloadTextFile(
+      ROSTER_IMPORT_TEMPLATE.downloadContent,
+      ROSTER_IMPORT_TEMPLATE.downloadFilename,
+      ROSTER_IMPORT_TEMPLATE.downloadMimeType,
+    )
+  }
+
   async function handleImportCsv(e) {
     e.preventDefault()
     if (!csvFile || hasBlockingCsvErrors) return
@@ -496,9 +506,18 @@ export default function OfferingRoster({
           disabled={isArchived}
           chooseFileLabel="Choose CSV File"
         >
-          <p className={styles.hint}>
-            Required columns: student_number, first_name, last_name, email
-          </p>
+          <div className={styles.hintRow}>
+            <p className={styles.hint}>
+              Required columns: student_number, first_name, last_name, email
+            </p>
+            <button
+              type="button"
+              className={styles.sampleDownload}
+              onClick={handleDownloadSample}
+            >
+              {ROSTER_IMPORT_TEMPLATE.downloadLabel}
+            </button>
+          </div>
 
           {csvPreview && (
             <div className={styles.csvPreviewSection}>

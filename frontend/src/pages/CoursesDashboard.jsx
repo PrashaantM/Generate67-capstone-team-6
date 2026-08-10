@@ -37,6 +37,11 @@ import useResizableSplit from '../hooks/useResizableSplit'
 import OfferingRoster from './OfferingRoster'
 import StudentReportsPage from './StudentReportsPage'
 import { MAX_NAME_LENGTH, validateDisplayName } from '../utils/nameValidation'
+import {
+  COURSE_CODE_EXAMPLE,
+  COURSE_CODE_PATTERN_HINT,
+  validateCourseCode,
+} from '../utils/courseCodeValidation'
 import { formatOfferingYearRange } from '../utils/offering'
 import styles from './CoursesDashboard.module.css'
 
@@ -83,50 +88,6 @@ const HISTORY_RESIZE_CURSORS = {
   se: 'nwse-resize',
 }
 const MAX_SIDEBAR_WIDTH = 560
-const COURSE_CODE_LETTER_COUNT = 4
-const COURSE_CODE_DIGIT_COUNT = 3
-const COURSE_CODE_EXAMPLE = 'ENGL 101'
-
-// Splits a raw, as-typed course code into its subject/number halves without
-// dropping or reordering anything the user typed — validation (below) is the
-// only place allowed to reject or rewrite the value, and only on submit.
-function splitCourseCodeParts(trimmed) {
-  const parts = trimmed.split(/\s+/)
-  if (parts.length === 1) {
-    const digitIndex = parts[0].search(/\d/)
-    if (digitIndex === -1) return { subject: parts[0], number: '' }
-    return { subject: parts[0].slice(0, digitIndex), number: parts[0].slice(digitIndex) }
-  }
-  return { subject: parts[0], number: parts.slice(1).join('') }
-}
-
-function validateCourseCode(value) {
-  const trimmed = String(value ?? '').trim()
-  if (trimmed === '') {
-    return { error: 'Course code is required.' }
-  }
-
-  const { subject, number } = splitCourseCodeParts(trimmed)
-
-  if (subject.length !== COURSE_CODE_LETTER_COUNT || !/^[A-Za-z]+$/.test(subject)) {
-    return {
-      error: `Course code must contain ${COURSE_CODE_LETTER_COUNT} letters followed by a course number (e.g., ${COURSE_CODE_EXAMPLE}).`,
-    }
-  }
-  if (number === '') {
-    return {
-      error: `Enter a course number after the ${COURSE_CODE_LETTER_COUNT}-letter subject code (e.g., ${COURSE_CODE_EXAMPLE}).`,
-    }
-  }
-  if (!/^\d+$/.test(number)) {
-    return { error: `Enter a valid course number (e.g., ${COURSE_CODE_EXAMPLE}).` }
-  }
-  if (number.length !== COURSE_CODE_DIGIT_COUNT) {
-    return { error: `Enter a complete course code (e.g., ${COURSE_CODE_EXAMPLE}).` }
-  }
-
-  return { normalized: `${subject.toUpperCase()}${number}` }
-}
 
 // Once a ready exam's date matches "today" it's flagged Ongoing and
 // pinned to the top of the list (see CourseExamCards). The pin itself is
@@ -2059,7 +2020,7 @@ export default function CoursesDashboard() {
                     id="dashboard-course-code"
                     className={styles.courseCodeInput}
                     value={createForm.course_code}
-                    placeholder="ENGL 101"
+                    placeholder={COURSE_CODE_EXAMPLE}
                     maxLength={8}
                     autoCapitalize="characters"
                     autoComplete="off"
@@ -2069,7 +2030,7 @@ export default function CoursesDashboard() {
                       if (createError) setCreateError('')
                     }}
                   />
-                  <span className={styles.courseCodePattern} aria-hidden="true">AAAA 000</span>
+                  <span className={styles.courseCodePattern} aria-hidden="true">{COURSE_CODE_PATTERN_HINT}</span>
                 </div>
               </div>
 

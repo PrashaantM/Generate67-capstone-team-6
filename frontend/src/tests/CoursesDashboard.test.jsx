@@ -738,7 +738,7 @@ it('creates a course from the sidebar and selects it', async () => {
 
   await user.click(screen.getByRole('button', { name: 'Create Course' }))
   const dialog = screen.getByRole('dialog')
-  expect(within(dialog).getByText('AAAA 000')).toBeInTheDocument()
+  expect(within(dialog).getByText('AAA(A) 000')).toBeInTheDocument()
   const courseCode = within(dialog).getByLabelText('Course code')
   await user.type(courseCode, 'cosc400')
   expect(courseCode).toHaveValue('cosc400')
@@ -771,10 +771,11 @@ it('does not rewrite the course code while typing, even mid-edit', async () => {
 
 it.each([
   ['', 'Course code is required.'],
-  ['EN 101', 'Course code must contain 4 letters followed by a course number (e.g., ENGL 101).'],
-  ['ENGL', 'Enter a course number after the 4-letter subject code (e.g., ENGL 101).'],
-  ['ENGL ABC', 'Enter a valid course number (e.g., ENGL 101).'],
-  ['ENGL 1', 'Enter a complete course code (e.g., ENGL 101).'],
+  ['EN 101', 'Course code must contain 3 or 4 letters followed by a 3-digit course number (e.g., COSC 101 or MATH 200).'],
+  ['ENGLX101', 'Course code must contain 3 or 4 letters followed by a 3-digit course number (e.g., COSC 101 or MATH 200).'],
+  ['ENGL', 'Enter a course number after the 3- or 4-letter subject code (e.g., COSC 101).'],
+  ['ENGL ABC', 'Enter a valid course number (e.g., COSC 101).'],
+  ['ENGL 1', 'Enter a complete course code (e.g., COSC 101).'],
 ])('rejects course code %j on submit with a specific message', async (input, message) => {
   const user = userEvent.setup()
   renderDashboard()
@@ -809,6 +810,23 @@ it('accepts a course code with or without a space as equivalent, normalized only
 
   await waitFor(() =>
     expect(createCourse).toHaveBeenCalledWith({ course_code: 'ENGL101', course_name: 'English I' })
+  )
+})
+
+it('accepts a 3-letter subject code and normalizes it on submit', async () => {
+  createCourse.mockResolvedValue({ data: { course_id: 5 } })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+
+  await user.click(screen.getByRole('button', { name: 'Create Course' }))
+  const dialog = screen.getByRole('dialog')
+  await user.type(within(dialog).getByLabelText('Course code'), 'bio 110')
+  await user.type(within(dialog).getByLabelText('Course name'), 'Biology I')
+  await user.click(within(dialog).getByRole('button', { name: 'Create Course' }))
+
+  await waitFor(() =>
+    expect(createCourse).toHaveBeenCalledWith({ course_code: 'BIO110', course_name: 'Biology I' })
   )
 })
 

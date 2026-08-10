@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SEED="$ROOT/infrastructure/database/init/20_question_bank_share_demo_seed.sql"
+SEED="$ROOT/infrastructure/database/init/21_question_bank_share_demo_seed.sql"
 
 echo "Resetting Share Workflow Demo to known state..."
 

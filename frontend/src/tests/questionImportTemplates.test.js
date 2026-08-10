@@ -73,6 +73,78 @@ describe('question import template files', () => {
     expect(questions.length).toBeGreaterThan(0)
   })
 
+  it('blackboard-import-template.txt includes short answer and fill-in-the-blank examples', () => {
+    const { questions } = parseBlackboardText(blackboardTemplateRaw)
+
+    // Blackboard is the only format that carries both hand-graded types, so
+    // the starter file works one of each rather than leaving them undiscovered.
+    const shortAnswer = questions.filter((q) => q.questionType === 'short_answer')
+    const cloze = questions.filter((q) => q.questionType === 'cloze')
+
+    expect(shortAnswer.length).toBe(1)
+    expect(shortAnswer[0].acceptedAnswers.map((entry) => entry.text))
+      .toEqual(['Merge Sort', 'merge sort', 'mergesort'])
+    expect(cloze.length).toBe(2)
+    expect(cloze[0].acceptedAnswers.map((entry) => entry.text))
+      .toEqual(['foreign', 'foreign key'])
+  })
+
+  it('blackboard-import-template.txt keeps its five / one / two question mix', () => {
+    const { questions } = parseBlackboardText(blackboardTemplateRaw)
+
+    // The starter file is sized for a demo bank as much as for documentation,
+    // so the counts are the spec: five choice questions, one short answer,
+    // two fill in the blank.
+    const counts = questions.reduce((acc, question) => {
+      acc[question.questionType] = (acc[question.questionType] ?? 0) + 1
+      return acc
+    }, {})
+
+    expect(counts).toEqual({ mc: 3, tf: 1, ma: 1, short_answer: 1, cloze: 2 })
+  })
+
+  it('respondus-import-template.txt keeps its five / one question mix', () => {
+    const { questions } = parseRespondusText(respondusTemplateRaw)
+
+    const counts = questions.reduce((acc, question) => {
+      acc[question.questionType] = (acc[question.questionType] ?? 0) + 1
+      return acc
+    }, {})
+
+    expect(counts).toEqual({ mc: 1, tf: 2, ma: 2, short_answer: 1 })
+  })
+
+  it('blackboard-import-template.txt works a multi-blank FIB_PLUS example', () => {
+    const { questions } = parseBlackboardText(blackboardTemplateRaw)
+
+    // FIB_PLUS is the only way to author a question with more than one blank,
+    // and its grouping (key, then that key's answers, blank cell between
+    // groups) is the part of the format hardest to guess from the rule line.
+    const multiBlank = questions.filter(
+      (q) => q.questionType === 'cloze' && q.acceptedAnswers.some((entry) => entry.blankKey),
+    )
+
+    expect(multiBlank.length).toBe(1)
+    expect(multiBlank[0].acceptedAnswers).toEqual([
+      { text: 'O(log n)', blankKey: '1' },
+      { text: 'log n', blankKey: '1' },
+      { text: 'O(n)', blankKey: '2' },
+      { text: 'n', blankKey: '2' },
+    ])
+  })
+
+  it('respondus-import-template.txt includes a Type: F example', () => {
+    const { questions } = parseRespondusText(respondusTemplateRaw)
+
+    // The lettered lines under a Type: F block are accepted answers, not
+    // displayed choices -- a distinction the sample has to show to be useful.
+    const fillIn = questions.filter((question) => question.questionType === 'short_answer')
+
+    expect(fillIn.length).toBe(1)
+    expect(fillIn[0].acceptedAnswers.map((entry) => entry.text))
+      .toEqual(['foreign key', 'foreign'])
+  })
+
   it('respondus-import-template.txt has no invalid questions and no warnings', () => {
     const { questions, noQuestionsFound } = parseRespondusText(respondusTemplateRaw)
 

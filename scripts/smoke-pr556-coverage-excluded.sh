@@ -80,7 +80,7 @@ COURSE_ID=$(echo "$COURSES" | python3 -c "
 import sys,json
 courses=json.load(sys.stdin)
 for c in courses:
-    if c.get('course_code')=='DEMO 101':
+    if c.get('course_code')=='DEMO101':
         print(c['course_id']); break
 else:
     print(courses[0]['course_id'] if courses else '')

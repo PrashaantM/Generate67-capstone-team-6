@@ -243,15 +243,15 @@ describe('QuestionAppendImportPanel', () => {
   it('switches the template strip, columns, and sample per tab without touching the drop zone', async () => {
     renderPanel()
 
-    expect(screen.getByText('Start from the Respondus CSV template')).toBeInTheDocument()
-    expect(screen.getByText(/No header row/)).toBeInTheDocument()
+    expect(screen.getByText('Start from the Blackboard template')).toBeInTheDocument()
+    expect(screen.getByText(/Each line: a type code/)).toBeInTheDocument()
     expect(screen.getByText('Drag a file here, or')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: 'AIKEN' }))
 
     expect(screen.getByText('Start from the AIKEN template')).toBeInTheDocument()
     expect(screen.getByText(/Each block: question text, options labelled/)).toBeInTheDocument()
-    expect(screen.queryByText('Start from the Respondus CSV template')).not.toBeInTheDocument()
+    expect(screen.queryByText('Start from the Blackboard template')).not.toBeInTheDocument()
     // The drop zone itself is unaffected by which template tab is active.
     expect(screen.getByText('Drag a file here, or')).toBeInTheDocument()
   })

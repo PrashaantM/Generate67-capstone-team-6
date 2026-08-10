@@ -113,7 +113,8 @@ def test_complete_backend_requirements_workflow(
             headers=owner_headers,
             json={
                 "course_name": f"Requirements Workflow {suffix}",
-                "course_code": f"REQ{suffix[:6].upper()}",
+                # 3-letter subject + 3 digits (enforced by course_code_validation).
+                "course_code": f"REQ{int(suffix.replace('-', '')[:6], 16) % 1000:03d}",
                 "course_description": (
                     "Real-database backend acceptance workflow."
                 ),

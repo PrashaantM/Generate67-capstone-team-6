@@ -12,6 +12,11 @@ import StatusBadge from "../components/common/StatusBadge"
 import { useSetPageMeta } from "../components/Layout"
 import { useAuth } from "../context/AuthContext"
 import { validateCsvPreview } from "../utils/csvPreviewValidation"
+import { fetchVariantAnswerKey, fetchVariants } from "../api/variants"
+import { fetchVariantAssignments } from "../api/variantAssignments"
+import { fetchRoster } from "../api/roster"
+import { buildResultsCsv } from "../utils/resultsCsvTemplate"
+import { downloadTextFile } from "../utils/downloadTextFile"
 import styles from "./ExamToolPage.module.css"
 
 function formatUploadDate(uploadDate) {
@@ -57,6 +62,8 @@ export default function ResultsUploadPage() {
   const [uploadHistory, setUploadHistory] = useState([])
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
   const [fileInputKey, setFileInputKey] = useState(0)
+  const [downloading, setDownloading] = useState(null)
+  const [downloadError, setDownloadError] = useState("")
 
   useEffect(() => {
     if (!examId) {
@@ -94,6 +101,44 @@ export default function ResultsUploadPage() {
       .catch(() => { if (!cancelled) setUploadHistory([]) })
     return () => { cancelled = true }
   }, [exam?.exam_id, historyRefreshToken])
+
+  // Everything the file needs is fetched on the click rather than on mount:
+  // it is several requests (one answer key per variant) that most visits to
+  // this page never need.
+  async function handleDownloadResultsCsv(withAnswers) {
+    if (!exam?.exam_id) return
+    setDownloadError("")
+    setDownloading(withAnswers ? "demo" : "template")
+    try {
+      const variants = await fetchVariants(exam.exam_id)
+      const answerKeys = new Map(
+        await Promise.all(
+          variants.map(async (variant) => [
+            variant.variant_id,
+            await fetchVariantAnswerKey(exam.exam_id, variant.variant_id),
+          ]),
+        ),
+      )
+      const students = await fetchRoster(exam.offering_id).catch(() => [])
+      const assignmentRows = await fetchVariantAssignments(exam.exam_id).catch(() => [])
+      const assignments = new Map(assignmentRows.map((row) => [row.student_id, row]))
+
+      const csv = buildResultsCsv({
+        variants,
+        answerKeys,
+        students,
+        assignments,
+        withAnswers,
+        seed: exam.exam_id,
+      })
+      const suffix = withAnswers ? "demo-data" : "template"
+      downloadTextFile(csv, `exam-${exam.exam_id}-results-${suffix}.csv`, "text/csv")
+    } catch (error) {
+      setDownloadError(error?.message || getBackendErrorMessage(error, "Unable to build a results file for this exam."))
+    } finally {
+      setDownloading(null)
+    }
+  }
 
   const offeringLabel = useMemo(
     () => formatOffering(exam, location.state?.offering),
@@ -221,8 +266,30 @@ export default function ResultsUploadPage() {
         <aside className={styles.sidePanel}>
           <section className={styles.infoCard}><h2>Upload History</h2>{uploadHistory.length === 0 && <p className={styles.infoCardText}>No uploads yet for this exam.</p>}{uploadHistory.length > 0 && <table className={styles.historyTable}><thead><tr><th>File Name</th><th>Uploaded At</th><th>Status</th></tr></thead><tbody>{uploadHistory.map((upload) => <tr key={upload.upload_id}><td>{upload.file_name}</td><td>{formatUploadDate(upload.upload_date)}</td><td><StatusBadge status={upload.status} /></td></tr>)}</tbody></table>}</section>
           <section className={styles.infoCard}>
-            <h2>CSV Format</h2>
-            <pre>{`student_number,first_name,last_name,email,variant_label,generation_id,q1,q2\n100001,Asha,Patel,asha@example.com,1,12,A,B`}</pre>
+            <h2>Start From a File</h2>
+            <p className={styles.infoCardText}>
+              Both files are built for this exam: the right question columns, and variant values the importer accepts.
+            </p>
+            <div className={styles.downloadActions}>
+              <button
+                type="button"
+                onClick={() => handleDownloadResultsCsv(false)}
+                disabled={Boolean(downloading)}
+              >
+                {downloading === "template" ? "Building…" : "Download template"}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadResultsCsv(true)}
+                disabled={Boolean(downloading)}
+              >
+                {downloading === "demo" ? "Building…" : "Download demo data"}
+              </button>
+            </div>
+            <p className={styles.infoCardText}>
+              The template leaves every answer blank. The demo data fills them in, so an upload lands with marks and manual grading to do.
+            </p>
+            {downloadError && <p className={styles.infoCardText} role="alert">{downloadError}</p>}
           </section>
         </aside>
       </div>

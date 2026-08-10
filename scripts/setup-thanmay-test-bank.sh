@@ -33,7 +33,7 @@ add_question() {
 TOKEN1=$(login "instructor@example.com")
 TOKEN2=$(login "instructor2@example.com")
 DEMO_COURSE=$(curl -sf "$API/courses" -H "Authorization: Bearer $TOKEN1" \
-  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next(c['course_id'] for c in cs if c['course_code']=='DEMO 101'))")
+  | python3 -c "import sys,json; cs=json.load(sys.stdin); print(next(c['course_id'] for c in cs if c['course_code']=='DEMO101'))")
 
 BANK_ID=$(curl -sf "$API/banks/$DEMO_COURSE" -H "Authorization: Bearer $TOKEN1" \
   | python3 -c "import sys,json; banks=json.load(sys.stdin); m=[b for b in banks if b['bank_name']=='Thanmay Test']; print(m[0]['bank_id'] if m else '')")

@@ -26,7 +26,7 @@ COURSE_ID=$(echo "$COURSES" | python3 -c "
 import sys,json
 courses=json.load(sys.stdin)
 for c in courses:
-    if c.get('course_code')=='DEMO 101':
+    if c.get('course_code')=='DEMO101':
         print(c['course_id']); break
 else:
     print(courses[0]['course_id'] if courses else '')
@@ -134,4 +134,4 @@ assert final == before, f'expected coverage to return to {before} after cleanup,
 pass "Coverage returned to $FINAL after exam cleanup"
 echo -e "${GREEN}All FR3.1 smoke checks passed.${NC}"
 echo "Manual UI: http://localhost:5173 → login $EMAIL / $PASS"
-echo "  Question Banks → DEMO 101 → bank_id=$BANK_ID → look for 'Used in N exam(s)' on question cards"
+echo "  Question Banks → DEMO101 → bank_id=$BANK_ID → look for 'Used in N exam(s)' on question cards"

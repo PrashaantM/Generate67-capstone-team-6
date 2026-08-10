@@ -445,6 +445,34 @@
   font-size: 0.9rem;
 }
 
+.downloadActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 1rem 1rem;
+}
+
+.downloadActions button {
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-1);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.downloadActions button:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.downloadActions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .infoCard pre {
   margin: 1rem;
   padding: 1rem;

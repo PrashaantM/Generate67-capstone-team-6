@@ -22,7 +22,7 @@ auth(){ echo "Authorization: Bearer $TOKEN"; }
 CID=$(curl -sf "$API/courses" -H "$(auth)" | python3 -c "
 import sys,json
 courses=json.load(sys.stdin)
-demo=next((c for c in courses if c.get('course_code')=='DEMO 101'), None)
+demo=next((c for c in courses if c.get('course_code')=='DEMO101'), None)
 if not demo:
   demo=next((c for c in courses if c.get('status')=='active'), None)
 assert demo, 'no active course found'
