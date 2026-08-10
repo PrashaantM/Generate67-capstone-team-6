@@ -1,5 +1,240 @@
 # **Weekly Team Log**
 
+# 4th August, 2026 (Tuesday) - 9th August, 2026 (Sunday)
+
+### Timesheet
+
+![alt text](Khushi(4thAugust-9thAugust).png)
+
+**Total Time:** **35:25:28**
+
+### Current Tasks
+
+* [UBCO-COSC499-S2026/capstone-team-6#633](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/633)
+
+  * Improve the Course Offering creation workflow:
+
+    * Automatically generate course offering section numbers instead of requiring instructors to manually enter them.
+    * Generate sequential three-digit section numbers such as `001`, `002`, and `003`.
+    * Generate sections independently for each course, term, and year combination.
+    * Keep the backend as the source of truth for section assignment.
+    * Prevent concurrent offering creation requests from receiving the same section number.
+    * Preserve previously used section identifiers, including archived offerings.
+    * Display the expected automatically generated section in the frontend before creation.
+    * Make the generated section read-only when creating an offering.
+    * Preserve manual section editing for existing offerings.
+    * Add backend and frontend tests for the automatic section workflow.
+    * Rework the implementation after the original Pull Request #636 became difficult to safely rebase onto the latest `dev`.
+
+* [UBCO-COSC499-S2026/capstone-team-6#624](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/624)
+
+  * Improve the instructor Analysis and Visualization workflow:
+
+    * Allow instructors to open an exam's analysis directly from the Course Analytics workspace.
+    * Preserve navigation back through `Course Details → Analytics → Exam Analysis`.
+    * Redesign the Exam Analysis page into a more compact dashboard.
+    * Display all major analytics visualizations together instead of requiring separate analysis tabs.
+    * Add a compact generated-variant filter beside the analysis title.
+    * Display summary statistics as dashboard metric cards.
+    * Add a `Questions to Review` summary metric.
+    * Integrate Student Reports directly into the exam analysis workflow.
+    * Display Score Distribution, Question Analysis, Variant Performance, Question Similarity, and Course Performance Trend in the redesigned dashboard.
+    * Update PDF analysis export for the new dashboard layout.
+    * Preserve loading, empty, error, filtering, and asynchronous request handling.
+    * Update frontend tests for the redesigned analysis workflow.
+
+* Participate in final project stabilization:
+
+  * Review teammate pull requests against the latest `dev` branch.
+  * Re-review pull requests after requested changes were addressed.
+  * Check for blocking integration, testing, and regression issues before approval.
+  * Run frontend regression tests after the final analytics changes.
+  * Verify that final workflows remain compatible with the redesigned instructor workspace.
+  * Assist with final application testing and cleanup before submission.
+
+* Prepare final project deliverables:
+
+  * Continue refining the final project presentation.
+  * Prepare for the final project presentation and demonstration.
+  * Review the completed application against the project's User Requirements and Functional Requirements.
+  * Work on the Final Design and Analysis Report.
+  * Review the final system architecture, DFDs, requirements, and implemented workflows against the completed application.
+  * Update documentation so that it reflects the final system rather than earlier design assumptions.
+
+### Progress Update
+
+| **TASK/ISSUE #**                                                                                                                                          | **STATUS**  | **SIZE** |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------- |
+| [UBCO-COSC499-S2026/capstone-team-6#633](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/633) – Automatic Course Offering Sections           | Completed   | S        |
+| [UBCO-COSC499-S2026/capstone-team-6#624](https://github.com/UBCO-COSC499-S2026/capstone-team-6/issues/624) – Analysis Workflow and Dashboard Improvements | Completed   | L        |
+| Final Project Presentation and Demonstration                                                                                                              | Completed | L        |
+| Final Design and Analysis Report                                                                                                                          | Completed | L        |
+| Final Regression Testing and PR Reviews                                                                                                                   | Completed | M        |
+
+### Cycle Goal Review (Retrospective)
+
+* **What went well:**
+
+  * I completed the remaining improvements to the Course Offering creation workflow through Pull Request **#664**, replacing manually entered sections with automatically generated sequential section numbers.
+  * The final implementation keeps section generation controlled by the backend and includes concurrency protection so simultaneous offering creation requests cannot accidentally receive the same section.
+  * The frontend now previews the expected generated section while creating an offering and prevents instructors from modifying the automatically assigned value.
+  * I completed Pull Request **#667**, which substantially improved the instructor Analysis workflow and made course-level and exam-level analytics feel like one connected workflow.
+  * Course Analytics now takes instructors directly to an exam's Analysis page rather than requiring them to navigate through the Exam Details page and select another Analysis action.
+  * The redesigned Exam Analysis page presents the major analytics information together in a compact dashboard, reducing unnecessary navigation between separate analysis sections.
+  * Student Reports were successfully integrated into the exam analysis workflow so instructors can switch between aggregate analysis and student-level reporting without leaving the exam context.
+  * The final analytics implementation retained important behaviour from the previous implementation, including variant filtering, PDF export, asynchronous request protection, empty states, and course-performance analysis.
+  * Frontend regression testing for Pull Request #667 completed successfully with **76 test files and 1,316 tests passing**.
+  * I continued reviewing teammate pull requests against the latest `dev` branch rather than only checking whether individual requested changes had been resolved, which helped identify integration concerns before final merges.
+  * The project was moving from feature development into final stabilization, documentation, presentation, and submission preparation, with the major functionality required for my assigned areas completed.
+
+* **What was done:**
+
+  * Initially worked on Pull Request **#636** for Issue **#633** to automate Course Offering section assignment.
+
+  * Implemented backend logic for determining the next sequential section number for a specific course, term, and year.
+
+  * Designed generated section numbers using a consistent three-digit format such as `001`, `002`, and `003`.
+
+  * Included archived offerings when calculating the next section so historical section identifiers are not reused.
+
+  * Added handling for legacy non-numeric section values so they do not interfere with automatic numeric section generation.
+
+  * Added a backend endpoint that allows the frontend to retrieve the expected next section before an offering is submitted.
+
+  * Added transaction-scoped PostgreSQL advisory locking so concurrent creation requests for the same course, term, and year cannot calculate the same section.
+
+  * Updated Course Offering creation so the backend calculates the section within the same transaction used to create the offering.
+
+  * Updated duplicate-offering validation and numeric section ordering to support the new workflow.
+
+  * Updated backend schemas so newly created offerings no longer require the client to submit a section.
+
+  * Updated the Course Offering modal to request and display the automatically generated section.
+
+  * Made the generated section field read-only during creation while preserving section editing for existing offerings.
+
+  * Added protection against stale asynchronous section requests when instructors rapidly change the selected term or year.
+
+  * Updated backend Course Offering tests, Course Offering modal tests, and Course Dashboard workflow tests for automatic section generation.
+
+  * Closed Pull Request **#636** after rebasing against the rapidly changing `dev` branch caused the branch to become unsuitable for a clean merge.
+
+  * Reworked and reapplied the required Course Offering changes on top of the latest `dev` branch as Pull Request **#664**, avoiding the problematic branch history and ensuring compatibility with newer Course Offering changes.
+
+  * Addressed integration and review concerns on Pull Request #664 and successfully merged the final implementation.
+
+  * Completed Pull Request **#667** for Issue **#624**, redesigning and integrating the Analysis workflow.
+
+  * Updated Course Analytics so exams with available analytics navigate directly to `/exams/{exam_id}/analysis`.
+
+  * Added support for restoring the Course Analytics workspace through the `view=analytics` query parameter.
+
+  * Updated Analysis breadcrumbs to follow the workflow:
+
+    * Course Details.
+    * Analytics.
+    * Current Exam Analysis.
+
+  * Updated Delete Analysis behaviour so instructors return directly to the Course Analytics workspace.
+
+  * Redesigned the Exam Analysis page from separate analysis-section tabs into a dashboard-style overview.
+
+  * Added top-level `Overview` and `Student Report` workspaces.
+
+  * Embedded Student Reports directly within the exam-specific Analysis page.
+
+  * Added a compact generated-variant selector beside the Analysis page title.
+
+  * Redesigned the analysis summary into seven metric cards:
+
+    * Students.
+    * Average.
+    * Median.
+    * Standard Deviation.
+    * Lowest.
+    * Highest.
+    * Questions to Review.
+
+  * Added `Questions to Review` calculation using weak point-biserial or discrimination values to highlight potentially problematic questions.
+
+  * Redesigned the analytics content into dashboard sections for:
+
+    * Score Distribution.
+    * Question Analysis.
+    * Variant Performance.
+    * Question Similarity.
+    * Course Performance Trend.
+
+  * Kept visualizations fixed within dashboard sections while allowing larger detail tables to scroll independently.
+
+  * Preserved filtering of exams without valid processed result data from Course Performance Trend calculations so missing results are not represented as genuine zero-percent performance.
+
+  * Updated chart sizing, typography, responsive behaviour, accessibility semantics, and supporting CSS for the new dashboard.
+
+  * Updated PDF export so the complete dashboard can be captured directly rather than programmatically switching between individual analysis tabs.
+
+  * Updated Student Reports components so they can operate inside a fixed exam context without overriding the parent Analysis page metadata or displaying redundant exam-selection controls.
+
+  * Updated the layout metadata hook to support embedded pages without allowing child pages to overwrite parent workspace information.
+
+  * Updated frontend analysis, chart, course dashboard, exam analysis, student reporting, and export tests to reflect the redesigned workflow.
+
+  * Performed manual testing of navigation, variant filtering, Student Report switching, analytics quadrants, PDF export, Delete Analysis behaviour, responsive layouts, and Course Analytics restoration.
+
+  * Ran the complete frontend test suite with **76/76 test files and 1,316/1,316 tests passing**.
+
+  * Continued reviewing teammate pull requests during final project stabilization.
+
+  * Compared changes against the latest `dev` branch when reviewing PRs because the application was changing rapidly during the final integration period.
+
+  * Re-reviewed pull requests after requested changes were addressed to ensure that the PR as a whole remained safe to merge.
+
+  * Checked implementation scope, branch dependencies, regression risk, automated tests, and remaining blocking issues during reviews.
+
+  * Continued final presentation preparation and application review.
+
+  * Began consolidating the completed implementation into the Final Design and Analysis Report, including reviewing the final architecture, requirements, workflows, and design diagrams against the implemented system.
+
+* **What didn't go well:**
+
+  * Pull Request **#636** could not be cleanly completed because the `dev` branch changed significantly while the Course Offering work was being developed.
+  * Rebasing #636 introduced integration problems and made it increasingly difficult to distinguish the intended Course Offering changes from newer changes already introduced into `dev`.
+  * Instead of continuing to repair an increasingly problematic branch, I had to close #636 and recreate the required implementation from the latest `dev` state as Pull Request **#664**. This duplicated some integration effort but produced a much cleaner and safer final PR.
+  * The final stage of development involved frequent changes to shared frontend components and instructor workflows, increasing the risk of regressions and requiring repeated comparison against the newest `dev` state.
+  * Redesigning the Analysis page affected several connected areas at once, including Course Analytics navigation, Exam Analysis, Student Reports, charts, layout metadata, PDF export, responsive styling, and frontend tests.
+  * Embedding Student Reports required additional work to ensure child pages did not overwrite the parent Analysis workspace metadata or expose redundant exam-selection controls.
+  * The redesigned analytics dashboard required substantial test updates because the previous tests assumed users navigated between individual analysis tabs rather than viewing all analysis sections simultaneously.
+  * Balancing final feature work, PR reviews, regression testing, presentation preparation, and the Final Design and Analysis Report made this cycle particularly time-sensitive.
+  * Because the application changed considerably throughout the project, parts of the original design documentation no longer exactly represented the final implementation and therefore required careful review and revision before submission.
+
+* **Process Retrospective:**
+
+  * When a feature branch becomes significantly outdated relative to a rapidly changing shared branch, rebuilding the focused changes from the latest `dev` state can be safer and more efficient than repeatedly resolving increasingly complex rebase conflicts.
+  * Pull Request #636 reinforced the importance of keeping final-cycle branches short-lived because shared components were changing frequently as multiple team members completed last-minute requirement gaps.
+  * Backend-controlled section generation is more reliable than allowing the frontend to determine section identifiers because the backend can enforce uniqueness and handle concurrent requests transactionally.
+  * Previewing automatically generated values in the frontend still improves usability even when the backend remains the authoritative source of truth.
+  * Analytics navigation should follow the instructor's actual task. If an instructor selects an exam from an Analytics workspace, taking them directly to that exam's analytics is clearer than routing them through an intermediate Exam Details page.
+  * Embedding related functionality such as Student Reports within the Analysis workflow reduces unnecessary context switching while still allowing the underlying components to remain reusable.
+  * Complex dashboard redesigns require regression testing beyond the changed component because navigation, responsive behaviour, export functionality, embedded components, and accessibility can all be affected.
+  * During the final integration period, PR reviews need to compare the entire change against the latest `dev` branch rather than only verifying that previously requested changes were addressed.
+  * The successful **1,316-test frontend regression suite** provided strong confidence that the Analysis redesign did not introduce regressions across the existing frontend.
+  * Final documentation should be verified against the implemented application rather than relying entirely on early design artifacts because architecture, workflows, schemas, and UI decisions naturally evolved throughout development.
+  * Completing the final report and presentation alongside regression testing helped expose inconsistencies between the original design and the completed system that could then be corrected before submission.
+
+### Next Cycle Goals (Personal plan for next week)
+
+* Complete the Final Design and Analysis Report and ensure that the documented architecture, requirements, workflows, DFDs, and design decisions accurately represent the final implementation.
+* Finalize and rehearse the final project presentation and demonstration.
+* Complete the final COSC 499 project presentation with the team.
+* Perform final regression and workflow testing against the latest `dev` branch before submission.
+* Review any remaining teammate pull requests and verify that no blocking integration or regression issues remain.
+* Confirm that all assigned User Requirements and Functional Requirements are implemented, tested, and correctly represented in the final documentation.
+* Verify the final Course Management, Course Offering, Results, Analysis, Student Reporting, and instructor navigation workflows.
+* Assist with final repository cleanup, documentation updates, testing reports, and submission preparation.
+* Ensure the final project deliverables accurately communicate the completed system, the team's design decisions, technical challenges, lessons learned, and project outcomes.
+
+---
+
 # 31st July, 2026 (Friday) - 3rd August, 2026 (Monday)
 
 ### Timesheet
