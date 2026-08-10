@@ -64,13 +64,13 @@ export const LEGAL_NOTICE_SECTIONS = [
       {
         heading: 'How we protect it',
         paragraphs: [
-          'Access is role-based. Reports and exports can use anonymous student IDs. Staff can anonymize or remove student names and emails when needed. Sensitive actions are logged.',
+          'Access is role-based. Reports and exports can use anonymous student IDs, and instructors can work from those anonymized views. Permanently removing student names and emails is an admin retention operation, and it only runs where the retention rules allow it. Sensitive actions are logged.',
         ],
       },
       {
         heading: 'How long we keep it',
         paragraphs: [
-          'Course and exam records may stay around for marking and review. For this pilot we aim to drop or anonymize student names and emails about 12 months after an offering ends, unless an instructor or admin needs them removed sooner. Anonymized scores may stay for history.',
+          'Course and exam records may stay around for marking and review. For this pilot we aim to drop or anonymize student names and emails about 12 months after an offering ends. An admin can scrub them earlier through the retention tools when an offering qualifies. Anonymized scores may stay for history.',
         ],
       },
       {
@@ -82,7 +82,7 @@ export const LEGAL_NOTICE_SECTIONS = [
       {
         heading: 'Questions or requests',
         paragraphs: [
-          'Talk to your course admin, or open an issue on the Capstone Team 6 GitHub repo if you need data removed or have a privacy question.',
+          'Talk to your course instructor or an admin for privacy questions and data removal requests. Do not post student or personal information in a public GitHub issue.',
         ],
       },
     ],
