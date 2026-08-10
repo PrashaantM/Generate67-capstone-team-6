@@ -84,23 +84,23 @@ describe('question import template files', () => {
     expect(shortAnswer.length).toBe(1)
     expect(shortAnswer[0].acceptedAnswers.map((entry) => entry.text))
       .toEqual(['Merge Sort', 'merge sort', 'mergesort'])
-    expect(cloze.length).toBe(4)
+    expect(cloze.length).toBe(2)
     expect(cloze[0].acceptedAnswers.map((entry) => entry.text))
       .toEqual(['foreign', 'foreign key'])
   })
 
-  it('blackboard-import-template.txt keeps its five / one / four question mix', () => {
+  it('blackboard-import-template.txt keeps its five / one / two question mix', () => {
     const { questions } = parseBlackboardText(blackboardTemplateRaw)
 
     // The starter file is sized for a demo bank as much as for documentation,
     // so the counts are the spec: five choice questions, one short answer,
-    // four fill in the blank.
+    // two fill in the blank.
     const counts = questions.reduce((acc, question) => {
       acc[question.questionType] = (acc[question.questionType] ?? 0) + 1
       return acc
     }, {})
 
-    expect(counts).toEqual({ mc: 3, tf: 1, ma: 1, short_answer: 1, cloze: 4 })
+    expect(counts).toEqual({ mc: 3, tf: 1, ma: 1, short_answer: 1, cloze: 2 })
   })
 
   it('respondus-import-template.txt keeps its five / one question mix', () => {
@@ -124,7 +124,7 @@ describe('question import template files', () => {
       (q) => q.questionType === 'cloze' && q.acceptedAnswers.some((entry) => entry.blankKey),
     )
 
-    expect(multiBlank.length).toBe(2)
+    expect(multiBlank.length).toBe(1)
     expect(multiBlank[0].acceptedAnswers).toEqual([
       { text: 'O(log n)', blankKey: '1' },
       { text: 'log n', blankKey: '1' },

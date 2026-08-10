@@ -5,6 +5,4 @@ MA	Which of the following are valid HTTP methods?	GET	correct	PUT	correct	FETCH	
 MC	What does REST stand for in the context of web APIs?	Representational State Transfer	correct	Remote State Transfer	incorrect	Reliable State Transfer	incorrect	Representational Server Transfer	incorrect
 SR	Name the sorting algorithm that repeatedly merges sorted sublists into a larger sorted list.	Merge Sort	merge sort	mergesort
 FIB	A relational database key that enforces a link between two tables is called a ____ key.	foreign	foreign key
-FIB	Merge sort has a worst-case time complexity of O(____).	n log n	nlogn
 FIB_PLUS	Binary search runs in ____ time on a sorted array, while linear search runs in ____ time.	1	O(log n)	log n		2	O(n)	n
-FIB_PLUS	An ____ join returns only the matching rows, while a ____ join also keeps every row from the left table.	1	inner		2	left	left outer
