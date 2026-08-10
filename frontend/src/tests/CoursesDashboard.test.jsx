@@ -1056,7 +1056,7 @@ it('splits the Exams tab into this offering\'s exams and an Other Offerings sect
   expect(screen.queryByText('Other Course Exam')).not.toBeInTheDocument()
 })
 
-it('does not show an Other Offerings section when every exam belongs to the selected offering', async () => {
+it('still shows the Other Offerings section, with an empty message, when every exam belongs to the selected offering', async () => {
   const user = userEvent.setup()
   renderDashboard()
   await screen.findByText('COSC111')
@@ -1066,7 +1066,10 @@ it('does not show an Other Offerings section when every exam belongs to the sele
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByText('Midterm 1')
 
-  expect(screen.queryByText('Other Offerings')).not.toBeInTheDocument()
+  expect(screen.getByText('Other Offerings')).toBeInTheDocument()
+  expect(
+    screen.getByText('Exams from archived offerings or other sections will show up here.')
+  ).toBeInTheDocument()
 })
 
 it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {

@@ -84,9 +84,12 @@ beforeEach(() => {
 })
 
 describe('OtherOfferingsSection bucketing', () => {
-  it('renders nothing when there are no other-offering exams', () => {
-    const { container } = renderSection({ exams: [] })
-    expect(container).toBeEmptyDOMElement()
+  it('stays visible with an empty message when there are no other-offering exams', () => {
+    renderSection({ exams: [] })
+    expect(screen.getByText('Other Offerings')).toBeInTheDocument()
+    expect(
+      screen.getByText('Exams from archived offerings or other sections will show up here.')
+    ).toBeInTheDocument()
   })
 
   it('files an exam from an archived offering under Archived Offerings with its term label', () => {

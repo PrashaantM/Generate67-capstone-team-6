@@ -105,6 +105,25 @@
   font-size: 0.8rem;
 }
 
+.emptyMessage {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+
+/* Smaller than IconButton's 30px default -- these sit inline in a thin
+   secondary row and shouldn't compete visually with the main exam grid's
+   actions. */
+.duplicateButton {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.duplicateButton svg {
+  width: 12px;
+  height: 12px;
+}
+
 /* Modal footer buttons -- same shape as ExamListView's, since this renders
    the same Keep/Discard Variants dialog. */
 .primary,

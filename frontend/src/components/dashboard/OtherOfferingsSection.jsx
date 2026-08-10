@@ -78,8 +78,6 @@ export default function OtherOfferingsSection ({
     [exams]
   )
 
-  if (groups.length === 0) return null
-
   // Mirrors ExamListView's and ExamDetailPage's duplicate handlers so the
   // three entry points can't drift -- same keep/discard-variants gate, same
   // post-create navigation. The one addition is target_offering_id, which
@@ -130,38 +128,45 @@ export default function OtherOfferingsSection ({
         </p>
       )}
 
-      {groups.map((group) => (
-        <div key={group.key} className={styles.group}>
-          <p className={styles.groupTitle}>{group.title}</p>
-          <div className={styles.rows}>
-            {group.exams.map((exam) => (
-              <div key={exam.exam_id} className={styles.row}>
-                <button
-                  type="button"
-                  className={styles.rowMain}
-                  onClick={() => onOpenExam(exam)}
-                >
-                  <span className={styles.rowTitle}>{exam.exam_title}</span>
-                  {rowMeta(exam, group.key).map((part) => (
-                    <span key={part} className={styles.rowMeta}>
-                      {part}
-                    </span>
-                  ))}
-                  {group.key === 'otherSectionsArchived' && (
-                    <span className={styles.archivedPill}>Archived</span>
-                  )}
-                </button>
-                <IconButton
-                  icon="duplicate"
-                  label="Duplicate"
-                  disabled={busy || !currentOffering}
-                  onClick={() => handleDuplicateClick(exam)}
-                />
-              </div>
-            ))}
+      {groups.length === 0 ? (
+        <p className={styles.emptyMessage}>
+          Exams from archived offerings or other sections will show up here.
+        </p>
+      ) : (
+        groups.map((group) => (
+          <div key={group.key} className={styles.group}>
+            <p className={styles.groupTitle}>{group.title}</p>
+            <div className={styles.rows}>
+              {group.exams.map((exam) => (
+                <div key={exam.exam_id} className={styles.row}>
+                  <button
+                    type="button"
+                    className={styles.rowMain}
+                    onClick={() => onOpenExam(exam)}
+                  >
+                    <span className={styles.rowTitle}>{exam.exam_title}</span>
+                    {rowMeta(exam, group.key).map((part) => (
+                      <span key={part} className={styles.rowMeta}>
+                        {part}
+                      </span>
+                    ))}
+                    {group.key === 'otherSectionsArchived' && (
+                      <span className={styles.archivedPill}>Archived</span>
+                    )}
+                  </button>
+                  <IconButton
+                    icon="duplicate"
+                    label="Duplicate"
+                    className={styles.duplicateButton}
+                    disabled={busy || !currentOffering}
+                    onClick={() => handleDuplicateClick(exam)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))
+      )}
 
       <Modal
         open={Boolean(duplicateDialogExam)}
