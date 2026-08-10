@@ -44,7 +44,10 @@ const AIKEN_DOWNLOAD_CONTENT = normalizeTrailingNewline(aikenTemplateRaw)
 const BLACKBOARD_DOWNLOAD_CONTENT = normalizeTrailingNewline(blackboardTemplateRaw)
 const RESPONDUS_DOWNLOAD_CONTENT = normalizeTrailingNewline(respondusTemplateRaw)
 
-export const QUESTION_IMPORT_TEMPLATE_ORDER = ['csv', 'aiken', 'blackboard', 'respondus']
+// Blackboard leads: it is the only format that carries every question type the
+// platform stores, so it is the one to reach for when a bank needs fill in the
+// blank or short answer alongside the choice types.
+export const QUESTION_IMPORT_TEMPLATE_ORDER = ['blackboard', 'csv', 'aiken', 'respondus']
 
 export const QUESTION_IMPORT_TEMPLATES = {
   csv: {

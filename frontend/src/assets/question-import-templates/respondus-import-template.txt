@@ -25,6 +25,11 @@ b. 4
 c. 7
 d. 9
 
+Type: F
+6) A relational database key that enforces a link between two tables is called a ____ key.
+a. foreign key
+b. foreign
+
 Answers:
 1. B
 2. True

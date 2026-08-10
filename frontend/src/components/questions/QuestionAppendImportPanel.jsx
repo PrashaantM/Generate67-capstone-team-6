@@ -10,6 +10,7 @@ import {
   readAndParseNonCsvImportFile,
 } from '../../utils/nonCsvQuestionImportParser'
 import { QUESTION_IMPORT_TEMPLATES, QUESTION_IMPORT_TEMPLATE_ORDER } from '../../utils/questionImportTemplates'
+import { downloadTextFile } from '../../utils/downloadTextFile'
 import {
   buildExistingQuestionIndex,
   findDuplicateQuestions,
@@ -23,7 +24,7 @@ import QuestionImportResultPanel from './QuestionImportResultPanel'
 import styles from './QuestionImportPanel.module.css'
 
 const DEFAULT_DIFFICULTY = 'medium'
-const DEFAULT_TEMPLATE_TAB = 'csv'
+const DEFAULT_TEMPLATE_TAB = 'blackboard'
 const EMPTY_SKIPPED = new Set()
 
 const ACCEPT = '.txt,.aiken,.tsv,.csv,.rtf,.doc,.docx,text/plain,text/tab-separated-values,' +
@@ -118,12 +119,11 @@ export default function QuestionAppendImportPanel ({
 
   function downloadTemplate (formatKey) {
     const template = QUESTION_IMPORT_TEMPLATES[formatKey]
-    const url = URL.createObjectURL(new Blob([template.downloadContent], { type: template.downloadMimeType }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = template.downloadFilename
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadTextFile(
+      template.downloadContent,
+      template.downloadFilename,
+      template.downloadMimeType,
+    )
   }
 
   function handleFileSelect (selected) {
