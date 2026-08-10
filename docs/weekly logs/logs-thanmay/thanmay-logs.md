@@ -1,3 +1,101 @@
+# Individual Log - Thanmay Gopal
+
+---
+
+## 8/9
+
+### Timesheet
+Clockify report
+![alt text](thanmay-15-clockify.png)
+- Total hours this cycle: 12:23:37
+
+Daily breakdown (Clockify):
+  * Sun Aug 9: 12:23:37 (last features and video, report, and last-minute PR reviews)
+
+### Current Tasks (Provide sufficient detail)
+
+  * Feat: demo seed data, course codes (3–4 letters), and multi-account demo flows (PR#690)
+      * Open on `dev`. Normalized DEMO101 / INST101 / COLL101 seed course codes, made the results demo seed idempotent, and seeded DEMO101 TA membership with offering view permissions. Enforced the shared 3–4 letter ASCII course-code rule on backend create/update and the Courses dashboard, with unit, API, and vitest coverage. Added multi-account Chrome demo helpers and hardened share-demo cleanup so duplicate offerings migrate onto the keeper without dropping exams, roster, or TA links. 29 commits on the open PR tip for this work.
+
+  * Docs: final video and report work
+      * Recorded and refined the last-feature / video block from Clockify. Continued report write-up and evidence packaging for end-of-term deliverables.
+
+  * Review: course offering rules (PR#698)
+      * Local Docker review of `course-offering-rules`. Focused backend and frontend suites passed. Manual checks covered offering-scoped exam lists, same-course duplicate into `target_offering_id`, sibling unarchive denial on an active offering (403), and archived-offering unarchive. Requested changes for a missing same-course guard on cross-course duplicate and for the default offering auto-select vs PR text mismatch.
+
+  * Review: manual grading FIB / SA (PR#700)
+      * Local verification of `feat/681/manual-grading-fib-sa`. Focused suite passed (115 passed, 7 skipped). Confirmed TA `can_grade` denial, cloze blank grading, regrade history, and upload warnings for written columns. Requested changes until migrations are renumbered onto current `dev` (collision with privacy/legal `0030` / `0031`).
+
+  * Review: last-minute end-game PR follow-ups
+      * Continued local stack checks around merged legal-notice work (#673) and related final-week PRs so demo, grading, and offering paths stayed testable.
+
+### Progress Update (since 8/9)
+<table>
+    <tr>
+        <td><strong>TASK/ISSUE #</strong>
+        </td>
+        <td><strong>STATUS</strong>
+        </td>
+        <td><strong>SIZE</strong>
+        </td>
+    </tr>
+    <tr>
+        <td>Feat: Demo seed + course codes + multi-account demos (PR #690)
+        </td>
+        <td>In Review (open on dev)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Docs: Final video and report work
+        </td>
+        <td>Completed
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Course offering rules (PR #698)
+        </td>
+        <td>Completed (Request Changes)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Manual grading FIB/SA (PR #700)
+        </td>
+        <td>Completed (Request Changes)
+        </td>
+        <td>L
+        </td>
+    </tr>
+    <tr>
+        <td>Review: Last-minute end-game PR follow-ups
+        </td>
+        <td>Completed
+        </td>
+        <td>M
+        </td>
+    </tr>
+</table>
+
+### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
+
+This day was a long final-week block mixing deliverables and merge-gate reviews. What went well: keeping PR #690 reviewable with seed and course-code regressions, catching merge blockers on #698 and #700 before approve, and tying Clockify evidence to the video and report work. Local Docker checks kept the review comments evidence-based.
+
+What was harder: hopping between #698 and #700 checkouts needed re-seeding local demo data, and #700 still cannot merge until migrations are renumbered. Report and video time competed with review depth, so reviews focused on denial paths, persistency, and merge safety.
+
+### Next Cycle Goals (What are you going to accomplish during the next cycle)
+
+  * Land or finish review follow-ups on PR #690
+  * Re-check #698 after the same-course duplicate guard and default-select clarification
+  * Re-check #700 after rebase and migration renumber onto latest `dev`
+  * Finish remaining report polish and keep individual logs current on `logs-thanmay` → `logs`
+
+---
+
 ## 8/4 - 8/7
 
 ### Timesheet
@@ -1588,10 +1686,6 @@ I reviewed the design documents and worked with Kohei on the DFD sections, inclu
   * Finish reviewing the Docker infrastructure PRs.
   * Complete the environment setup.
   * Start feature development.
-
----
-
-# Individual Log - Thanmay Gopal
 
 ---
 
