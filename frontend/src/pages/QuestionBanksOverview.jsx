@@ -1066,7 +1066,16 @@ export default function QuestionBanksOverview () {
     if (!state?.backExamId) return
     setBackToExamId(String(state.backExamId))
     setActiveTab('mine')
-    if (state.courseId) setCourseFilter(String(state.courseId))
+    if (state.courseId) {
+      setCourseFilter(String(state.courseId))
+      // Only the exam's "no banks for this course" empty state sends a
+      // courseId, and the sole reason to follow it is to make one. Opening
+      // New Bank preselected saves the instructor re-picking the course they
+      // just came from. The other link into this page (from a bank's detail
+      // breadcrumb) carries no courseId and so lands on the list as before.
+      setCreateCourseId(String(state.courseId))
+      setCreateModalOpen(true)
+    }
     navigate(location.pathname, { replace: true, state: {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

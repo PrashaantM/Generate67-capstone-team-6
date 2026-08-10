@@ -21,9 +21,24 @@ export function distributionTotal(distribution) {
   )
 }
 
+// Whether the instructor asked for a specific per-difficulty split at all.
+// Difficulty targeting is an Advanced option: the ordinary flow is "give me N
+// questions from this pool", stored as an empty/all-zero distribution. Mirrors
+// the backend's is_difficulty_targeted in services/exam_auto_generation.py.
+export function isDifficultyTargeted(distribution) {
+  return distributionTotal(distribution) > 0
+}
+
 export function validateDistribution(questionsPerExam, distribution) {
   const errors = []
   const total = distributionTotal(distribution)
+
+  // Nothing to reconcile against when no split was asked for -- the count is
+  // the whole target. Deliberately silent about a count of 0 (a fresh exam
+  // before anything is configured): that is computeParameterValidationError's
+  // rule, and raising it here would replace the Question Availability card
+  // with an error the instructor has not had a chance to cause yet.
+  if (!isDifficultyTargeted(distribution)) return errors
 
   if (total !== Number(questionsPerExam)) {
     errors.push(
@@ -58,9 +73,11 @@ export function validateMarksByDifficulty(marksByDifficulty) {
 // actual saved choices, vs. the all-zero/empty sentinel both the
 // construction-config GET endpoint and the pool-availability endpoint
 // return when nothing has been saved yet.
+// A positive questions_per_exam is the whole signal: with difficulty targeting
+// off (the ordinary case) there is no distribution to look at, so requiring one
+// here would report every plain "10 questions" config as unsaved.
 export function hasSavedConstructionConfig(config) {
-  return Number(config?.questions_per_exam) > 0 &&
-    distributionTotal(config?.difficulty_distribution || {}) > 0
+  return Number(config?.questions_per_exam) > 0
 }
 
 // Joins a list of strings the way spoken English would ("a", "a and b",
@@ -76,6 +93,16 @@ export function formatDifficultyList(levels) {
 // more <level>") into an actionable sentence, leaving any other backend
 // error message untouched.
 export function getAvailabilityErrorGuidance(message) {
+  // Difficulty targeting off -- the backend reports a plain shortfall, so the
+  // guidance must not send the instructor to difficulty counts that aren't on
+  // screen. Mirrors InsufficientQuestionsError's untargeted branch.
+  const plainShortage = message.match(
+    /^Insufficient questions in the linked pools: need (\d+) more question/
+  )
+  if (plainShortage) {
+    return `Not enough questions: need ${plainShortage[1]} more. Lower Questions per exam in Generation Configuration, or link banks with more questions.`
+  }
+
   if (!message.startsWith('Insufficient questions for difficulty distribution')) {
     return message
   }
@@ -94,6 +121,12 @@ export function getAvailabilityErrorGuidance(message) {
 }
 
 export function getNoSpareQuestionWarning(warnings = []) {
+  // With difficulty targeting off the backend emits the same sentence without
+  // a level in it, so the untargeted case is matched first.
+  if (warnings.some((message) => /^Using all \d+ available questions/.test(message))) {
+    return 'No spare questions — variants will reuse the same ones.'
+  }
+
   const levels = warnings.flatMap((message) => {
     const match = message.match(/^Using all \d+ available (easy|medium|hard) questions/)
     return match ? [match[1]] : []
@@ -109,6 +142,11 @@ export function getNoSpareQuestionWarning(warnings = []) {
 // InsufficientQuestionsError produces, so getAvailabilityErrorGuidance can
 // render both cases with identical phrasing.
 export function shortfallToErrorMessage(shortfall) {
+  const untargeted = Number(shortfall?.any || 0)
+  if (untargeted > 0) {
+    return `Insufficient questions in the linked pools: need ${untargeted} more question${untargeted === 1 ? '' : 's'}`
+  }
+
   const parts = DIFFICULTY_LEVELS
     .filter((level) => Number(shortfall?.[level] || 0) > 0)
     .map((level) => `need ${shortfall[level]} more ${level}`)
@@ -138,10 +176,38 @@ export function mandatoryCountsByDifficulty(attachedQuestions = []) {
 export function computeParameterValidationError(
   distribution,
   questionsPerExam,
-  { capacity = {}, mandatoryCounts = {} } = {}
+  { capacity = {}, mandatoryCounts = {}, capacityTotal = null } = {}
 ) {
   const total = distributionTotal(distribution)
   const target = Number(questionsPerExam) || 0
+
+  // Difficulty targeting off: the only rules are the doc's two blocking
+  // cases -- the pool must be able to supply the count, and the mandatory
+  // questions must fit inside it.
+  if (!isDifficultyTargeted(distribution)) {
+    // Mandatory first: when the count is too low *because* questions are
+    // pinned, saying so is more use than "must be at least 1", and it is the
+    // message that tells the instructor which of the two things to change.
+    const mandatoryTotal = distributionTotal(mandatoryCounts)
+    if (mandatoryTotal > target) {
+      const plural = mandatoryTotal === 1 ? '' : 's'
+      const verb = mandatoryTotal === 1 ? 'is' : 'are'
+      return `Cannot set Questions per exam to ${target} — ${mandatoryTotal} question${plural} ${verb} marked mandatory. Unmark one, or raise the count.`
+    }
+
+    if (target < 1) return 'Questions per exam must be at least 1.'
+
+    const available = capacityTotal == null
+      ? distributionTotal(capacity)
+      : Number(capacityTotal) || 0
+    if (target > available) {
+      const plural = available === 1 ? '' : 's'
+      return `Only ${available} question${plural} available across linked banks.`
+    }
+
+    return null
+  }
+
   if (total !== target) {
     return `Difficulty distribution totals ${total}; expected ${target}.`
   }
@@ -256,10 +322,15 @@ export function rebalanceDistributionForTotal(distribution, mandatoryCounts, new
 // defense-in-depth fallback if the client-side check above somehow missed a
 // conflict (e.g. stale attached-question data).
 export function getMandatoryConflictGuidance(conflict = {}) {
+  const untargeted = Number(conflict?.any || 0)
+  const guidance = 'Unmark them as mandatory first, or keep the count higher.'
+  if (untargeted > 0) {
+    return `Cannot reduce Questions per exam: would need to exclude ${untargeted} mandatory question${untargeted === 1 ? '' : 's'}. ${guidance}`
+  }
+
   const parts = DIFFICULTY_LEVELS
     .filter((level) => Number(conflict[level] || 0) > 0)
     .map((level) => `${conflict[level]} more ${level}`)
-  const guidance = 'Unmark them as mandatory first, or keep the count higher.'
   if (parts.length === 0) {
     return `Cannot reduce difficulty distribution: it would exclude mandatory question(s). ${guidance}`
   }

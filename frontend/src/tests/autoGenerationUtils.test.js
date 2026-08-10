@@ -4,6 +4,7 @@ import {
   getMandatoryConflictGuidance,
   mandatoryCountsByDifficulty,
   rebalanceDistributionForTotal,
+  shortfallToErrorMessage,
 } from '../components/exams/autoGenerationUtils'
 
 describe('mandatoryCountsByDifficulty', () => {
@@ -65,14 +66,44 @@ describe('computeParameterValidationError', () => {
       'Cannot reduce easy to 1 — 2 mandatory easy questions are already selected. Unmark a mandatory question first, or keep the count higher.'
     )
 
+    // Singular wording. The split must stay non-empty to be a *split* at all:
+    // an all-zero distribution is the "no difficulty targeting" state now, not
+    // a difficulty split that happens to ask for zero of everything.
     const plural = computeParameterValidationError(
-      { easy: 0, medium: 0, hard: 0 },
-      0,
+      { easy: 0, medium: 1, hard: 0 },
+      1,
       { capacity, mandatoryCounts: { easy: 1, medium: 0, hard: 0 } }
     )
     expect(plural).toBe(
       'Cannot reduce easy to 0 — 1 mandatory easy question is already selected. Unmark a mandatory question first, or keep the count higher.'
     )
+  })
+
+  describe('with difficulty targeting off', () => {
+    it('blocks a count the linked banks cannot supply', () => {
+      expect(
+        computeParameterValidationError({ easy: 0, medium: 0, hard: 0 }, 30, {
+          capacity, capacityTotal: 12, mandatoryCounts: {},
+        })
+      ).toBe('Only 12 questions available across linked banks.')
+    })
+
+    it('blocks a count smaller than the mandatory questions already marked', () => {
+      // The doc's "6 mandatory but the exam only allows 5" rule.
+      expect(
+        computeParameterValidationError({ easy: 0, medium: 0, hard: 0 }, 5, {
+          capacity, capacityTotal: 40, mandatoryCounts: { easy: 4, medium: 2, hard: 0 },
+        })
+      ).toBe('Cannot set Questions per exam to 5 — 6 questions are marked mandatory. Unmark one, or raise the count.')
+    })
+
+    it('accepts a plain count the pool can satisfy, with no difficulty rules applied', () => {
+      expect(
+        computeParameterValidationError({ easy: 0, medium: 0, hard: 0 }, 10, {
+          capacity: { easy: 0, medium: 0, hard: 0 }, capacityTotal: 20, mandatoryCounts: { easy: 2 },
+        })
+      ).toBeNull()
+    })
   })
 })
 
@@ -140,9 +171,24 @@ describe('rebalanceDistributionForTotal', () => {
 })
 
 describe('getMandatoryConflictGuidance', () => {
+  it('uses Questions per exam wording for an untargeted mandatory conflict', () => {
+    expect(getMandatoryConflictGuidance({ any: 2 })).toBe(
+      'Cannot reduce Questions per exam: would need to exclude 2 mandatory questions. Unmark them as mandatory first, or keep the count higher.'
+    )
+  })
+
   it('lists which difficulty levels have a conflict', () => {
     const message = getMandatoryConflictGuidance({ easy: 1, medium: 0, hard: 0 })
     expect(message).toContain('1 more easy')
     expect(message).toContain('Unmark them as mandatory first')
+  })
+})
+
+
+describe('shortfallToErrorMessage', () => {
+  it('preserves the untargeted any bucket so guidance stays in plain-count mode', () => {
+    expect(shortfallToErrorMessage({ any: 3 })).toBe(
+      'Insufficient questions in the linked pools: need 3 more questions'
+    )
   })
 })

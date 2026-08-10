@@ -283,21 +283,44 @@ describe('ExamDetailPage', () => {
     expect(screen.getByDisplayValue('Intro to CS · Section A · Fall 2026')).toBeInTheDocument()
   })
 
-  it('shows exam parameters as a compact button that expands the existing controls', async () => {
+  it('keeps parameters inside the Auto-Generate workflow while the exam is a draft', async () => {
+    // Generation Configuration in the question-selection panel owns questions
+    // per exam, shuffle, the difficulty split, templates and the seed for a
+    // draft, so the standalone card would be a second place to set the same
+    // rules -- exactly what the exam-creation design doc rules out.
     renderPage()
 
-    const trigger = await screen.findByRole('button', { name: 'Exam Parameters' })
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    expect(screen.queryByRole('button', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+  })
 
-    fireEvent.click(trigger)
+  it('shows no separate Exam Parameters card on a ready exam either', async () => {
+    // Everything it exposed is set on the Auto-generate tab while the exam is
+    // a draft; past draft those parameters are fixed, so the card only
+    // repeated read-only values.
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
+    renderPage()
 
-    expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.queryByRole('dialog', { name: 'Exam Parameters' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Parameters' }))
-    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeInTheDocument()
-    expect(screen.getByLabelText('easy')).toBeInTheDocument()
-    expect(screen.getAllByText('0 available')).toHaveLength(3)
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    expect(screen.queryByRole('button', { name: 'Exam Parameters' })).not.toBeInTheDocument()
+  })
+  it('re-enables Duplicate and Archive on the exam a duplicate navigated to', async () => {
+    // The page does not unmount across /exams/:id navigations, so the busy
+    // flag set by Duplicate (never cleared on the success path, which leaves
+    // the page) would otherwise arrive on the new exam still set.
+    fetchExamById.mockResolvedValue({ data: READY_EXAM })
+    duplicateExam.mockResolvedValue({ data: { exam_id: 77 } })
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Variants' }))
+
+    await waitFor(() => expect(duplicateExam).toHaveBeenCalled())
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Duplicate' })).toBeEnabled()
+    })
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled()
   })
 
   it('does not show the redundant question action guide', async () => {
@@ -636,60 +659,25 @@ describe('ExamDetailPage', () => {
     expect(updateExam).not.toHaveBeenCalled()
   })
 
-  it('keeps included questions numbered contiguously from 1 when a middle question is excluded', async () => {
-    fetchExamQuestions.mockResolvedValue({
-      data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION],
-    })
-    renderPage()
-
-    await screen.findByText('Attached question')
-    await screen.findByText('Second attached question')
-    await screen.findByText('Third attached question')
-
-    const middleRow = screen.getByText('Second attached question').closest('tr')
-    fireEvent.click(within(middleRow).getByRole('button', { name: 'Exclude this question' }))
-
-    // No Save Draft button anymore -- the exclude edit autosaves on its own.
-    await waitFor(() => {
-      expect(reorderExamQuestions).toHaveBeenCalledWith('5', {
-        questions: [
-          { exam_question_id: 900, question_number: 1 },
-          { exam_question_id: 901, question_number: 3 },
-          { exam_question_id: 902, question_number: 2 },
-        ],
-      })
-    }, { timeout: 2000 })
-    expect(updateExamQuestion).toHaveBeenCalledWith('5', 901, {
-      marks: 1,
-      is_mandatory: false,
-      is_excluded: true,
-    })
-  })
-
-  it('has no separate Select all mandatory control -- the header Select All toggle plus the bulk Mandatory toggle cover it', async () => {
+  it('leaves Mandatory and Exclude out of Manual Selection entirely', async () => {
+    // Both are properties of how an exam is generated, so they live in the
+    // Auto-generation tab; Manual Selection only decides which questions are
+    // attached at all.
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
     })
     renderPage()
 
     await screen.findByText('Attached question')
-    await screen.findByText('Second attached question')
-
-    expect(screen.queryByRole('checkbox', { name: 'Select all mandatory' })).not.toBeInTheDocument()
-
-    const selectAllAttached = screen.getByRole('checkbox', { name: 'Select all attached questions' })
-    expect(selectAllAttached.closest('label')).toHaveTextContent('Select All')
-    fireEvent.click(selectAllAttached)
-    expect(screen.getByText('2 selected')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mandatory' }))
-
-    const firstRow = screen.getByText('Attached question').closest('tr')
-    const secondRow = screen.getByText('Second attached question').closest('tr')
-    expect(within(firstRow).getByRole('checkbox', { name: 'Mark Attached question mandatory' })).toBeChecked()
-    expect(within(secondRow).getByRole('checkbox', { name: 'Mark Second attached question mandatory' })).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: 'Mandatory' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Select all mandatory questions' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Exclude this question' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: /Mark .* mandatory/ })
+    ).not.toBeInTheDocument()
   })
-
   it('clears the attached multi-selection when the table header row is clicked', async () => {
     fetchExamQuestions.mockResolvedValue({
       data: [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION],
@@ -761,50 +749,10 @@ describe('ExamDetailPage', () => {
     fireEvent.click(screen.getByText('Second attached question'))
     expect(screen.getByText('2 selected')).toBeInTheDocument()
 
-    fireEvent.mouseDown(screen.getByRole('checkbox', { name: 'Mandatory' }))
+    // Any interaction inside the bar itself, not just a specific control.
+    fireEvent.mouseDown(screen.getByText('2 selected'))
 
     expect(screen.getByText('2 selected')).toBeInTheDocument()
-  })
-
-  it('cycles Original/Mandatory/Excluded On Top display order without renumbering', async () => {
-    fetchExamQuestions.mockResolvedValue({
-      data: [
-        ATTACHED_QUESTION,
-        { ...SECOND_ATTACHED_QUESTION, is_mandatory: true },
-        { ...THIRD_ATTACHED_QUESTION, is_excluded: true },
-      ],
-    })
-    renderPage()
-
-    await screen.findByText('Attached question')
-    const rowsInOrder = () => screen.getAllByRole('row').slice(1).map(row => row.textContent)
-
-    // Original Order is unaffected until the toggle is cycled.
-    let texts = rowsInOrder()
-    expect(texts[0]).toContain('Attached question')
-    expect(texts[1]).toContain('Second attached question')
-    expect(texts[2]).toContain('Third attached question')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Original Order' }))
-
-    texts = rowsInOrder()
-    expect(texts[0]).toContain('Second attached question') // mandatory — surfaces first
-    expect(texts[1]).toContain('Attached question')
-    expect(texts[2]).toContain('Third attached question')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Mandatory On Top' }))
-
-    texts = rowsInOrder()
-    expect(texts[0]).toContain('Third attached question') // excluded — surfaces first
-    expect(texts[1]).toContain('Attached question')
-    expect(texts[2]).toContain('Second attached question')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Excluded On Top' }))
-    expect(screen.getByRole('button', { name: 'Original Order' })).toBeInTheDocument()
-
-    // Toggling is purely a display change — nothing is saved.
-    expect(reorderExamQuestions).not.toHaveBeenCalled()
-    expect(updateExamQuestion).not.toHaveBeenCalled()
   })
 
   it('shows the question bank picker and lists its attached and available questions', async () => {
@@ -1208,9 +1156,17 @@ describe('ExamDetailPage', () => {
       expect(screen.getByRole('tab', { name: 'Auto-generation' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByRole('tab', { name: 'Manual Selection' })).toHaveAttribute('aria-selected', 'false')
     })
-    expect(screen.getByText('Attached question')).not.toBeVisible()
+    // Manual Selection's own list is hidden, while Auto-generation shows the
+    // same questions in its Attached Questions table (where Mandatory and
+    // Exclude live), so this text now legitimately appears twice.
+    const [manualRow] = screen.getAllByText('Attached question')
+    expect(manualRow).not.toBeVisible()
     expect(
       await screen.findByRole('heading', { name: 'Generation Configuration' })
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Attached Questions' }))
+        .getByRole('checkbox', { name: 'Exclude: Attached question' })
     ).toBeInTheDocument()
   }, 10000)
 
