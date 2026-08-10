@@ -199,6 +199,50 @@ def test_activation_confirm_rejects_malformed_code(client, db_cursor):
         _cleanup_user(db_cursor, email)
 
 
+@pytest.mark.parametrize(
+    "acceptance_field",
+    [
+        pytest.param({}, id="omitted"),
+        pytest.param({"accept_legal_notice": False}, id="declined"),
+    ],
+)
+def test_activation_confirm_requires_legal_notice_acceptance(
+    client, db_cursor, acceptance_field
+):
+    """
+    Both shapes must fail. The omitted case is the one that regresses silently:
+    with `accept_legal_notice: bool = False` the field validator never runs on
+    the default, so the request activates the account *and* stamps
+    legal_notice_accepted_at -- recording consent that was never given.
+    """
+    email = "pending-activation-8@example.com"
+    try:
+        _create_pending_instructor(db_cursor, email, otp_code="999999")
+
+        response = client.post(
+            "/api/v1/auth/account-activation/confirm",
+            json={
+                "email": email,
+                "otp_code": "999999",
+                "new_password": "newSecurePass456",
+                **acceptance_field,
+            },
+        )
+        assert response.status_code == 422
+
+        db_cursor.execute(
+            'SELECT activated_at, legal_notice_accepted_at, legal_notice_version'
+            ' FROM "user" WHERE email = %s',
+            (email,),
+        )
+        activated_at, accepted_at, version = db_cursor.fetchone()
+        assert activated_at is None
+        assert accepted_at is None
+        assert version is None
+    finally:
+        _cleanup_user(db_cursor, email)
+
+
 def test_ta_activation_confirm_success_case_insensitive_email(client, db_cursor):
     email = "Pending-TA-Activate@Example.COM"
     try:
@@ -211,6 +255,7 @@ def test_ta_activation_confirm_success_case_insensitive_email(client, db_cursor)
                 "email": "pending-ta-activate@example.com",
                 "otp_code": "888888",
                 "new_password": new_password,
+                "accept_legal_notice": True,
             },
         )
         assert confirm_response.status_code == 200, confirm_response.text
@@ -254,7 +299,12 @@ def test_ta_activation_rejects_reusing_placeholder_password(client, db_cursor):
 
         response = client.post(
             "/api/v1/auth/account-activation/confirm",
-            json={"email": email, "otp_code": "999999", "new_password": placeholder},
+            json={
+                "email": email,
+                "otp_code": "999999",
+                "new_password": placeholder,
+                "accept_legal_notice": True,
+            },
         )
         assert response.status_code == 400
         assert "different password" in response.json()["detail"].lower()
