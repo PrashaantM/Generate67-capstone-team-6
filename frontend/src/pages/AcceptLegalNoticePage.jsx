@@ -4,7 +4,10 @@ import client from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import LegalNoticeContent from '../components/legal/LegalNoticeContent'
 import SiteFooter from '../components/common/SiteFooter'
-import { LEGAL_NOTICE_VERSION } from '../content/legalNotice'
+import {
+  LEGAL_NOTICE_VERSION,
+  hasAcceptedCurrentLegalNotice,
+} from '../content/legalNotice'
 import styles from './AcceptLegalNoticePage.module.css'
 
 export default function AcceptLegalNoticePage() {
@@ -15,7 +18,7 @@ export default function AcceptLegalNoticePage() {
   const [submitting, setSubmitting] = useState(false)
 
   if (!token) return <Navigate to="/login" replace />
-  if (user?.legal_notice_accepted) {
+  if (hasAcceptedCurrentLegalNotice(user)) {
     return <Navigate to={role === 'admin' ? '/dashboard' : '/'} replace />
   }
 

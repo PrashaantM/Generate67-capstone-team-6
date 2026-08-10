@@ -10,6 +10,7 @@ from jose import jwt
 
 from app.auth_utils import require_course_staff, require_instructor
 from app.main import app
+from app.services.legal_notice import LEGAL_NOTICE_VERSION
 
 
 @pytest.fixture
@@ -19,6 +20,27 @@ def client():
 
 
 def _headers(user_id: int, role: str) -> dict:
+    # Match integration tests: stamp acceptance before using a minted JWT.
+    import psycopg2
+
+    db_url = os.environ.get("DATABASE_URL")
+    if db_url:
+        conn = psycopg2.connect(db_url)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE "user"
+                    SET legal_notice_accepted_at = COALESCE(legal_notice_accepted_at, NOW()),
+                        legal_notice_version = %s
+                    WHERE user_id = %s
+                    """,
+                    (LEGAL_NOTICE_VERSION, user_id),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
     token = jwt.encode(
         {"sub": str(user_id), "role": role},
         os.environ["JWT_SECRET_KEY"],

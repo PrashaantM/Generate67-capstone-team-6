@@ -5,8 +5,9 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { NotificationProvider } from './context/NotificationContext'
 import NotificationViewport from './components/common/NotificationViewport'
-import { setUnauthorizedHandler } from './api/client'
+import { setLegalNoticeRequiredHandler, setUnauthorizedHandler } from './api/client'
 import { decodeJwtPayload } from './utils/jwt'
+import { hasAcceptedCurrentLegalNotice } from './content/legalNotice'
 import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ActivateAccountPage from './pages/ActivateAccountPage'
@@ -42,15 +43,26 @@ const StudentReportPage = lazy(() => import('./pages/StudentReportPage'))
 /*                        auth-related helpers                        */
 /* ------------------------------------------------------------------ */
 function AuthSetup() {
-  const { logout } = useAuth()
+  const { logout, updateUser } = useAuth()
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       logout()
       window.location.href = '/login'
     })
-    return () => setUnauthorizedHandler(null)
-  }, [logout])
+    setLegalNoticeRequiredHandler(() => {
+      // Clear the cached acceptance flag so the SPA gate matches the server.
+      updateUser({
+        legal_notice_accepted: false,
+        legal_notice_version: null,
+      })
+      window.location.href = '/accept-legal-notice'
+    })
+    return () => {
+      setUnauthorizedHandler(null)
+      setLegalNoticeRequiredHandler(null)
+    }
+  }, [logout, updateUser])
 
   return null
 }
@@ -58,7 +70,7 @@ function AuthSetup() {
 export function ProtectedRoute() {
   const { token, user } = useAuth()
   if (!token) return <Navigate to="/login" replace />
-  if (!user?.legal_notice_accepted) {
+  if (!hasAcceptedCurrentLegalNotice(user)) {
     return <Navigate to="/accept-legal-notice" replace />
   }
   return <Outlet />

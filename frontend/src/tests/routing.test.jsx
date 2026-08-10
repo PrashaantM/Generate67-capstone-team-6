@@ -9,6 +9,7 @@ vi.mock('../api/client', () => ({
     post: vi.fn(),
   },
   setUnauthorizedHandler: vi.fn(),
+  setLegalNoticeRequiredHandler: vi.fn(),
   fetchAvailableExamQuestions: vi.fn(() => new Promise(() => {})),
   fetchExamQuestions: vi.fn(() => new Promise(() => {})),
   bulkAttachExamQuestions: vi.fn(),
@@ -90,7 +91,9 @@ function renderAt(path, { token, role, user, state } = {}) {
   if (token) {
     sessionStorage.setItem(
       'user',
-      JSON.stringify(user ?? { legal_notice_accepted: true }),
+      JSON.stringify(
+        user ?? { legal_notice_accepted: true, legal_notice_version: '1.0' },
+      ),
     )
   }
   render(
@@ -159,6 +162,15 @@ it('authenticated users who already accepted skip the legal notice gate', async 
   })
   expect(await screen.findByRole('heading', { name: 'Administrator Overview' })).toBeInTheDocument()
   expect(screen.queryByText(/Quick one-time step/i)).not.toBeInTheDocument()
+})
+
+it('authenticated users with a stale legal notice version are gated again', () => {
+  renderAt('/dashboard', {
+    token: makeJwt({ sub: '1', role: 'admin' }),
+    role: 'admin',
+    user: { legal_notice_accepted: true, legal_notice_version: '0.9' },
+  })
+  expect(screen.getByText(/Quick one-time step/i)).toBeInTheDocument()
 })
 
 // --- /courses compatibility redirects ---

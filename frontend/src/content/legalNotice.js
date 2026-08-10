@@ -1,6 +1,18 @@
 /** Shown on /legal and the first-login accept screen. Version must match the API. */
 export const LEGAL_NOTICE_VERSION = '1.0'
 
+/** Stable detail from the backend 403 when acceptance is missing/outdated. */
+export const LEGAL_NOTICE_REQUIRED_DETAIL =
+  'Legal & Privacy Notice acceptance required'
+
+/** True only when the cached user accepted the notice version currently in force. */
+export function hasAcceptedCurrentLegalNotice(user) {
+  return Boolean(
+    user?.legal_notice_accepted &&
+      user?.legal_notice_version === LEGAL_NOTICE_VERSION,
+  )
+}
+
 export const LEGAL_NOTICE_TITLE = 'Legal notice'
 
 export const LEGAL_NOTICE_SECTIONS = [

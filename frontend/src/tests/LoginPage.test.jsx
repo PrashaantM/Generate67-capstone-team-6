@@ -75,7 +75,7 @@ it('login succeeds with valid credentials', async () => {
     data: {
       access_token: 'jwt',
       role: 'admin',
-      user: { legal_notice_accepted: true },
+      user: { legal_notice_accepted: true, legal_notice_version: '1.0' },
     },
   })
   renderLoginPage()
@@ -146,7 +146,7 @@ it('login passes rememberMe through to persist the session', async () => {
     data: {
       access_token: 'jwt',
       role: 'instructor',
-      user: { legal_notice_accepted: true },
+      user: { legal_notice_accepted: true, legal_notice_version: '1.0' },
     },
   })
   renderLoginPage()

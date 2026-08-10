@@ -2,8 +2,10 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from jose import JWTError
 
 from app.routers import (
     admin,
@@ -26,7 +28,25 @@ from app.routers import (
     roster,
     variant_assignments,
 )
+from app.auth_utils import decode_token
 from app.database import close_db_pool, create_db_pool, get_pool
+from app.jwt_utils import secret_key
+from app.services.legal_notice import (
+    LEGAL_NOTICE_REQUIRED_DETAIL,
+    has_accepted_current_legal_notice,
+)
+
+# Authenticated auth-flow paths that must work before notice acceptance.
+_LEGAL_NOTICE_EXEMPT_PREFIXES = (
+    "/api/v1/auth/login",
+    "/api/v1/auth/password-reset",
+    "/api/v1/auth/account-activation",
+    "/api/v1/auth/legal-notice/accept",
+    "/api/v1/docs",
+    "/api/v1/redoc",
+    "/api/v1/openapi.json",
+    "/api/v1/status",
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -88,6 +108,53 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
 )
+
+
+@app.middleware("http")
+async def enforce_legal_notice_acceptance(request: Request, call_next):
+    """
+    DB-authoritative gate so a bearer token cannot use the app until the
+    current Legal & Privacy Notice version has been accepted.
+    """
+    path = request.url.path
+    if not path.startswith("/api/v1/") or any(
+        path == prefix or path.startswith(f"{prefix}/")
+        for prefix in _LEGAL_NOTICE_EXEMPT_PREFIXES
+    ):
+        return await call_next(request)
+
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.lower().startswith("bearer "):
+        return await call_next(request)
+
+    token = auth_header.split(" ", 1)[1].strip()
+    try:
+        payload = decode_token(token, secret_key)
+        user_id = int(payload["sub"])
+    except (JWTError, KeyError, TypeError, ValueError):
+        # Invalid tokens are rejected by route-level auth, not this gate.
+        return await call_next(request)
+
+    async with get_pool().acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT legal_notice_accepted_at, legal_notice_version
+            FROM "user"
+            WHERE user_id = $1
+            """,
+            user_id,
+        )
+
+    if row is None or not has_accepted_current_legal_notice(
+        row["legal_notice_accepted_at"],
+        row["legal_notice_version"],
+    ):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": LEGAL_NOTICE_REQUIRED_DETAIL},
+        )
+
+    return await call_next(request)
 
 
 app.include_router(auth.router,      prefix="/api/v1")

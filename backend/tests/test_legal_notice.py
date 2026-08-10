@@ -9,7 +9,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.routers import auth as auth_router
 from app.schemas.auth import LegalNoticeAcceptRequest
-from app.services.legal_notice import LEGAL_NOTICE_VERSION
+from app.services.legal_notice import (
+    LEGAL_NOTICE_REQUIRED_DETAIL,
+    LEGAL_NOTICE_VERSION,
+)
 
 
 @pytest.fixture
@@ -22,19 +25,8 @@ def _auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_login_reports_legal_notice_not_accepted(client):
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"email": "admin@example.com", "password": "password123"},
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["user"]["legal_notice_accepted"] is False
-    assert body["user"]["legal_notice_version"] is None
-
-
-def _reset_legal_notice(email: str) -> None:
-    """Clear acceptance without re-applying the full init schema (fragile on a live DB)."""
+def _set_legal_notice(email: str, *, accepted_at: str | None, version: str | None) -> None:
+    """Set acceptance columns without re-applying the full init schema."""
     import os
 
     import psycopg2
@@ -48,14 +40,108 @@ def _reset_legal_notice(email: str) -> None:
             cur.execute(
                 """
                 UPDATE "user"
-                SET legal_notice_accepted_at = NULL, legal_notice_version = NULL
+                SET legal_notice_accepted_at = %s, legal_notice_version = %s
                 WHERE email = %s
                 """,
-                (email,),
+                (accepted_at, version, email),
             )
         conn.commit()
     finally:
         conn.close()
+
+
+def _reset_legal_notice(email: str) -> None:
+    _set_legal_notice(email, accepted_at=None, version=None)
+
+
+def test_login_reports_legal_notice_not_accepted(client):
+    email = "admin@example.com"
+    _reset_legal_notice(email)
+    try:
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "password123"},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["user"]["legal_notice_accepted"] is False
+        assert body["user"]["legal_notice_version"] is None
+    finally:
+        _set_legal_notice(
+            email,
+            accepted_at="2026-01-01T00:00:00+00:00",
+            version=LEGAL_NOTICE_VERSION,
+        )
+
+
+def test_unaccepted_token_cannot_access_protected_resource(client):
+    email = "instructor@example.com"
+    _reset_legal_notice(email)
+    try:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "password123"},
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+        assert login.json()["user"]["legal_notice_accepted"] is False
+
+        blocked = client.get("/api/v1/exams", headers=_auth_header(token))
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"] == LEGAL_NOTICE_REQUIRED_DETAIL
+
+        accept = client.post(
+            "/api/v1/auth/legal-notice/accept",
+            json={"version": LEGAL_NOTICE_VERSION},
+            headers=_auth_header(token),
+        )
+        assert accept.status_code == 200
+
+        allowed = client.get("/api/v1/exams", headers=_auth_header(token))
+        assert allowed.status_code == 200
+    finally:
+        _set_legal_notice(
+            email,
+            accepted_at="2026-01-01T00:00:00+00:00",
+            version=LEGAL_NOTICE_VERSION,
+        )
+
+
+def test_stale_notice_version_blocks_protected_resource_until_reaccept(client):
+    email = "instructor@example.com"
+    _set_legal_notice(
+        email,
+        accepted_at="2026-01-01T00:00:00+00:00",
+        version="0.9",
+    )
+    try:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "password123"},
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+        assert login.json()["user"]["legal_notice_accepted"] is False
+
+        blocked = client.get("/api/v1/exams", headers=_auth_header(token))
+        assert blocked.status_code == 403
+        assert blocked.json()["detail"] == LEGAL_NOTICE_REQUIRED_DETAIL
+
+        accept = client.post(
+            "/api/v1/auth/legal-notice/accept",
+            json={"version": LEGAL_NOTICE_VERSION},
+            headers=_auth_header(token),
+        )
+        assert accept.status_code == 200
+
+        allowed = client.get("/api/v1/exams", headers=_auth_header(token))
+        assert allowed.status_code == 200
+    finally:
+        _set_legal_notice(
+            email,
+            accepted_at="2026-01-01T00:00:00+00:00",
+            version=LEGAL_NOTICE_VERSION,
+        )
 
 
 def test_accept_legal_notice_then_login_shows_accepted(client):
@@ -102,7 +188,11 @@ def test_accept_legal_notice_then_login_shows_accepted(client):
         assert third.status_code == 200
         assert third.json()["user"]["legal_notice_accepted"] is True
     finally:
-        _reset_legal_notice(email)
+        _set_legal_notice(
+            email,
+            accepted_at="2026-01-01T00:00:00+00:00",
+            version=LEGAL_NOTICE_VERSION,
+        )
 
 
 def test_accept_legal_notice_rejects_bad_version(client):

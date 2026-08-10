@@ -8,6 +8,7 @@ vi.mock('../api/client', () => ({
     post: vi.fn(),
   },
   setUnauthorizedHandler: vi.fn(),
+  setLegalNoticeRequiredHandler: vi.fn(),
 }))
 
 import App from '../App'
@@ -47,7 +48,10 @@ it('/dashboard renders for an authenticated user', async () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   sessionStorage.setItem('token', token)
   sessionStorage.setItem('role', 'admin')
-  sessionStorage.setItem('user', JSON.stringify({ legal_notice_accepted: true }))
+  sessionStorage.setItem(
+    'user',
+    JSON.stringify({ legal_notice_accepted: true, legal_notice_version: '1.0' }),
+  )
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   expect(
@@ -84,7 +88,10 @@ it('logout button clears token from sessionStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   sessionStorage.setItem('token', token)
   sessionStorage.setItem('role', 'admin')
-  sessionStorage.setItem('user', JSON.stringify({ legal_notice_accepted: true }))
+  sessionStorage.setItem(
+    'user',
+    JSON.stringify({ legal_notice_accepted: true, legal_notice_version: '1.0' }),
+  )
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))
@@ -95,7 +102,10 @@ it('logout button clears role from sessionStorage', () => {
   const token = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) + 3600 })
   sessionStorage.setItem('token', token)
   sessionStorage.setItem('role', 'admin')
-  sessionStorage.setItem('user', JSON.stringify({ legal_notice_accepted: true }))
+  sessionStorage.setItem(
+    'user',
+    JSON.stringify({ legal_notice_accepted: true, legal_notice_version: '1.0' }),
+  )
   window.history.pushState({}, '', '/dashboard')
   render(<App />)
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Log out' })))

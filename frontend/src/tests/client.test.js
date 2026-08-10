@@ -1,5 +1,10 @@
 import { it, expect, beforeEach, vi } from 'vitest'
-import client, { getBackendErrorMessage, isDuplicateExamTitleError, setUnauthorizedHandler } from '../api/client'
+import client, {
+  getBackendErrorMessage,
+  isDuplicateExamTitleError,
+  setLegalNoticeRequiredHandler,
+  setUnauthorizedHandler,
+} from '../api/client'
 
 // Access the interceptor handlers registered when client.js was first imported
 const reqHandler  = client.interceptors.request.handlers[0].fulfilled
@@ -10,6 +15,7 @@ beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
   setUnauthorizedHandler(null)
+  setLegalNoticeRequiredHandler(null)
 })
 
 // --- request interceptor ---
@@ -76,6 +82,42 @@ it('logout redirects correctly', async () => {
   ).rejects.toBeDefined()
 
   expect(redirectTo).toBe('/login')
+})
+
+it('403 legal-notice responses trigger the accept redirect handler', async () => {
+  const handler = vi.fn()
+  sessionStorage.setItem('token', 'my-token')
+  setLegalNoticeRequiredHandler(handler)
+
+  await expect(
+    resError({
+      response: {
+        status: 403,
+        data: { detail: 'Legal & Privacy Notice acceptance required' },
+      },
+      config: { url: '/exams' },
+    })
+  ).rejects.toBeDefined()
+
+  expect(handler).toHaveBeenCalledOnce()
+})
+
+it('403 legal-notice responses do not redirect the accept endpoint itself', async () => {
+  const handler = vi.fn()
+  sessionStorage.setItem('token', 'my-token')
+  setLegalNoticeRequiredHandler(handler)
+
+  await expect(
+    resError({
+      response: {
+        status: 403,
+        data: { detail: 'Legal & Privacy Notice acceptance required' },
+      },
+      config: { url: '/auth/legal-notice/accept' },
+    })
+  ).rejects.toBeDefined()
+
+  expect(handler).not.toHaveBeenCalled()
 })
 
 // --- response interceptor: errors ---
