@@ -19,7 +19,15 @@ def verify_password(
     """
     Verifies a plaintext password against a stored hash
     """
-    return bcrypt.checkpw(
-        plain_password.encode("utf-8"),
-        password_hash.encode("utf-8"),
-    )
+    if not plain_password or not password_hash:
+        return False
+    try:
+        hashed = (
+            password_hash.encode("utf-8")
+            if isinstance(password_hash, str)
+            else password_hash
+        )
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed)
+    except (TypeError, ValueError):
+        # Corrupt / non-bcrypt placeholder hashes must not break activation.
+        return False

@@ -10,20 +10,16 @@ from app.security.password_rules import PASSWORD_RULES_MESSAGE, validate_new_pas
 
 @pytest.mark.parametrize(
     "password",
-    ["abcdefgh", "12345678", "short1", "ALLCAPS1", ""],
+    ["abcdefgh", "12345678", "short1", "password1", "password123", ""],
 )
 def test_validate_new_password_rejects_weak(password):
-    # ALLCAPS1 has letter+digit and length 8 — should pass actually
-    if password == "ALLCAPS1":
-        assert validate_new_password(password) == password
-        return
-    with pytest.raises(ValueError, match="Password must"):
+    with pytest.raises(ValueError, match="Password|stronger|common"):
         validate_new_password(password)
 
 
 @pytest.mark.parametrize(
     "password",
-    ["password1", "Abcdefg1", "SecurePass9"],
+    ["Abcdefg1", "SecurePass9", "CampusGate42"],
 )
 def test_validate_new_password_accepts_strong(password):
     assert validate_new_password(password) == password

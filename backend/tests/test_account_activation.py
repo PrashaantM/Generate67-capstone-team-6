@@ -21,19 +21,18 @@ def client():
         yield test_client
 
 
-def _create_pending_instructor(db_cursor, email, otp_code, expires_delta=timedelta(hours=1)):
+def _create_pending_user(db_cursor, email, otp_code, role="instructor", expires_delta=timedelta(hours=1)):
     """
-    Directly seeds a pending (activated_at IS NULL) instructor and a matching
-    account_activation_token row, mirroring what an admin-create-instructor
-    flow would produce, without depending on that endpoint.
+    Directly seeds a pending (activated_at IS NULL) user and a matching
+    account_activation_token row, mirroring invite flows.
     """
     db_cursor.execute(
         """
         INSERT INTO "user" (first_name, last_name, email, password_hash, role, is_active, activated_at)
-        VALUES (%s, %s, %s, %s, 'instructor', TRUE, NULL)
+        VALUES (%s, %s, %s, %s, %s, TRUE, NULL)
         RETURNING user_id
         """,
-        ("Pending", "Instructor", email, hash_password("placeholder-not-yet-set")),
+        ("Pending", role.title(), email, hash_password("placeholder-not-yet-set"), role),
     )
     user_id = db_cursor.fetchone()[0]
 
@@ -46,6 +45,10 @@ def _create_pending_instructor(db_cursor, email, otp_code, expires_delta=timedel
     )
     db_cursor.connection.commit()
     return user_id
+
+
+def _create_pending_instructor(db_cursor, email, otp_code, expires_delta=timedelta(hours=1)):
+    return _create_pending_user(db_cursor, email, otp_code, role="instructor", expires_delta=expires_delta)
 
 
 def _cleanup_user(db_cursor, email):
@@ -187,5 +190,68 @@ def test_activation_confirm_rejects_malformed_code(client, db_cursor):
             json={"email": email, "otp_code": "77", "new_password": "newSecurePass456"},
         )
         assert response.status_code == 422
+    finally:
+        _cleanup_user(db_cursor, email)
+
+
+def test_ta_activation_confirm_success_case_insensitive_email(client, db_cursor):
+    email = "Pending-TA-Activate@Example.COM"
+    try:
+        _create_pending_user(db_cursor, email.lower(), otp_code="888888", role="ta")
+        new_password = "TaChosenPass9"
+
+        confirm_response = client.post(
+            "/api/v1/auth/account-activation/confirm",
+            json={
+                "email": "pending-ta-activate@example.com",
+                "otp_code": "888888",
+                "new_password": new_password,
+            },
+        )
+        assert confirm_response.status_code == 200, confirm_response.text
+        assert confirm_response.json()["message"] == "Account activated successfully"
+
+        login_response = client.post(
+            "/api/v1/auth/login",
+            json={"email": "PENDING-TA-ACTIVATE@EXAMPLE.COM", "password": new_password},
+        )
+        assert login_response.status_code == 200
+        assert login_response.json()["role"] == "ta"
+    finally:
+        _cleanup_user(db_cursor, email.lower())
+
+
+def test_ta_activation_rejects_reusing_placeholder_password(client, db_cursor):
+    email = "pending-ta-reuse@example.com"
+    placeholder = "TempInvitePass1"
+    try:
+        db_cursor.execute(
+            """
+            INSERT INTO "user" (first_name, last_name, email, password_hash, role, is_active, activated_at)
+            VALUES (%s, %s, %s, %s, 'ta', TRUE, NULL)
+            RETURNING user_id
+            """,
+            ("Pending", "Ta", email, hash_password(placeholder)),
+        )
+        user_id = db_cursor.fetchone()[0]
+        db_cursor.execute(
+            """
+            INSERT INTO account_activation_token (user_id, token_hash, expires_at)
+            VALUES (%s, %s, %s)
+            """,
+            (
+                user_id,
+                hash_otp_code("999999"),
+                datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1),
+            ),
+        )
+        db_cursor.connection.commit()
+
+        response = client.post(
+            "/api/v1/auth/account-activation/confirm",
+            json={"email": email, "otp_code": "999999", "new_password": placeholder},
+        )
+        assert response.status_code == 400
+        assert "different password" in response.json()["detail"].lower()
     finally:
         _cleanup_user(db_cursor, email)

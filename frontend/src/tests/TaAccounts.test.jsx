@@ -3,12 +3,23 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { it, describe, expect, beforeEach, vi } from 'vitest'
 import TaAccounts from '../pages/TaAccounts'
 import client from '../api/client'
+import { NotificationProvider } from '../context/NotificationContext'
+import NotificationViewport from '../components/common/NotificationViewport'
 
 vi.mock('../api/client', () => ({
   default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => error?.response?.data?.detail || fallback),
 }))
+
+function renderPage () {
+  return render(
+    <NotificationProvider>
+      <TaAccounts />
+      <NotificationViewport />
+    </NotificationProvider>
+  )
+}
 
 const TAS = [
   {
@@ -55,27 +66,27 @@ beforeEach(() => {
 })
 
 it('renders page title without the old hardcoded subtitle', async () => {
-  render(<TaAccounts />)
+  renderPage()
   expect(await screen.findByText('Teaching Assistant Accounts')).toBeInTheDocument()
   expect(screen.queryByText(/Create, identify, activate, and deactivate TA accounts/)).toBeNull()
 })
 
 it('renders TA accounts with styled status badges', async () => {
-  render(<TaAccounts />)
+  renderPage()
   const row = (await screen.findByText('Riya Patel')).closest('tr')
   const badge = within(row).getByText('Active')
   expect(badge.className).toMatch(/badge/)
 })
 
 it('shows Pending badge and a Resend Activation action for never-activated TAs', async () => {
-  render(<TaAccounts />)
+  renderPage()
   const row = (await screen.findByText('Sam Lee')).closest('tr')
   expect(within(row).getByText('Pending')).toBeInTheDocument()
   expect(within(row).getByRole('button', { name: 'Resend Activation' })).toBeInTheDocument()
 })
 
 it('deactivating flips the row to Inactive with an Activate button', async () => {
-  render(<TaAccounts />)
+  renderPage()
   const row = (await screen.findByText('Riya Patel')).closest('tr')
 
   client.patch.mockResolvedValueOnce({
@@ -94,7 +105,7 @@ it('deactivating flips the row to Inactive with an Activate button', async () =>
 })
 
 it('reactivating an inactive TA flips the row to Active with a Deactivate button', async () => {
-  render(<TaAccounts />)
+  renderPage()
   const row = (await screen.findByText('Jo Kim')).closest('tr')
 
   client.patch.mockResolvedValueOnce({
@@ -114,6 +125,37 @@ it('reactivating an inactive TA flips the row to Active with a Deactivate button
 
 it('shows an error message when the account list fails to load', async () => {
   client.get.mockRejectedValueOnce({ response: { data: { detail: 'boom' } } })
-  render(<TaAccounts />)
+  renderPage()
   expect(await screen.findByText('boom')).toBeInTheDocument()
+})
+
+it('shows success feedback when a TA is created and the activation email is sent', async () => {
+  client.post.mockResolvedValueOnce({
+    data: {
+      user_id: 99,
+      first_name: 'New',
+      last_name: 'Ta',
+      email: 'new.ta@univ.edu',
+      role: 'ta',
+      is_active: true,
+      department: null,
+      last_login: null,
+      created_at: '2026-08-09T00:00:00',
+      activated_at: null,
+      activation_email_sent: true,
+    },
+  })
+
+  renderPage()
+  fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'New' } })
+  fireEvent.change(screen.getByLabelText(/Last name/i), { target: { value: 'Ta' } })
+  fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'new.ta@univ.edu' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+  expect(await screen.findByText(/Activation link sent to new.ta@univ.edu/i)).toBeInTheDocument()
+  await waitFor(() => {
+    expect(client.post).toHaveBeenCalledWith('/admin/tas', expect.objectContaining({
+      email: 'new.ta@univ.edu',
+    }))
+  })
 })

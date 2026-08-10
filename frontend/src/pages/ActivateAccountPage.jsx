@@ -44,19 +44,27 @@ export default function ActivateAccountPage() {
 
     try {
       const response = await client.post('/auth/account-activation/confirm', {
-        email,
-        otp_code: otpCode,
+        email: email.trim(),
+        otp_code: otpCode.trim(),
         new_password: password,
       })
       setSuccessMessage(response.data.message)
       setTimeout(() => navigate('/login'), 1500)
     } catch (err) {
       if (err.response?.status === 400) {
+        const detail = err.response.data?.detail
+        const message = typeof detail === 'string'
+          ? detail
+          : 'Invalid or expired activation code'
         setServerError(
-          `${err.response.data.detail || 'Invalid or expired activation code'}. Contact your administrator for a new one.`
+          message === 'Invalid or expired activation code'
+            ? `${message}. Contact your administrator for a new one.`
+            : message
         )
       } else if (err.response?.status === 422) {
-        setServerError(`Please enter a valid email, code, and ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`)
+        const detail = err.response.data?.detail
+        const first = Array.isArray(detail) ? detail[0]?.msg : null
+        setServerError(first || `Please enter a valid email, code, and ${PASSWORD_RULES_MESSAGE.toLowerCase()}.`)
       } else {
         setServerError('Server error. Please try again.')
       }
