@@ -1,3 +1,7 @@
+# Individual Log - Thanmay Gopal
+
+---
+
 ## 8/9
 
 ### Timesheet
@@ -6,32 +10,24 @@ Clockify report
 - Total hours this cycle: 12:23:37
 
 Daily breakdown (Clockify):
-  * Sun Aug 9: 12:23:37 (last features and video / report / last-minute PR reviews)
+  * Sun Aug 9: 12:23:37 (last features and video, report, and last-minute PR reviews)
 
 ### Current Tasks (Provide sufficient detail)
 
-  * Feat / Fix (open): demo seed data, course codes (3–4 letters), and multi-account demo flows (PR#690)
-      * Open on `dev`. Normalized DEMO101 / INST101 / COLL101 seed course codes, made the results demo seed idempotent, seeded DEMO101 TA membership and offering view permissions, and added a SQL helper to strip non-demo courses from local DBs. Enforced the shared 3–4 letter ASCII course-code rule on backend create/update schemas and the Courses dashboard helper, with unit/API/vitest coverage (including unicode lookalike rejection). Added multi-account Chrome demo workflow helpers for two instructors / two TAs and the instructor FR live e2e path. Hardened share-demo cleanup so duplicate INST/COLL offerings migrate onto the keeper (roster/TA/exams survive) instead of deleting exam-bearing rows. **29 commits** on the PR tip today, including:
-        * `21f491b` Normalize DEMO101 seed course code and make results demo idempotent
-        * `616daef` / `323852a` / `802d78c` Shared normalizer + schema enforce + tests
-        * `539cc65` / `1be053b` / `55f981f` Frontend course-code helper + dashboard wiring + tests
-        * `4a6724d` / `b14f58c` Multi-account Chrome demo + FR workflow helpers
-        * `99e8634` / `63de392` / `9c0f310` / `0eac4c7` / `9ab656b` Preserve exams/offerings/roster when resolving legacy demo duplicates
+  * Feat: demo seed data, course codes (3–4 letters), and multi-account demo flows (PR#690)
+      * Open on `dev`. Normalized DEMO101 / INST101 / COLL101 seed course codes, made the results demo seed idempotent, and seeded DEMO101 TA membership with offering view permissions. Enforced the shared 3–4 letter ASCII course-code rule on backend create/update and the Courses dashboard, with unit, API, and vitest coverage. Added multi-account Chrome demo helpers and hardened share-demo cleanup so duplicate offerings migrate onto the keeper without dropping exams, roster, or TA links. 29 commits on the open PR tip for this work.
 
-  * Docs / deliverable: final video and report work (Aug 9)
-      * Recorded and refined the last-feature / video block logged in Clockify (`last featuree and vd…`). Continued report write-up and evidence packaging for end-of-term deliverables alongside the live demo seed work.
+  * Docs: final video and report work
+      * Recorded and refined the last-feature / video block from Clockify. Continued report write-up and evidence packaging for end-of-term deliverables.
 
   * Review: course offering rules (PR#698)
-      * Local Docker checkout of `course-offering-rules`. Ran focused backend (185) + frontend (180) suites; re-verified unarchive/duplicate/list cases (36 passed). Manual API matrix: same-course duplicate into `target_offering_id` passes; sibling unarchive on active offering returns **403**; archived-offering unarchive allowed. Found and documented a **cross-course duplicate hole** (still **201** when the instructor can access another course’s offering) and the PR-text vs auto-select mismatch (`pickCurrentOffering`). Posted in-depth review comments requesting the same-course guard + product clarification before approve. Helped walk the DEMO 101 e2e offering UI path on `:5173`.
+      * Local Docker review of `course-offering-rules`. Focused backend and frontend suites passed. Manual checks covered offering-scoped exam lists, same-course duplicate into `target_offering_id`, sibling unarchive denial on an active offering (403), and archived-offering unarchive. Requested changes for a missing same-course guard on cross-course duplicate and for the default offering auto-select vs PR text mismatch.
 
   * Review: manual grading FIB / SA (PR#700)
-      * Local verification of `feat/681/manual-grading-fib-sa`: focused suite **115 passed** (7 skipped). Confirmed TA `can_grade` denial (404), cloze blank grading, regrade history, and `manual_grading_value_ignored` upload warnings. Seeded a Manual Grading demo exam and Downloads test pack for UI smoke. Posted review: feature quality is strong, but merge is blocked until migrations are renumbered onto current `dev` (collision with privacy/legal `0030`/`0031` and duplicate `0029`).
+      * Local verification of `feat/681/manual-grading-fib-sa`. Focused suite passed (115 passed, 7 skipped). Confirmed TA `can_grade` denial, cloze blank grading, regrade history, and upload warnings for written columns. Requested changes until migrations are renumbered onto current `dev` (collision with privacy/legal `0030` / `0031`).
 
-  * Review follow-up / merge support: legal notice and related end-game PRs
-      * Continued last-minute review and local stack verification around merged legal-notice work (#673) and related final-week PRs so demo + grading + offering paths stayed testable on Docker.
-
-  * Individual logs: Week 15 follow-through
-      * Confirmed Week 15 (`8/4 – 8/7`) log + `thanmay-14-clockify.png` landed on `logs` via PR#657. Added this Aug 9 entry with Clockify evidence `thanmay-15-clockify.png`.
+  * Review: last-minute end-game PR follow-ups
+      * Continued local stack checks around merged legal-notice work (#673) and related final-week PRs so demo, grading, and offering paths stayed testable.
 
 ### Progress Update (since 8/9)
 <table>
@@ -44,7 +40,7 @@ Daily breakdown (Clockify):
         </td>
     </tr>
     <tr>
-        <td>Feat/Fix: Demo seed + 3–4 letter course codes + multi-account demos (PR #690)
+        <td>Feat: Demo seed + course codes + multi-account demos (PR #690)
         </td>
         <td>In Review (open on dev)
         </td>
@@ -52,9 +48,9 @@ Daily breakdown (Clockify):
         </td>
     </tr>
     <tr>
-        <td>Final video + report work (Aug 9)
+        <td>Docs: Final video and report work
         </td>
-        <td>Completed / In Progress (report polish)
+        <td>Completed
         </td>
         <td>L
         </td>
@@ -62,7 +58,7 @@ Daily breakdown (Clockify):
     <tr>
         <td>Review: Course offering rules (PR #698)
         </td>
-        <td>Completed (request changes: cross-course duplicate + default select)
+        <td>Completed (Request Changes)
         </td>
         <td>L
         </td>
@@ -70,32 +66,32 @@ Daily breakdown (Clockify):
     <tr>
         <td>Review: Manual grading FIB/SA (PR #700)
         </td>
-        <td>Completed (request changes: migration renumber/rebase)
+        <td>Completed (Request Changes)
         </td>
         <td>L
         </td>
     </tr>
     <tr>
-        <td>Docs: Aug 9 individual log + Clockify evidence
+        <td>Review: Last-minute end-game PR follow-ups
         </td>
-        <td>Completed (this entry)
+        <td>Completed
         </td>
-        <td>S
+        <td>M
         </td>
     </tr>
 </table>
 
 ### Cycle Goal Review (Reflection: what went well, what was done, what didn't; Retrospective: how is the process going and why?)
 
-Aug 9 was a long final-week block (12:23:37) mixing deliverables and merge-gate reviews. What went well: pushing a large, reviewable demo-seed / course-code / multi-account demo PR (#690) with regressions for offering migration; catching real merge blockers on #698 (cross-course duplicate) and #700 (migration number clash with privacy/legal on `dev`) before they landed; and keeping Clockify evidence tied to the video/report work. Local Docker verification (focused pytest/vitest + API matrix + seeded Manual Grading demo) kept review comments evidence-based rather than speculative.
+This day was a long final-week block mixing deliverables and merge-gate reviews. What went well: keeping PR #690 reviewable with seed and course-code regressions, catching merge blockers on #698 and #700 before approve, and tying Clockify evidence to the video and report work. Local Docker checks kept the review comments evidence-based.
 
-What was harder: stack thrash while hopping between #698 and #700 checkouts (roster/demo data needed re-seed), and #700 still cannot merge until migrations are renumbered. Report and video time competed with last-minute PR review depth, so reviews prioritized denial paths, persistency, and merge safety over a full approve.
+What was harder: hopping between #698 and #700 checkouts needed re-seeding local demo data, and #700 still cannot merge until migrations are renumbered. Report and video time competed with review depth, so reviews focused on denial paths, persistency, and merge safety.
 
 ### Next Cycle Goals (What are you going to accomplish during the next cycle)
 
-  * Land or finish review follow-ups on PR #690 (demo seed / course codes / multi-account demos)
-  * Re-check #698 after same-course `target_offering_id` guard + default-select clarification
-  * Re-check #700 after rebase/renumber onto latest `dev`
+  * Land or finish review follow-ups on PR #690
+  * Re-check #698 after the same-course duplicate guard and default-select clarification
+  * Re-check #700 after rebase and migration renumber onto latest `dev`
   * Finish remaining report polish and keep individual logs current on `logs-thanmay` → `logs`
 
 ---
@@ -1690,10 +1686,6 @@ I reviewed the design documents and worked with Kohei on the DFD sections, inclu
   * Finish reviewing the Docker infrastructure PRs.
   * Complete the environment setup.
   * Start feature development.
-
----
-
-# Individual Log - Thanmay Gopal
 
 ---
 
