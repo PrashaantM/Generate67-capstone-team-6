@@ -11,6 +11,7 @@ import {
   getBackendErrorMessage,
   isDuplicateExamTitleError,
   reorderExamQuestions,
+  unarchiveExam,
   updateExam,
   updateExamQuestion,
 } from '../api/client'
@@ -69,8 +70,9 @@ export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { role } = useAuth() || {}
+  const { role, user } = useAuth() || {}
   const canManageExam = role !== 'ta'
+  const currentUserId = user?.user_id != null ? Number(user.user_id) : null
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -927,6 +929,24 @@ export default function ExamDetailPage () {
     }
   }
 
+  async function handleUnarchiveExam () {
+    if (examActionBusy) return
+
+    setExamActionBusy(true)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await unarchiveExam(examId)
+      setExam(current => ({ ...current, ...response.data }))
+      setSuccess('Exam unarchived successfully.')
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to unarchive this exam. Please try again.'))
+    } finally {
+      setExamActionBusy(false)
+    }
+  }
+
   /* ------------------------------ render ------------------------------ */
 
   if (loading) {
@@ -936,6 +956,22 @@ export default function ExamDetailPage () {
   if (loadError || !exam) {
     return <div className={styles.alertError}>{loadError || 'Exam not found.'}</div>
   }
+
+  // Unarchive is blocked when the course itself is archived, or when this is
+  // another instructor's exam in a still-active sibling offering (Part 2).
+  // Archived offerings stay open to any course instructor so "Other Offerings
+  // -> Archived Offerings" can pull work back.
+  const isArchived = exam.status === 'archived'
+  const isOtherInstructorsExam =
+    currentUserId != null &&
+    exam.created_by_user_id != null &&
+    Number(exam.created_by_user_id) !== currentUserId
+  const unarchiveBlockedReason =
+    exam.course_status === 'archived'
+      ? 'Course is archived — unarchive the course first'
+      : isOtherInstructorsExam && exam.offering_status !== 'archived'
+        ? 'Only the creating instructor can unarchive this exam'
+        : ''
 
   const offeringLabel = [
     exam.course_name,
@@ -961,14 +997,24 @@ export default function ExamDetailPage () {
               disabled={examActionBusy}
               onClick={handleDuplicateClick}
             />
-            <IconButton
-              icon="archive"
-              label="Archive"
-              danger
-              className={styles.headerIconButton}
-              disabled={examActionBusy}
-              onClick={handleArchiveExam}
-            />
+            {isArchived ? (
+              <IconButton
+                icon="unarchive"
+                label={unarchiveBlockedReason || 'Unarchive'}
+                className={styles.headerIconButton}
+                disabled={examActionBusy || Boolean(unarchiveBlockedReason)}
+                onClick={handleUnarchiveExam}
+              />
+            ) : (
+              <IconButton
+                icon="archive"
+                label="Archive"
+                danger
+                className={styles.headerIconButton}
+                disabled={examActionBusy}
+                onClick={handleArchiveExam}
+              />
+            )}
             <button
               ref={exportButtonRef}
               type="button"

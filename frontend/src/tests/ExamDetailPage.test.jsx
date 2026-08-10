@@ -29,6 +29,7 @@ vi.mock('../api/client', () => ({
   isDuplicateExamTitleError: vi.fn((error) =>
     error?.response?.data?.detail === 'An exam with this title already exists for this Course Offering'),
   reorderExamQuestions: vi.fn(),
+  unarchiveExam: vi.fn(),
   updateExam: vi.fn(),
   updateExamQuestion: vi.fn(),
   fetchExamConstructionConfig: vi.fn(() => Promise.resolve({
@@ -54,6 +55,17 @@ vi.mock('../api/client', () => ({
   previewExamSelection: vi.fn(),
 }))
 
+// TA-only branches (canManageExam) need the role to be steerable per test.
+// Defaults to an instructor who is DRAFT_EXAM's own creator, the ordinary
+// case for every other test here.
+const auth = vi.hoisted(() => ({
+  current: { role: 'instructor', user: { user_id: 2 } },
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => auth.current,
+}))
+
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(() => Promise.resolve({ data: [] })),
   fetchQuestionBank: vi.fn(),
@@ -77,6 +89,7 @@ import {
   fetchQuestions,
   linkExamQuestionPool,
   reorderExamQuestions,
+  unarchiveExam,
   unlinkExamQuestionPool,
   updateExam,
   updateExamQuestion,
@@ -185,6 +198,7 @@ function renderPage (initialPath = '/exams/5', locationState) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  auth.current = { role: 'instructor', user: { user_id: 2 } }
   fetchExamById.mockResolvedValue({ data: DRAFT_EXAM })
   fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION] })
   fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
@@ -1604,6 +1618,71 @@ describe('ExamDetailPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
 
       expect(updateExam).not.toHaveBeenCalled()
+    })
+
+    // An archived exam swaps Archive for Unarchive. Whether that Unarchive is
+    // usable depends on the same rule the backend enforces: anyone with course
+    // access may restore it, whatever the offering's state, and only an
+    // archived course blocks it outright.
+    const ARCHIVED_EXAM = { ...DRAFT_EXAM, status: 'archived' }
+
+    it('replaces Archive with Unarchive for an archived exam', async () => {
+      fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    })
+
+    it('unarchives the exam and reports success', async () => {
+      fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
+      unarchiveExam.mockResolvedValue({ data: { ...DRAFT_EXAM, status: 'draft' } })
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Unarchive' }))
+
+      await waitFor(() => {
+        expect(unarchiveExam).toHaveBeenCalledWith('5')
+      })
+      expect(await screen.findByText('Exam unarchived successfully.')).toBeInTheDocument()
+    })
+
+    it('enables Unarchive for an exam whose offering is archived, whoever created it', async () => {
+      fetchExamById.mockResolvedValue({
+        data: { ...ARCHIVED_EXAM, offering_status: 'archived', created_by_user_id: 99 },
+      })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeEnabled()
+    })
+
+    it('disables Unarchive for another instructor\'s exam in an active offering', async () => {
+      fetchExamById.mockResolvedValue({
+        data: {
+          ...ARCHIVED_EXAM,
+          created_by_user_id: 99,
+          offering_status: 'active',
+        },
+      })
+      renderPage()
+
+      const button = await screen.findByRole('button', {
+        name: 'Only the creating instructor can unarchive this exam',
+      })
+      expect(button).toBeDisabled()
+      expect(unarchiveExam).not.toHaveBeenCalled()
+    })
+
+    it('disables Unarchive when the course itself is archived', async () => {
+      fetchExamById.mockResolvedValue({
+        data: { ...ARCHIVED_EXAM, course_status: 'archived' },
+      })
+      renderPage()
+
+      const button = await screen.findByRole('button', {
+        name: 'Course is archived — unarchive the course first',
+      })
+      expect(button).toBeDisabled()
     })
 
     it('shows Upload Results alongside Generate Variants and Export Variants for a ready exam, and navigates to the upload page', async () => {
