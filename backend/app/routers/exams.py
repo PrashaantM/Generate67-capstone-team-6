@@ -1196,7 +1196,6 @@ async def duplicate_exam(
     """
     user_id = int(current_user["sub"])
     source = await _require_owned_exam(db, exam_id, current_user)
-    _ensure_exam_course_is_active(source)
 
     # Title uniqueness is scoped per offering, so every title check below has
     # to run against wherever the copy is actually landing, not the source.
@@ -1205,13 +1204,26 @@ async def duplicate_exam(
         payload.target_offering_id is not None
         and payload.target_offering_id != source["offering_id"]
     ):
-        await _require_owned_offering(
+        # Only the destination has to be active. Reading out of an archived
+        # offering is the whole point of "Other Offerings -> Archived ->
+        # Duplicate", so the source's own archived state is not checked here.
+        target = await _require_owned_offering(
             db,
             payload.target_offering_id,
             user_id,
             require_active=True,
         )
+        # Access alone would let an instructor on two courses copy an exam
+        # across them, which would drag the source's questions into a course
+        # they don't belong to.
+        if target["course_id"] != source["course_id"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An exam can only be duplicated into an offering of the same course",
+            )
         effective_offering_id = payload.target_offering_id
+    else:
+        _ensure_exam_course_is_active(source)
 
     keep_variants = payload.keep_variants and source["status"] in ("ready", "analytics_available")
 

@@ -59,6 +59,7 @@ def _sample_exam_row(user_id: int, offering_id: int = 2, exam_title: str = "Midt
         "status": "draft",
         "previous_status": None,
         "created_at": datetime(2026, 6, 8, 12, 0, 0),
+        "course_id": 10,
         "course_status": "active",
         "offering_status": "active",
     }
@@ -1424,6 +1425,65 @@ def test_duplicate_rejects_archived_target_offering(client):
         )
 
     assert response.status_code == 409
+    assert fake_db.inserted_exam_args is None
+
+
+def test_duplicate_pulls_an_exam_out_of_an_archived_source_offering(client):
+    """The "Other Offerings -> Archived" rows exist to be duplicated forward.
+    Only the target has to be active, so an archived source is not blocked."""
+    archived_source = _sample_exam_row(1, offering_id=2, exam_title="Midterm 1")
+    archived_source["offering_status"] = "archived"
+
+    fake_db = _DuplicateFakeDb(
+        source_row=archived_source,
+        target_offering_row=_sample_offering_row(user_id=1, offering_id=5),
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 201
+    assert fake_db.inserted_exam_args[0] == 5
+
+
+def test_duplicate_in_place_still_rejects_an_archived_source_offering(client):
+    """Without a target the copy would land in the archived offering itself,
+    which is still a write into archived territory."""
+    archived_source = _sample_exam_row(1, offering_id=2, exam_title="Midterm 1")
+    archived_source["offering_status"] = "archived"
+
+    fake_db = _DuplicateFakeDb(source_row=archived_source)
+
+    with db_override(fake_db):
+        response = client.post("/api/v1/exams/1/duplicate", headers=auth_headers())
+
+    assert response.status_code == 409
+    assert fake_db.inserted_exam_args is None
+
+
+def test_duplicate_rejects_a_target_offering_in_another_course(client):
+    """Access to the target isn't enough -- an instructor on two courses must
+    not be able to copy one course's exam into the other's offering."""
+    other_course_target = _sample_offering_row(user_id=1, offering_id=5)
+    other_course_target["course_id"] = 11
+
+    fake_db = _DuplicateFakeDb(
+        source_row=_sample_exam_row(1, offering_id=2, exam_title="Midterm 1"),
+        target_offering_row=other_course_target,
+    )
+
+    with db_override(fake_db):
+        response = client.post(
+            "/api/v1/exams/1/duplicate",
+            headers=auth_headers(),
+            json={"target_offering_id": 5},
+        )
+
+    assert response.status_code == 400
     assert fake_db.inserted_exam_args is None
 
 
