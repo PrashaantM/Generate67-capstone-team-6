@@ -42,6 +42,10 @@ export default function AddCollaboratorForm ({
     () => offerings.filter((offering) => offering.status !== 'archived'),
     [offerings]
   )
+  const selectedHasTa = useMemo(
+    () => selected.some((person) => person.role === 'ta'),
+    [selected]
+  )
 
   useEffect(() => {
     if (!courseId) return undefined
@@ -219,7 +223,7 @@ export default function AddCollaboratorForm ({
           )}
         </div>
 
-        {activeOfferings.length > 0 && (
+        {activeOfferings.length > 0 && selectedHasTa && (
           <fieldset className={styles.invitePermissions}>
             <legend>Resource access</legend>
             {activeOfferings.map((offering) => {

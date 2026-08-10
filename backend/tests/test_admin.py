@@ -229,6 +229,27 @@ class TestCreateInstructor:
         assert response.status_code == 409
         assert "already exists" in response.json()["detail"]
 
+    def test_duplicate_email_is_case_insensitive(self, client):
+        looked_up = {}
+
+        async def fake_fetchrow(query, *args):
+            if "SELECT user_id" in query and "LOWER(email)" in query:
+                looked_up["email"] = args[0]
+                return {"user_id": 5}
+            return None
+
+        mock_db = _make_mock_db(fetchrow_side_effect=fake_fetchrow)
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/admin/users",
+                json={**self.NEW_INSTRUCTOR, "email": "J.Smith@University.EDU"},
+                headers=ADMIN_HEADERS,
+            )
+
+        assert response.status_code == 409
+        assert looked_up["email"] == "j.smith@university.edu"
+        assert "already exists" in response.json()["detail"]
+
     def test_instructor_cannot_create_account(self, client):
         response = client.post(
             "/api/v1/admin/users",

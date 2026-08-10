@@ -12,6 +12,7 @@ This router handles:
 
 import secrets
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth_utils import require_course_staff, require_instructor
@@ -30,8 +31,6 @@ from app.schemas.courses import (
     CourseOfferingUpdate,
     CourseResponse,
     CourseUpdate,
-    InstructorInviteCreate,
-    InstructorInviteResponse,
     NextCourseOfferingSectionResponse,
     TermTemplateResponse,
     TAInviteCreate,
@@ -1658,6 +1657,20 @@ async def invite_collaborators_batch(
                 )
             )
             error_count += 1
+        except asyncpg.UniqueViolationError:
+            results.append(
+                CollaboratorInviteResult(
+                    **base,
+                    role=(
+                        "co_instructor"
+                        if invitee["role"] == "instructor"
+                        else "ta"
+                    ),
+                    status="error",
+                    detail="Already a collaborator on this course",
+                )
+            )
+            error_count += 1
 
     if added_count == 0 and error_count > 0:
         raise HTTPException(
@@ -1804,6 +1817,12 @@ async def invite_teaching_assistant(
         owner_id,
     )
 
+    assignments = await _validate_offering_assignments(
+        db,
+        course_id,
+        payload.assignments,
+    )
+
     invitee = await db.fetchrow(
         """
         SELECT user_id, email, first_name, last_name, role, is_active, activated_at
@@ -1848,18 +1867,27 @@ async def invite_teaching_assistant(
                 ),
             )
 
-        await db.execute(
-            """
-            INSERT INTO course_member (
+        async with db.transaction():
+            await db.execute(
+                """
+                INSERT INTO course_member (
+                    course_id,
+                    user_id,
+                    role
+                )
+                VALUES ($1, $2, 'ta')
+                """,
                 course_id,
-                user_id,
-                role
+                invitee["user_id"],
             )
-            VALUES ($1, $2, 'ta')
-            """,
-            course_id,
-            invitee["user_id"],
-        )
+            if assignments:
+                await _write_ta_assignments(
+                    db,
+                    course_id=course_id,
+                    ta_user_id=invitee["user_id"],
+                    actor_id=owner_id,
+                    assignments=assignments,
+                )
 
     else:
         async with db.transaction():
@@ -1901,6 +1929,15 @@ async def invite_teaching_assistant(
                 invitee["user_id"],
             )
 
+            if assignments:
+                await _write_ta_assignments(
+                    db,
+                    course_id=course_id,
+                    ta_user_id=invitee["user_id"],
+                    actor_id=owner_id,
+                    assignments=assignments,
+                )
+
             otp_code = await _write_activation_code(
                 db,
                 invitee["user_id"],
@@ -1925,195 +1962,9 @@ async def invite_teaching_assistant(
         details=f"ta_user_id={invitee['user_id']}",
     )
 
-    assignments = await _validate_offering_assignments(
-        db,
-        course_id,
-        payload.assignments,
-    )
-    if assignments:
-        await _write_ta_assignments(
-            db,
-            course_id=course_id,
-            ta_user_id=invitee["user_id"],
-            actor_id=owner_id,
-            assignments=assignments,
-        )
-
     return {
         **dict(invitee),
         "role": "ta",
-        "activation_email_sent": activation_email_sent,
-    }
-
-
-@router.post(
-    "/{course_id}/instructor-invites",
-    response_model=InstructorInviteResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def invite_instructor_collaborator(
-    course_id: int,
-    payload: InstructorInviteCreate,
-    current_user: dict = Depends(require_instructor),
-    db=Depends(get_db),
-):
-    """
-    Course owners invite a co-instructor by email: attach an activated
-    instructor, or create a pending instructor account and email activation.
-    """
-    owner_id = get_current_user_id(current_user)
-    course = await get_owned_course_or_404(
-        course_id,
-        owner_id,
-        db,
-    )
-    ensure_course_owner(
-        course,
-        owner_id,
-    )
-
-    invitee = await db.fetchrow(
-        """
-        SELECT user_id, email, first_name, last_name, role, is_active, activated_at
-        FROM "user"
-        WHERE LOWER(email) = LOWER($1)
-        """,
-        str(payload.email),
-    )
-
-    activation_email_sent = False
-
-    if invitee is not None:
-        if invitee["role"] != "instructor":
-            raise HTTPException(
-                status_code=409,
-                detail="An account with this email already exists",
-            )
-
-        if invitee["user_id"] == owner_id:
-            raise HTTPException(
-                status_code=400,
-                detail="You already own this course",
-            )
-
-        existing = await db.fetchrow(
-            """
-            SELECT 1
-            FROM course_member
-            WHERE course_id = $1
-              AND user_id = $2
-            """,
-            course_id,
-            invitee["user_id"],
-        )
-
-        if existing:
-            raise HTTPException(
-                status_code=409,
-                detail="This instructor is already a collaborator on this course",
-            )
-
-        if invitee["activated_at"] is None:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "This instructor has a pending activation. "
-                    "Ask them to finish activation first."
-                ),
-            )
-
-        if not invitee["is_active"]:
-            raise HTTPException(
-                status_code=400,
-                detail="This instructor account is inactive",
-            )
-
-        await db.execute(
-            """
-            INSERT INTO course_member (
-                course_id,
-                user_id,
-                role
-            )
-            VALUES ($1, $2, 'co_instructor')
-            """,
-            course_id,
-            invitee["user_id"],
-        )
-
-    else:
-        async with db.transaction():
-            invitee = await db.fetchrow(
-                """
-                INSERT INTO "user"
-                    (
-                        first_name,
-                        last_name,
-                        email,
-                        password_hash,
-                        role,
-                        is_active,
-                        department,
-                        created_by_user_id,
-                        activated_at
-                    )
-                VALUES ($1, $2, $3, $4, 'instructor', TRUE, $5, $6, NULL)
-                RETURNING user_id, email, first_name, last_name, role
-                """,
-                payload.first_name,
-                payload.last_name,
-                str(payload.email).strip().lower(),
-                hash_password(secrets.token_urlsafe(32)),
-                payload.department,
-                owner_id,
-            )
-
-            await db.execute(
-                """
-                INSERT INTO course_member (
-                    course_id,
-                    user_id,
-                    role
-                )
-                VALUES ($1, $2, 'co_instructor')
-                """,
-                course_id,
-                invitee["user_id"],
-            )
-
-            otp_code = await _write_activation_code(
-                db,
-                invitee["user_id"],
-            )
-
-        activation_email_sent = send_account_activation_email(
-            invitee["email"],
-            otp_code,
-            activation_code_expiry_minutes(),
-            build_activation_url(invitee["email"]),
-            account_role="instructor",
-        )
-
-    actor = await db.fetchrow(
-        'SELECT email FROM "user" WHERE user_id = $1',
-        owner_id,
-    )
-
-    await write_audit_log(
-        db,
-        action="course.member.add",
-        success=True,
-        actor_user_id=owner_id,
-        actor_email=actor["email"] if actor else None,
-        target_type="course",
-        target_id=course_id,
-        target_label=course["course_code"],
-        details=f"added {invitee['email']}",
-    )
-
-    return {
-        **dict(invitee),
-        "role": "co_instructor",
         "activation_email_sent": activation_email_sent,
     }
 
@@ -2175,14 +2026,11 @@ async def replace_ta_assignments(
     current_user: dict = Depends(require_instructor),
     db=Depends(get_db),
 ):
-    """Atomically replace a TA's offering and workflow permissions."""
+    """Atomically replace a TA's offering and workflow permissions (owner only)."""
     actor_id = get_current_user_id(current_user)
 
-    await require_course_manage(
-        db,
-        course_id,
-        actor_id,
-    )
+    course = await get_owned_course_or_404(course_id, actor_id, db)
+    ensure_course_owner(course, actor_id)
 
     ta_member = await db.fetchrow(
         """

@@ -447,10 +447,11 @@ it('shows collaborators for the selected course and lets the owner add from the 
   expect(within(collaboratorDialog).queryByRole('heading', { name: /Invite new instructor by email/i })).not.toBeInTheDocument()
   expect(within(collaboratorDialog).queryByRole('heading', { name: /Invite new teaching assistant by email/i })).not.toBeInTheDocument()
   expect(within(collaboratorDialog).getByLabelText('Search collaborators')).toBeInTheDocument()
-  expect(within(collaboratorDialog).getByRole('group', { name: 'Resource access' })).toBeInTheDocument()
+  expect(within(collaboratorDialog).queryByRole('group', { name: 'Resource access' })).not.toBeInTheDocument()
 
   await user.click(within(collaboratorDialog).getByLabelText('Search collaborators'))
   await user.click(await screen.findByRole('option', { name: /Alex Instructor/i }))
+  expect(within(collaboratorDialog).queryByRole('group', { name: 'Resource access' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /Confirm collaborator/i }))
 
   await waitFor(() =>

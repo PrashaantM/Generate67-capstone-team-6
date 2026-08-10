@@ -119,9 +119,10 @@ async def create_instructor(
     current_user: dict = Depends(require_admin),
     db=Depends(get_db),
 ):
+    email = str(payload.email).strip().lower()
     existing = await db.fetchrow(
-        'SELECT user_id FROM "user" WHERE email = $1',
-        payload.email,
+        'SELECT user_id FROM "user" WHERE LOWER(email) = LOWER($1)',
+        email,
     )
     if existing:
         raise HTTPException(
@@ -150,7 +151,7 @@ async def create_instructor(
             """,
             payload.first_name,
             payload.last_name,
-            str(payload.email).strip().lower(),
+            email,
             placeholder_password_hash,
             payload.is_active,
             payload.department,
@@ -241,7 +242,11 @@ async def create_ta(
     db=Depends(get_db),
 ):
     """Create a TA account that receives no course data until assigned."""
-    existing = await db.fetchrow('SELECT user_id FROM "user" WHERE email = $1', payload.email)
+    email = str(payload.email).strip().lower()
+    existing = await db.fetchrow(
+        'SELECT user_id FROM "user" WHERE LOWER(email) = LOWER($1)',
+        email,
+    )
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     admin_id = int(current_user["sub"])
@@ -258,7 +263,7 @@ async def create_ta(
             """,
             payload.first_name,
             payload.last_name,
-            str(payload.email).strip().lower(),
+            email,
             hash_password(secrets.token_urlsafe(32)),
             payload.is_active,
             payload.department,
@@ -416,9 +421,10 @@ async def create_admin(
             ),
         )
 
+    email = str(payload.email).strip().lower()
     existing = await db.fetchrow(
-        'SELECT user_id FROM "user" WHERE email = $1',
-        payload.email,
+        'SELECT user_id FROM "user" WHERE LOWER(email) = LOWER($1)',
+        email,
     )
     if existing:
         raise HTTPException(
@@ -442,7 +448,7 @@ async def create_admin(
             """,
             payload.first_name,
             payload.last_name,
-            str(payload.email).strip().lower(),
+            email,
             placeholder_password_hash,
             True,
             payload.department,
