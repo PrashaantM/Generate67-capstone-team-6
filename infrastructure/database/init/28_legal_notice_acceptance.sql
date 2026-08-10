@@ -1,4 +1,4 @@
--- Fresh-environment counterpart of migrations/0030_legal_notice_acceptance.sql.
+-- Fresh-environment counterpart of migrations/0031_legal_notice_acceptance.sql.
 -- One-time Legal & Privacy Notice acceptance (FR12.2).
 
 ALTER TABLE "user"
