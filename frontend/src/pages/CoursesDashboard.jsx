@@ -771,6 +771,21 @@ export default function CoursesDashboard() {
     setSelectedReportStudent(null)
     setPendingReportContext(null)
     setReportOfferingId(null)
+    // Drop the old course's offerings synchronously, the same way the
+    // report-driven course switch below does. loadOfferings only clears
+    // `offeringsCourseId` before it fetches, so without this the previous
+    // course's offering stays resolvable for the whole request -- and
+    // "Create Exam" is gated on `currentOffering`, not on offeringsLoading,
+    // so it would happily create the exam in the course we just left.
+    //
+    // Guarded on the course actually changing: re-clicking the already
+    // selected course card lands here too, and that leaves selectedCourseId
+    // untouched, so nothing would ever refetch what we just cleared.
+    if (String(courseId) !== String(selectedCourseId)) {
+      setSelectedOfferingId(null)
+      setOfferings([])
+      setOfferingsCourseId(null)
+    }
     const next = new URLSearchParams(searchParams)
     next.set('course', courseId)
     next.delete('view')
@@ -1133,7 +1148,17 @@ export default function CoursesDashboard() {
   function handleReorderExams(nextExamIds) {
     if (!selectedCourseId) return
     setExamOrder((current) => {
-      const next = { ...current, [selectedCourseId]: nextExamIds }
+      // The stored order is course-wide, but the grid only shows the selected
+      // offering's exams, so nextExamIds covers just that subset. Ids the
+      // stored order knows about that aren't on screen belong to the course's
+      // other offerings -- keep them, or reordering here would drop the order
+      // the user set in the offering they just switched away from. applyOrder
+      // ignores ids with no matching exam, so carrying them is harmless.
+      const reordered = new Set(nextExamIds.map(String))
+      const offscreen = (current[selectedCourseId] || []).filter(
+        (examId) => !reordered.has(String(examId))
+      )
+      const next = { ...current, [selectedCourseId]: [...nextExamIds, ...offscreen] }
       saveExamOrder(next)
       return next
     })
