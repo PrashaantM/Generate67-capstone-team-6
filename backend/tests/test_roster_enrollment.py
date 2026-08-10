@@ -1,13 +1,21 @@
 """Tests for Feature 5 roster enrollment service."""
 
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
 from app.services.roster_enrollment import (
     RosterEnrollmentConflictError,
     StudentEnrollmentInput,
+    enroll_student,
     import_enrollment_rows,
+    resolve_or_create_student_id,
+    StudentUpdateInput,
+    update_student,
     validate_enrollment_rows,
 )
+from app.services.student_identity import is_canonical_anonymous_id
 
 
 class FakeEnrollmentDb:
@@ -63,6 +71,32 @@ class FakeEnrollmentDb:
             ]
 
         return []
+
+
+@pytest.mark.asyncio
+async def test_new_student_is_created_with_canonical_anonymous_id_in_insert():
+    db = AsyncMock()
+    db.fetchrow.side_effect = [None, None, {"student_id": 17}]
+
+    student_id = await resolve_or_create_student_id(
+        db,
+        StudentEnrollmentInput(
+            student_number="12345678",
+            first_name="Ada",
+            last_name="Lovelace",
+            email="ada@example.com",
+        ),
+    )
+
+    assert student_id == 17
+    insert_call = db.fetchrow.await_args_list[2]
+    query = insert_call.args[0]
+    args = insert_call.args[1:]
+    assert "anonymous_id" in query
+    assert len(args) == 5
+    assert args[:4] == ("12345678", "Ada", "Lovelace", "ada@example.com")
+    assert is_canonical_anonymous_id(args[4])
+    db.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -137,12 +171,22 @@ class ReversedReturningRosterDb:
         self._next_student_id = 100
         self.executed: list[tuple[str, tuple]] = []
 
+    async def fetchrow(self, query, *args):
+        if "FROM course_offering" in query and "FOR UPDATE" in query:
+            return {"offering_id": args[0]}
+        if "pii_scrubbed_at IS NOT NULL" in query:
+            return None
+        raise AssertionError(f"Unexpected fetchrow: {query}")
+
     async def fetch(self, query, *args):
         if "FROM student WHERE student_number = ANY" in query:
             return []  # no pre-existing students -- every row is new
 
         if "INSERT INTO student" in query:
-            student_numbers, _first_names, _last_names, _emails = args
+            student_numbers, _first_names, _last_names, _emails, anonymous_ids = args
+            assert len(anonymous_ids) == len(student_numbers)
+            assert len(set(anonymous_ids)) == len(anonymous_ids)
+            assert all(is_canonical_anonymous_id(value) for value in anonymous_ids)
             rows = []
             for student_number in student_numbers:
                 self._next_student_id += 1
@@ -187,3 +231,123 @@ async def test_import_enrollment_rows_is_correct_when_returning_rows_are_reorder
     offering_id, student_ids = args
     assert offering_id == 1
     assert student_ids == [101, 102, 103]
+
+
+class _PrivacyTransaction:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+@pytest.mark.asyncio
+async def test_scrubbed_student_profile_cannot_be_reidentified():
+    db = AsyncMock()
+    db.transaction = MagicMock(return_value=_PrivacyTransaction())
+    db.fetchrow.side_effect = [
+        {"offering_roster_id": 1},
+        None,
+        {
+            "student_number": None,
+            "first_name": None,
+            "last_name": None,
+            "email": None,
+            "pii_scrubbed_at": "2026-08-09T14:00:00Z",
+        },
+    ]
+
+    with pytest.raises(Exception) as exc_info:
+        await update_student(
+            db,
+            offering_id=11,
+            student_id=7,
+            instructor_id=2,
+            payload=StudentUpdateInput(first_name="Ada"),
+        )
+
+    assert getattr(exc_info.value, "status_code", None) == 409
+    assert "cannot be re-identified" in str(
+        getattr(exc_info.value, "detail", "")
+    )
+    db.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_manual_enrollment_locks_offering_before_student_resolution():
+    db = AsyncMock()
+    db.transaction = MagicMock(return_value=_PrivacyTransaction())
+    db.fetchrow.side_effect = [
+        {"offering_id": 11},
+        None,
+        None,
+        {"student_id": 17},
+        None,
+    ]
+
+    student_id = await enroll_student(
+        db,
+        offering_id=11,
+        payload=StudentEnrollmentInput(
+            student_number="12345678",
+            first_name="Ada",
+            last_name="Lovelace",
+            email="ada@example.com",
+        ),
+    )
+
+    assert student_id == 17
+    queries = [call.args[0] for call in db.fetchrow.await_args_list]
+    assert "course_offering" in queries[0]
+    assert "FOR UPDATE" in queries[0]
+    assert "lower(email)" in queries[1]
+    assert "FOR UPDATE" in queries[1]
+    db.execute.assert_awaited_once()
+
+
+def test_roster_mutations_lock_student_rows_for_retention_serialization():
+    service = (
+        Path(__file__).resolve().parents[1]
+        / "app"
+        / "services"
+        / "roster_enrollment.py"
+    ).read_text(encoding="utf-8")
+
+    assert service.count("FOR UPDATE") >= 5
+    assert service.count("async with db.transaction()") >= 2
+    assert "pii_scrubbed_at" in service
+    assert "course_offering WHERE offering_id = $1 FOR UPDATE" in service
+
+
+@pytest.mark.asyncio
+async def test_csv_import_rechecks_scrubbed_roster_after_offering_lock_before_insert():
+    db = AsyncMock()
+    db.fetchrow.side_effect = [
+        {"offering_id": 11},
+        {"student_id": 7},
+    ]
+
+    with pytest.raises(RosterEnrollmentConflictError) as exc_info:
+        await import_enrollment_rows(
+            db,
+            offering_id=11,
+            rows=[
+                (
+                    2,
+                    {
+                        "student_number": "12345678",
+                        "first_name": "Ada",
+                        "last_name": "Lovelace",
+                        "email": "ada@example.com",
+                    },
+                )
+            ],
+        )
+
+    assert "PII has been scrubbed" in exc_info.value.detail
+    queries = [call.args[0] for call in db.fetchrow.await_args_list]
+    assert "course_offering" in queries[0]
+    assert "FOR UPDATE" in queries[0]
+    assert "pii_scrubbed_at IS NOT NULL" in queries[1]
+    db.fetch.assert_not_awaited()
+    db.execute.assert_not_awaited()

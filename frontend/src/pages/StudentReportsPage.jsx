@@ -31,8 +31,13 @@ function formatMetric(value) {
   return Number(value).toFixed(2);
 }
 
-function fullName(student) {
-  return `${student.first_name} ${student.last_name}`.trim();
+function studentIdentity(student, anonymize = false) {
+  if (anonymize) {
+    return student.anonymous_id || "Anonymous student";
+  }
+
+  const name = `${student.first_name || ""} ${student.last_name || ""}`.trim();
+  return name || student.anonymous_id || "Student";
 }
 
 function clampPercentage(value) {
@@ -337,6 +342,16 @@ export default function StudentReportsPage({
   ]);
 
   useEffect(() => {
+    setSelectedStudentIds(new Set());
+    setStudentGroupMode("all");
+    setSelectedScoreBand(null);
+    setSortConfig({
+      key: null,
+      direction: "asc",
+    });
+  }, [selectedExamId]);
+
+  useEffect(() => {
     let active = true;
 
     if (!selectedExamId) {
@@ -350,18 +365,12 @@ export default function StudentReportsPage({
     async function loadOverview() {
       setLoadingOverview(true);
       setError("");
-      setSelectedStudentIds(new Set());
-      setStudentGroupMode("all");
-      setSelectedScoreBand(null);
-
-      setSortConfig({
-        key: null,
-        direction: "asc",
-      });
+      setOverview(null);
 
       try {
         const data = await getExamReportOverview(
-          selectedExamId
+          selectedExamId,
+          { anonymize }
         );
 
         if (active) {
@@ -390,7 +399,7 @@ export default function StudentReportsPage({
     return () => {
       active = false;
     };
-  }, [selectedExamId]);
+  }, [selectedExamId, anonymize]);
 
   const students = overview?.students ?? [];
 
@@ -537,8 +546,8 @@ export default function StudentReportsPage({
       switch (sortConfig.key) {
         case "student":
           comparison = compareText(
-            fullName(left),
-            fullName(right)
+            studentIdentity(left, anonymize),
+            studentIdentity(right, anonymize)
           );
           break;
 
@@ -601,6 +610,7 @@ export default function StudentReportsPage({
 
     return next;
   }, [
+    anonymize,
     sortConfig,
     visibleStudents,
   ]);
@@ -925,7 +935,7 @@ export default function StudentReportsPage({
           },
           {
             label: "Student",
-            value: fullName(student),
+            value: studentIdentity(student, anonymize),
           },
           {
             label: "Exam",
@@ -949,7 +959,7 @@ export default function StudentReportsPage({
       setError(
         getBackendErrorMessage(
           err,
-          `Unable to export ${fullName(student)}'s report.`
+          `Unable to export ${studentIdentity(student, anonymize)}'s report.`
         )
       );
     } finally {
@@ -1047,6 +1057,7 @@ export default function StudentReportsPage({
         examId={
           examIdProp ?? selectedExamId
         }
+        initialAnonymize={anonymize}
         onExamChange={
           examIdProp == null
             ? setSelectedExamId
@@ -1891,13 +1902,18 @@ export default function StudentReportsPage({
                   <input
                     type="checkbox"
                     checked={anonymize}
-                    onChange={(event) =>
-                      setAnonymize(
-                        event.target.checked
-                      )
-                    }
+                    onChange={(event) => {
+                      setOverview(null);
+                      setExportPreview(null);
+                      setError("");
+                      setSortConfig({
+                        key: null,
+                        direction: "asc",
+                      });
+                      setAnonymize(event.target.checked);
+                    }}
                   />
-                  Anonymize exports
+                  Anonymize reports & exports
                 </label>
 
                 <label>
@@ -1989,20 +2005,22 @@ export default function StudentReportsPage({
                     </th>
 
                     <SortableHeader
-                      label="Student"
+                      label={anonymize ? "Anonymous ID" : "Student"}
                       sortKey="student"
                       activeSortKey={sortConfig.key}
                       direction={sortConfig.direction}
                       onSort={handleSort}
                     />
 
-                    <SortableHeader
-                      label="Student #"
-                      sortKey="student_number"
-                      activeSortKey={sortConfig.key}
-                      direction={sortConfig.direction}
-                      onSort={handleSort}
-                    />
+                    {!anonymize && (
+                      <SortableHeader
+                        label="Student #"
+                        sortKey="student_number"
+                        activeSortKey={sortConfig.key}
+                        direction={sortConfig.direction}
+                        onSort={handleSort}
+                      />
+                    )}
 
                     <SortableHeader
                       label="Score"
@@ -2052,7 +2070,10 @@ export default function StudentReportsPage({
                       <td className={styles.checkboxCell}>
                         <input
                           type="checkbox"
-                          aria-label={`Select report for ${fullName(student)}`}
+                          aria-label={`Select report for ${studentIdentity(
+                            student,
+                            anonymize
+                          )}`}
                           checked={selectedStudentIds.has(
                             student.student_id
                           )}
@@ -2066,17 +2087,21 @@ export default function StudentReportsPage({
 
                       <td>
                         <strong>
-                          {fullName(student)}
+                          {studentIdentity(student, anonymize)}
                         </strong>
 
-                        <span className={styles.studentEmail}>
-                          {student.email || "No email"}
-                        </span>
+                        {!anonymize && (
+                          <span className={styles.studentEmail}>
+                            {student.email || "No email"}
+                          </span>
+                        )}
                       </td>
 
-                      <td>
-                        {student.student_number}
-                      </td>
+                      {!anonymize && (
+                        <td>
+                          {student.student_number}
+                        </td>
+                      )}
 
                       <td>
                         {Number(
@@ -2117,7 +2142,7 @@ export default function StudentReportsPage({
                                 onOpenStudent?.({
                                   studentId:
                                     student.student_id,
-                                  name: fullName(student),
+                                  name: studentIdentity(student, anonymize),
                                 })
                               }
                             >

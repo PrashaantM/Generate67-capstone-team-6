@@ -37,9 +37,11 @@ from app.schemas.reports import (
     ReportFilterOptions,
     StudentReport,
 )
+from app.services.student_identity import (
+    anonymize_student_record,
+    is_canonical_anonymous_id,
+)
 from app.services.student_reports import (
-    build_anonymized_labels,
-    build_masked_student_numbers,
     calculate_cohort_statistics,
     calculate_item_metrics,
     calculate_midpoint_percentiles,
@@ -102,6 +104,34 @@ def _report_context_filename_prefix(report: dict[str, Any]) -> str:
     return "_".join(parts)
 
 
+def _anonymous_student_id(student: dict[str, Any]) -> str:
+    anonymous_id = student.get("anonymous_id")
+    if not is_canonical_anonymous_id(anonymous_id):
+        raise ValueError("Student is missing a canonical anonymous_id")
+    return str(anonymous_id)
+
+
+def _require_anonymized_export_identities(
+    reports: list[dict[str, Any]],
+    *,
+    anonymize: bool,
+) -> None:
+    if not anonymize:
+        return
+
+    try:
+        for report in reports:
+            _anonymous_student_id(report["student"])
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized export is unavailable because one or more students "
+                "do not have a canonical anonymous ID."
+            ),
+        ) from exc
+
+
 def _individual_report_filename(
     report: dict[str, Any],
     *,
@@ -109,26 +139,29 @@ def _individual_report_filename(
 ) -> str:
     prefix = _report_context_filename_prefix(report)
     if anonymize:
-        student = report["student"]
-        masked_number = build_masked_student_numbers([student])[
-            int(student["student_id"])
-        ]
-        filename_number = _filename_component(
-            masked_number.replace("#", "X"),
+        anonymous_id = _filename_component(
+            _anonymous_student_id(report["student"]),
             max_length=32,
         )
-        return _safe_filename(
-            f"{prefix}_Student_001_{filename_number}_anonymized_report"
-        )
+        return _safe_filename(f"{prefix}_{anonymous_id}_anonymized_report")
 
     student = report["student"]
-    identity = "_".join(
-        [
-            _filename_component(student["first_name"], max_length=32),
-            _filename_component(student["last_name"], max_length=32),
-            _filename_component(student["student_number"], max_length=32),
-        ]
-    )
+    if not any(
+        student.get(field)
+        for field in ("first_name", "last_name", "student_number", "email")
+    ):
+        identity = _filename_component(
+            _anonymous_student_id(student),
+            max_length=32,
+        )
+    else:
+        identity = "_".join(
+            [
+                _filename_component(student["first_name"], max_length=32),
+                _filename_component(student["last_name"], max_length=32),
+                _filename_component(student["student_number"], max_length=32),
+            ]
+        )
     return _safe_filename(f"{prefix}_{identity}_student_report")
 
 
@@ -243,6 +276,7 @@ async def _load_latest_results(db: Any, exam_id: int) -> list[dict[str, Any]]:
         SELECT
             rr.student_exam_result_id,
             rr.student_id,
+            s.anonymous_id,
             s.student_number,
             s.first_name,
             s.last_name,
@@ -351,15 +385,19 @@ def _report_context(context: dict[str, Any]) -> dict[str, Any]:
 def _student_list_item(
     row: dict[str, Any],
     percentiles: dict[int, float | None],
+    *,
+    anonymize: bool = False,
 ) -> dict[str, Any]:
     result_id = int(row["student_exam_result_id"])
+    identity = anonymize_student_record(row) if anonymize else row
     return {
         "student_exam_result_id": result_id,
         "student_id": int(row["student_id"]),
-        "student_number": row["student_number"],
-        "first_name": row["first_name"] or "",
-        "last_name": row["last_name"] or "",
-        "email": row["email"],
+        "anonymous_id": identity["anonymous_id"],
+        "student_number": identity["student_number"],
+        "first_name": identity["first_name"],
+        "last_name": identity["last_name"],
+        "email": identity["email"],
         "variant_id": int(row["variant_id"]),
         "variant_label": row["variant_label"],
         "generation_id": row["generation_id"],
@@ -561,6 +599,8 @@ async def _build_student_report_from_bundle(
     db: Any,
     bundle: dict[str, Any],
     student_id: int,
+    *,
+    anonymize: bool = False,
 ) -> dict[str, Any]:
     matching = next(
         (
@@ -582,7 +622,11 @@ async def _build_student_report_from_bundle(
         question_rows,
         bundle["item_metrics"],
     )
-    student = _student_list_item(matching, bundle["percentiles"])
+    student = _student_list_item(
+        matching,
+        bundle["percentiles"],
+        anonymize=anonymize,
+    )
 
     return {
         "context": _report_context(bundle["context"]),
@@ -792,6 +836,7 @@ async def get_offering_report_availability(
 @router.get("/exams/{exam_id}", response_model=ExamReportOverview)
 async def get_exam_report_overview(
     exam_id: int,
+    anonymize: bool = Query(False),
     current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
@@ -801,13 +846,28 @@ async def get_exam_report_overview(
         db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
     )
 
+    try:
+        students = [
+            _student_list_item(
+                row,
+                bundle["percentiles"],
+                anonymize=anonymize,
+            )
+            for row in bundle["results"]
+        ]
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized report is unavailable because one or more students "
+                "do not have a canonical anonymous ID."
+            ),
+        ) from exc
+
     return {
         "context": _report_context(bundle["context"]),
         "cohort": bundle["cohort"],
-        "students": [
-            _student_list_item(row, bundle["percentiles"])
-            for row in bundle["results"]
-        ],
+        "students": students,
     }
 
 
@@ -818,6 +878,7 @@ async def get_exam_report_overview(
 async def get_student_report(
     exam_id: int,
     student_id: int,
+    anonymize: bool = Query(False),
     current_user: dict[str, Any] = Depends(require_course_staff),
     db: Any = Depends(get_db),
 ):
@@ -826,17 +887,39 @@ async def get_student_report(
     await record_ta_access(
         db, current_user, action="ta.reports.view", target_type="exam", target_id=exam_id
     )
-    return await _build_student_report_from_bundle(db, bundle, student_id)
+    try:
+        return await _build_student_report_from_bundle(
+            db,
+            bundle,
+            student_id,
+            anonymize=anonymize,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Anonymized report is unavailable because the student does not "
+                "have a canonical anonymous ID."
+            ),
+        ) from exc
 
 
 def _display_name(
     report: dict[str, Any],
-    anonymized_label: str | None,
+    *,
+    anonymize: bool,
 ) -> str:
-    if anonymized_label:
-        return anonymized_label
     student = report["student"]
-    return f"{student['first_name']} {student['last_name']}".strip()
+    if anonymize:
+        return _anonymous_student_id(student)
+
+    display_name = (
+        f"{student.get('first_name') or ''} "
+        f"{student.get('last_name') or ''}"
+    ).strip()
+    if display_name:
+        return display_name
+    return _anonymous_student_id(student)
 
 
 def _format_answer(answer: dict[str, Any] | None) -> str:
@@ -916,27 +999,10 @@ def _student_reports_csv(
     writer = csv.DictWriter(output, fieldnames=fieldnames)
     writer.writeheader()
 
-    labels = (
-        build_anonymized_labels(
-            report["student"]["student_id"] for report in reports
-        )
-        if anonymize
-        else {}
-    )
-    masked_student_numbers = (
-        build_masked_student_numbers(
-            report["student"] for report in reports
-        )
-        if anonymize
-        else {}
-    )
-
     for report in reports:
         student = report["student"]
         context = report["context"]
         cohort = report["cohort"]
-        anonymized_label = labels.get(student["student_id"])
-
         for question in report["questions"]:
             correct_answer = ""
             feedback = ""
@@ -955,14 +1021,12 @@ def _student_reports_csv(
                 "section": context["section"],
                 "exam_title": context["exam_title"],
                 "exam_date": context["exam_date"] or "",
-                "student_name": _display_name(report, anonymized_label),
+                "student_name": _display_name(
+                    report,
+                    anonymize=anonymize,
+                ),
                 "student_number": (
-                    masked_student_numbers.get(
-                        int(student["student_id"]),
-                        "",
-                    )
-                    if anonymize
-                    else student["student_number"]
+                    "" if anonymize else (student["student_number"] or "")
                 ),
                 "email": "" if anonymize else (student["email"] or ""),
                 "score": report["performance"]["total_score"],
@@ -1391,20 +1455,6 @@ def _student_reports_pdf(
         textColor=PDF_MUTED,
     )
 
-    labels = (
-        build_anonymized_labels(
-            report["student"]["student_id"] for report in reports
-        )
-        if anonymize
-        else {}
-    )
-    masked_student_numbers = (
-        build_masked_student_numbers(
-            report["student"] for report in reports
-        )
-        if anonymize
-        else {}
-    )
     story: list[Any] = []
 
     def draw_footer(canvas: Any, document: Any) -> None:
@@ -1441,8 +1491,10 @@ def _student_reports_pdf(
         context = report["context"]
         cohort = report["cohort"]
         performance = report["performance"]
-        anonymized_label = labels.get(student["student_id"])
-        display_name = _display_name(report, anonymized_label)
+        display_name = _display_name(
+            report,
+            anonymize=anonymize,
+        )
         question_count = len(report["questions"])
         correct_count = sum(
             1 for question in report["questions"] if question["is_correct"]
@@ -1485,31 +1537,24 @@ def _student_reports_pdf(
         story.append(heading)
         story.append(Spacer(1, 6))
 
-        student_rows = [("Name", display_name)]
-        if not anonymize:
-            student_rows.extend(
-                [
-                    ("Student number", str(student["student_number"])),
-                    ("Email", student["email"] or "Not provided"),
-                ]
-            )
+        direct_identity_present = any(
+            student.get(field)
+            for field in ("student_number", "first_name", "last_name", "email")
+        )
+        if anonymize or not direct_identity_present:
+            student_rows = [
+                ("Anonymous ID", _anonymous_student_id(student)),
+                (
+                    "Privacy",
+                    "Direct student identity removed; canonical anonymous ID retained",
+                ),
+            ]
         else:
-            student_rows.extend(
-                [
-                    (
-                        "Masked student number",
-                        masked_student_numbers.get(
-                            int(student["student_id"]),
-                            "Unavailable",
-                        ),
-                    ),
-                    (
-                        "Privacy",
-                        "Name and email removed; first three "
-                        "student-number characters masked",
-                    ),
-                ]
-            )
+            student_rows = [
+                ("Name", display_name),
+                ("Student number", str(student["student_number"])),
+                ("Email", student["email"] or "Not provided"),
+            ]
 
         version_label = str(student.get("variant_label") or "Not recorded")
         generation_id = student.get("generation_id")
@@ -1879,6 +1924,10 @@ async def export_student_report_csv(
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
     )
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=anonymize,
+    )
     content = _student_reports_csv(
         reports,
         anonymize=anonymize,
@@ -1920,6 +1969,10 @@ async def export_student_report_pdf(
     # _student_reports_pdf is synchronous reportlab rendering — one section
     # per student, so a large class can take a while. Offload it so it
     # doesn't block other requests on this worker process.
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=anonymize,
+    )
     content = await run_in_threadpool(
         _student_reports_pdf,
         reports,
@@ -1956,6 +2009,10 @@ async def export_bulk_student_reports_csv(
     )
     await record_ta_access(
         db, current_user, action="ta.reports.export", target_type="exam", target_id=exam_id
+    )
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=request.anonymize,
     )
     content = _student_reports_csv(
         reports,
@@ -1995,6 +2052,10 @@ async def export_bulk_student_reports_pdf(
     # Bulk export renders one PDF section per selected student — offload the
     # same as the single-student export above so a large class export
     # doesn't stall other users' requests.
+    _require_anonymized_export_identities(
+        reports,
+        anonymize=request.anonymize,
+    )
     content = await run_in_threadpool(
         _student_reports_pdf,
         reports,

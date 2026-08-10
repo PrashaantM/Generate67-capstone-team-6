@@ -15,15 +15,24 @@ export async function getOfferingReportAvailability(offeringId) {
 }
 
 
-export async function getExamReportOverview(examId) {
-  const response = await api.get(`/reports/exams/${examId}`);
+export async function getExamReportOverview(examId, { anonymize = false } = {}) {
+  const response = await api.get(`/reports/exams/${examId}`, {
+    params: { anonymize },
+  });
   return response.data;
 }
 
 
-export async function getStudentReport(examId, studentId) {
+export async function getStudentReport(
+  examId,
+  studentId,
+  { anonymize = false } = {}
+) {
   const response = await api.get(
-    `/reports/exams/${examId}/students/${studentId}`
+    `/reports/exams/${examId}/students/${studentId}`,
+    {
+      params: { anonymize },
+    }
   );
   return response.data;
 }

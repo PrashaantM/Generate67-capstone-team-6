@@ -1,18 +1,12 @@
 -- =============================================================================
 -- UR2.20 — Course collaboration (co-instructors)
 -- FR2.1  — Anonymized roster IDs
+-- FR12.1 — Student PII lifecycle support
 -- =============================================================================
 --
--- Adds a course_member join table so a course owner (course.created_by_user_id)
--- can add other instructors as co-instructors with access to the same course.
--- user_can_access_course() centralizes the "owner OR member" check so routers
--- can gate read/collaborate access with a single predicate instead of
--- repeating `c.created_by_user_id = $N` everywhere. Ownership-only actions
--- (renaming/archiving a course, creating offerings, managing collaborators)
--- keep checking created_by_user_id directly.
---
--- Also adds student.anonymous_id (FR2.1) so rosters can be displayed with a
--- stable, non-identifying label instead of student_number/name/email.
+-- course_member provides owner/member course access. Student anonymous IDs are
+-- stable opaque pseudonyms generated independently from student_id and
+-- student_number and remain after direct PII is scrubbed.
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS course_member (
@@ -44,20 +38,47 @@ AS $$
   );
 $$;
 
--- Demo instructors (including a second instructor for UR2.20 collab demos)
--- live in 02_seed.sql only — not in feature DDL scripts.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- Nullable first so the backfill below can populate existing rows before any
--- NOT NULL / uniqueness constraint is added.
-ALTER TABLE student ADD COLUMN IF NOT EXISTS anonymous_id VARCHAR(32);
+ALTER TABLE student
+    ADD COLUMN IF NOT EXISTS anonymous_id VARCHAR(32);
+ALTER TABLE student
+    ADD COLUMN IF NOT EXISTS pii_scrubbed_at TIMESTAMPTZ;
+ALTER TABLE student
+    ADD COLUMN IF NOT EXISTS pii_scrubbed_by INTEGER;
+ALTER TABLE student
+    ALTER COLUMN student_number DROP NOT NULL;
 
-UPDATE student SET anonymous_id = 'S' || LPAD(student_id::text, 6, '0')
-    WHERE anonymous_id IS NULL;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'student_pii_scrubbed_by_fkey'
+          AND conrelid = 'student'::regclass
+    ) THEN
+        ALTER TABLE student
+            ADD CONSTRAINT student_pii_scrubbed_by_fkey
+            FOREIGN KEY (pii_scrubbed_by)
+            REFERENCES "user"(user_id)
+            ON DELETE SET NULL;
+    END IF;
+END
+$$;
 
--- Partial (not full) unique index: anonymous_id is only ever NULL for a
--- fleeting instant between INSERT and the backfill UPDATE that assigns it
--- (see roster_enrollment.py), so a full UNIQUE constraint would need every
--- new row to already know its own student_id before insert.
+UPDATE student
+SET anonymous_id = 'STU-' || UPPER(ENCODE(gen_random_bytes(12), 'hex'))
+WHERE anonymous_id IS NULL
+   OR anonymous_id ~ '^S[0-9]{6}$';
+
+ALTER TABLE student
+    ALTER COLUMN anonymous_id SET NOT NULL;
+
+ALTER TABLE student
+    ALTER COLUMN anonymous_id SET DEFAULT (
+        'STU-' || UPPER(ENCODE(gen_random_bytes(12), 'hex'))
+    );
+
+DROP INDEX IF EXISTS student_anonymous_id_unique;
 CREATE UNIQUE INDEX IF NOT EXISTS student_anonymous_id_unique
-    ON student (anonymous_id)
-    WHERE anonymous_id IS NOT NULL;
+    ON student (anonymous_id);

@@ -12,8 +12,9 @@ export default function EditableText({
   as: Tag = 'span',
   className = '',
 }) {
+  const normalizedValue = value == null ? '' : String(value)
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
+  const [draft, setDraft] = useState(normalizedValue)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
@@ -23,8 +24,8 @@ export default function EditableText({
   })
 
   useEffect(() => {
-    if (!editing) setDraft(value)
-  }, [value, editing])
+    if (!editing) setDraft(normalizedValue)
+  }, [normalizedValue, editing])
 
   useEffect(() => {
     if (editing) inputRef.current?.focus()
@@ -32,20 +33,20 @@ export default function EditableText({
 
   function startEditing() {
     if (disabled) return
-    setDraft(value)
+    setDraft(normalizedValue)
     setError(null)
     setEditing(true)
   }
 
   function cancel() {
-    setDraft(value)
+    setDraft(normalizedValue)
     setError(null)
     setEditing(false)
   }
 
   async function commit() {
-    const trimmed = draft.trim()
-    if (trimmed === value) {
+    const trimmed = String(draft ?? '').trim()
+    if (trimmed === normalizedValue) {
       setEditing(false)
       return
     }
@@ -69,7 +70,7 @@ export default function EditableText({
           ref={inputRef}
           type={type}
           className={styles.input}
-          value={draft}
+          value={draft ?? ''}
           onChange={(e) => {
             setDraft(e.target.value)
             setError(null)
@@ -109,7 +110,7 @@ export default function EditableText({
         }
         {...triggerProps}
       >
-        {value}
+        {normalizedValue}
       </Tag>
       <TooltipBubble content={tooltipText} tooltipRef={tooltipRef} visible={visible} ready={ready} position={position} />
     </>

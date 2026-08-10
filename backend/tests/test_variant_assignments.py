@@ -40,6 +40,7 @@ ASSIGNMENT_ROW = {
     "assignment_id": 1,
     "exam_id": 10,
     "student_id": 5,
+    "anonymous_id": "STU-666666666666666666666666",
     "student_number": "12345678",
     "first_name": "Ada",
     "last_name": "Lovelace",
@@ -351,3 +352,26 @@ class TestVariantAssignmentLifecycle:
 
         assert response.status_code == 409
         assert "archived course offering" in response.json()["detail"]
+
+
+def test_variant_assignment_schema_accepts_scrubbed_student_history():
+    from app.schemas.variant_assignments import VariantAssignmentResponse
+
+    item = VariantAssignmentResponse.model_validate(
+        {
+            "assignment_id": 1,
+            "exam_id": 10,
+            "student_id": 5,
+            "anonymous_id": "STU-666666666666666666666666",
+            "student_number": None,
+            "first_name": None,
+            "last_name": None,
+            "variant_id": 3,
+            "variant_label": "1",
+            "version_number": 1,
+            "assigned_at": "2026-06-18T12:00:00",
+        }
+    )
+
+    assert item.anonymous_id == "STU-666666666666666666666666"
+    assert item.student_number is None
