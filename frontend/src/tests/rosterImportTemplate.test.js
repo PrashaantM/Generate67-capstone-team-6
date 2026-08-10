@@ -33,7 +33,10 @@ describe('roster import sample file', () => {
     results.forEach((result, index) => {
       expect(result.errors, `row ${index + 1}`).toEqual([])
     })
-    expect(results.length).toBe(12)
+    // Kept deliberately small: every student here is one more row to hand
+    // grade in a walkthrough, and the exam carries five manually graded
+    // questions.
+    expect(results.length).toBe(4)
   })
 
   it('uses eight-digit student numbers that do not collide with the seeded demo students', () => {
