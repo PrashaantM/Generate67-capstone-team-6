@@ -440,7 +440,12 @@ describe('ManualGradingPanel', () => {
     await waitFor(() => expect(grading.saveResponseMarks).toHaveBeenCalled())
     expect(onGraded).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    // The dialog carries two buttons named Close: the shared Modal's header
+    // "x" and this panel's own footer button. The footer one is the one a
+    // grader presses when they are finished with a question, and it is the
+    // later of the two in the DOM.
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' })
+    await userEvent.click(closeButtons[closeButtons.length - 1])
 
     await waitFor(() => expect(onGraded).toHaveBeenCalled())
   })

@@ -2048,7 +2048,7 @@ describe("ExamAnalysisPage", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          "Questions that are not fully graded are left out of the statistics below."
+          "Questions that are not fully graded are marked below and left out of the totals."
         )
       ).toBeInTheDocument();
     });
