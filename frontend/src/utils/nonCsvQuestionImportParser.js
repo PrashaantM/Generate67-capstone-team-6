@@ -1,4 +1,3 @@
-import mammoth from 'mammoth'
 import { MAX_IMPORT_FILE_SIZE_BYTES, parseAikenText } from './aikenParser'
 import { parseBlackboardText } from './blackboardParser'
 import { parseRespondusText, renumberQuestionsByPosition } from './respondusParser'
@@ -42,8 +41,8 @@ export async function readAndParseNonCsvImportFile (file, category) {
   }
 
   const text = category === 'docx'
-    ? await file.arrayBuffer()
-      .then((buffer) => mammoth.extractRawText({ arrayBuffer: buffer }))
+    ? await Promise.all([file.arrayBuffer(), import('mammoth')])
+      .then(([buffer, mammoth]) => mammoth.extractRawText({ arrayBuffer: buffer }))
       .then((result) => result.value)
     : await file.text()
 

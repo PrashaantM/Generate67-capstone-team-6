@@ -1,6 +1,20 @@
 -- infrastructure/database/init/07_demo_results_seed.sql
 -- Local demo seed for Results Upload + Analysis.
 -- Instructor: user_id = 2
+--
+-- Stays numbered 07 (before 20_question_labels.sql's one-time topic ->
+-- question_label backfill) on purpose, so these demo questions get label
+-- rows too instead of ending up with a topic but no label. That means it
+-- also runs before 26_exam_ready_status.sql, which is why the exam.status
+-- literal below is 'finalized', not 'ready': 'finalized' is what the
+-- exam_status_check constraint allows at this point in the init sequence
+-- (added by 17_exam_ongoing_removal.sql); 26_exam_ready_status.sql then
+-- rewrites it to 'ready' for every exam, this one included, later in the
+-- same init run. Inserting 'ready' directly here fails immediately because
+-- that value doesn't exist in the constraint yet. Do not "fix" this to
+-- 'ready' without re-checking both dependencies -- see
+-- backend/tests/test_seed_status_matches_schema_position.py, which fails
+-- fast and points here if the two ever drift apart again.
 
 DO $$
 DECLARE

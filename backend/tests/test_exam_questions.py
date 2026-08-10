@@ -1015,7 +1015,7 @@ def test_cannot_modify_another_instructors_exam():
 
 
 def test_cannot_bulk_add_to_non_draft_exam():
-    client = build_test_client(FakeExamQuestionMutationDB(exam_status="finalized"))
+    client = build_test_client(FakeExamQuestionMutationDB(exam_status="ready"))
 
     response = client.post(
         "/api/v1/exams/5/questions/bulk",
@@ -1186,7 +1186,7 @@ def test_update_exam_question_returns_404_when_not_found():
 def test_cannot_update_exam_question_on_non_draft_exam():
     client = build_test_client(
         FakeExamQuestionMutationDB(
-            exam_status="finalized",
+            exam_status="ready",
             existing_exam_questions=[
                 {
                     "exam_question_id": 10,
@@ -1361,7 +1361,7 @@ def test_cannot_reorder_to_number_used_outside_payload():
 def test_cannot_reorder_non_draft_exam():
     client = build_test_client(
         FakeExamQuestionMutationDB(
-            exam_status="finalized",
+            exam_status="ready",
             existing_exam_questions=[
                 {
                     "exam_question_id": 10,
@@ -1762,7 +1762,7 @@ def test_saving_config_with_a_real_change_still_logs_history_despite_seed_change
 
 def test_cannot_save_config_for_non_draft_exam():
     client = build_test_client(
-        FakeExamConstructionConfigDB(exam_status="finalized")
+        FakeExamConstructionConfigDB(exam_status="ready")
     )
 
     response = client.put(
@@ -2102,7 +2102,7 @@ def test_cannot_add_ineligible_question_bank_pool():
 
 
 def test_cannot_add_question_pool_to_non_draft_exam():
-    client = build_test_client(FakeExamQuestionPoolDB(exam_status="finalized"))
+    client = build_test_client(FakeExamQuestionPoolDB(exam_status="ready"))
 
     response = client.post(
         "/api/v1/exams/5/question-pools",
@@ -2272,7 +2272,7 @@ def test_remove_question_bank_pool_returns_404_when_missing():
 
 
 def test_cannot_remove_question_pool_from_non_draft_exam():
-    client = build_test_client(FakeExamQuestionPoolDB(exam_status="finalized"))
+    client = build_test_client(FakeExamQuestionPoolDB(exam_status="ready"))
 
     response = client.delete(
         "/api/v1/exams/5/question-pools/10",

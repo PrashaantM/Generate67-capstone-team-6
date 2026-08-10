@@ -1063,7 +1063,7 @@ describe('ExamParametersPanel stale draft handling', () => {
     expect(screen.getByLabelText('easy')).toBeInTheDocument()
     unmount()
 
-    renderPanel({ examStatus: 'finalized' })
+    renderPanel({ examStatus: 'ready' })
     await screen.findByText('Finalized exams cannot edit parameters or generate seeds.')
     // The editable form stays mounted (toggled via the `hidden` attribute
     // rather than an unmount) so switching between view/edit mode never

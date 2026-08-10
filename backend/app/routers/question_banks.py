@@ -356,7 +356,9 @@ async def duplicate_question_bank(
     if not await can_copy_bank(db, bank_id, user_id, source_bank["course_id"]):
         raise HTTPException(status_code=404, detail="Question bank not found")
 
-    target_course = await verify_course_owner(
+    # Return value unused -- called for its ownership/active-course check
+    # side effect (raises 404/409) before the copy proceeds.
+    _ = await verify_course_owner(
         db,
         payload.target_course_id,
         user_id,

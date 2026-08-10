@@ -81,13 +81,21 @@ class FakeWorkerConnection:
         questions_by_exam,
         variant_counts=None,
         reclaim_job_id_during_persist=None,
+        raise_on_questions_fetch=None,
     ):
         # The real claim query also selects status/started_at (see
         # STUCK_PROCESSING_JOB_TIMEOUT_MINUTES reclaim logic) -- default
         # every fixture job to a freshly queued row unless a test overrides
         # it to simulate a stuck 'processing' job being reclaimed.
         self._queued_jobs = [
-            {"status": "queued", "started_at": None, **job} for job in jobs
+            {
+                "status": "queued",
+                "started_at": None,
+                "attempt_count": 0,
+                "max_attempts": 3,
+                **job,
+            }
+            for job in jobs
         ]
         self._exams = exams
         self._questions_by_exam = questions_by_exam
@@ -98,6 +106,10 @@ class FakeWorkerConnection:
         # partway through this attempt's persistence work -- see
         # test_stale_lease_is_not_committed_when_job_is_reclaimed_mid_run.
         self._reclaim_job_id_during_persist = reclaim_job_id_during_persist
+        # When set, raised from fetch() the first time the questions query
+        # runs -- simulates a transient (infrastructure) failure partway
+        # through generation, e.g. a dropped DB connection mid-job.
+        self._raise_on_questions_fetch = raise_on_questions_fetch
         # job_id -> the lease_token most recently stamped by a claim (see
         # execute()'s "SET status = 'processing' ... lease_token" branch
         # below). The completion-update fetchrow branch compares against
@@ -119,7 +131,15 @@ class FakeWorkerConnection:
             return {"generation_id": 1}
         if "dependency_type" in query:
             return None  # regeneration never blocked in these tests
-        if "status = 'completed'" in query and "lease_token = $2" in query:
+        if "lease_token = $2" in query and (
+            "status = 'completed'" in query
+            or "status = 'failed'" in query
+            or "status = 'queued'" in query
+        ):
+            # Covers the completion, failure (_mark_job_failed), and retry
+            # (_schedule_retry_or_fail) updates -- all three share the same
+            # "WHERE job_id = $1 AND lease_token = $2 ... RETURNING job_id"
+            # shape, so a stale lease_token fails all three identically.
             job_id, lease_token = args[0], args[1]
             self.executed.append((query, args))
             if self._current_lease_token_by_job_id.get(job_id) != lease_token:
@@ -131,6 +151,9 @@ class FakeWorkerConnection:
 
     async def fetch(self, query, *args):
         if "FROM exam_question eq" in query:
+            if self._raise_on_questions_fetch is not None:
+                exc, self._raise_on_questions_fetch = self._raise_on_questions_fetch, None
+                raise exc
             return self._questions_by_exam.get(args[0], [])
         if "INSERT INTO exam_variant" in query:
             if self._reclaim_job_id_during_persist is not None:
@@ -176,7 +199,9 @@ class FakeWorkerConnection:
     async def execute(self, query, *args):
         self.executed.append((query, args))
         if "SET status = 'processing'" in query and "lease_token = $2" in query:
-            job_id, lease_token = args
+            # Claim UPDATE now also takes lease_expires_at (a third arg) --
+            # only job_id/lease_token matter for the fake's bookkeeping.
+            job_id, lease_token = args[0], args[1]
             self._current_lease_token_by_job_id[job_id] = lease_token
         return "OK"
 
@@ -210,7 +235,8 @@ class TestGenerateExamVariantsWorkerTask:
             questions_by_exam={10: _question_rows(501)},
         )
 
-        await tasks.generate_exam_variants(conn)
+        processed = await tasks.generate_exam_variants(conn)
+        assert processed == 1  # lets pollers back off when nothing was claimed
 
         processing_updates = _executed_queries(conn, "status = 'processing'")
         assert len(processing_updates) == 1
@@ -336,6 +362,44 @@ class TestGenerateExamVariantsWorkerTask:
 
         assert conn.executed == []
 
+    async def test_shutdown_requested_stops_claiming_new_jobs(self):
+        """
+        Once shutdown_requested() returns True, the drain loop must stop
+        claiming new jobs -- graceful shutdown should let a worker finish
+        whatever it already has and stop picking up more, not keep draining
+        the whole queue regardless of the shutdown signal.
+        """
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 9,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                }
+            ],
+            exams={
+                10: {
+                    "status": "ready",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+        )
+
+        processed = await tasks.generate_exam_variants(
+            conn, shutdown_requested=lambda: True
+        )
+
+        assert processed == 0
+        assert conn.executed == []
+        assert conn._queued_jobs != []  # left for another worker/poll tick
+
     async def test_reclaims_and_completes_a_job_stuck_in_processing(self, caplog):
         """
         Regression test for the "worker crashes after claiming a job" gap:
@@ -443,6 +507,104 @@ class TestGenerateExamVariantsWorkerTask:
             "reclaimed by another worker" in record.message and "6" in record.message
             for record in caplog.records
         ), "losing the lease race must be logged, not silently swallowed"
+
+    async def test_transient_failure_is_rescheduled_for_retry_not_failed(self, caplog):
+        """
+        A transient (infrastructure) error -- e.g. a dropped DB connection
+        mid-job -- should not permanently fail the job on the first
+        attempt. It goes back to 'queued' with next_attempt_at set after a
+        backoff delay, so the next poll tick (from this worker or another)
+        picks it up again instead of losing the request outright.
+        """
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 7,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                }
+            ],
+            exams={
+                10: {
+                    "status": "ready",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+            raise_on_questions_fetch=ConnectionResetError("connection lost"),
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await tasks.generate_exam_variants(conn)
+
+        retry_updates = _executed_queries(conn, "status = 'queued'")
+        assert len(retry_updates) == 1
+        job_id, _lease_token, delay_seconds, error_message = retry_updates[0][1]
+        assert job_id == 7
+        assert delay_seconds > 0
+        assert "connection lost" in error_message
+
+        # Must not also be marked failed -- retry and fail are exclusive.
+        assert _executed_queries(conn, "status = 'failed'") == []
+        assert any(
+            "retrying in" in record.message for record in caplog.records
+        ), "a transient failure must be logged as a scheduled retry"
+
+    async def test_transient_failure_exhausting_max_attempts_marks_failed(
+        self, caplog
+    ):
+        """
+        A job must not retry forever: once attempt_count reaches
+        max_attempts, a transient failure marks it 'failed' (with the
+        attempt budget noted in error_message) instead of scheduling yet
+        another retry, so one persistently-broken job can't monopolize the
+        queue.
+        """
+        tasks = _load_worker_tasks_module()
+
+        conn = FakeWorkerConnection(
+            jobs=[
+                {
+                    "job_id": 8,
+                    "exam_id": 10,
+                    "requested_by_user_id": 2,
+                    "count": 1,
+                    "strategy": "both",
+                    "replace_existing": False,
+                    # This attempt (the claim increments it) reaches
+                    # max_attempts, so it must be the last one.
+                    "attempt_count": 1,
+                    "max_attempts": 2,
+                }
+            ],
+            exams={
+                10: {
+                    "status": "ready",
+                    "created_by_user_id": 2,
+                    "exam_title": "Midterm",
+                }
+            },
+            questions_by_exam={10: _question_rows(501)},
+            raise_on_questions_fetch=ConnectionResetError("connection lost"),
+        )
+
+        with caplog.at_level(logging.WARNING):
+            await tasks.generate_exam_variants(conn)
+
+        failed_updates = _executed_queries(conn, "status = 'failed'")
+        assert len(failed_updates) == 1
+        job_id, _lease_token, error_message = failed_updates[0][1]
+        assert job_id == 8
+        assert "Max attempts (2) exceeded" in error_message
+
+        assert _executed_queries(conn, "status = 'queued'") == []
+        assert any("exhausted" in record.message for record in caplog.records)
 
     async def test_missing_backend_package_logs_loudly_instead_of_silent_return(
         self, monkeypatch, caplog

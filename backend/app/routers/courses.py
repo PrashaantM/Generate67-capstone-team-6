@@ -848,16 +848,18 @@ async def create_course_offering(
     return dict(row)
 
 
-@router.get(
-    "/{course_id}/offerings",
-    response_model=list[CourseOfferingResponse],
-)
-async def list_course_offerings(
+async def _list_course_offerings_for_user(
     course_id: int,
-    current_user: dict = Depends(require_course_staff),
-    db=Depends(get_db),
-):
-    user_id = get_current_user_id(current_user)
+    user_id: int,
+    current_user: dict,
+    db,
+) -> list[dict]:
+    """Shared body behind both the single-course and bulk offerings routes.
+
+    Raises 404 (via get_owned_course_or_404) if the user can't access
+    course_id -- callers looping over multiple course_ids should expect
+    that per id.
+    """
     await get_owned_course_or_404(course_id, user_id, db)
 
     rows = await db.fetch(
@@ -901,6 +903,51 @@ async def list_course_offerings(
         target_id=course_id,
     )
     return [dict(row) for row in rows]
+
+
+@router.get(
+    "/offerings/bulk",
+    response_model=list[CourseOfferingResponse],
+)
+async def list_course_offerings_bulk(
+    course_ids: str = Query(..., description="Comma-separated course ids"),
+    current_user: dict = Depends(require_course_staff),
+    db=Depends(get_db),
+):
+    """Same access checks and query as GET /{course_id}/offerings, batched
+    across multiple courses into one request -- lets callers that need
+    offerings for every course up front (e.g. building a filter index)
+    avoid firing one HTTP request per course.
+    """
+    user_id = get_current_user_id(current_user)
+
+    try:
+        ids = sorted({int(part) for part in course_ids.split(",") if part.strip()})
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="course_ids must be a comma-separated list of integers",
+        )
+
+    results: list[dict] = []
+    for course_id in ids:
+        results.extend(
+            await _list_course_offerings_for_user(course_id, user_id, current_user, db)
+        )
+    return results
+
+
+@router.get(
+    "/{course_id}/offerings",
+    response_model=list[CourseOfferingResponse],
+)
+async def list_course_offerings(
+    course_id: int,
+    current_user: dict = Depends(require_course_staff),
+    db=Depends(get_db),
+):
+    user_id = get_current_user_id(current_user)
+    return await _list_course_offerings_for_user(course_id, user_id, current_user, db)
 
 
 @router.get(

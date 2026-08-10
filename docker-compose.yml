@@ -140,9 +140,17 @@ services:
     container_name: mcq_worker
     restart: unless-stopped
     environment:
-      DATABASE_URL:       ${DATABASE_URL}
-      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
-      ENVIRONMENT:        ${ENVIRONMENT}
+      DATABASE_URL:                  ${DATABASE_URL}
+      WORKER_CONCURRENCY:            ${WORKER_CONCURRENCY:-4}
+      ENVIRONMENT:                   ${ENVIRONMENT}
+      # Optional tuning — unset means worker_app/main.py's built-in defaults
+      # apply (see .env.example for what each one does).
+      WORKER_DB_POOL_MIN:            ${WORKER_DB_POOL_MIN:-}
+      WORKER_DB_POOL_MAX:            ${WORKER_DB_POOL_MAX:-}
+      WORKER_POLL_INTERVAL:          ${WORKER_POLL_INTERVAL:-}
+      WORKER_LEASE_SECONDS:          ${WORKER_LEASE_SECONDS:-}
+      WORKER_MAX_ATTEMPTS:           ${WORKER_MAX_ATTEMPTS:-}
+      WORKER_SHUTDOWN_GRACE_SECONDS: ${WORKER_SHUTDOWN_GRACE_SECONDS:-}
     volumes:
       - ./worker:/app
       # The worker's own package now lives at ./worker/worker_app (mounted

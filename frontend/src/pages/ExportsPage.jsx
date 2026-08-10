@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchExamById, fetchExams } from '../api/client'
-import { fetchCourseOfferings, fetchCourses } from '../api/courses'
+import { fetchCourseOfferingsBulk, fetchCourses } from '../api/courses'
 import Breadcrumbs from '../components/common/Breadcrumbs'
 import ExamSelectDropdown from '../components/exams/ExamSelectDropdown'
 import ExportVariantList from '../components/exams/ExportVariantList'
@@ -12,7 +12,7 @@ import styles from './ExportsPage.module.css'
 
 const STATUS_FILTERS = [
   { label: 'All', value: 'all' },
-  { label: 'Finalized', value: 'finalized' },
+  { label: 'Ready', value: 'ready' },
   { label: 'Draft', value: 'draft' },
   { label: 'Exported', value: 'published' },
   { label: 'Archived', value: 'archived' },
@@ -75,16 +75,18 @@ export default function ExportsPage() {
     fetchCourses()
       .then(async (coursesRes) => {
         const courses = coursesRes.data
-        const offeringLists = await Promise.all(
-          courses.map((course) =>
-            fetchCourseOfferings(course.course_id)
-              .then((res) => res.data.map((offering) => ({ course, offering })))
-              .catch(() => [])
-          )
-        )
+        if (courses.length === 0) {
+          setOfferingIndex({})
+          return
+        }
+        const coursesById = new Map(courses.map((course) => [course.course_id, course]))
+        const offeringsRes = await fetchCourseOfferingsBulk(courses.map((course) => course.course_id))
         const index = {}
-        offeringLists.flat().forEach(({ course, offering }) => {
-          index[offering.offering_id] = { course, offering }
+        offeringsRes.data.forEach((offering) => {
+          const course = coursesById.get(offering.course_id)
+          if (course) {
+            index[offering.offering_id] = { course, offering }
+          }
         })
         setOfferingIndex(index)
       })

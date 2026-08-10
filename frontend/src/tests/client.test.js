@@ -1,5 +1,5 @@
 import { it, expect, beforeEach, vi } from 'vitest'
-import client, { getBackendErrorMessage, setUnauthorizedHandler } from '../api/client'
+import client, { getBackendErrorMessage, isDuplicateExamTitleError, setUnauthorizedHandler } from '../api/client'
 
 // Access the interceptor handlers registered when client.js was first imported
 const reqHandler  = client.interceptors.request.handlers[0].fulfilled
@@ -100,6 +100,31 @@ it('uses the fallback for a generic not found backend detail', () => {
     .toBe('Unable to load the requested item.')
 })
 
+// The exam endpoints answer 409 for archived courses and locked exams too, so
+// only the detail can single out the one conflict that belongs on the title
+// field. A reworded backend message must not quietly demote it back to the
+// page-level banner — backend/tests/test_exams.py pins the same string.
+it('recognises the duplicate exam title conflict by its detail', () => {
+  const error = {
+    response: {
+      status: 409,
+      data: { detail: 'An exam with this title already exists for this Course Offering' },
+    },
+  }
+
+  expect(isDuplicateExamTitleError(error)).toBe(true)
+})
+
+it('leaves the other exam conflicts to the page-level banner', () => {
+  const archived = {
+    response: { status: 409, data: { detail: 'Archived course offerings cannot be modified' } },
+  }
+
+  expect(isDuplicateExamTitleError(archived)).toBe(false)
+  expect(isDuplicateExamTitleError({})).toBe(false)
+  expect(isDuplicateExamTitleError(undefined)).toBe(false)
+})
+
 // --- exam builder API helpers ---
 
 it('fetchAvailableExamQuestions calls the exam available questions endpoint', () => {
@@ -176,7 +201,7 @@ it('fetchExams sends connected workflow filters', async () => {
   const { fetchExams } = await import('../api/client')
 
   await fetchExams({
-    status: 'finalized',
+    status: 'ready',
     course_id: 7,
     offering_id: 9,
     limit: 25,
@@ -185,7 +210,7 @@ it('fetchExams sends connected workflow filters', async () => {
 
   expect(spy).toHaveBeenCalledWith('/exams', {
     params: {
-      status: 'finalized',
+      status: 'ready',
       course_id: 7,
       offering_id: 9,
       limit: 25,

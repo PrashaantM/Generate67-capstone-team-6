@@ -25,6 +25,9 @@ vi.mock('../api/client', () => ({
     if (typeof detail === 'string') return detail
     return fallback
   }),
+  // Mirrors the real predicate, which client.test.js covers directly.
+  isDuplicateExamTitleError: vi.fn((error) =>
+    error?.response?.data?.detail === 'An exam with this title already exists for this Course Offering'),
   reorderExamQuestions: vi.fn(),
   unarchiveExam: vi.fn(),
   updateExam: vi.fn(),
@@ -95,10 +98,10 @@ const DRAFT_EXAM = {
   created_at: '2026-06-01T00:00:00Z',
   course_id: 3,
   course_name: 'Intro to CS',
+  course_status: 'active',
   offering_section: 'A',
   offering_term: 'Fall',
   offering_year: 2026,
-  course_status: 'active',
   offering_status: 'active',
 }
 
@@ -213,10 +216,28 @@ beforeEach(() => {
     },
   })
   updateExam.mockResolvedValue({ data: DRAFT_EXAM })
-  updateExamQuestion.mockResolvedValue({ data: ATTACHED_QUESTION })
+  // Echoes back the row for whichever exam_question_id was actually
+  // patched (like the real PATCH endpoint does), instead of always
+  // returning ATTACHED_QUESTION's id — a mismatch here previously caused
+  // a real component to render two rows keyed `900` because the response
+  // for question 901's update looked like question 900's row.
+  const attachedById = new Map(
+    [ATTACHED_QUESTION, SECOND_ATTACHED_QUESTION, THIRD_ATTACHED_QUESTION].map(
+      question => [question.exam_question_id, question]
+    )
+  )
+  updateExamQuestion.mockImplementation((_examId, examQuestionId, payload) => Promise.resolve({
+    data: { ...(attachedById.get(examQuestionId) || ATTACHED_QUESTION), exam_question_id: examQuestionId, ...payload },
+  }))
   reorderExamQuestions.mockResolvedValue({ data: [] })
+  // A freshly-attached row always gets a brand-new exam_question_id from
+  // the real backend, so this must not collide with ATTACHED_QUESTION/
+  // SECOND_ATTACHED_QUESTION/THIRD_ATTACHED_QUESTION (900-902) — a
+  // colliding id here previously caused a real component to render two
+  // rows keyed `901` whenever a test attached to an exam that already had
+  // SECOND_ATTACHED_QUESTION (901) in place.
   bulkAttachExamQuestions.mockResolvedValue({
-    data: [{ ...AVAILABLE_QUESTION, exam_question_id: 901, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
+    data: [{ ...AVAILABLE_QUESTION, exam_question_id: 910, question_number: 2, marks: 1, is_mandatory: false, answer_options: [] }],
   })
   deleteExamQuestion.mockResolvedValue({})
   deleteExam.mockResolvedValue({})
@@ -306,6 +327,61 @@ describe('ExamDetailPage', () => {
     expect(await screen.findByText('Course Details opened')).toBeInTheDocument()
   })
 
+  it('flags an archived course as soon as the title is edited, before Save is clicked', async () => {
+    fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, course_status: 'archived' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Midterm A Updated' },
+    })
+
+    expect(await screen.findByText('Archived courses cannot be modified')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('flags an archived course offering as soon as the title is edited, before Save is clicked', async () => {
+    fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, offering_status: 'archived' } })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    fireEvent.change(screen.getByLabelText('Exam Title'), {
+      target: { value: 'Midterm A Updated' },
+    })
+
+    expect(await screen.findByText('Archived course offerings cannot be modified')).toBeInTheDocument()
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('flags disallowed characters as soon as they are typed, before Save is clicked', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('Remove these characters:')
+    expect(description).toHaveTextContent('^')
+    expect(description).toHaveTextContent('*')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(updateExam).not.toHaveBeenCalled()
+  })
+
+  it('clears the disallowed-character message as soon as the offending characters are removed', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Midterm ^&*() Exam' } })
+    await screen.findByText('Remove these characters:')
+
+    fireEvent.change(input, { target: { value: 'Midterm &() Exam' } })
+
+    expect(screen.queryByText('Remove these characters:')).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
+  })
+
   it('edits the front page on a draft exam through the same modal used on ready/analytics-available exams', async () => {
     fetchExamById.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
     updateExam.mockResolvedValueOnce({ data: { ...DRAFT_EXAM, instructions: '<p>Answer every question.</p>' } })
@@ -352,19 +428,39 @@ describe('ExamDetailPage', () => {
     expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
   })
 
-  it('surfaces the backend duplicate-title response when saving metadata', async () => {
+  it('surfaces the backend duplicate-title response on the title field itself', async () => {
     updateExam.mockRejectedValueOnce({
       response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
     })
     renderPage()
     await screen.findByRole('heading', { name: 'Midterm A Details' })
 
-    fireEvent.change(screen.getByLabelText('Exam Title'), {
-      target: { value: 'Duplicate title' },
-    })
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Duplicate title' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
 
     expect(await screen.findByText('An exam with this title already exists for this Course Offering')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    const description = document.getElementById(input.getAttribute('aria-describedby'))
+    expect(description).toHaveTextContent('An exam with this title already exists for this Course Offering')
+  })
+
+  it('retires the duplicate-title message once the title is edited', async () => {
+    updateExam.mockRejectedValueOnce({
+      response: { data: { detail: 'An exam with this title already exists for this Course Offering' } },
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Midterm A Details' })
+
+    const input = screen.getByLabelText('Exam Title')
+    fireEvent.change(input, { target: { value: 'Duplicate title' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Exit' }))
+    await screen.findByText('An exam with this title already exists for this Course Offering')
+
+    fireEvent.change(input, { target: { value: 'Duplicate title 2' } })
+
+    expect(screen.queryByText(/title already exists/i)).not.toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-invalid')
   })
 
   it('disables metadata editing once the exam is finalized', async () => {

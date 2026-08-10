@@ -1,7 +1,7 @@
 import pytest
 from fastapi import FastAPI, Depends, HTTPException, status, APIRouter
 from fastapi.testclient import TestClient
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import jwt
 from unittest.mock import MagicMock
 
@@ -55,7 +55,7 @@ ALGORITHM = "HS256"
 def create_mock_token(data: dict, expires_delta: timedelta = None):
     """Helper function to build fresh test tokens with custom expiration timestamps."""
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta if expires_delta else timedelta(minutes=15))
+    expire = datetime.now(timezone.utc).replace(tzinfo=None) + (expires_delta if expires_delta else timedelta(minutes=15))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 

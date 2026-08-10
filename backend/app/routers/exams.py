@@ -880,14 +880,14 @@ async def get_exam(
             exam.created_at,
             course.course_id,
             course.course_name,
-            course_offering.section AS offering_section,
-            course_offering.term AS offering_term,
-            course_offering.year AS offering_year,
             -- Unarchiving an exam is refused while its course or offering is
             -- archived (see _ensure_exam_course_is_active), so this page needs
             -- the same two statuses the list page reads to say why up front
             -- rather than only on a failed click.
             course.status AS course_status,
+            course_offering.section AS offering_section,
+            course_offering.term AS offering_term,
+            course_offering.year AS offering_year,
             course_offering.status AS offering_status,
             user_can_access_offering(exam.offering_id, $2, 'results') AS can_view_results,
             user_can_access_offering(exam.offering_id, $2, 'analytics') AS can_view_analytics,

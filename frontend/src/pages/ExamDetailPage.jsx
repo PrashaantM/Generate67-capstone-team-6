@@ -9,6 +9,7 @@ import {
   fetchExamById,
   fetchExamQuestions,
   getBackendErrorMessage,
+  isDuplicateExamTitleError,
   reorderExamQuestions,
   unarchiveExam,
   updateExam,
@@ -30,7 +31,7 @@ import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
 import { getTomorrowDateString } from '../utils/examDates'
 import styles from './ExamDetailPage.module.css'
-import { validateDisplayName } from '../utils/nameValidation'
+import { checkDisplayName } from '../utils/nameValidation'
 
 function getErrorMessage (error, fallback) {
   return getBackendErrorMessage(error, fallback)
@@ -83,6 +84,8 @@ export default function ExamDetailPage () {
   const [form, setForm] = useState({ exam_title: '', exam_date: '', instructions: '' })
   const [metadataDirty, setMetadataDirty] = useState(false)
   const [savingMetadata, setSavingMetadata] = useState(false)
+  const [titleSubmitAttempted, setTitleSubmitAttempted] = useState(false)
+  const [titleServerError, setTitleServerError] = useState('')
   const [savingInstructions, setSavingInstructions] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
   const [totalMarksJustSynced, setTotalMarksJustSynced] = useState(false)
@@ -279,6 +282,20 @@ export default function ExamDetailPage () {
   /* ---------------------------- metadata ---------------------------- */
 
   function updateField (field, value) {
+    if (field === 'exam_title') {
+      // The server's verdict was about the previous title, so editing it
+      // retires the message rather than leaving it to contradict what is
+      // now on screen.
+      setTitleServerError('')
+      // An archived course/offering is already known from the exam load --
+      // no need to wait for a rejected Save to tell the instructor a title
+      // edit here can't be saved.
+      if (exam?.course_status === 'archived') {
+        setError('Archived courses cannot be modified')
+      } else if (exam?.offering_status === 'archived') {
+        setError('Archived course offerings cannot be modified')
+      }
+    }
     setForm(current => ({ ...current, [field]: value }))
     setMetadataDirty(true)
   }
@@ -297,9 +314,9 @@ export default function ExamDetailPage () {
     if (savingMetadata) return false
 
     const title = form.exam_title.trim()
-    const titleError = validateDisplayName(title, 'Exam title')
-    if (titleError) {
-      setError(titleError)
+    // Reported inline under the field by ExamMetadataForm, not in `error`.
+    if (checkDisplayName(title).code !== 'ok') {
+      setTitleSubmitAttempted(true)
       return false
     }
     if (form.exam_date && form.exam_date < tomorrowDate) {
@@ -309,6 +326,7 @@ export default function ExamDetailPage () {
 
     setSavingMetadata(true)
     setError('')
+    setTitleServerError('')
     setSuccess('')
 
     try {
@@ -322,7 +340,11 @@ export default function ExamDetailPage () {
       setSuccess('Exam details saved.')
       return true
     } catch (err) {
-      setError(getErrorMessage(err, 'Unable to save exam details.'))
+      if (isDuplicateExamTitleError(err)) {
+        setTitleServerError(getErrorMessage(err))
+      } else {
+        setError(getErrorMessage(err, 'Unable to save exam details.'))
+      }
       return false
     } finally {
       setSavingMetadata(false)
@@ -1089,6 +1111,8 @@ export default function ExamDetailPage () {
           onRetryTotalMarksSync={handleRetryTotalMarksSync}
           onSaveFrontPageText={handleSaveFrontPageText}
           showActions={false}
+          titleSubmitAttempted={titleSubmitAttempted}
+          titleServerError={titleServerError}
         />
 
         {canManageExam && <div className={styles.examParametersCard}>

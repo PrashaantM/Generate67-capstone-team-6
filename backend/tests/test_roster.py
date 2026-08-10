@@ -26,8 +26,8 @@ load_dotenv()
 
 SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
-test_app = FastAPI()
-test_app.include_router(roster_router, prefix="/api/v1")
+_app = FastAPI()
+_app.include_router(roster_router, prefix="/api/v1")
 
 ROSTER_ROW = {
     "offering_roster_id": 1,
@@ -74,20 +74,20 @@ def db_override(mock_db):
     async def _override():
         yield mock_db
 
-    prev = test_app.dependency_overrides.get(get_db)
-    test_app.dependency_overrides[get_db] = _override
+    prev = _app.dependency_overrides.get(get_db)
+    _app.dependency_overrides[get_db] = _override
     try:
         yield mock_db
     finally:
         if prev is not None:
-            test_app.dependency_overrides[get_db] = prev
+            _app.dependency_overrides[get_db] = prev
         else:
-            test_app.dependency_overrides.pop(get_db, None)
+            _app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture
 def client():
-    with TestClient(test_app, raise_server_exceptions=False) as c:
+    with TestClient(_app, raise_server_exceptions=False) as c:
         yield c
 
 

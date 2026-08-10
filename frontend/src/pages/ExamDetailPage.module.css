@@ -258,6 +258,46 @@
   background: var(--surface-2);
 }
 
+.inputInvalid,
+.inputInvalid:focus {
+  border-color: var(--red);
+}
+
+/* Sits directly under its input, so it names the fix ("Remove these
+   characters") rather than repeating the field label. */
+.fieldError {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.fieldErrorIcon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* The offending characters are the whole point of the message, and some of
+   them (a stray space-like character, a lone period) are easy to miss in a
+   plain sentence — chips give each one an edge to see. */
+.fieldErrorChars {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.fieldErrorChar {
+  padding: 0 0.3rem;
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  white-space: pre;
+}
+
 .totalMarksDisplay {
   display: flex;
   align-items: center;

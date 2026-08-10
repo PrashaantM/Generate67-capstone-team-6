@@ -3,7 +3,7 @@ Password reset OTP helpers.
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 
@@ -19,7 +19,10 @@ def reset_token_expiry_minutes() -> int:
 
 
 def reset_token_expires_at(now: datetime | None = None) -> datetime:
-    current = now or datetime.utcnow()
+    # password_reset_token.expires_at is a naive TIMESTAMP column, so this
+    # must stay naive too -- datetime.now(UTC) with tzinfo stripped, not
+    # the deprecated utcnow().
+    current = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return current + timedelta(minutes=reset_token_expiry_minutes())
 
 

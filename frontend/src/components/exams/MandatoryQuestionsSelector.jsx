@@ -22,7 +22,7 @@ export default function MandatoryQuestionsSelector ({
             </thead>
             <tbody>
               {questions.map(question => (
-                <tr key={question.question_id}>
+                <tr key={`${question.question_id}-${question.bank_id}`}>
                   <td className={styles.questionText}>
                     <strong>{question.question_text}</strong>
                     <span className={styles.meta}>{question.bank_name}</span>

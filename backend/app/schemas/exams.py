@@ -74,10 +74,10 @@ class ExamResponse(BaseModel):
 class ExamDetailResponse(ExamResponse):
     course_id: int
     course_name: str
+    course_status: str
     offering_section: str
     offering_term: str
     offering_year: int
-    course_status: str
     offering_status: str
     can_view_results: bool = True
     can_view_analytics: bool = True
