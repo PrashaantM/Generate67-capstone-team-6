@@ -34,20 +34,49 @@ function countCorrectOptions (question) {
   return (question.answer_options || []).filter((option) => option.is_correct).length
 }
 
+function countAcceptedAnswers (question) {
+  return (question.answer_options || []).filter(
+    (option) => option.is_displayed === false && option.option_text
+  ).length
+}
+
 // Mirror backend export builders (see is_export_supported): every format has a
 // fill-in type code except AIKEN, whose ANSWER: line holds one option letter,
 // so only AIKEN skips a written answer -- and it also skips multi-correct
 // questions for the same reason. Printable includes every type and never skips.
+//
+// The fill-in capable formats still have something to skip. Blackboard's SR
+// line and Respondus' Type: F block are both made of accepted answers, so a
+// written question that has none stored is dropped by all three of them --
+// counted as zero here, the preview promised to export questions the file
+// then came back without.
 function countExportSkips (questions, format) {
   if (format === 'printable') return 0
-  if (format !== 'aiken') return 0
+
+  if (format !== 'aiken') {
+    return questions.filter(
+      (question) =>
+        isFillInQuestion(question) && countAcceptedAnswers(question) === 0
+    ).length
+  }
+
   return questions.filter(
     (question) => isFillInQuestion(question) || countCorrectOptions(question) !== 1
   ).length
 }
 
 function describeExportSkips (questions, format) {
-  if (format !== 'aiken') return ''
+  if (format === 'printable') return ''
+
+  if (format !== 'aiken') {
+    const unanswered = questions.filter(
+      (question) =>
+        isFillInQuestion(question) && countAcceptedAnswers(question) === 0
+    ).length
+    return unanswered > 0
+      ? `${unanswered} short answer or fill in the blank (no accepted answers to export)`
+      : ''
+  }
 
   const fillInSkips = questions.filter(isFillInQuestion).length
   const multiSkips = questions.filter(

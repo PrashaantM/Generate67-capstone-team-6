@@ -18,6 +18,12 @@ function mcQuestion (correctCount = 1) {
   return { question_id: Math.random(), answer_options: options }
 }
 
+// What a written answer is compared against: a hidden option row rather than a
+// lettered choice, which is how the backend's builders read them too.
+function acceptedAnswer (text) {
+  return { option_text: text, is_correct: true, is_displayed: false }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   fetchQuestions.mockResolvedValue({ data: [mcQuestion(), mcQuestion()] })
@@ -58,8 +64,16 @@ describe('QuestionBankExportModal', () => {
     fetchQuestions.mockResolvedValue({
       data: [
         mcQuestion(1),
-        { question_id: 2, question_type: 'short_answer', answer_options: [] },
-        { question_id: 3, question_type: 'cloze', answer_options: [] },
+        {
+          question_id: 2,
+          question_type: 'short_answer',
+          answer_options: [acceptedAnswer('photosynthesis')],
+        },
+        {
+          question_id: 3,
+          question_type: 'cloze',
+          answer_options: [acceptedAnswer('mitochondria')],
+        },
       ],
     })
 
@@ -77,6 +91,39 @@ describe('QuestionBankExportModal', () => {
 
     expect(
       await screen.findByText('3 questions will be exported in Blackboard format.')
+    ).toBeInTheDocument()
+  })
+
+  it('counts a written answer with nothing accepted as skipped outside AIKEN', async () => {
+    /**
+     * Blackboard's SR line and Respondus' Type: F block are both made of
+     * accepted answers, so all three of those formats drop a written question
+     * that has none stored. Counted as zero, the preview promised to export
+     * questions the downloaded file then came back without.
+     */
+    fetchQuestions.mockResolvedValue({
+      data: [
+        mcQuestion(1),
+        { question_id: 2, question_type: 'short_answer', answer_options: [] },
+        {
+          question_id: 3,
+          question_type: 'cloze',
+          answer_options: [acceptedAnswer('mitochondria')],
+        },
+      ],
+    })
+
+    render(<QuestionBankExportModal open onClose={vi.fn()} bankIds={['7']} />)
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'blackboard' } })
+
+    expect(
+      await screen.findByText(/2 of 3 questions will be exported in Blackboard format/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/1 skipped/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /short answer or fill in the blank \(no accepted answers to export\)/
+      )
     ).toBeInTheDocument()
   })
 
