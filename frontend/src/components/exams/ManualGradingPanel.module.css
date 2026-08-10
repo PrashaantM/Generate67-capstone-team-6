@@ -1,12 +1,32 @@
 /* Manual grading: the queue, the batch grid, and the per-student regrade.
-   Buttons and fields follow the same tokens the rest of the exam screens use
-   (see ExamVariantPanel.module.css) so this panel does not read as a different
-   application. Status badges and empty-state text still come from
-   ExamAnalysisPage.module.css, which owns the card this panel sits inside. */
+   Buttons, fields and badges follow the same tokens the rest of the exam
+   screens use (see ExamVariantPanel.module.css, StatusBadge.module.css) so this
+   panel does not read as a different application. Empty-state text and the
+   error banner still come from ExamAnalysisPage.module.css, which owns the card
+   this panel sits inside. */
 
 .panel {
   display: grid;
   gap: 1rem;
+}
+
+/* Empty states and the error banner. The panel itself still takes these from
+   ExamAnalysisPage.module.css, which owns the card it sits inside; these are
+   for the dialogs that open out of it, so a dialog does not have to pull in
+   the whole analysis page stylesheet for two rules. */
+.emptyState {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.error {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--red-light);
+  color: var(--red);
+  font-size: 13px;
 }
 
 /* Tables grow with their content. The analysis page's .quadrantFixed, which this
@@ -50,12 +70,96 @@
   background: var(--surface);
 }
 
+/* A sortable heading is a button so it is reachable by keyboard, but it has to
+   go on reading as a heading, so it inherits the th's type rather than looking
+   like the buttons elsewhere in the panel. */
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sortButton:hover {
+  color: var(--text);
+}
+
+.sortMark {
+  font-size: 0.7rem;
+  color: var(--primary);
+}
+
 .table td {
   color: var(--text);
 }
 
 .table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+/* Badges. The analysis page's .statusBadge, which this panel borrowed before,
+   is 0.65rem: sized for the quadrant tables' 0.78rem cells, so against this
+   panel's 1rem body text it reads as fine print, and its --legacy-* colours do
+   not follow dark mode. These match the app's common StatusBadge instead --
+   same 12px, same pill geometry, theme tokens. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Named for the tone rather than for one of the things they mark, because both
+   the queue's status and the grid's accepted/unaccepted answer use them. */
+.badgeGood {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.badgeInfo {
+  background: var(--primary-light);
+  color: var(--primary-h);
+}
+
+.badgeAttention {
+  background: var(--amber-light);
+  color: var(--amber);
+}
+
+/* The grader holding a reservation is a person, not a state, so the name is set
+   as ordinary cell text. The column heading already says Grader. */
+.graders {
+  color: var(--text-2);
+}
+
+/* Actions belonging to the whole tab rather than to a question, above the
+   queue and right-aligned so they do not read as a heading for it. */
+.panelActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 /* Queue row actions: stacked rather than in a line, because three labels of
@@ -166,50 +270,183 @@
   color: var(--text-2);
 }
 
-/* The standard the grader is marking against, kept on screen so it is not a
-   trip to the answer key page mid-batch. */
-.acceptedAnswers {
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--border);
+/* The paper is what is being graded and the screen only records it, so this
+   carries more weight than the standing notes under it: filled rather than
+   grey, and at body size rather than 13px. */
+.paperNotice {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--primary-mid);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 13px;
+  background: var(--primary-light);
+  color: var(--text);
+  font-weight: 600;
 }
 
-.acceptedRow {
+/* The batch dialog's three standing notes run as one line of preamble. Stacked
+   as three paragraphs they took three lines of the dialog's height before the
+   grader saw a single student. They still wrap onto further lines on a narrow
+   window, which is the only time the stack is worth its height. */
+.hints {
   display: flex;
-  align-items: baseline;
   flex-wrap: wrap;
-  gap: 0.15rem 0.5rem;
-  overflow-wrap: anywhere;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
 }
 
-.acceptedBlank {
-  flex: 0 0 auto;
+.hints .hint + .hint::before {
+  content: '·';
+  margin-right: 0.75rem;
+  color: var(--text-3);
+}
+
+/* Grading grid fields */
+
+/* Cells centred rather than top-aligned, which is the table default above and
+   stays that way for the queue and the search results. This grid is the one
+   place where a cell spans several rows: a student's number and name and the
+   question belong to the response, the choices belong to one blank, so top
+   alignment left the name pinned to the first blank's line and the second
+   blank's row facing empty space. Within one blank's row it does the same
+   smaller job -- a two-line accepted answer no longer sits above the marks it
+   is the standard for. */
+.gridTable td {
+  vertical-align: middle;
+}
+
+/* The number and the two names are a column each, so each one only has to be
+   wide enough not to be broken mid-word by the choices beside them. */
+.studentCell {
+  min-width: 6rem;
+  white-space: nowrap;
+}
+
+/* A response's blanks are consecutive rows, so where one student ends and the
+   next begins has to be visible without counting rows. The rule sits above the
+   student's first row rather than below their last, so the spanned cells stay
+   inside it. */
+.responseStart td {
+  border-top: 2px solid var(--border-strong);
+}
+
+.table tbody tr:first-child td {
+  border-top: 0;
+}
+
+/* The question is the same on every row of the batch, so it gets no more room
+   than it needs to stay readable. */
+.questionCell {
+  min-width: 12rem;
+  max-width: 20rem;
+  color: var(--text-2);
+}
+
+.blankCell {
   font-weight: 700;
   white-space: nowrap;
 }
 
-/* Grading grid fields */
-.answerInput {
-  width: 100%;
+/* The standard the grader is applying, on the row of the blank it applies to
+   rather than in a key above the table. */
+.answerKeyCell {
   min-width: 8rem;
+  overflow-wrap: anywhere;
 }
 
-/* One row per blank, so a cloze question's marks line up with its answers
-   rather than running along one line. */
-.marksCell {
-  display: grid;
-  gap: 0.35rem;
+/* Correct and Incorrect settle the marks, so the figure is shown where the
+   Partial box would be, aligned with it. */
+.settledMarks {
+  display: inline-block;
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
 }
+
+/* Correct / Partial / Incorrect, one group per blank, always on one line. The
+   three marks are read as a set and picked from left to right, so they must
+   not wrap when the column is squeezed: three icons stacked in a corner stop
+   looking like a choice at all. The column is given room for them below. */
+.judgement {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+/* One mark per choice and no button chrome around it: Partial is a cross in a
+   ring, and a bordered circle around that would read as two rings. The radio
+   underneath is what the keyboard and screen readers use, so arrow keys still
+   move within the group and each choice still has a name; only its own drawing
+   is replaced. */
+/* Three 32px marks and the gaps between them. Claimed here so the answer key
+   and question columns cannot take the width the row of marks needs. */
+.judgementCell {
+  min-width: 7rem;
+}
+
+.judgementOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.judgementOption svg {
+  width: 19px;
+  height: 19px;
+}
+
+.judgementInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.judgementOption:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Unchosen shows the mark in its own colour, faded, so the row reads as three
+   marks to pick from before anything is picked. Chosen fills behind it. */
+.toneCorrect { color: var(--green); }
+.tonePartial { color: var(--amber); }
+.toneIncorrect { color: var(--red); }
+
+.judgementOption:not(.judgementChosen) {
+  opacity: 0.45;
+}
+
+.judgementOption:not(.judgementChosen):hover {
+  opacity: 1;
+}
+
+.judgementChosen {
+  border-color: currentColor;
+}
+
+.judgementChosen.toneCorrect { background: var(--green-light); }
+.judgementChosen.tonePartial { background: var(--amber-light); }
+.judgementChosen.toneIncorrect { background: var(--red-light); }
+
 
 .marksRow {
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .marksInput {
@@ -221,9 +458,14 @@
   color: var(--text-2);
 }
 
+/* Wide enough for a full sentence per line, and resizable downwards for the
+   grader who writes more than three. Vertical only: dragging it wider would
+   push the blanks it sits beside off the row. */
 .commentInput {
   width: 100%;
-  min-width: 10rem;
+  min-width: 16rem;
+  resize: vertical;
+  line-height: 1.45;
 }
 
 .dialogActions {
@@ -244,4 +486,21 @@
 
 .field .input {
   font-weight: 400;
+}
+
+/* What happened to a row, at the end of it. Sized like the marks note rather
+   than like a banner: it is a running commentary on saving, not something the
+   grader has to act on, except when it names another grader. */
+.saveCell {
+  min-width: 9rem;
+}
+
+.saveNote {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.saveError {
+  font-size: 12px;
+  color: var(--red);
 }

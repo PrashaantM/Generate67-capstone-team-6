@@ -10,6 +10,14 @@ export function storedTokenRole () {
   return decodeJwtPayload(getStoredToken() ?? '')?.role ?? null
 }
 
+// The signed-in user's own id, for telling their own work apart from a
+// colleague's. A number, because the claim is a string in the token and the
+// ids it is compared against come back from the API as numbers.
+export function storedTokenUserId () {
+  const sub = decodeJwtPayload(getStoredToken() ?? '')?.sub
+  return sub == null ? null : Number(sub)
+}
+
 export function decodeJwtPayload (token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')

@@ -33,6 +33,15 @@
   width: min(1200px, 100%);
 }
 
+/* Wider still, for the manual grading grid: nine columns, one of them a
+   textarea, and the widest table in the app. At .xwide it scrolls sideways, so
+   a student's feedback box sits half off the card while their marks are being
+   entered. Its own size rather than a larger .xwide, because .xwide is shared
+   with modals whose tables are already comfortable at 1200. */
+.modal.xxwide {
+  width: min(1440px, 100%);
+}
+
 .header {
   display: flex;
   align-items: flex-start;
