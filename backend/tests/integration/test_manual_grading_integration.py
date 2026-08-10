@@ -838,6 +838,75 @@ class TestRegrade:
         assert entries[0]["changed_by_name"]
         assert entries[0]["changed_by_email"] is not None
 
+    def test_a_first_grade_entered_through_regrade_records_no_change(
+        self, api_client, db_connection, instructor_user
+    ):
+        """Regrade is reachable for a response nobody has graded yet.
+
+        The search lists it and Regrade is the button beside it. Writing that
+        as a change put "0 to 3" against a student who had never scored 0, in a
+        history whose contract is that a first grade is not a change.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
+        headers = auth_headers(instructor_user)
+
+        response_id = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses",
+            headers=headers,
+        ).json()["responses"][0]["student_question_response_id"]
+
+        regraded = api_client.patch(
+            f"/api/v1/grading/responses/{response_id}",
+            headers=headers,
+            json={"marks": 3, "reason": "Graded from the search screen."},
+        )
+        assert regraded.status_code == 200, regraded.text
+
+        history = api_client.get(
+            f"/api/v1/grading/responses/{response_id}/history",
+            headers=headers,
+        )
+        assert history.status_code == 200, history.text
+        assert history.json()["entries"] == []
+
+    def test_feedback_can_be_cleared_again(
+        self, api_client, db_connection, instructor_user
+    ):
+        """An empty box means no feedback, not "leave what is there".
+
+        The grid puts the feedback box in every payload and sends null for an
+        empty one, so treating null as "unchanged" left a comment with no way
+        to take it back: it was cleared, saved, and came back on the next load.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
+        headers = auth_headers(instructor_user)
+
+        response_id = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses",
+            headers=headers,
+        ).json()["responses"][0]["student_question_response_id"]
+
+        api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 3, "grader_comment": "Check the units."},
+        )
+        cleared = api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 3, "grader_comment": None},
+        )
+        assert cleared.status_code == 200, cleared.text
+
+        reloaded = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses",
+            headers=headers,
+        ).json()["responses"][0]
+        assert reloaded["grader_comment"] is None
+
     def test_exam_grade_history_lists_a_change_without_knowing_the_student(
         self, api_client, db_connection, instructor_user
     ):

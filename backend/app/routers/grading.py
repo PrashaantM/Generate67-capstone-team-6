@@ -478,7 +478,12 @@ async def save_response_marks(
                 grading_status = 'graded',
                 graded_by_user_id = $4,
                 graded_at = now(),
-                grader_comment = COALESCE($5, grader_comment)
+                -- Written as sent, not COALESCEd onto what is there. The
+                -- grading grid puts the feedback box in every payload and
+                -- sends null for an empty one, so treating null as "leave it"
+                -- left a comment with no way to take it back: it was cleared,
+                -- saved, and then came back on the next refresh.
+                grader_comment = $5
             WHERE student_question_response_id = $1
             RETURNING graded_at
             """,
@@ -812,6 +817,7 @@ async def regrade_response(
         question_marks = _decimal(response["marks"])
         blank_keys = await fetch_question_blank_keys(db, response["question_id"])
         previous_marks = _decimal(response["marks_awarded"])
+        was_graded = response["grading_status"] == "graded"
 
         awarded = await settle_response_marks(
             db,
@@ -847,26 +853,32 @@ async def regrade_response(
             payload.response_text,
         )
 
-        await db.execute(
-            """
-            INSERT INTO student_response_grade_history (
-                student_question_response_id,
+        # Only when there was a mark to change. A response that had never been
+        # graded is reachable from here -- the search lists it and Regrade is
+        # the button beside it -- and recording that as a change wrote "0 to 3"
+        # against a student who had never scored 0, in a history whose whole
+        # contract is that a first grade is not a change to anything.
+        if was_graded:
+            await db.execute(
+                """
+                INSERT INTO student_response_grade_history (
+                    student_question_response_id,
+                    previous_marks,
+                    new_marks,
+                    reason,
+                    changed_by_user_id,
+                    changed_by_email_snapshot
+                )
+                SELECT $1, $2, $3, $4, $5, u.email
+                FROM "user" u
+                WHERE u.user_id = $5
+                """,
+                response_id,
                 previous_marks,
-                new_marks,
-                reason,
-                changed_by_user_id,
-                changed_by_email_snapshot
+                awarded,
+                payload.reason,
+                grader_user_id,
             )
-            SELECT $1, $2, $3, $4, $5, u.email
-            FROM "user" u
-            WHERE u.user_id = $5
-            """,
-            response_id,
-            previous_marks,
-            awarded,
-            payload.reason,
-            grader_user_id,
-        )
 
         await finish_grading_write(
             db,
