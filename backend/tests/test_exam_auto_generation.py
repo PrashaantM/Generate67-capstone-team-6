@@ -97,6 +97,38 @@ class TestResolveDefaultMarks:
     def test_accepts_a_float_points_value(self):
         assert resolve_default_marks(2.5, "easy") == Decimal("2.5")
 
+    def test_blank_count_scales_the_difficulty_default(self):
+        # A five-blank cloze is five answers' worth of work, so it must not
+        # enter the exam on the same flat 2 marks a one-line MCQ gets.
+        expected = DEFAULT_MARKS_BY_DIFFICULTY["medium"] * 5
+        assert resolve_default_marks(None, "medium", blank_count=5) == expected
+
+    def test_blank_count_does_not_scale_points(self):
+        # A Respondus "Points:" directive is a total for the question, not a
+        # per-blank figure, so an imported 4 stays 4 across three blanks.
+        assert resolve_default_marks(Decimal("4"), "hard", blank_count=3) == Decimal("4")
+
+    def test_blank_count_does_not_scale_an_explicit_override(self):
+        # "medium is worth 2 on this exam" is a decision the instructor just
+        # made by hand; scaling it to 6 behind their back is worse than the
+        # underweighting the blank_count multiplier exists to fix.
+        override = {"medium": Decimal("2")}
+        assert resolve_default_marks(None, "medium", override, blank_count=3) == Decimal("2")
+
+    def test_absent_or_single_blank_leaves_the_difficulty_default_alone(self):
+        # Short answer and MC/MA/TF report 0 blanks, and a cloze whose blanks
+        # were never recorded must still be worth its plain default.
+        expected = DEFAULT_MARKS_BY_DIFFICULTY["medium"]
+        assert resolve_default_marks(None, "medium", blank_count=None) == expected
+        assert resolve_default_marks(None, "medium", blank_count=0) == expected
+        assert resolve_default_marks(None, "medium", blank_count=1) == expected
+
+    def test_zero_points_still_scales_by_blank_count(self):
+        # points == 0 falls through to the difficulty default (see above), and
+        # that fallback is the branch blank_count scales.
+        expected = DEFAULT_MARKS_BY_DIFFICULTY["easy"] * 4
+        assert resolve_default_marks(Decimal("0"), "easy", blank_count=4) == expected
+
 
 class TestApplyDifficultyDistribution:
     def test_samples_exact_counts_per_level(self):

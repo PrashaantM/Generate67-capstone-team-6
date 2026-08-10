@@ -1274,7 +1274,16 @@ async def bulk_add_exam_questions(
 
     eligible_rows = await db.fetch(
         """
-        SELECT DISTINCT q.question_id, q.points, q.difficulty
+        SELECT DISTINCT
+            q.question_id,
+            q.points,
+            q.difficulty,
+            (
+                SELECT COUNT(DISTINCT ao.blank_key)
+                FROM answer_option ao
+                WHERE ao.question_id = q.question_id
+                  AND ao.blank_key IS NOT NULL
+            ) AS blank_count
         FROM exam e
         JOIN course_offering co
           ON co.offering_id = e.offering_id
@@ -1351,7 +1360,11 @@ async def bulk_add_exam_questions(
             marks = Decimal(str(question.marks))
         else:
             eligible_row = eligible_rows_by_id[question.question_id]
-            marks = resolve_default_marks(eligible_row["points"], eligible_row["difficulty"])
+            marks = resolve_default_marks(
+                eligible_row["points"],
+                eligible_row["difficulty"],
+                blank_count=eligible_row["blank_count"],
+            )
 
         row = await db.fetchrow(
             """
