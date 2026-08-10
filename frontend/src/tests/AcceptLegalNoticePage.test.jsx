@@ -17,6 +17,12 @@ vi.mock('react-router-dom', async (importOriginal) => {
 vi.mock('../api/client', () => ({
   default: { post: vi.fn() },
   setUnauthorizedHandler: vi.fn(),
+  getBackendErrorMessage: vi.fn((error, fallback) => {
+    const detail = error?.response?.data?.detail
+    if (typeof detail === 'string') return detail
+    if (Array.isArray(detail)) return detail.map((item) => item?.msg).filter(Boolean).join('\n')
+    return fallback
+  }),
 }))
 
 vi.mock('../context/AuthContext', () => ({
@@ -81,6 +87,19 @@ it('shows an API error when accept fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
   expect(await screen.findByText('Unsupported legal notice version')).toBeInTheDocument()
+  expect(mockNavigate).not.toHaveBeenCalled()
+})
+
+it('renders a 422 validation detail instead of crashing on the array', async () => {
+  client.post.mockRejectedValueOnce({
+    response: { data: { detail: [{ msg: 'version: field required' }] } },
+  })
+
+  renderPage()
+  fireEvent.click(screen.getByLabelText('I agree to the Legal and Privacy Notice'))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+  expect(await screen.findByText('version: field required')).toBeInTheDocument()
   expect(mockNavigate).not.toHaveBeenCalled()
 })
 

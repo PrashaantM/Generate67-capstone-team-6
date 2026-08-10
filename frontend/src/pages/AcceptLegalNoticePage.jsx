@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import client from '../api/client'
+import client, { getBackendErrorMessage } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import LegalNoticeContent from '../components/legal/LegalNoticeContent'
 import SiteFooter from '../components/common/SiteFooter'
@@ -41,7 +41,7 @@ export default function AcceptLegalNoticePage() {
       })
       navigate(role === 'admin' ? '/dashboard' : '/', { replace: true })
     } catch (err) {
-      setError(err.response?.data?.detail || 'Could not record acceptance. Please try again.')
+      setError(getBackendErrorMessage(err, 'Could not record acceptance. Please try again.'))
     } finally {
       setSubmitting(false)
     }
