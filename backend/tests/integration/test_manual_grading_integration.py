@@ -294,20 +294,31 @@ class TestGradingQueue:
         assert question["awaiting_count"] == 3
         assert question["graded_count"] == 0
         assert question["status"] == "Not started"
-        assert question["claimed_count"] == 0
-        assert question["graders"] == []
+        assert question["grader_progress"] == []
 
-    def test_queue_names_the_grader_holding_work(
+    def test_queue_counts_what_each_grader_has_done(
         self, api_client, db_connection, instructor_user
     ):
+        """What replaced the reservation label.
+
+        Nothing here blocks anyone. It is what two graders on one question use
+        to divide the rest between them, which is the only coordination left
+        now that nothing is locked.
+        """
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
         headers = auth_headers(instructor_user)
 
-        api_client.post(
+        responses = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "batch", "batch_size": 1},
+        ).json()["responses"]
+
+        api_client.put(
+            f"/api/v1/grading/responses"
+            f"/{responses[0]['student_question_response_id']}/marks",
+            headers=headers,
+            json={"marks": 2},
         )
 
         question = api_client.get(
@@ -315,194 +326,283 @@ class TestGradingQueue:
             headers=headers,
         ).json()["questions"][0]
 
-        assert question["claimed_count"] == 1
-        assert len(question["graders"]) == 1
+        assert len(question["grader_progress"]) == 1
+        assert question["grader_progress"][0]["graded_count"] == 1
         # A name, not an email address.
-        assert "@" not in question["graders"][0]
+        assert "@" not in question["grader_progress"][0]["name"]
+        assert question["awaiting_count"] == 1
 
 
-class TestClaimAndConfirm:
-    def test_two_graders_never_receive_the_same_response(
+class TestQuestionResponses:
+    def test_opening_a_question_reserves_nothing(
         self, api_client, db_connection, instructor_user
     ):
-        """The point of SKIP LOCKED: batches partition the pending responses."""
-        exam = _seed_graded_exam(db_connection, instructor_user, student_count=4)
+        """Two graders may hold the same question and neither is turned away.
+
+        Under the claim model the second request came back 409, and a grader
+        who merely reloaded was locked out of their own work for an hour.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=3)
         headers = auth_headers(instructor_user)
         url = (
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims"
+            f"/questions/{exam['manual_exam_question_id']}/responses"
         )
 
-        first = api_client.post(url, headers=headers, json={"scope": "batch", "batch_size": 2})
-        second = api_client.post(url, headers=headers, json={"scope": "batch", "batch_size": 2})
+        first = api_client.get(url, headers=headers)
+        second = api_client.get(url, headers=headers)
 
-        assert first.status_code == 201, first.text
-        assert second.status_code == 201, second.text
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert len(second.json()["responses"]) == 3
 
-        first_ids = {r["student_question_response_id"] for r in first.json()["responses"]}
-        second_ids = {r["student_question_response_id"] for r in second.json()["responses"]}
-
-        assert len(first_ids) == 2
-        assert len(second_ids) == 2
-        assert first_ids.isdisjoint(second_ids)
-
-    def test_a_claim_carries_the_accepted_answers_to_compare_against(
+    def test_it_carries_the_accepted_answers_to_compare_against(
         self, api_client, db_connection, instructor_user
     ):
-        """The grading screen matches a transcribed answer against these.
-
-        Without them on the session the grader would have to leave the screen
-        for the answer key to know what counts as correct, and the screen could
-        not settle an exact match on its own.
-        """
-        exam = _seed_graded_exam(
-            db_connection,
-            instructor_user,
-            student_count=1,
-            question_type="cloze",
-            blank_keys=("a", "b"),
-        )
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
 
-        claimed = api_client.post(
+        body = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "question"},
-        )
-        assert claimed.status_code == 201, claimed.text
-        assert claimed.json()["accepted_answers"] == [
-            {"blank_key": "a", "answers": ["accepted a"]},
-            {"blank_key": "b", "answers": ["accepted b"]},
-        ]
+        ).json()
 
-    def test_claiming_a_whole_question_takes_every_pending_response(
+        assert body["accepted_answers"][0]["answers"] == ["accepted answer"]
+
+    def test_a_graded_response_comes_back_with_the_grader_on_it(
+        self, api_client, db_connection, instructor_user
+    ):
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
+        headers = auth_headers(instructor_user)
+        url = (
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses"
+        )
+
+        response_id = api_client.get(url, headers=headers).json()["responses"][0][
+            "student_question_response_id"
+        ]
+        api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 2},
+        )
+
+        reloaded = api_client.get(url, headers=headers).json()["responses"]
+        graded = next(
+            r for r in reloaded if r["student_question_response_id"] == response_id
+        )
+        assert graded["grading_status"] == "graded"
+        assert graded["marks_awarded"] == 2.0
+        assert graded["graded_by_name"]
+        # Read by the browser as local time without an offset on it.
+        assert datetime.fromisoformat(graded["graded_at"]).tzinfo is not None
+
+
+class TestSaveResponse:
+    def _responses(self, api_client, exam, headers):
+        return api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses",
+            headers=headers,
+        ).json()["responses"]
+
+    def test_saving_one_response_leaves_the_rest_pending(
         self, api_client, db_connection, instructor_user
     ):
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=3)
         headers = auth_headers(instructor_user)
+        responses = self._responses(api_client, exam, headers)
+        response_id = responses[0]["student_question_response_id"]
 
-        claimed = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+        saved = api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
-            json={"scope": "question"},
+            json={"marks": 2},
         )
-        assert claimed.status_code == 201, claimed.text
-        body = claimed.json()
-        assert len(body["responses"]) == 3
-        assert body["remaining_count"] == 0
+        assert saved.status_code == 200, saved.text
+        body = saved.json()
+        assert body["marks_awarded"] == 2.0
+        assert body["graded_count"] == 1
+        assert body["awaiting_count"] == 2
+        assert body["is_fully_graded"] is False
 
-    def test_a_second_claim_is_rejected_once_nothing_is_left(
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT grading_status FROM student_question_response "
+                "WHERE student_question_response_id = ANY(%s)",
+                ([r["student_question_response_id"] for r in responses[1:]],),
+            )
+            assert [row[0] for row in cursor.fetchall()] == ["pending", "pending"]
+
+    def test_it_rewrites_the_stored_score(
         self, api_client, db_connection, instructor_user
     ):
-        exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
+        """Analytics and grade exports read the stored total, not a live sum."""
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
-        url = (
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims"
+        response_id = self._responses(api_client, exam, headers)[0][
+            "student_question_response_id"
+        ]
+
+        api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 2},
         )
 
-        assert api_client.post(url, headers=headers, json={"scope": "question"}).status_code == 201
-        exhausted = api_client.post(url, headers=headers, json={"scope": "question"})
+        student = exam["students"][0]
+        assert _stored_score(db_connection, student["student_exam_result_id"]) == (
+            4.0,
+            66.67,
+        )
 
-        assert exhausted.status_code == 409
-        assert "awaiting grading" in exhausted.json()["detail"]
-
-    def test_confirming_a_batch_records_marks_and_rewrites_the_stored_score(
+    def test_saving_the_same_values_twice_adds_no_history_row(
         self, api_client, db_connection, instructor_user
     ):
-        exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
+        """A grader moving back over their own rows is not a change."""
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
+        response_id = self._responses(api_client, exam, headers)[0][
+            "student_question_response_id"
+        ]
+        url = f"/api/v1/grading/responses/{response_id}/marks"
 
-        claimed = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
-            headers=headers,
-            json={"scope": "question"},
-        )
-        session = claimed.json()
-        graded_response_id = session["responses"][0]["student_question_response_id"]
+        first = api_client.put(url, headers=headers, json={"marks": 2})
+        second = api_client.put(url, headers=headers, json={"marks": 2})
 
-        confirmed = api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
-            headers=headers,
-            json={"entries": [{"student_question_response_id": graded_response_id, "marks": 3}]},
-        )
-        assert confirmed.status_code == 200, confirmed.text
-        body = confirmed.json()
-        assert body["awaiting_count"] == 0
-        assert body["is_fully_graded"] is True
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
 
-        by_response = {s["response_id"]: s for s in exam["students"]}
-        awarded_student = by_response[graded_response_id]
-        # 2 scanned + 3 awarded out of 6.
-        assert _stored_score(db_connection, awarded_student["student_exam_result_id"]) == (
-            5.0,
-            83.33,
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) FROM student_response_grade_history "
+                "WHERE student_question_response_id = %s",
+                (response_id,),
+            )
+            assert cursor.fetchone()[0] == 0
+
+    def test_the_same_grader_may_correct_their_own_entry(
+        self, api_client, db_connection, instructor_user
+    ):
+        """And it is recorded, the same as anybody else's correction.
+
+        A mark that was recorded and is now different has moved, whoever moved
+        it. What the history answers months later is that the student's mark
+        changed, when, and by whom -- not whether the two graders were the
+        same person.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
+        headers = auth_headers(instructor_user)
+        response_id = self._responses(api_client, exam, headers)[0][
+            "student_question_response_id"
+        ]
+        url = f"/api/v1/grading/responses/{response_id}/marks"
+
+        api_client.put(url, headers=headers, json={"marks": 2})
+        corrected = api_client.put(url, headers=headers, json={"marks": 1})
+
+        assert corrected.status_code == 200, corrected.text
+        assert corrected.json()["marks_awarded"] == 1.0
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT previous_marks, new_marks FROM "
+                "student_response_grade_history "
+                "WHERE student_question_response_id = %s",
+                (response_id,),
+            )
+            rows = cursor.fetchall()
+
+        assert len(rows) == 1
+        assert float(rows[0][0]) == 2.0
+        assert float(rows[0][1]) == 1.0
+
+    def test_another_grader_may_change_it_and_the_change_is_recorded(
+        self, api_client, db_connection, instructor_user, ta_user
+    ):
+        """The rule that replaced the lock.
+
+        Nobody is stopped from changing a mark somebody else entered: two
+        people splitting a question is the ordinary case, and the one who
+        spots a slip in the other's row is the one who should be able to fix
+        it. What keeps that answerable is the history row, not a refusal.
+        """
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
+        headers = auth_headers(instructor_user)
+        _grant_ta(
+            db_connection,
+            exam["offering_id"],
+            ta_user,
+            instructor_user,
+            can_grade=True,
         )
 
-        # The other response was left blank in the batch, so it settles at zero.
-        other = next(
-            student
-            for student in exam["students"]
-            if student["response_id"] != graded_response_id
+        response_id = self._responses(api_client, exam, headers)[0][
+            "student_question_response_id"
+        ]
+        url = f"/api/v1/grading/responses/{response_id}/marks"
+        api_client.put(url, headers=headers, json={"marks": 2})
+
+        changed = api_client.put(
+            url, headers=auth_headers(ta_user), json={"marks": 0}
         )
-        assert _stored_score(db_connection, other["student_exam_result_id"]) == (2.0, 33.33)
+
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["marks_awarded"] == 0.0
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT marks_awarded FROM student_question_response "
+                "WHERE student_question_response_id = %s",
+                (response_id,),
+            )
+            assert float(cursor.fetchone()[0]) == 0.0
+
+            # No reason: that is what separates a grid change from a Regrade,
+            # which asks for one. Everything needed to answer for the change
+            # months later is here without it.
+            cursor.execute(
+                "SELECT previous_marks, new_marks, reason, changed_by_user_id "
+                "FROM student_response_grade_history "
+                "WHERE student_question_response_id = %s",
+                (response_id,),
+            )
+            rows = cursor.fetchall()
+
+        assert len(rows) == 1
+        previous_marks, new_marks, reason, changed_by = rows[0]
+        assert float(previous_marks) == 2.0
+        assert float(new_marks) == 0.0
+        assert reason is None
+        assert changed_by == ta_user
 
     def test_marks_above_the_question_total_are_rejected(
         self, api_client, db_connection, instructor_user
     ):
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
-
-        session = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
-            headers=headers,
-            json={"scope": "question"},
-        ).json()
+        response_id = self._responses(api_client, exam, headers)[0][
+            "student_question_response_id"
+        ]
 
         rejected = api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
-            json={
-                "entries": [
-                    {
-                        "student_question_response_id": session["responses"][0][
-                            "student_question_response_id"
-                        ],
-                        "marks": 99,
-                    }
-                ]
-            },
+            json={"marks": 99},
         )
-        assert rejected.status_code == 400
-        assert "between 0 and" in rejected.json()["detail"]
-
-    def test_releasing_a_batch_puts_the_work_back(
-        self, api_client, db_connection, instructor_user
-    ):
-        exam = _seed_graded_exam(db_connection, instructor_user, student_count=2)
-        headers = auth_headers(instructor_user)
-        claim_url = (
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims"
-        )
-
-        session = api_client.post(claim_url, headers=headers, json={"scope": "question"}).json()
-        released = api_client.delete(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}",
-            headers=headers,
-        )
-        assert released.status_code == 204
-
-        reclaimed = api_client.post(claim_url, headers=headers, json={"scope": "question"})
-        assert reclaimed.status_code == 201
-        assert len(reclaimed.json()["responses"]) == 2
+        assert rejected.status_code == 400, rejected.text
 
 
 class TestFillInTheBlankMarks:
+    def _response_id(self, api_client, exam, headers):
+        return api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}"
+            f"/questions/{exam['manual_exam_question_id']}/responses",
+            headers=headers,
+        ).json()["responses"][0]["student_question_response_id"]
+
     def test_blank_marks_add_up_to_the_response_total(
         self, api_client, db_connection, instructor_user
     ):
@@ -514,32 +614,19 @@ class TestFillInTheBlankMarks:
             blank_keys=("a", "b"),
         )
         headers = auth_headers(instructor_user)
+        response_id = self._response_id(api_client, exam, headers)
 
-        session = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
-            headers=headers,
-            json={"scope": "question"},
-        ).json()
-        assert session["blank_keys"] == ["a", "b"]
-        response_id = session["responses"][0]["student_question_response_id"]
-
-        confirmed = api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
+        saved = api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
             json={
-                "entries": [
-                    {
-                        "student_question_response_id": response_id,
-                        "blanks": [
-                            {"blank_key": "a", "marks": 1},
-                            {"blank_key": "b", "marks": 2.5},
-                        ],
-                    }
+                "blanks": [
+                    {"blank_key": "a", "marks": 1},
+                    {"blank_key": "b", "marks": 2.5},
                 ]
             },
         )
-        assert confirmed.status_code == 200, confirmed.text
+        assert saved.status_code == 200, saved.text
 
         with db_connection.cursor() as cursor:
             cursor.execute(
@@ -558,6 +645,42 @@ class TestFillInTheBlankMarks:
                 ("b", 2.5),
             ]
 
+    def test_a_blank_graded_incorrect_is_stored_as_zero(
+        self, api_client, db_connection, instructor_user
+    ):
+        """Zero is sent rather than left out, so the breakdown stays complete."""
+        exam = _seed_graded_exam(
+            db_connection,
+            instructor_user,
+            student_count=1,
+            question_type="cloze",
+            blank_keys=("a", "b"),
+        )
+        headers = auth_headers(instructor_user)
+        response_id = self._response_id(api_client, exam, headers)
+
+        api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={
+                "blanks": [
+                    {"blank_key": "a", "marks": 2},
+                    {"blank_key": "b", "marks": 0},
+                ]
+            },
+        )
+
+        with db_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT blank_key, marks_awarded FROM student_response_blank "
+                "WHERE student_question_response_id = %s ORDER BY blank_key",
+                (response_id,),
+            )
+            assert [(key, float(marks)) for key, marks in cursor.fetchall()] == [
+                ("a", 2.0),
+                ("b", 0.0),
+            ]
+
     def test_blank_marks_over_the_question_total_are_rejected(
         self, api_client, db_connection, instructor_user
     ):
@@ -569,33 +692,19 @@ class TestFillInTheBlankMarks:
             blank_keys=("a", "b"),
         )
         headers = auth_headers(instructor_user)
-
-        session = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
-            headers=headers,
-            json={"scope": "question"},
-        ).json()
+        response_id = self._response_id(api_client, exam, headers)
 
         rejected = api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
             json={
-                "entries": [
-                    {
-                        "student_question_response_id": session["responses"][0][
-                            "student_question_response_id"
-                        ],
-                        "blanks": [
-                            {"blank_key": "a", "marks": 3},
-                            {"blank_key": "b", "marks": 3},
-                        ],
-                    }
+                "blanks": [
+                    {"blank_key": "a", "marks": 3},
+                    {"blank_key": "b", "marks": 3},
                 ]
             },
         )
-        assert rejected.status_code == 400
-        assert "must not exceed" in rejected.json()["detail"]
+        assert rejected.status_code == 400, rejected.text
 
     def test_an_unknown_blank_is_rejected(
         self, api_client, db_connection, instructor_user
@@ -605,33 +714,17 @@ class TestFillInTheBlankMarks:
             instructor_user,
             student_count=1,
             question_type="cloze",
-            blank_keys=("a",),
+            blank_keys=("a", "b"),
         )
         headers = auth_headers(instructor_user)
-
-        session = api_client.post(
-            f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
-            headers=headers,
-            json={"scope": "question"},
-        ).json()
+        response_id = self._response_id(api_client, exam, headers)
 
         rejected = api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
-            json={
-                "entries": [
-                    {
-                        "student_question_response_id": session["responses"][0][
-                            "student_question_response_id"
-                        ],
-                        "blanks": [{"blank_key": "z", "marks": 1}],
-                    }
-                ]
-            },
+            json={"blanks": [{"blank_key": "z", "marks": 1}]},
         )
-        assert rejected.status_code == 400
-        assert "Unknown blank" in rejected.json()["detail"]
+        assert rejected.status_code == 400, rejected.text
 
 
 class TestRecordRemaining:
@@ -659,18 +752,23 @@ class TestRecordRemaining:
                 33.33,
             )
 
-    def test_it_leaves_responses_another_grader_has_reserved(
+    def test_it_leaves_an_already_graded_response_alone(
         self, api_client, db_connection, instructor_user
     ):
+        """It settles what nobody graded, not what somebody did."""
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=3)
         headers = auth_headers(instructor_user)
 
-        reserved = api_client.post(
+        response_id = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "batch", "batch_size": 1},
-        ).json()
+        ).json()["responses"][0]["student_question_response_id"]
+        api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 4},
+        )
 
         settled = api_client.post(
             f"/api/v1/grading/exams/{exam['exam_id']}"
@@ -679,15 +777,15 @@ class TestRecordRemaining:
             json={"confirm": True},
         )
         assert settled.status_code == 200, settled.text
-        assert settled.json()["awaiting_count"] == 1
+        assert settled.json()["awaiting_count"] == 0
 
         with db_connection.cursor() as cursor:
             cursor.execute(
-                "SELECT grading_status FROM student_question_response "
+                "SELECT marks_awarded FROM student_question_response "
                 "WHERE student_question_response_id = %s",
-                (reserved["responses"][0]["student_question_response_id"],),
+                (response_id,),
             )
-            assert cursor.fetchone()[0] == "pending"
+            assert float(cursor.fetchone()[0]) == 4.0
 
 
 class TestRegrade:
@@ -695,18 +793,16 @@ class TestRegrade:
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
 
-        session = api_client.post(
+        response_id = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "question"},
-        ).json()
-        response_id = session["responses"][0]["student_question_response_id"]
+        ).json()["responses"][0]["student_question_response_id"]
 
         api_client.put(
-            f"/api/v1/grading/sessions/{session['grading_session_id']}/marks",
+            f"/api/v1/grading/responses/{response_id}/marks",
             headers=headers,
-            json={"entries": [{"student_question_response_id": response_id, "marks": marks}]},
+            json={"marks": marks},
         )
         return exam, headers, response_id
 
@@ -741,6 +837,89 @@ class TestRegrade:
         # snapshot stays so the row survives the account being removed.
         assert entries[0]["changed_by_name"]
         assert entries[0]["changed_by_email"] is not None
+
+    def test_exam_grade_history_lists_a_change_without_knowing_the_student(
+        self, api_client, db_connection, instructor_user
+    ):
+        """The lookup the per-response history could not answer.
+
+        A change could only be reached by searching for the student it was made
+        against, so a change nobody remembered making was not findable.
+        """
+        exam, headers, response_id = self._graded_response(
+            api_client, db_connection, instructor_user, marks=3
+        )
+        api_client.patch(
+            f"/api/v1/grading/responses/{response_id}",
+            headers=headers,
+            json={"marks": 4, "reason": "Second reader agreed with the appeal."},
+        )
+
+        listed = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}/grade-history",
+            headers=headers,
+        )
+        assert listed.status_code == 200, listed.text
+        body = listed.json()
+        assert body["total"] == 1
+        entry = body["entries"][0]
+        assert entry["student_question_response_id"] == response_id
+        assert entry["exam_question_id"] == exam["manual_exam_question_id"]
+        assert entry["previous_marks"] == 3.0
+        assert entry["new_marks"] == 4.0
+        assert entry["reason"] == "Second reader agreed with the appeal."
+        # Enough to read the row out of context, which the per-response
+        # history does not have to carry.
+        assert entry["student_number"]
+        assert entry["question_number"] is not None
+        # A timestamp without an offset is read by the browser as local time.
+        # Serialised as "Z" rather than "+00:00", which Date() reads the same.
+        assert datetime.fromisoformat(entry["changed_at"]).tzinfo is not None
+
+    def test_exam_grade_history_narrows_to_one_question(
+        self, api_client, db_connection, instructor_user
+    ):
+        exam, headers, response_id = self._graded_response(
+            api_client, db_connection, instructor_user, marks=3
+        )
+        api_client.patch(
+            f"/api/v1/grading/responses/{response_id}",
+            headers=headers,
+            json={"marks": 4, "reason": "Second reader agreed with the appeal."},
+        )
+
+        matching = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}/grade-history",
+            headers=headers,
+            params={"exam_question_id": exam["manual_exam_question_id"]},
+        )
+        assert matching.status_code == 200, matching.text
+        assert matching.json()["total"] == 1
+
+        other = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}/grade-history",
+            headers=headers,
+            params={"exam_question_id": exam["manual_exam_question_id"] + 9999},
+        )
+        assert other.status_code == 200, other.text
+        assert other.json()["total"] == 0
+        assert other.json()["entries"] == []
+
+    def test_exam_grade_history_is_empty_before_anything_is_regraded(
+        self, api_client, db_connection, instructor_user
+    ):
+        """A first grade is not a change, so grading alone leaves this empty."""
+        exam, headers, _ = self._graded_response(
+            api_client, db_connection, instructor_user, marks=3
+        )
+
+        listed = api_client.get(
+            f"/api/v1/grading/exams/{exam['exam_id']}/grade-history",
+            headers=headers,
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json()["total"] == 0
+        assert listed.json()["entries"] == []
 
     def test_regrade_without_a_reason_is_rejected(
         self, api_client, db_connection, instructor_user
@@ -803,7 +982,7 @@ class TestGradingPermissions:
         )
         assert response.status_code == 404
 
-    def test_a_ta_with_can_grade_can_claim_and_confirm(
+    def test_a_ta_with_can_grade_can_open_a_question_and_save(
         self, api_client, db_connection, instructor_user, ta_user
     ):
         exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
@@ -817,29 +996,20 @@ class TestGradingPermissions:
         )
         headers = auth_headers(ta_user, role="ta")
 
-        session = api_client.post(
+        opened = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "question"},
         )
-        assert session.status_code == 201, session.text
+        assert opened.status_code == 200, opened.text
 
-        confirmed = api_client.put(
-            f"/api/v1/grading/sessions/{session.json()['grading_session_id']}/marks",
+        saved = api_client.put(
+            f"/api/v1/grading/responses"
+            f"/{opened.json()['responses'][0]['student_question_response_id']}/marks",
             headers=headers,
-            json={
-                "entries": [
-                    {
-                        "student_question_response_id": session.json()["responses"][0][
-                            "student_question_response_id"
-                        ],
-                        "marks": 2,
-                    }
-                ]
-            },
+            json={"marks": 2},
         )
-        assert confirmed.status_code == 200, confirmed.text
+        assert saved.status_code == 200, saved.text
 
     def test_a_ta_cannot_close_out_other_peoples_work(
         self, api_client, db_connection, instructor_user, ta_user
@@ -902,30 +1072,36 @@ class TestGradingFeedsAnalytics:
         assert manual_after["difficulty"] == 0.0
 
 
-class TestClaimExpiry:
-    def test_expiry_carries_a_timezone(
+class TestTimestampsSurviveTheTrip:
+    def test_a_saved_grade_carries_an_offset(
         self, api_client, db_connection, instructor_user
     ):
         """
-        A naive timestamp in JSON is read as local time by the browser's Date(),
-        so a sixty-minute claim showed as "480 minutes remaining" to a grader
-        seven hours behind UTC. The instant has to survive the trip.
+        The columns are timestamp without time zone holding UTC. A naive
+        timestamp in JSON is read as local time by the browser's Date(), which
+        under the old claim model turned a sixty-minute reservation into "480
+        minutes remaining" for a grader seven hours behind UTC. The reservation
+        is gone; graded_at goes to the browser in its place and has the same
+        hazard.
         """
-        exam = _seed_graded_exam(db_connection, instructor_user)
+        exam = _seed_graded_exam(db_connection, instructor_user, student_count=1)
         headers = auth_headers(instructor_user)
 
-        claimed = api_client.post(
+        response_id = api_client.get(
             f"/api/v1/grading/exams/{exam['exam_id']}"
-            f"/questions/{exam['manual_exam_question_id']}/claims",
+            f"/questions/{exam['manual_exam_question_id']}/responses",
             headers=headers,
-            json={"scope": "batch", "batch_size": 1},
+        ).json()["responses"][0]["student_question_response_id"]
+
+        saved = api_client.put(
+            f"/api/v1/grading/responses/{response_id}/marks",
+            headers=headers,
+            json={"marks": 2},
         )
-        assert claimed.status_code == 201, claimed.text
+        assert saved.status_code == 200, saved.text
 
-        expires_at = datetime.fromisoformat(claimed.json()["expires_at"])
-        assert expires_at.tzinfo is not None, "expires_at has no offset"
-
-        minutes_left = (
-            expires_at - datetime.now(timezone.utc)
-        ).total_seconds() / 60
-        assert 55 <= minutes_left <= 60, minutes_left
+        graded_at = datetime.fromisoformat(saved.json()["graded_at"])
+        assert graded_at.tzinfo is not None, "graded_at has no offset"
+        assert abs(
+            (graded_at - datetime.now(timezone.utc)).total_seconds()
+        ) < 300

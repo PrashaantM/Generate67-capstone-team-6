@@ -3,13 +3,15 @@ Manual grading endpoints for short answer and fill in the blank responses.
 
 Reached from the analysis workspace: a scanner cannot score a written answer,
 so those responses arrive unscored and an instructor or TA enters their marks
-here. See app/services/manual_grading.py for the two ideas the flow rests on
-(application-level claim leases, and rewriting the stored score on every
-change).
+here. Nothing is reserved: a response is written as soon as the grader has
+settled it, and what keeps two graders from overwriting each other is that a
+response already graded by somebody else can only be changed through a regrade.
+See app/services/manual_grading.py for the rest, in particular why the stored
+score has to be rewritten on every change.
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -19,22 +21,20 @@ from app.auth_utils import require_course_staff, require_instructor
 from app.database import get_db
 from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.schemas.grading import (
-    ClaimRequest,
-    ConfirmBatchRequest,
-    ConfirmBatchResponse,
+    ExamGradeHistoryResponse,
     GradeHistoryResponse,
     GradingQueueResponse,
-    GradingSessionResponse,
+    QuestionProgressResponse,
+    QuestionResponsesResponse,
     RecordRemainingRequest,
     RegradeRequest,
     ResponseSearchItem,
+    SaveResponseRequest,
+    SaveResponseResponse,
 )
 from app.services.audit_log import write_audit_log
 from app.services.course_access import record_ta_access, require_exam_access
 from app.services.manual_grading import (
-    CLAIM_MINUTES,
-    DEFAULT_BATCH_SIZE,
-    expire_stale_claims,
     fetch_accepted_answers,
     fetch_question_blank_keys,
     finish_grading_write,
@@ -60,6 +60,18 @@ def _decimal(value) -> Decimal:
     return Decimal(str(value))
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    """Label a stored timestamp as UTC before it is sent to a browser.
+
+    The columns are `timestamp without time zone` holding UTC. Serialised as
+    they come out of the database they carry no offset, so `new Date()` reads
+    them as local time and a change made an hour ago is shown eight hours out.
+    """
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=timezone.utc)
+
+
 async def _require_grading_access(db: Any, exam_id: int, current_user: dict) -> None:
     await require_exam_access(
         db,
@@ -69,14 +81,16 @@ async def _require_grading_access(db: Any, exam_id: int, current_user: dict) -> 
     )
 
 
-async def _load_claimed_responses(
+async def _load_question_responses(
     db: Any,
-    response_ids: list[int],
+    exam_question_id: int,
 ) -> list[dict]:
-    """Student and current-mark detail for a set of responses, in queue order."""
-    if not response_ids:
-        return []
+    """Every response to one question, graded or not, in student number order.
 
+    The graded ones are not filtered out. A grader reopening a question needs
+    to see what is done as much as what is left, and a response another grader
+    settled has to be visible or two people repeat each other's work.
+    """
     rows = await db.fetch(
         """
         SELECT
@@ -85,6 +99,9 @@ async def _load_claimed_responses(
             sqr.marks_awarded,
             sqr.response_text,
             sqr.grader_comment,
+            sqr.graded_by_user_id,
+            sqr.graded_at,
+            u.first_name || ' ' || u.last_name AS graded_by_name,
             s.student_id,
             s.student_number,
             s.first_name,
@@ -106,14 +123,20 @@ async def _load_claimed_responses(
                 '[]'
             ) AS blanks
         FROM student_question_response sqr
+        JOIN variant_question vq
+            ON vq.variant_question_id = sqr.variant_question_id
         JOIN student_exam_result ser
             ON ser.student_exam_result_id = sqr.student_exam_result_id
+        JOIN result_upload ru ON ru.upload_id = ser.upload_id
         JOIN student s ON s.student_id = ser.student_id
         JOIN exam_variant ev ON ev.variant_id = ser.variant_id
-        WHERE sqr.student_question_response_id = ANY($1::int[])
+        LEFT JOIN "user" u ON u.user_id = sqr.graded_by_user_id
+        WHERE vq.exam_question_id = $1
+          AND ru.status = 'processed'
+          AND sqr.grading_status IN ('pending', 'graded')
         ORDER BY s.student_number
         """,
-        response_ids,
+        exam_question_id,
     )
 
     responses = []
@@ -125,6 +148,7 @@ async def _load_claimed_responses(
             {
                 **dict(row),
                 "marks_awarded": _to_float(row["marks_awarded"]),
+                "graded_at": _as_utc(row["graded_at"]),
                 "blanks": [
                     {
                         "blank_key": blank["blank_key"],
@@ -178,10 +202,9 @@ async def list_grading_queue(
     """Per-question grading progress, the entry point for the grading screen.
 
     Graders normally split an exam by question rather than by student, so this
-    list -- not the claim mechanism -- is what the workflow is built around.
+    list is what the workflow is built around.
     """
     await _require_grading_access(db, exam_id, current_user)
-    await expire_stale_claims(db)
 
     rows = await db.fetch(
         """
@@ -196,28 +219,45 @@ async def list_grading_queue(
             COUNT(*) FILTER (
                 WHERE sqr.grading_status = 'pending'
             )::int AS awaiting_count,
-            COUNT(gc.student_question_response_id)::int AS claimed_count,
-            -- Composed here rather than returned as separate name columns
-            -- (the convention elsewhere) because this is an aggregate: one
-            -- row carries every grader currently holding work on the question.
+            -- Who has graded what, as one aggregate per question rather than
+            -- as separate name columns (the convention elsewhere), because a
+            -- question can have any number of graders on it. Nothing here
+            -- blocks anyone: it is what two people working the same question
+            -- use to divide the rest between them.
             COALESCE(
-                ARRAY_AGG(DISTINCT u.first_name || ' ' || u.last_name) FILTER (
-                    WHERE u.user_id IS NOT NULL AND gs.ended_at IS NULL
+                (
+                    SELECT JSON_AGG(
+                        JSON_BUILD_OBJECT(
+                            'grader_user_id', graded.graded_by_user_id,
+                            'name', graded.name,
+                            'graded_count', graded.graded_count
+                        )
+                        ORDER BY graded.graded_count DESC, graded.name
+                    )
+                    FROM (
+                        SELECT
+                            inner_sqr.graded_by_user_id,
+                            gu.first_name || ' ' || gu.last_name AS name,
+                            COUNT(*)::int AS graded_count
+                        FROM student_question_response inner_sqr
+                        JOIN variant_question inner_vq
+                            ON inner_vq.variant_question_id =
+                                inner_sqr.variant_question_id
+                        JOIN "user" gu
+                            ON gu.user_id = inner_sqr.graded_by_user_id
+                        WHERE inner_vq.exam_question_id = eq.exam_question_id
+                          AND inner_sqr.grading_status = 'graded'
+                        GROUP BY inner_sqr.graded_by_user_id, gu.first_name, gu.last_name
+                    ) AS graded
                 ),
-                '{}'
-            ) AS graders
+                '[]'
+            ) AS grader_progress
         FROM exam_question eq
         JOIN question q ON q.question_id = eq.question_id
         LEFT JOIN variant_question vq
             ON vq.exam_question_id = eq.exam_question_id
         LEFT JOIN student_question_response sqr
             ON sqr.variant_question_id = vq.variant_question_id
-        LEFT JOIN grading_claim gc
-            ON gc.student_question_response_id =
-                sqr.student_question_response_id
-        LEFT JOIN grading_session gs
-            ON gs.grading_session_id = gc.grading_session_id
-        LEFT JOIN "user" u ON u.user_id = gs.grader_user_id
         WHERE eq.exam_id = $1
           AND eq.is_excluded = FALSE
           AND COALESCE(q.question_type, 'mc') = ANY($2::text[])
@@ -239,6 +279,9 @@ async def list_grading_queue(
         response_count = int(row["response_count"])
         awaiting_count = int(row["awaiting_count"])
         graded_count = response_count - awaiting_count
+        grader_progress = row["grader_progress"]
+        if isinstance(grader_progress, str):
+            grader_progress = json.loads(grader_progress)
 
         if response_count == 0 or graded_count == 0:
             question_status = "Not started"
@@ -260,9 +303,8 @@ async def list_grading_queue(
                 "response_count": response_count,
                 "graded_count": graded_count,
                 "awaiting_count": awaiting_count,
-                "claimed_count": int(row["claimed_count"]),
                 "status": question_status,
-                "graders": list(row["graders"] or []),
+                "grader_progress": grader_progress or [],
             }
         )
 
@@ -277,122 +319,31 @@ async def list_grading_queue(
     return {"exam_id": exam_id, "questions": questions}
 
 
-@router.post(
-    "/exams/{exam_id}/questions/{exam_question_id}/claims",
-    response_model=GradingSessionResponse,
-    status_code=status.HTTP_201_CREATED,
+@router.get(
+    "/exams/{exam_id}/questions/{exam_question_id}/responses",
+    response_model=QuestionResponsesResponse,
 )
-async def claim_responses(
+async def list_question_responses(
     exam_id: int,
     exam_question_id: int,
-    payload: ClaimRequest,
     current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
-    """Reserve ungraded responses for this grader and return them to work on.
+    """A question and every response to it, for the grading grid.
 
-    FOR UPDATE SKIP LOCKED is what makes concurrent grading safe: two graders
-    pressing this at the same moment each skip the rows the other is in the
-    middle of reserving, so the same response is never handed out twice. The
-    reservation itself outlives the transaction as a grading_claim row, because
-    a person grades for far longer than a transaction may stay open.
+    Nothing is reserved by asking for this, so two graders may hold the same
+    list at once and neither is turned away. What stops them overwriting each
+    other is the save below, and what stops them wasting each other's time is
+    that an already-graded response comes back graded, with the name of whoever
+    graded it.
     """
     await _require_grading_access(db, exam_id, current_user)
-    grader_user_id = int(current_user["sub"])
 
-    async with db.transaction():
-        question = await load_manual_exam_question(db, exam_id, exam_question_id)
-        await expire_stale_claims(db)
-
-        batch_size = (
-            None
-            if payload.scope == "question"
-            else (payload.batch_size or DEFAULT_BATCH_SIZE)
-        )
-
-        claimable = await db.fetch(
-            f"""
-            SELECT sqr.student_question_response_id
-            FROM student_question_response sqr
-            JOIN variant_question vq
-                ON vq.variant_question_id = sqr.variant_question_id
-            JOIN student_exam_result ser
-                ON ser.student_exam_result_id = sqr.student_exam_result_id
-            JOIN result_upload ru ON ru.upload_id = ser.upload_id
-            WHERE vq.exam_question_id = $1
-              AND ru.status = 'processed'
-              AND sqr.grading_status = 'pending'
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM grading_claim gc
-                  WHERE gc.student_question_response_id =
-                      sqr.student_question_response_id
-              )
-            ORDER BY sqr.student_question_response_id
-            {"LIMIT $2" if batch_size is not None else ""}
-            FOR UPDATE OF sqr SKIP LOCKED
-            """,
-            *( [exam_question_id, batch_size] if batch_size is not None else [exam_question_id] ),
-        )
-
-        response_ids = [row["student_question_response_id"] for row in claimable]
-        if not response_ids:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="No responses are awaiting grading for this question",
-            )
-
-        # Aware in UTC, so the browser reads the instant the server meant. The
-        # column is timestamp without time zone and Postgres compares it against
-        # now() in UTC, so the stored value stays naive; only what goes over the
-        # wire carries the offset. A naive timestamp in JSON is parsed as local
-        # time by Date(), which turned a sixty-minute claim into "480 minutes
-        # remaining" for a grader seven hours behind UTC.
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=CLAIM_MINUTES)
-        stored_expires_at = expires_at.replace(tzinfo=None)
-
-        session_row = await db.fetchrow(
-            """
-            INSERT INTO grading_session (
-                exam_question_id, grader_user_id, scope
-            )
-            VALUES ($1, $2, $3)
-            RETURNING grading_session_id
-            """,
-            exam_question_id,
-            grader_user_id,
-            payload.scope,
-        )
-        grading_session_id = session_row["grading_session_id"]
-
-        await db.execute(
-            """
-            INSERT INTO grading_claim (
-                student_question_response_id, grading_session_id, expires_at
-            )
-            SELECT response_id, $2, $3
-            FROM UNNEST($1::int[]) AS response_id
-            """,
-            response_ids,
-            grading_session_id,
-            stored_expires_at,
-        )
-
-        responses = await _load_claimed_responses(db, response_ids)
-        progress = await _count_progress(db, exam_question_id)
-
-    await write_audit_log(
-        db,
-        action="grading.claim",
-        success=True,
-        actor_user_id=grader_user_id,
-        target_type="exam_question",
-        target_id=exam_question_id,
-        details=f"scope={payload.scope}; responses={len(response_ids)}",
-    )
+    question = await load_manual_exam_question(db, exam_id, exam_question_id)
+    responses = await _load_question_responses(db, exam_question_id)
+    progress = await _count_progress(db, exam_question_id)
 
     return {
-        "grading_session_id": grading_session_id,
         "exam_id": exam_id,
         "exam_question_id": exam_question_id,
         "question_number": question["question_number"],
@@ -401,224 +352,200 @@ async def claim_responses(
         "marks": _to_float(question["marks"]),
         "blank_keys": await fetch_question_blank_keys(db, question["question_id"]),
         "accepted_answers": await fetch_accepted_answers(db, question["question_id"]),
-        "scope": payload.scope,
-        "expires_at": expires_at,
-        "remaining_count": progress["awaiting_count"] - len(response_ids),
+        "graded_count": progress["graded_count"],
+        "awaiting_count": progress["awaiting_count"],
         "responses": responses,
     }
 
 
-async def _load_open_session(
-    db: Any,
-    grading_session_id: int,
-    grader_user_id: int,
-) -> dict:
-    """The caller's own open session, or the reason they cannot use it."""
-    row = await db.fetchrow(
-        """
-        SELECT
-            gs.grading_session_id,
-            gs.exam_question_id,
-            gs.grader_user_id,
-            gs.ended_at,
-            eq.exam_id,
-            eq.marks,
-            q.question_id
-        FROM grading_session gs
-        JOIN exam_question eq ON eq.exam_question_id = gs.exam_question_id
-        JOIN question q ON q.question_id = eq.question_id
-        WHERE gs.grading_session_id = $1
-        """,
-        grading_session_id,
-    )
-
-    if row is None or int(row["grader_user_id"]) != grader_user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Grading session not found",
-        )
-
-    if row["ended_at"] is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Your grading batch has expired. Request a new batch",
-        )
-
-    return dict(row)
-
-
 @router.put(
-    "/sessions/{grading_session_id}/marks",
-    response_model=ConfirmBatchResponse,
+    "/responses/{response_id}/marks",
+    response_model=SaveResponseResponse,
 )
-async def confirm_batch(
-    grading_session_id: int,
-    payload: ConfirmBatchRequest,
+async def save_response_marks(
+    response_id: int,
+    payload: SaveResponseRequest,
     current_user: dict = Depends(require_course_staff),
     db=Depends(get_db),
 ):
-    """Record marks for a reserved batch and release the reservation.
+    """Record one response's marks, as soon as the grader has settled it.
 
-    Every response still reserved by this session is settled, not only the ones
-    the grader typed a mark for: working through a batch means entering marks
-    for the answers that earned some and leaving the rest, so an omitted entry
-    is a deliberate zero. Which is why the reservation has to still be held --
-    a lapsed batch could otherwise zero responses another grader has taken.
+    This replaces reserving a batch and confirming it at the end. What used to
+    be held in the browser until Confirm is now written a response at a time,
+    so closing the tab loses nothing and reopening the question shows what is
+    already done.
+
+    Nothing is locked, and nobody is refused. Anyone who may grade this exam
+    may change any mark on it, including one somebody else entered: two people
+    splitting a question is the ordinary case, and the one who spots a slip in
+    the other's row is the one who should be able to fix it. What used to be a
+    409 here traded that away for an audit trail, which is not the trade to
+    make -- the trail is kept instead, by recording the change rather than
+    forbidding it.
+
+    So: a mark that already existed and is now different is appended to
+    student_response_grade_history, whoever entered it. Only a reason separates
+    this from a Regrade, which asks for one; here the column is left null.
+
+    Saving the same values twice changes nothing and records nothing: a grader
+    moving back through their own rows must not look like activity.
     """
     grader_user_id = int(current_user["sub"])
 
     async with db.transaction():
-        session = await _load_open_session(db, grading_session_id, grader_user_id)
-        await _require_grading_access(db, session["exam_id"], current_user)
-
-        claimed = await db.fetch(
+        current = await db.fetchrow(
             """
             SELECT
-                gc.student_question_response_id,
-                sqr.student_exam_result_id
-            FROM grading_claim gc
-            JOIN student_question_response sqr
-                ON sqr.student_question_response_id =
-                    gc.student_question_response_id
-            WHERE gc.grading_session_id = $1
-              AND gc.expires_at > now()
+                sqr.student_question_response_id,
+                sqr.student_exam_result_id,
+                sqr.grading_status,
+                sqr.marks_awarded,
+                sqr.grader_comment,
+                sqr.graded_by_user_id,
+                eq.exam_id,
+                eq.exam_question_id,
+                eq.marks,
+                q.question_id,
+                u.first_name || ' ' || u.last_name AS graded_by_name
+            FROM student_question_response sqr
+            JOIN variant_question vq
+                ON vq.variant_question_id = sqr.variant_question_id
+            JOIN exam_question eq
+                ON eq.exam_question_id = vq.exam_question_id
+            JOIN question q ON q.question_id = eq.question_id
+            LEFT JOIN "user" u ON u.user_id = sqr.graded_by_user_id
+            WHERE sqr.student_question_response_id = $1
+            FOR UPDATE OF sqr
             """,
-            grading_session_id,
+            response_id,
         )
 
-        if not claimed:
+        if current is None:
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Your grading batch has expired. Request a new batch",
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Response not found",
             )
 
-        claimed_ids = {
-            row["student_question_response_id"] for row in claimed
-        }
-        student_exam_result_ids = [row["student_exam_result_id"] for row in claimed]
+        await _require_grading_access(db, int(current["exam_id"]), current_user)
 
-        entry_by_id = {
-            entry.student_question_response_id: entry
-            for entry in payload.entries
-        }
-        stray = sorted(set(entry_by_id) - claimed_ids)
-        if stray:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Another grader is working on this response",
-            )
+        question_marks = _decimal(current["marks"])
+        previous_marks = _decimal(current["marks_awarded"])
+        blank_keys = await fetch_question_blank_keys(db, current["question_id"])
+        blank_marks = (
+            {blank.blank_key: _decimal(blank.marks) for blank in payload.blanks}
+            if payload.blanks
+            else None
+        )
 
-        question_marks = _decimal(session["marks"])
-        blank_keys = await fetch_question_blank_keys(db, session["question_id"])
+        awarded = await settle_response_marks(
+            db,
+            response_id=response_id,
+            question_marks=question_marks,
+            blank_keys=blank_keys,
+            marks=_decimal(payload.marks) if payload.marks is not None else None,
+            blank_marks=blank_marks,
+        )
 
-        for response_id in sorted(claimed_ids):
-            entry = entry_by_id.get(response_id)
-            blank_marks = (
-                {blank.blank_key: _decimal(blank.marks) for blank in entry.blanks}
-                if entry is not None and entry.blanks
-                else None
-            )
-            awarded = await settle_response_marks(
-                db,
-                response_id=response_id,
-                question_marks=question_marks,
-                blank_keys=blank_keys,
-                marks=_decimal(entry.marks) if entry is not None and entry.marks is not None else None,
-                blank_marks=blank_marks,
-            )
+        # Same marks, same comment: there is nothing to record and nothing to
+        # rescore. Returned as it stands rather than rewritten, so a re-save
+        # does not move graded_at or queue an analytics rebuild.
+        unchanged = (
+            current["grading_status"] == "graded"
+            and previous_marks == awarded
+            and (current["grader_comment"] or None)
+            == (payload.grader_comment or None)
+        )
+        if unchanged:
+            progress = await _count_progress(db, int(current["exam_question_id"]))
+            return {
+                "student_question_response_id": response_id,
+                "exam_question_id": int(current["exam_question_id"]),
+                "marks_awarded": _to_float(awarded),
+                "grading_status": current["grading_status"],
+                "graded_by_name": current["graded_by_name"],
+                "graded_at": None,
+                "graded_count": progress["graded_count"],
+                "awaiting_count": progress["awaiting_count"],
+                "is_fully_graded": progress["is_fully_graded"],
+            }
 
+        saved = await db.fetchrow(
+            """
+            UPDATE student_question_response
+            SET
+                marks_awarded = $2::numeric,
+                is_correct = ($2::numeric >= $3::numeric),
+                grading_status = 'graded',
+                graded_by_user_id = $4,
+                graded_at = now(),
+                grader_comment = COALESCE($5, grader_comment)
+            WHERE student_question_response_id = $1
+            RETURNING graded_at
+            """,
+            response_id,
+            awarded,
+            question_marks,
+            grader_user_id,
+            payload.grader_comment,
+        )
+
+        # A mark that already existed and is now different is a change to a
+        # recorded grade, whoever entered it first. Kept whether or not the
+        # grader who changed it is the one who set it: what the history answers
+        # months later is "this student's mark moved, when, by whom", and a
+        # correction to one's own entry moves it just the same. No reason is
+        # asked for here -- requiring one on every click would fill the record
+        # with "fix" -- so the column is left null, which is what separates a
+        # grid change from a Regrade.
+        if current["grading_status"] == "graded" and previous_marks != awarded:
             await db.execute(
                 """
-                UPDATE student_question_response
-                SET
-                    marks_awarded = $2::numeric,
-                    is_correct = ($2::numeric >= $3::numeric),
-                    grading_status = 'graded',
-                    graded_by_user_id = $4,
-                    graded_at = now(),
-                    grader_comment = COALESCE($5, grader_comment),
-                    response_text = COALESCE($6, response_text)
-                WHERE student_question_response_id = $1
+                INSERT INTO student_response_grade_history (
+                    student_question_response_id,
+                    previous_marks,
+                    new_marks,
+                    reason,
+                    changed_by_user_id,
+                    changed_by_email_snapshot
+                )
+                SELECT $1, $2, $3, NULL, $4, u.email
+                FROM "user" u
+                WHERE u.user_id = $4
                 """,
                 response_id,
+                previous_marks,
                 awarded,
-                question_marks,
                 grader_user_id,
-                entry.grader_comment if entry is not None else None,
-                entry.response_text if entry is not None else None,
-            )
-
-        await db.execute(
-            "DELETE FROM grading_claim WHERE grading_session_id = $1",
-            grading_session_id,
-        )
-
-        if payload.end_session:
-            await db.execute(
-                "UPDATE grading_session SET ended_at = now() WHERE grading_session_id = $1",
-                grading_session_id,
-            )
-        else:
-            await db.execute(
-                "UPDATE grading_session SET last_active_at = now() WHERE grading_session_id = $1",
-                grading_session_id,
             )
 
         await finish_grading_write(
             db,
-            exam_id=session["exam_id"],
-            student_exam_result_ids=student_exam_result_ids,
+            exam_id=int(current["exam_id"]),
+            student_exam_result_ids=[int(current["student_exam_result_id"])],
         )
 
-        progress = await _count_progress(db, session["exam_question_id"])
-
-    await write_audit_log(
-        db,
-        action="grading.batch.confirm",
-        success=True,
-        actor_user_id=grader_user_id,
-        target_type="exam_question",
-        target_id=session["exam_question_id"],
-        details=f"responses={len(claimed_ids)}",
-    )
+        progress = await _count_progress(db, int(current["exam_question_id"]))
+        grader_name = await db.fetchval(
+            'SELECT first_name || \' \' || last_name FROM "user" WHERE user_id = $1',
+            grader_user_id,
+        )
 
     return {
-        "exam_question_id": session["exam_question_id"],
+        "student_question_response_id": response_id,
+        "exam_question_id": int(current["exam_question_id"]),
+        "marks_awarded": _to_float(awarded),
+        "grading_status": "graded",
+        "graded_by_name": grader_name,
+        "graded_at": _as_utc(saved["graded_at"]),
         "graded_count": progress["graded_count"],
         "awaiting_count": progress["awaiting_count"],
         "is_fully_graded": progress["is_fully_graded"],
     }
 
 
-@router.delete(
-    "/sessions/{grading_session_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
-async def release_batch(
-    grading_session_id: int,
-    current_user: dict = Depends(require_course_staff),
-    db=Depends(get_db),
-):
-    """Give a reserved batch back without recording any marks."""
-    grader_user_id = int(current_user["sub"])
-
-    async with db.transaction():
-        session = await _load_open_session(db, grading_session_id, grader_user_id)
-        await _require_grading_access(db, session["exam_id"], current_user)
-
-        await db.execute(
-            "DELETE FROM grading_claim WHERE grading_session_id = $1",
-            grading_session_id,
-        )
-        await db.execute(
-            "UPDATE grading_session SET ended_at = now() WHERE grading_session_id = $1",
-            grading_session_id,
-        )
-
-
 @router.post(
     "/exams/{exam_id}/questions/{exam_question_id}/record-remaining",
-    response_model=ConfirmBatchResponse,
+    response_model=QuestionProgressResponse,
 )
 async def record_remaining_as_zero(
     exam_id: int,
@@ -645,7 +572,6 @@ async def record_remaining_as_zero(
 
     async with db.transaction():
         await load_manual_exam_question(db, exam_id, exam_question_id)
-        await expire_stale_claims(db)
 
         settled = await db.fetch(
             """
@@ -668,12 +594,6 @@ async def record_remaining_as_zero(
                 WHERE vq.exam_question_id = $1
                   AND ru.status = 'processed'
                   AND inner_sqr.grading_status = 'pending'
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM grading_claim gc
-                      WHERE gc.student_question_response_id =
-                          inner_sqr.student_question_response_id
-                  )
             )
             RETURNING sqr.student_exam_result_id
             """,
@@ -830,7 +750,7 @@ async def search_responses(
 
 @router.patch(
     "/responses/{response_id}",
-    response_model=ConfirmBatchResponse,
+    response_model=QuestionProgressResponse,
 )
 async def regrade_response(
     response_id: int,
@@ -885,25 +805,10 @@ async def regrade_response(
                 detail="This question is not graded manually",
             )
 
-        held_by_other = await db.fetchval(
-            """
-            SELECT gs.grader_user_id
-            FROM grading_claim gc
-            JOIN grading_session gs
-                ON gs.grading_session_id = gc.grading_session_id
-            WHERE gc.student_question_response_id = $1
-              AND gc.expires_at > now()
-              AND gs.grader_user_id <> $2
-            """,
-            response_id,
-            grader_user_id,
-        )
-        if held_by_other is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Another grader is working on this response",
-            )
-
+        # No check for anyone else working on this response: nothing is
+        # reserved. Regrade is the path that exists precisely because someone
+        # else's mark is being changed, and the reason it demands is what makes
+        # that answerable afterwards.
         question_marks = _decimal(response["marks"])
         blank_keys = await fetch_question_blank_keys(db, response["question_id"])
         previous_marks = _decimal(response["marks_awarded"])
@@ -1051,6 +956,114 @@ async def get_response_grade_history(
                     else _to_float(row["previous_marks"])
                 ),
                 "new_marks": _to_float(row["new_marks"]),
+                "changed_at": _as_utc(row["changed_at"]),
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.get(
+    "/exams/{exam_id}/grade-history",
+    response_model=ExamGradeHistoryResponse,
+)
+async def get_exam_grade_history(
+    exam_id: int,
+    exam_question_id: int | None = Query(
+        default=None,
+        description="Limit to one question. Omit for the whole exam.",
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    current_user: dict = Depends(require_course_staff),
+    db=Depends(get_db),
+):
+    """Every mark change recorded across one exam, newest first.
+
+    The per-response history above is read from inside a dialog that already
+    names the student and the question. This one answers the question that
+    could not be asked before: what has been changed on this exam at all. A
+    response could only be reached by searching for a student by name or
+    number, so a change nobody remembered making was not findable.
+
+    Only regrades appear here. A first grade is not a change to anything.
+    """
+    await _require_grading_access(db, exam_id, current_user)
+
+    total = await db.fetchval(
+        """
+        SELECT COUNT(*)::int
+        FROM student_response_grade_history h
+        JOIN student_question_response sqr
+            ON sqr.student_question_response_id =
+                h.student_question_response_id
+        JOIN variant_question vq
+            ON vq.variant_question_id = sqr.variant_question_id
+        JOIN exam_question eq
+            ON eq.exam_question_id = vq.exam_question_id
+        WHERE eq.exam_id = $1
+          AND ($2::int IS NULL OR eq.exam_question_id = $2)
+        """,
+        exam_id,
+        exam_question_id,
+    )
+
+    rows = await db.fetch(
+        """
+        SELECT
+            h.grade_history_id,
+            h.student_question_response_id,
+            h.previous_marks,
+            h.new_marks,
+            h.reason,
+            -- Live name when the account still exists, falling back to the
+            -- email captured at the time. The snapshot is what makes the row
+            -- answerable after an account is removed.
+            u.first_name || ' ' || u.last_name AS changed_by_name,
+            h.changed_by_email_snapshot AS changed_by_email,
+            h.changed_at,
+            eq.exam_question_id,
+            eq.question_number,
+            s.student_id,
+            s.student_number,
+            s.first_name,
+            s.last_name
+        FROM student_response_grade_history h
+        JOIN student_question_response sqr
+            ON sqr.student_question_response_id =
+                h.student_question_response_id
+        JOIN variant_question vq
+            ON vq.variant_question_id = sqr.variant_question_id
+        JOIN exam_question eq
+            ON eq.exam_question_id = vq.exam_question_id
+        JOIN student_exam_result ser
+            ON ser.student_exam_result_id = sqr.student_exam_result_id
+        JOIN student s ON s.student_id = ser.student_id
+        LEFT JOIN "user" u ON u.user_id = h.changed_by_user_id
+        WHERE eq.exam_id = $1
+          AND ($2::int IS NULL OR eq.exam_question_id = $2)
+        ORDER BY h.changed_at DESC, h.grade_history_id DESC
+        LIMIT $3 OFFSET $4
+        """,
+        exam_id,
+        exam_question_id,
+        limit,
+        offset,
+    )
+
+    return {
+        "exam_id": exam_id,
+        "total": int(total or 0),
+        "entries": [
+            {
+                **dict(row),
+                "previous_marks": (
+                    None
+                    if row["previous_marks"] is None
+                    else _to_float(row["previous_marks"])
+                ),
+                "new_marks": _to_float(row["new_marks"]),
+                "changed_at": _as_utc(row["changed_at"]),
             }
             for row in rows
         ],

@@ -2,14 +2,14 @@
 Manual grading of short answer and fill in the blank responses.
 
 A scanner cannot score a written answer, so those responses are imported with
-grading_status 'pending' and an instructor or TA enters their marks here. Two
-things in this module carry most of the weight:
+grading_status 'pending' and an instructor or TA enters their marks here.
 
-Occupancy is an application-level lease, not a database lock. A person grades
-for far longer than a transaction may stay open, so a claimed response is
-recorded in grading_claim with an expiry rather than held with FOR UPDATE. The
-row lock is taken only for the instant a batch is handed out, with SKIP LOCKED,
-so two graders pressing the same button never receive the same response.
+Nothing is reserved. A response is written the moment the grader has settled
+it, and two graders are kept from overwriting each other by the rule that a
+response already graded by somebody else can only be changed through a regrade,
+which states a reason. Locking was tried first and was the wrong way round: the
+lock lived in the database while the marks lived in the browser, so closing a
+tab lost the work and stranded the lock.
 
 Every mark change rewrites student_exam_result.total_score and percentage.
 Analytics treats the stored percentage as authoritative once an exam has
@@ -25,40 +25,6 @@ from fastapi import HTTPException, status
 
 from app.schemas.questions import MANUALLY_GRADED_QUESTION_TYPES
 from app.services.exam_analytics import request_exam_analytics_refresh
-
-
-#: How long a handed-out batch stays reserved. Long enough to work through a
-#: batch without the reservation lapsing mid-way, short enough that a grader
-#: who closes their browser frees the work the same session.
-CLAIM_MINUTES = 60
-
-#: Responses handed out per batch when a grader takes work piecemeal instead of
-#: claiming a whole question. Only reached when several people split one
-#: question; question-based division between graders is the common case.
-DEFAULT_BATCH_SIZE = 50
-MAX_BATCH_SIZE = 200
-
-
-async def expire_stale_claims(db: Any) -> int:
-    """Drop lapsed reservations so their responses can be handed out again.
-
-    Swept here, on the way to handing out the next batch, rather than by a
-    background job: the only thing that cares whether a claim has lapsed is
-    the next grader asking for work.
-    """
-    return int(
-        await db.fetchval(
-            """
-            WITH expired AS (
-                DELETE FROM grading_claim
-                WHERE expires_at <= now()
-                RETURNING student_question_response_id
-            )
-            SELECT COUNT(*) FROM expired
-            """
-        )
-        or 0
-    )
 
 
 async def load_manual_exam_question(

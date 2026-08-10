@@ -6,6 +6,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class GraderProgress(BaseModel):
+    """How much of a question one grader has settled."""
+
+    grader_user_id: int
+    name: str
+    graded_count: int
+
+
 class GradingQueueQuestion(BaseModel):
     """One hand-graded question's progress, for the grading entry screen."""
 
@@ -18,12 +26,12 @@ class GradingQueueQuestion(BaseModel):
     response_count: int
     graded_count: int
     awaiting_count: int
-    #: Responses another grader currently has reserved.
-    claimed_count: int
     status: Literal["Not started", "In progress", "Complete"]
-    #: Names of graders with an open session on this question, for the
-    #: Grader column.
-    graders: list[str] = Field(default_factory=list)
+    #: What each grader has done on this question, replacing the reservation
+    #: that used to be shown here. Nothing is blocked by it: it is there so two
+    #: people working the same question can see each other and divide the rest
+    #: between them, which is the only coordination left once nothing is locked.
+    grader_progress: list[GraderProgress] = Field(default_factory=list)
 
 
 class GradingQueueResponse(BaseModel):
@@ -31,12 +39,13 @@ class GradingQueueResponse(BaseModel):
     questions: list[GradingQueueQuestion]
 
 
-class ClaimRequest(BaseModel):
-    #: "question" reserves every ungraded response at once, which is how a
-    #: single grader normally takes an entire question. "batch" hands out
-    #: batch_size at a time, for when several people split one question.
-    scope: Literal["question", "batch"] = "batch"
-    batch_size: int | None = Field(default=None, ge=1, le=200)
+class QuestionProgressResponse(BaseModel):
+    """How much of a question is settled, returned by the writes that move it."""
+
+    exam_question_id: int
+    graded_count: int
+    awaiting_count: int
+    is_fully_graded: bool
 
 
 class BlankMark(BaseModel):
@@ -59,7 +68,15 @@ class AcceptedAnswerGroup(BaseModel):
     answers: list[str] = Field(default_factory=list)
 
 
-class ClaimedResponse(BaseModel):
+class GradableResponse(BaseModel):
+    """One student's answer as the grading grid needs it.
+
+    Carries what has already been recorded as well as who recorded it, because
+    nothing is reserved any more: a row another grader has settled is shown
+    settled rather than hidden, and it is their name that says why it cannot be
+    overwritten without a regrade.
+    """
+
     student_question_response_id: int
     student_id: int
     student_number: str
@@ -71,10 +88,14 @@ class ClaimedResponse(BaseModel):
     blanks: list[ClaimedBlank] = Field(default_factory=list)
     response_text: str | None = None
     grader_comment: str | None = None
+    graded_by_user_id: int | None = None
+    graded_by_name: str | None = None
+    graded_at: datetime | None = None
 
 
-class GradingSessionResponse(BaseModel):
-    grading_session_id: int
+class QuestionResponsesResponse(BaseModel):
+    """A question and every response to it, for the grading grid."""
+
     exam_id: int
     exam_question_id: int
     question_number: int
@@ -83,34 +104,31 @@ class GradingSessionResponse(BaseModel):
     marks: float
     blank_keys: list[str] = Field(default_factory=list)
     accepted_answers: list[AcceptedAnswerGroup] = Field(default_factory=list)
-    scope: Literal["question", "batch"]
-    expires_at: datetime
-    #: Still awaiting a grader after this batch was handed out, so the UI can
-    #: say whether another batch is waiting.
-    remaining_count: int
-    responses: list[ClaimedResponse] = Field(default_factory=list)
+    graded_count: int = 0
+    awaiting_count: int = 0
+    responses: list[GradableResponse] = Field(default_factory=list)
 
 
-class ResponseMarkEntry(BaseModel):
-    student_question_response_id: int
-    #: Omitted means zero. A grader works through a batch entering marks only
-    #: for the answers that earned any, so leaving one out is a deliberate zero
-    #: rather than a missing value.
+class SaveResponseRequest(BaseModel):
+    """One response's marks, saved as soon as the grader has settled it.
+
+    Omitting both `marks` and `blanks` records zero, which is what an answer
+    graded Incorrect comes to. There is no answer text: the grader reads the
+    paper and records a judgement rather than transcribing what is on it.
+    """
+
     marks: float | None = Field(default=None, ge=0)
     blanks: list[BlankMark] | None = None
     grader_comment: str | None = Field(default=None, max_length=4000)
-    response_text: str | None = Field(default=None, max_length=4000)
 
 
-class ConfirmBatchRequest(BaseModel):
-    entries: list[ResponseMarkEntry] = Field(default_factory=list)
-    #: False keeps the session open so the grader can take the next batch
-    #: without starting over.
-    end_session: bool = True
-
-
-class ConfirmBatchResponse(BaseModel):
+class SaveResponseResponse(BaseModel):
+    student_question_response_id: int
     exam_question_id: int
+    marks_awarded: float
+    grading_status: str
+    graded_by_name: str | None = None
+    graded_at: datetime | None = None
     graded_count: int
     awaiting_count: int
     is_fully_graded: bool
@@ -147,6 +165,31 @@ class GradeHistoryEntry(BaseModel):
 class GradeHistoryResponse(BaseModel):
     student_question_response_id: int
     entries: list[GradeHistoryEntry] = Field(default_factory=list)
+
+
+class ExamGradeHistoryEntry(GradeHistoryEntry):
+    """One recorded change, carrying enough to read it out of context.
+
+    The per-response history is read inside a dialog that already names the
+    student and the question. This one is a list across the whole exam, so each
+    row has to say which response it is about.
+    """
+
+    student_question_response_id: int
+    exam_question_id: int
+    question_number: int
+    student_id: int
+    student_number: str
+    first_name: str | None = None
+    last_name: str | None = None
+
+
+class ExamGradeHistoryResponse(BaseModel):
+    exam_id: int
+    #: Total matching the current filter, so the caller knows whether another
+    #: page exists without asking for it.
+    total: int = 0
+    entries: list[ExamGradeHistoryEntry] = Field(default_factory=list)
 
 
 class ResponseSearchItem(BaseModel):
