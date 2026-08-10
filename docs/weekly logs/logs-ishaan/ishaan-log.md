@@ -1,5 +1,103 @@
 # Individual Log - Ishaan Singh Yadav
 
+## Final Stabilization, Privacy, Analytics Export, and Project Delivery Cycle: August 4 - August 9, 2026
+
+### Timesheet
+
+Clockify report:
+
+![Clockify report](ishaan-clockify-aug9-1.png)
+![Clockify report](ishaan-clockify-aug9-2.png)
+
+Total tracked time: **40:39:00**
+
+| Date | Task / Activity | Time |
+|---|---|---:|
+| Tue, August 4 | Reviewed **PR #596** and **PR #602**, including variant numbering, manual end-to-end testing tools, generated test data, requested changes, and re-review after fixes. | 05:00:00 |
+| Wed, August 5 | Worked on the Courses Dashboard, **Issue #634 / PR #635**, PR reviews, and **Student Reports Issue #638 / PR #645**, including embedded report workflow, export previews, and frontend testing. | 10:00:00 |
+| Thu, August 6 | Collected Final Report repository evidence, verified the latest `dev` state, reviewed project architecture/testing evidence, and continued PR verification work. | 03:31:00 |
+| Fri, August 7 | Rebased and debugged **PR #645**, fixed frontend CI/reviewer issues, and reviewed **PR #655** exam export/history changes. | 03:20:00 |
+| Sat, August 8 | Continued Student Reports review hardening, worked on analytics PDF export development/testing, reviewed teammate PRs, and collected UX/testing evidence for the Final Report. | 06:18:00 |
+| Sun, August 9 | Worked on analytics PDF export improvements, privacy/anonymization and **FR12.1 / PR #695**, teammate PR reviews and re-reviews, Final Report UML/DFD/use-case material, final evidence, and client-video/report preparation. | 12:30:00 |
+| **Total** |  | **40:39:00** |
+
+---
+
+### Current Tasks / Features Worked On
+
+- Finalized Student Reports workflow and export-preview improvements.
+- Worked on Courses Dashboard navigation and workspace improvements.
+- Developed and tested analytics PDF export improvements.
+- Implemented and verified privacy/anonymization and FR12.1 functionality.
+- Reviewed and re-reviewed multiple teammate pull requests using exact-head evidence and test verification.
+- Collected architecture, requirements, testing, UX, database, and implementation evidence for the Final Design and Analysis Report.
+- Worked on final UML use-case, DFD, architecture, and workflow documentation.
+- Prepared final project/client demonstration material.
+
+---
+
+### Completed Since Last Reporting Date
+
+- Reviewed and re-reviewed **PR #596** and **PR #602**.
+- Worked on **Issue #634 / PR #635** Courses Dashboard improvements.
+- Completed major **Issue #638 / PR #645** Student Reports improvements, including export previews and report-context behavior.
+- Diagnosed and corrected PR #645 CI and reviewer issues.
+- Reviewed **PR #655** and other teammate stabilization PRs.
+- Developed and manually verified improved Analytics PDF exports.
+- Implemented privacy/anonymization and FR12.1 work through **PR #695**.
+- Performed repeated backend, frontend, CI, build, and exact-head verification.
+- Collected the evidence needed for the Final Design and Analysis Report.
+- Completed major Final Report UML, DFD, use-case, UX, testing, architecture, and feature-analysis work.
+- Prepared the final client demonstration/video workflow.
+
+---
+
+### Testing / Verification
+
+Verification during this final cycle included:
+
+- Exact PR-head and current-`dev` comparisons.
+- Focused backend and frontend tests.
+- Full backend and frontend regression suites.
+- Frontend production builds.
+- GitHub CI verification.
+- Manual Analytics PDF export inspection.
+- Privacy/anonymization and retention workflow verification.
+- Reviewer-requested regression testing.
+- Final repository, architecture, requirements, and test-evidence collection.
+
+---
+
+### Final Delivery Status
+
+Current WIP: **2**
+
+- **Final Design and Analysis Report + client video**
+  - Final revisions and assembly in progress.
+  - Planned submission before midnight on **August 9**.
+
+- **Final project presentation**
+  - Final presentation preparation remains.
+  - Presentation scheduled for **Tuesday, August 11**.
+
+---
+
+### Final Cycle Reflection
+
+This cycle focused on moving ExamForge from feature development into final stabilization and delivery. Most of the work involved resolving integration and reviewer issues, improving reporting and analytics exports, completing privacy requirements, reviewing teammate changes, and verifying the final system rather than beginning new large features.
+
+The final days also required consolidating implementation, testing, UX, architecture, requirements, and project-management evidence into the Final Design and Analysis Report. The project is now at final submission and presentation stage.
+
+---
+
+### Remaining Project Work
+
+- Submit the **Final Design and Analysis Report** before midnight on August 9.
+- Submit the **client/project video** before midnight on August 9.
+- Complete final presentation slides and speaking preparation.
+- Perform the **final project presentation on Tuesday, August 11**.
+- Complete any final repository/documentation cleanup required after submission.
+
 ## Frontend Fixes, Testing Report, and PR Review Cycle: July 31 - August 3, 2026
 
 ### Timesheet
