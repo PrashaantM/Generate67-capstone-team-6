@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import styles from './SiteFooter.module.css'
 
 const REPO_URL = 'https://github.com/UBCO-COSC499-S2026/capstone-team-6'
@@ -60,9 +61,10 @@ export default function SiteFooter({ className = '' }) {
         >
           MIT License
         </a>
-        <a className={styles.link} href="/legal">
+        {/* In-app route, so <Link> -- an <a href> would full-page reload the SPA. */}
+        <Link className={styles.link} to="/legal">
           Legal notice
-        </a>
+        </Link>
         <a className={styles.link} href={REPO_URL} target="_blank" rel="noreferrer">
           Source
         </a>

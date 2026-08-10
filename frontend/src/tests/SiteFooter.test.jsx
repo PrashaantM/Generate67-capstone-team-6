@@ -2,8 +2,12 @@ import React from 'react'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, within } from '@testing-library/react'
 import { it, expect } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 
 import SiteFooter from '../components/common/SiteFooter'
+
+// SiteFooter links to the in-app /legal route, so it needs a router context.
+const renderFooter = () => render(<SiteFooter />, { wrapper: MemoryRouter })
 
 const TEAM_ORDER = [
   'Prashaant Mudgala',
@@ -24,7 +28,7 @@ const TEAM_LINKEDIN = {
 }
 
 it('shows the licence and source links', () => {
-  render(<SiteFooter />)
+  renderFooter()
 
   expect(screen.getByText('© 2026 Capstone Team 6')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'MIT License' })).toHaveAttribute(
@@ -39,7 +43,7 @@ it('shows the licence and source links', () => {
 })
 
 it('lists every team member in the agreed order', () => {
-  render(<SiteFooter />)
+  renderFooter()
 
   const footer = screen.getByRole('contentinfo')
   const names = within(footer)
@@ -51,7 +55,7 @@ it('lists every team member in the agreed order', () => {
 })
 
 it('splits the names into two rows of three under the label', () => {
-  render(<SiteFooter />)
+  renderFooter()
 
   expect(screen.getByText('Developed by')).toBeInTheDocument()
 
@@ -66,7 +70,7 @@ it('splits the names into two rows of three under the label', () => {
 })
 
 it('links each name to their LinkedIn profile in a new tab', () => {
-  render(<SiteFooter />)
+  renderFooter()
 
   for (const name of TEAM_ORDER) {
     const link = screen.getByRole('link', { name })
