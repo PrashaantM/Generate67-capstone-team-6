@@ -42,6 +42,7 @@ const ADMIN_MENU_LINKS = [
   { label: 'TA Accounts', to: '/admin/tas', icon: 'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M12 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' },
   { label: 'Admin Accounts', to: '/admin/admins', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z', godAdminOnly: true },
   { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'M4 3h12v14H4zM7 7h6M7 10h6M7 13h4' },
+  { label: 'Privacy & Retention', to: '/admin/retention', icon: 'M10 2l6 3v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8V5l6-3zM7 10l2 2 4-4' },
 ]
 
 const PAGE_TITLES = {
@@ -55,6 +56,7 @@ const PAGE_TITLES = {
   '/admin/tas': 'TA Accounts',
   '/admin/admins': 'Admin Accounts',
   '/admin/audit-logs': 'Audit Logs',
+  '/admin/retention': 'Privacy & Retention',
 }
 
 function getDefaultTitle(pathname) {
@@ -67,6 +69,11 @@ function getDefaultTitle(pathname) {
   }
 
   return PAGE_TITLES[pathname] ?? 'Generate67'
+}
+
+/** Role-aware app home: admins use /dashboard; instructors and TAs use Courses at /. */
+export function getHomePath(role) {
+  return role === 'admin' ? '/dashboard' : '/'
 }
 
 // Pages that own their own full-width layout (no contextual sidebar unless
@@ -393,16 +400,17 @@ export default function Layout() {
 
   const outletContext = useMemo(() => ({ setPageMeta }), [])
   const coursesActive = location.pathname === '/'
+  const homePath = getHomePath(role)
 
   return (
     <>
       <div className={styles.shell}>
         {/* -------------------------- top bar -------------------------- */}
         <header className={styles.topbar}>
-          <div className={styles.brand}>
-            <img className={styles.brandIcon} src="/GenerateLogo.png" alt="Generate67" />
+          <Link to={homePath} className={styles.brand} aria-label="Go to home">
+            <img className={styles.brandIcon} src="/GenerateLogo.png" alt="" />
             <span className={styles.brandText}>Generate67</span>
-          </div>
+          </Link>
 
           <div className={styles.topbarRight}>
             <nav aria-label="Primary" className={styles.topNavInline}>

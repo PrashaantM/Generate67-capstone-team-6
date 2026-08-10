@@ -23,6 +23,19 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+  outline: none;
+  cursor: pointer;
+}
+
+.brand:hover .brandText {
+  color: var(--primary, var(--text));
+}
+
+.brand:focus-visible {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary, #2563eb);
 }
 
 .brandIcon {

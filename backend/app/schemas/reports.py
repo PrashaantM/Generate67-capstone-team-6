@@ -72,9 +72,10 @@ class CohortStatistics(BaseModel):
 class StudentReportListItem(BaseModel):
     student_exam_result_id: int
     student_id: int
-    student_number: str
-    first_name: str
-    last_name: str
+    anonymous_id: str
+    student_number: str | None
+    first_name: str | None = None
+    last_name: str | None = None
     email: str | None = None
     variant_id: int
     variant_label: str

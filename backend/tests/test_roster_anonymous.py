@@ -1,48 +1,66 @@
-"""FR2.1 roster anonymization helpers."""
+"""FR2.1 canonical roster anonymization tests."""
 
-from app.routers.roster import _anonymize_entry
+import pytest
+
+from fastapi import HTTPException
+
+from app.routers.roster import _anonymize_entries, _anonymize_entry
 
 
-def test_anonymize_entry_redacts_pii_but_keeps_anonymous_id():
+def test_anonymize_entry_removes_direct_pii_and_keeps_canonical_id():
     entry = {
         "offering_roster_id": 1,
-        "offering_id": 2,
+        "offering_id": 10,
         "student_id": 3,
         "student_number": "12345678",
         "first_name": "Ada",
         "last_name": "Lovelace",
         "email": "ada@example.com",
-        "anonymous_id": "S000003",
-        "enrolled_at": "2026-07-01T00:00:00",
+        "anonymous_id": "STU-0123456789ABCDEF01234567",
+        "enrolled_at": "2026-06-01T00:00:00Z",
     }
 
     redacted = _anonymize_entry(entry)
 
-    assert redacted["anonymous_id"] == "S000003"
-    assert redacted["student_number"] == "S000003"
-    assert redacted["first_name"] == "Student"
-    assert redacted["last_name"] == "000003"
-    assert redacted["email"] == "redacted@example.invalid"
+    assert redacted["anonymous_id"] == "STU-0123456789ABCDEF01234567"
+    assert redacted["student_number"] is None
+    assert redacted["first_name"] is None
+    assert redacted["last_name"] is None
+    assert redacted["email"] is None
+
+    # Internal relational/context fields are preserved.
     assert redacted["student_id"] == 3
+    assert redacted["offering_id"] == 10
 
 
-def test_anonymize_entry_tolerates_missing_anonymous_id():
+@pytest.mark.parametrize(
+    "anonymous_id",
+    [None, "", "S000003", "12345678"],
+)
+def test_anonymize_entry_fails_closed_without_canonical_id(anonymous_id):
     entry = {
-        "offering_roster_id": 1,
-        "offering_id": 2,
-        "student_id": 7,
-        "student_number": "87654321",
-        "first_name": "Grace",
-        "last_name": "Hopper",
-        "email": "grace@example.com",
-        "anonymous_id": None,
-        "enrolled_at": "2026-07-01T00:00:00",
+        "student_id": 3,
+        "student_number": "12345678",
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "anonymous_id": anonymous_id,
     }
 
-    redacted = _anonymize_entry(entry)
+    with pytest.raises(ValueError, match="canonical anonymous_id"):
+        _anonymize_entry(entry)
+def test_anonymized_roster_maps_noncanonical_identity_to_controlled_409():
+    with pytest.raises(HTTPException) as exc_info:
+        _anonymize_entries([
+            {
+                "student_id": 3,
+                "student_number": "12345678",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@example.com",
+                "anonymous_id": "S000003",
+            }
+        ])
 
-    assert redacted["anonymous_id"] == "S000007"
-    assert redacted["student_number"] == "S000007"
-    assert redacted["first_name"] == "Student"
-    assert redacted["last_name"] == "000007"
-    assert redacted["email"] == "redacted@example.invalid"
+    assert exc_info.value.status_code == 409
+    assert "canonical anonymous ID" in str(exc_info.value.detail)

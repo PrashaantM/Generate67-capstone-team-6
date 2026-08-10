@@ -10,6 +10,7 @@ from jose import jwt
 
 from app.auth_utils import require_course_staff, require_instructor
 from app.main import app
+from app.services.legal_notice import LEGAL_NOTICE_VERSION
 
 
 @pytest.fixture
@@ -19,6 +20,27 @@ def client():
 
 
 def _headers(user_id: int, role: str) -> dict:
+    # Match integration tests: stamp acceptance before using a minted JWT.
+    import psycopg2
+
+    db_url = os.environ.get("DATABASE_URL")
+    if db_url:
+        conn = psycopg2.connect(db_url)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE "user"
+                    SET legal_notice_accepted_at = COALESCE(legal_notice_accepted_at, NOW()),
+                        legal_notice_version = %s
+                    WHERE user_id = %s
+                    """,
+                    (LEGAL_NOTICE_VERSION, user_id),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
     token = jwt.encode(
         {"sub": str(user_id), "role": role},
         os.environ["JWT_SECRET_KEY"],
@@ -188,6 +210,17 @@ def test_ta_cannot_create_course_or_access_banks(client, db_cursor):
     banks = client.get("/api/v1/banks/1", headers=headers)
     assert banks.status_code == 403
 
+    create_exam = client.post(
+        "/api/v1/exams",
+        headers=headers,
+        json={
+            "offering_id": 1,
+            "exam_title": "Blocked Exam",
+            "total_marks": 10,
+        },
+    )
+    assert create_exam.status_code == 403
+
 
 def test_ta_access_is_offering_scoped_granular_and_read_only(client, db_cursor):
     unique = str(uuid.uuid4())[:8]
@@ -302,6 +335,29 @@ def test_ta_access_is_offering_scoped_granular_and_read_only(client, db_cursor):
         f"/api/v1/results/exams/{exam_ids[0]}/upload",
         headers=ta_headers,
         files={"file": ("results.csv", b"student_number,email,q1\n", "text/csv")},
+    ).status_code == 403
+    assert client.post(
+        "/api/v1/exams",
+        headers=ta_headers,
+        json={
+            "offering_id": offering_ids[0],
+            "exam_title": f"TA blocked exam {unique}",
+            "total_marks": 10,
+        },
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/exams/{exam_ids[0]}/duplicate",
+        headers=ta_headers,
+        json={},
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/courses/{course_id}/offerings",
+        headers=ta_headers,
+        json={
+            "section": "Z",
+            "term": "Fall",
+            "year": 2026,
+        },
     ).status_code == 403
 
     results_only = client.put(

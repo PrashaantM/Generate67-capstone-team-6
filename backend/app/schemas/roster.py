@@ -66,10 +66,10 @@ class RosterEntryResponse(BaseModel):
     offering_roster_id: int
     offering_id: int
     student_id: int
-    student_number: str
-    first_name: str
-    last_name: str
-    email: str
+    student_number: str | None
+    first_name: str | None
+    last_name: str | None
+    email: str | None
     anonymous_id: str
     enrolled_at: datetime
 

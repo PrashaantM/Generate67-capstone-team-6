@@ -27,7 +27,35 @@ def migration_sql(suffix: str) -> str:
     return matches[0].read_text(encoding="utf-8")
 
 
+def _ensure_legal_notice_accepted(user_id: int) -> None:
+    """Stamp current-notice acceptance so integration fixtures are not gated."""
+    import psycopg2
+
+    from app.services.legal_notice import LEGAL_NOTICE_VERSION
+
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return
+
+    conn = psycopg2.connect(db_url)
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE "user"
+                SET legal_notice_accepted_at = COALESCE(legal_notice_accepted_at, NOW()),
+                    legal_notice_version = %s
+                WHERE user_id = %s
+                """,
+                (LEGAL_NOTICE_VERSION, user_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def auth_headers(user_id: int, role: str = "instructor") -> dict[str, str]:
+    _ensure_legal_notice_accepted(user_id)
     token = jwt.encode(
         {"sub": str(user_id), "role": role},
         os.environ["JWT_SECRET_KEY"],

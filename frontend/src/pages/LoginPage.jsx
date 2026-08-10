@@ -4,6 +4,7 @@ import { useNavigate, Navigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import client from '../api/client'
 import SiteFooter from '../components/common/SiteFooter'
+import { hasAcceptedCurrentLegalNotice } from '../content/legalNotice'
 import styles from './LoginPage.module.css'
 
 export default function LoginPage() {
@@ -13,10 +14,15 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
-  const { login, token, role } = useAuth()
+  const { login, token, role, user } = useAuth()
   const navigate = useNavigate()
 
-  if (token) return <Navigate to={role === 'admin' ? '/dashboard' : '/'} replace />
+  if (token) {
+    if (!hasAcceptedCurrentLegalNotice(user)) {
+      return <Navigate to="/accept-legal-notice" replace />
+    }
+    return <Navigate to={role === 'admin' ? '/dashboard' : '/'} replace />
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -36,7 +42,11 @@ export default function LoginPage() {
       const response = await client.post('/auth/login', { email, password })
       const { access_token, role, user } = response.data
       login(access_token, role, user, rememberMe)
-      navigate(role === 'admin' ? '/dashboard' : '/')
+      if (!hasAcceptedCurrentLegalNotice(user)) {
+        navigate('/accept-legal-notice')
+      } else {
+        navigate(role === 'admin' ? '/dashboard' : '/')
+      }
     } catch (err) {
       if (err.response?.status === 401) {
         setServerError('Invalid email or password')
@@ -136,6 +146,9 @@ export default function LoginPage() {
 
         <p className={styles.accountNotice}>
           Accounts are created by an administrator. Contact your administrator to get an account, then verify your email to sign in.
+        </p>
+        <p className={styles.loginHint}>
+          <Link to="/legal">Legal notice</Link>
         </p>
       </div>
       <SiteFooter className={styles.authFooter} />

@@ -49,6 +49,10 @@ def get_current_user(
 from app.database import get_db
 
 
+# Legal & Privacy Notice acceptance is enforced app-wide by the
+# enforce_legal_notice_acceptance middleware in app/main.py, not per route.
+
+
 def require_admin(
     current_user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:

@@ -76,6 +76,19 @@ def _apply_schema(conn):
         for filename in SCHEMA_FILES:
             sql_path = SCHEMA_DIR / filename
             cur.execute(sql_path.read_text(encoding="utf-8"))
+        # Protected API deps require the current notice version. Stamp seed
+        # users so ordinary integration tests are not gated; legal-notice
+        # tests clear acceptance explicitly when they need the unaccepted path.
+        from app.services.legal_notice import LEGAL_NOTICE_VERSION
+
+        cur.execute(
+            """
+            UPDATE "user"
+            SET legal_notice_accepted_at = NOW(),
+                legal_notice_version = %s
+            """,
+            (LEGAL_NOTICE_VERSION,),
+        )
     conn.commit()
 
 

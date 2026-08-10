@@ -10,20 +10,16 @@ from app.security.password_rules import PASSWORD_RULES_MESSAGE, validate_new_pas
 
 @pytest.mark.parametrize(
     "password",
-    ["abcdefgh", "12345678", "short1", "ALLCAPS1", ""],
+    ["abcdefgh", "12345678", "short1", "password1", "password123", ""],
 )
 def test_validate_new_password_rejects_weak(password):
-    # ALLCAPS1 has letter+digit and length 8 — should pass actually
-    if password == "ALLCAPS1":
-        assert validate_new_password(password) == password
-        return
-    with pytest.raises(ValueError, match="Password must"):
+    with pytest.raises(ValueError, match="Password|stronger|common"):
         validate_new_password(password)
 
 
 @pytest.mark.parametrize(
     "password",
-    ["password1", "Abcdefg1", "SecurePass9"],
+    ["Abcdefg1", "SecurePass9", "CampusGate42"],
 )
 def test_validate_new_password_accepts_strong(password):
     assert validate_new_password(password) == password
@@ -35,8 +31,20 @@ def test_activation_schema_rejects_letters_only():
             email="a@example.com",
             otp_code="123456",
             new_password="onlyletters",
+            accept_legal_notice=True,
         )
     assert "Password must" in str(exc.value)
+
+
+def test_activation_schema_requires_legal_notice_acceptance():
+    with pytest.raises(ValidationError) as exc:
+        AccountActivationConfirmRequest(
+            email="a@example.com",
+            otp_code="123456",
+            new_password="SecurePass9",
+            accept_legal_notice=False,
+        )
+    assert "Legal & Privacy Notice" in str(exc.value)
 
 
 def test_reset_schema_rejects_numbers_only():

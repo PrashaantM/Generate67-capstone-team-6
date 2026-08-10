@@ -85,6 +85,7 @@ const REPORT = {
   student: {
     student_exam_result_id: 101,
     student_id: 5,
+    anonymous_id: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
     student_number: "10010020",
     first_name: "Fatima",
     last_name: "Ali",
@@ -148,6 +149,18 @@ const REPORT = {
 };
 
 
+const ANONYMIZED_REPORT = {
+  ...REPORT,
+  student: {
+    ...REPORT.student,
+    student_number: null,
+    first_name: null,
+    last_name: null,
+    email: null,
+  },
+};
+
+
 function LocationProbe() {
   const location = useLocation();
   return (
@@ -196,7 +209,10 @@ function renderEmbeddedPage(props = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   getOfferingReportAvailability.mockResolvedValue(AVAILABILITY);
-  getStudentReport.mockResolvedValue(REPORT);
+  getStudentReport.mockImplementation(
+    (_examId, _studentId, { anonymize = false } = {}) =>
+      Promise.resolve(anonymize ? ANONYMIZED_REPORT : REPORT)
+  );
   fetchStudentReportExport.mockResolvedValue({
     blob: {},
     filename: "fatima-ali-report.csv",
@@ -257,6 +273,61 @@ describe("StudentReportPage", () => {
     ).toBe(true);
   });
 
+  it("refetches anonymized report data and removes direct PII from the view", async () => {
+    const user = userEvent.setup();
+
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "Fatima Ali" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("10010020")).toBeInTheDocument();
+    expect(screen.getByText("fatima@example.edu")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "Anonymize report & export",
+      })
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Fatima Ali")).not.toBeInTheDocument();
+    expect(screen.queryByText("10010020")).not.toBeInTheDocument();
+    expect(screen.queryByText("fatima@example.edu")).not.toBeInTheDocument();
+    expect(screen.queryByText("Student number")).not.toBeInTheDocument();
+    expect(screen.queryByText("Email")).not.toBeInTheDocument();
+
+    expect(getStudentReport).toHaveBeenLastCalledWith("99", "5", {
+      anonymize: true,
+    });
+  });
+
+  it("loads embedded reports anonymously from the first request when requested", async () => {
+    renderEmbeddedPage({ initialAnonymize: true });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Fatima Ali")).not.toBeInTheDocument();
+    expect(screen.queryByText("10010020")).not.toBeInTheDocument();
+    expect(screen.queryByText("fatima@example.edu")).not.toBeInTheDocument();
+
+    expect(getStudentReport).toHaveBeenLastCalledWith("99", "5", {
+      anonymize: true,
+    });
+  });
+
   it("renders internally without route breadcrumbs or navigation", async () => {
     renderEmbeddedPage();
 
@@ -282,8 +353,11 @@ describe("StudentReportPage", () => {
 
     await screen.findByRole("heading", { name: "Fatima Ali" });
     await user.click(
-      screen.getByRole("checkbox", { name: "Anonymize export" })
+      screen.getByRole("checkbox", { name: "Anonymize report & export" })
     );
+    await screen.findByRole("heading", {
+      name: "STU-AAAAAAAAAAAAAAAAAAAAAAAA",
+    });
     await user.click(
       screen.getByRole("checkbox", { name: "Include answer key" })
     );
@@ -342,7 +416,11 @@ describe("StudentReportPage", () => {
     await user.selectOptions(screen.getByRole("combobox"), "100");
 
     await waitFor(() => {
-      expect(getStudentReport).toHaveBeenLastCalledWith("100", "5");
+      expect(getStudentReport).toHaveBeenLastCalledWith(
+        "100",
+        "5",
+        { anonymize: false }
+      );
     });
     expect(getOfferingReportAvailability).not.toHaveBeenCalled();
     expect(

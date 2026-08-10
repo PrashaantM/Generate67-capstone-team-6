@@ -7,23 +7,34 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.auth_utils import get_current_user
 from app.database import get_db
 from app.schemas.account_activation import (
     AccountActivationConfirmRequest,
     AccountActivationConfirmResponse,
 )
-from app.schemas.auth import LoginRequest, LoginResponse
+from app.schemas.auth import (
+    LegalNoticeAcceptRequest,
+    LegalNoticeAcceptResponse,
+    LoginRequest,
+    LoginResponse,
+)
 from app.schemas.password_reset import (
     PasswordResetConfirmRequest,
     PasswordResetConfirmResponse,
     PasswordResetRequest,
     PasswordResetRequestResponse,
 )
+from app.security.password_rules import PASSWORD_REUSE_MESSAGE
 from app.security.passwords import hash_password, verify_password
 from app.jwt_utils import create_token
 from app.services.audit_log import write_audit_log
 from app.services.email_service import send_password_reset_email
 from app.services.god_admin import is_god_admin_email
+from app.services.legal_notice import (
+    LEGAL_NOTICE_VERSION,
+    has_accepted_current_legal_notice,
+)
 from app.services.otp import generate_otp_code, hash_otp_code, verify_and_lock_otp
 from app.services.password_reset import (
     build_password_reset_url,
@@ -52,11 +63,12 @@ async def login(
     user = await db.fetchrow(
         """
         SELECT user_id, first_name, last_name, email, password_hash, role,
-               is_active, activated_at
+               is_active, activated_at,
+               legal_notice_accepted_at, legal_notice_version
         FROM "user"
-        WHERE email = $1
+        WHERE LOWER(email) = LOWER($1)
         """,
-        payload.email,
+        str(payload.email).strip(),
     )
 
     if user is None:
@@ -149,6 +161,11 @@ async def login(
         user["role"],
     )
 
+    legal_notice_accepted = has_accepted_current_legal_notice(
+        user["legal_notice_accepted_at"],
+        user["legal_notice_version"],
+    )
+
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -161,6 +178,10 @@ async def login(
             "role": user["role"],
             "is_god_admin": bool(
                 user["role"] == "admin" and is_god_admin_email(user["email"])
+            ),
+            "legal_notice_accepted": legal_notice_accepted,
+            "legal_notice_version": (
+                user["legal_notice_version"] if legal_notice_accepted else None
             ),
         },
     }
@@ -294,6 +315,16 @@ async def confirm_password_reset(
         )
         raise invalid
 
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=PASSWORD_REUSE_MESSAGE,
+        )
+
     password_hash = hash_password(payload.new_password)
 
     async with db.transaction():
@@ -382,13 +413,41 @@ async def confirm_account_activation(
         )
         raise invalid
 
+    # Invited accounts get a random placeholder hash at create time. Reject
+    # reusing that (or any previously set) password so TAs / instructors must
+    # choose a new credential on activation.
+    try:
+        stored_hash = row["password_hash"]
+    except (KeyError, TypeError, IndexError):
+        stored_hash = None
+    if stored_hash and verify_password(payload.new_password, stored_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=PASSWORD_REUSE_MESSAGE,
+        )
+
     password_hash = hash_password(payload.new_password)
 
     async with db.transaction():
+        # activated_at is TIMESTAMP (no tz); legal_notice_accepted_at is
+        # TIMESTAMPTZ. Postgres rejects one bind param used for both types, so
+        # pass the same instant twice -- and the TIMESTAMPTZ one must be aware:
+        # asyncpg encodes a naive datetime for timestamptz via astimezone(),
+        # which reads it as *process local time*, so a container running on
+        # anything but UTC would record the consent time off by its offset.
         await db.execute(
-            'UPDATE "user" SET password_hash = $1, activated_at = $2 WHERE user_id = $3',
+            """
+            UPDATE "user"
+            SET password_hash = $1,
+                activated_at = $2,
+                legal_notice_accepted_at = $3,
+                legal_notice_version = $4
+            WHERE user_id = $5
+            """,
             password_hash,
             now,
+            now.replace(tzinfo=timezone.utc),
+            LEGAL_NOTICE_VERSION,
             row["user_id"],
         )
         await db.execute(
@@ -420,6 +479,94 @@ async def confirm_account_activation(
         target_type="user",
         target_id=row["user_id"],
         target_label=payload.email,
+        details=f"legal_notice_version={LEGAL_NOTICE_VERSION}",
     )
 
     return {"message": "Account activated successfully"}
+
+
+@router.post(
+    "/legal-notice/accept",
+    response_model=LegalNoticeAcceptResponse,
+)
+async def accept_legal_notice(
+    payload: LegalNoticeAcceptRequest,
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """
+    Record one-time acceptance of the current Legal & Privacy Notice for an
+    already-activated account (first login after the notice ships).
+    """
+    if payload.version != LEGAL_NOTICE_VERSION:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported legal notice version",
+        )
+
+    try:
+        user_id = int(current_user["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token: missing user id",
+        ) from exc
+
+    user = await db.fetchrow(
+        """
+        SELECT user_id, email, is_active, activated_at,
+               legal_notice_accepted_at, legal_notice_version
+        FROM "user"
+        WHERE user_id = $1
+        """,
+        user_id,
+    )
+
+    if user is None or not user["is_active"] or user["activated_at"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account cannot accept the legal notice",
+        )
+
+    if has_accepted_current_legal_notice(
+        user["legal_notice_accepted_at"],
+        user["legal_notice_version"],
+    ):
+        return {
+            "message": "Legal & Privacy Notice already accepted",
+            "legal_notice_accepted": True,
+            "legal_notice_version": LEGAL_NOTICE_VERSION,
+        }
+
+    # Aware, not utcnow(): legal_notice_accepted_at is TIMESTAMPTZ, and asyncpg
+    # reads a naive datetime as process local time when encoding for it.
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        """
+        UPDATE "user"
+        SET legal_notice_accepted_at = $1,
+            legal_notice_version = $2
+        WHERE user_id = $3
+        """,
+        now,
+        LEGAL_NOTICE_VERSION,
+        user_id,
+    )
+
+    await write_audit_log(
+        db,
+        action="auth.legal_notice.accept",
+        success=True,
+        actor_user_id=user_id,
+        actor_email=user["email"],
+        target_type="user",
+        target_id=user_id,
+        target_label=user["email"],
+        details=f"legal_notice_version={LEGAL_NOTICE_VERSION}",
+    )
+
+    return {
+        "message": "Legal & Privacy Notice accepted",
+        "legal_notice_accepted": True,
+        "legal_notice_version": LEGAL_NOTICE_VERSION,
+    }

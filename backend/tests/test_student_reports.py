@@ -26,8 +26,6 @@ from app.routers.reports import (
     router,
 )
 from app.services.student_reports import (
-    build_anonymized_labels,
-    build_masked_student_numbers,
     calculate_cohort_statistics,
     calculate_item_metrics,
     calculate_midpoint_percentiles,
@@ -190,36 +188,6 @@ def test_item_metrics_explain_unavailable_values():
     assert "at least 8" in metric["discrimination_unavailable_reason"]
 
 
-def test_anonymized_labels_are_stable_inside_one_export():
-    labels = build_anonymized_labels([42, 7, 42])
-
-    assert labels == {
-        7: "Student 001",
-        42: "Student 002",
-    }
-
-
-
-def test_masked_student_numbers_hide_prefix_and_resolve_collisions():
-    masked = build_masked_student_numbers(
-        [
-            {"student_id": 7, "student_number": "91000047"},
-            {"student_id": 42, "student_number": "92000047"},
-            {"student_id": 99, "student_number": "93000048"},
-        ]
-    )
-
-    assert masked == {
-        7: "#1000047",
-        42: "#2000047",
-        99: "###00048",
-    }
-
-    single = build_masked_student_numbers(
-        [{"student_id": 5, "student_number": "91000047"}]
-    )
-    assert single == {5: "###00047"}
-
 
 def test_csv_export_hides_identity_and_can_hide_answer_key():
     report = {
@@ -234,6 +202,7 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
         },
         "student": {
             "student_id": 5,
+            "anonymous_id": "STU-111111111111111111111111",
             "student_number": "10010020",
             "first_name": "Fatima",
             "last_name": "Ali",
@@ -284,8 +253,9 @@ def test_csv_export_hides_identity_and_can_hide_answer_key():
         include_answer_key=False,
     ).decode("utf-8-sig")
 
-    assert "Student 001" in output
-    assert "###10020" in output
+    assert "STU-111111111111111111111111" in output
+    assert "Student 001" not in output
+    assert "###10020" not in output
     assert "Fatima Ali" not in output
     assert "10010020" not in output
     assert "fatima@example.edu" not in output
@@ -410,6 +380,7 @@ def test_export_filenames_include_context_and_preserve_privacy():
         },
         "student": {
             "student_id": 5,
+            "anonymous_id": "STU-222222222222222222222222",
             "student_number": "91000047",
             "first_name": "Leo",
             "last_name": "Brown",
@@ -433,7 +404,7 @@ def test_export_filenames_include_context_and_preserve_privacy():
     assert anonymized == (
         "DATA_121_Fall_2026_Section_001_"
         "Programming_Midterm_Question_Shuffle_"
-        "Student_001_XXX00047_anonymized_report"
+        "STU-222222222222222222222222_anonymized_report"
     )
     assert bulk == (
         "DATA_121_Fall_2026_Section_001_"
@@ -449,8 +420,35 @@ def test_export_filenames_include_context_and_preserve_privacy():
         assert private_value not in anonymized
         assert private_value not in anonymized_bulk
 
-    assert "XXX00047" in anonymized
+    assert "STU-222222222222222222222222" in anonymized
+    assert "XXX00047" not in anonymized
+    assert "Student_001" not in anonymized
 
+
+
+def test_anonymized_filename_fails_closed_for_legacy_identity():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Midterm",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "anonymous_id": "S000005",
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo@example.edu",
+        },
+    }
+
+    with pytest.raises(ValueError, match="canonical anonymous_id"):
+        _individual_report_filename(report, anonymize=True)
 
 def test_anonymized_csv_masks_number_and_removes_name_and_email():
     report = {
@@ -465,6 +463,7 @@ def test_anonymized_csv_masks_number_and_removes_name_and_email():
         },
         "student": {
             "student_id": 5,
+            "anonymous_id": "STU-222222222222222222222222",
             "student_number": "91000047",
             "first_name": "Leo",
             "last_name": "Brown",
@@ -506,13 +505,69 @@ def test_anonymized_csv_masks_number_and_removes_name_and_email():
         include_answer_key=True,
     ).decode("utf-8-sig")
 
-    assert "Student 001" in output
-    assert "###00047" in output
+    assert "STU-222222222222222222222222" in output
+    assert "Student 001" not in output
+    assert "###00047" not in output
     assert "Leo" not in output
     assert "Brown" not in output
     assert "91000047" not in output
     assert "leo.brown.91000047@example.edu" not in output
 
+
+
+def test_anonymized_pdf_uses_canonical_id_without_direct_pii():
+    import pypdf
+
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Midterm",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "anonymous_id": "STU-444444444444444444444444",
+            "student_number": "91000047",
+            "first_name": "Leo",
+            "last_name": "Brown",
+            "email": "leo.brown.91000047@example.edu",
+            "variant_label": "1",
+            "generation_id": 2,
+        },
+        "performance": {
+            "total_score": 1,
+            "total_marks": 1,
+            "percentage": 100,
+            "percentile": 100,
+        },
+        "cohort": {
+            "student_count": 1,
+            "mean_percentage": 100,
+            "median_percentage": 100,
+            "population_sd": 0,
+        },
+        "topics": [],
+        "questions": [],
+    }
+
+    content = _student_reports_pdf(
+        [report],
+        anonymize=True,
+        include_answer_key=False,
+    )
+    reader = pypdf.PdfReader(io.BytesIO(content))
+    extracted = "\n".join(page.extract_text() or "" for page in reader.pages)
+
+    assert "STU-444444444444444444444444" in extracted
+    assert "Leo" not in extracted
+    assert "Brown" not in extracted
+    assert "91000047" not in extracted
+    assert "leo.brown.91000047@example.edu" not in extracted
+    assert "Masked student number" not in extracted
 
 def test_pdf_export_uses_wrapped_columns_inside_printable_width():
     report = {
@@ -939,6 +994,7 @@ def _report_result_row():
     return {
         "student_exam_result_id": 77,
         "student_id": 5,
+        "anonymous_id": "STU-333333333333333333333333",
         "student_number": "90000005",
         "first_name": "Taylor",
         "last_name": "Assistant",
@@ -999,6 +1055,56 @@ def test_ta_with_results_permission_can_access_each_exam_report_endpoint(
         1,
         "results",
     )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/reports/exams/99?anonymize=true",
+        "/api/v1/reports/exams/99/students/5?anonymize=true",
+    ],
+)
+def test_anonymized_report_api_payloads_remove_direct_student_pii(
+    client,
+    monkeypatch,
+    path,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    async def latest_results(_db, _exam_id):
+        return [_report_result_row()]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+
+    with db_override(mock_db):
+        response = client.get(path, headers=auth_headers())
+
+    assert response.status_code == 200
+    payload = response.json()
+    student = (
+        payload["students"][0]
+        if "students" in payload
+        else payload["student"]
+    )
+
+    assert student["anonymous_id"] == "STU-333333333333333333333333"
+    assert student["student_number"] is None
+    assert student["first_name"] is None
+    assert student["last_name"] is None
+    assert student["email"] is None
+
+    serialized = response.text
+    assert "90000005" not in serialized
+    assert "Taylor" not in serialized
+    assert "Assistant" not in serialized
+    assert "ta.student@example.edu" not in serialized
 
 
 @pytest.mark.parametrize(
@@ -1560,3 +1666,170 @@ async def test_real_database_report_generation_supports_multiple_answers():
                 await transaction.rollback()
     finally:
         await close_db_pool()
+
+
+def test_scrubbed_student_normal_export_falls_back_to_canonical_identity():
+    report = {
+        "context": {
+            "course_code": "DATA 121",
+            "course_name": "Programming Fundamentals",
+            "term": "Fall",
+            "year": 2026,
+            "section": "001",
+            "exam_title": "Archived Midterm",
+            "exam_date": None,
+        },
+        "student": {
+            "student_id": 5,
+            "anonymous_id": "STU-555555555555555555555555",
+            "student_number": None,
+            "first_name": "",
+            "last_name": "",
+            "email": None,
+            "variant_label": "1",
+            "generation_id": 2,
+        },
+        "performance": {
+            "total_score": 1,
+            "total_marks": 1,
+            "percentage": 100,
+            "percentile": 100,
+        },
+        "cohort": {
+            "student_count": 1,
+            "mean_percentage": 100,
+            "median_percentage": 100,
+            "population_sd": 0,
+        },
+        "topics": [],
+        "questions": [
+            {
+                "question_number": 1,
+                "question_text": "Archived question?",
+                "topics": [],
+                "selected_answer": None,
+                "correct_answers": [],
+                "is_correct": False,
+                "marks_awarded": 0,
+                "marks_possible": 1,
+                "item_difficulty": None,
+                "point_biserial": None,
+                "discrimination_index": None,
+            }
+        ],
+    }
+
+    filename = _individual_report_filename(report, anonymize=False)
+    assert "STU-555555555555555555555555" in filename
+    assert "None" not in filename
+
+    csv_output = _student_reports_csv(
+        [report],
+        anonymize=False,
+        include_answer_key=False,
+    ).decode("utf-8-sig")
+    assert "STU-555555555555555555555555" in csv_output
+    assert "None" not in csv_output
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/reports/exams/99?anonymize=true",
+        "/api/v1/reports/exams/99/students/5?anonymize=true",
+    ],
+)
+def test_anonymized_report_api_maps_noncanonical_identity_to_409(
+    client,
+    monkeypatch,
+    path,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    invalid_row = _report_result_row()
+    invalid_row["anonymous_id"] = "S000005"
+
+    async def latest_results(_db, _exam_id):
+        return [invalid_row]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+
+    with db_override(mock_db):
+        response = client.get(path, headers=auth_headers())
+
+    assert response.status_code == 409
+    assert "canonical anonymous ID" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        (
+            "GET",
+            "/api/v1/reports/exams/99/students/5/csv?anonymize=true",
+            None,
+        ),
+        (
+            "GET",
+            "/api/v1/reports/exams/99/students/5/pdf?anonymize=true",
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/reports/exams/99/bulk/csv",
+            {
+                "student_ids": [5],
+                "anonymize": True,
+                "include_answer_key": True,
+            },
+        ),
+        (
+            "POST",
+            "/api/v1/reports/exams/99/bulk/pdf",
+            {
+                "student_ids": [5],
+                "anonymize": True,
+                "include_answer_key": True,
+            },
+        ),
+    ],
+)
+def test_anonymized_export_routes_map_noncanonical_identity_to_409(
+    client,
+    monkeypatch,
+    method,
+    path,
+    payload,
+):
+    mock_db = AsyncMock()
+    mock_db.fetchrow.return_value = _accessible_exam_context()
+    mock_db.fetchval.return_value = True
+
+    invalid_row = _report_result_row()
+    invalid_row["anonymous_id"] = "S000005"
+
+    async def latest_results(_db, _exam_id):
+        return [invalid_row]
+
+    async def no_rows(_db, _identifier):
+        return []
+
+    monkeypatch.setattr(reports_router, "_load_latest_results", latest_results)
+    monkeypatch.setattr(reports_router, "_load_item_response_rows", no_rows)
+    monkeypatch.setattr(reports_router, "_load_student_question_rows", no_rows)
+
+    with db_override(mock_db):
+        response = client.request(
+            method,
+            path,
+            headers=auth_headers(),
+            json=payload,
+        )
+
+    assert response.status_code == 409
+    assert "canonical anonymous ID" in response.json()["detail"]

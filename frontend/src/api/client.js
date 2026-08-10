@@ -8,10 +8,18 @@ const client = axios.create({
 })
 
 let _onUnauthorized = null
+let _onLegalNoticeRequired = null
 
 export function setUnauthorizedHandler(handler) {
   _onUnauthorized = handler
 }
+
+export function setLegalNoticeRequiredHandler(handler) {
+  _onLegalNoticeRequired = handler
+}
+
+const LEGAL_NOTICE_REQUIRED_DETAIL =
+  'Legal & Privacy Notice acceptance required'
 
 // The exam endpoints answer 409 for several unrelated conflicts (an archived
 // course, a locked exam), so the status alone cannot tell us the title is at
@@ -93,6 +101,15 @@ client.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401 && _onUnauthorized && getStoredToken()) {
       _onUnauthorized()
+    }
+    if (
+      error.response?.status === 403 &&
+      error.response?.data?.detail === LEGAL_NOTICE_REQUIRED_DETAIL &&
+      _onLegalNoticeRequired &&
+      getStoredToken() &&
+      !error.config?.url?.includes('/auth/legal-notice/accept')
+    ) {
+      _onLegalNoticeRequired()
     }
     return Promise.reject(error)
   }

@@ -2,8 +2,14 @@
 // sessionStorage, so both have to be checked. Lives here rather than in the
 // api client so components can read it without importing that module (tests
 // routinely replace the client wholesale).
+//
+// Order must match AuthContext's readStored: sessionStorage first, because
+// localStorage is shared across tabs. Reading localStorage first meant a tab
+// logged in as B (sessionStorage) sent every request as the remembered account
+// A from another tab -- the UI showing one user while the API answered as
+// another, up to and including recording A's legal notice acceptance.
 export function getStoredToken () {
-  return localStorage.getItem('token') ?? sessionStorage.getItem('token')
+  return sessionStorage.getItem('token') ?? localStorage.getItem('token')
 }
 
 export function storedTokenRole () {

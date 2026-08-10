@@ -26,6 +26,7 @@ _ASSIGNMENT_SELECT = """
         sva.assignment_id,
         sva.exam_id,
         sva.student_id,
+        s.anonymous_id,
         s.student_number,
         s.first_name,
         s.last_name,

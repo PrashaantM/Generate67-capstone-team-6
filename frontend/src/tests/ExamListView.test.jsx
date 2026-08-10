@@ -7,6 +7,7 @@ import * as api from '../api/client'
 import * as coursesApi from '../api/courses'
 
 const mockNavigate = vi.fn()
+const authState = vi.hoisted(() => ({ role: 'instructor' }))
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -35,7 +36,7 @@ vi.mock('../api/courses', () => ({
 }))
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ role: 'instructor', token: 't', user: null }),
+  useAuth: () => ({ role: authState.role, token: 't', user: null }),
 }))
 
 const EXAM = {
@@ -73,6 +74,7 @@ function renderWithRouter (ui) {
 describe('ExamListView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    authState.role = 'instructor'
     mockNavigate.mockReset()
     api.fetchExams.mockResolvedValue({ data: [EXAM] })
     api.updateExam.mockResolvedValue({ data: { ...EXAM, status: 'archived' } })
@@ -806,5 +808,20 @@ describe('ExamListView Component', () => {
 
       expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
     })
+  })
+
+  it('hides create and mutate controls for teaching assistants', async () => {
+    authState.role = 'ta'
+    renderWithRouter(<ExamListView />)
+
+    expect(await screen.findByText('Math Final')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create New Exam' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Mark as ready' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Math Final'))
+    expect(mockNavigate).toHaveBeenCalledWith('/exams/101')
   })
 })
