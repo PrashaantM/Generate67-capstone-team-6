@@ -1131,6 +1131,83 @@ describe("ExamAnalysisPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("marks a question still being hand-graded instead of scoring it", async () => {
+    /**
+     * Its statistics come back null, and Number(null) is 0, which is finite:
+     * a question nobody had graded printed 0%, Difficult and Weak, and was
+     * counted among the questions needing review.
+     */
+    mockSuccessfulAnalysis({
+      summary: {
+        ...summaryFixture,
+        questions_awaiting_grading: 1,
+        questions: [
+          summaryFixture.questions[0],
+          {
+            exam_question_id: 104,
+            question_number: 4,
+            difficulty: null,
+            point_biserial: null,
+            discrimination_index: null,
+            awaiting_grading_count: 12,
+            is_fully_graded: false,
+            correct_count: 5,
+            response_count: 20,
+          },
+        ],
+      },
+    });
+
+    renderPage();
+
+    await waitForAnalysisToLoad();
+
+    const section = screen
+      .getByRole("heading", {
+        name: "Question Analysis",
+      })
+      .closest("section");
+
+    const rows = within(
+      within(section).getByRole("table")
+    ).getAllByRole("row");
+
+    // The question is still listed, rather than dropped from the table.
+    expect(
+      within(rows[2]).getByText("Q4")
+    ).toBeInTheDocument();
+
+    expect(
+      within(rows[2]).getAllByText("N/A")
+    ).toHaveLength(3);
+
+    expect(
+      within(rows[2]).getAllByText(
+        "Awaiting grading"
+      )
+    ).toHaveLength(3);
+
+    expect(
+      within(rows[2]).queryByText(
+        "Difficult"
+      )
+    ).not.toBeInTheDocument();
+
+    const reviewCard = within(
+      screen.getByRole("region", {
+        name: "Overall exam statistics",
+      })
+    )
+      .getByText("Questions to Review")
+      .closest("article");
+
+    // Q1 is strong on both measures and Q4 has nothing to judge, so neither
+    // question is one to review.
+    expect(
+      within(reviewCard).getByText("0")
+    ).toBeInTheDocument();
+  });
+
   it("renders question-level variant performance", async () => {
     mockSuccessfulAnalysis();
 

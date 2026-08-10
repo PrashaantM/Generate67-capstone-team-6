@@ -105,14 +105,30 @@ function getSafeFilename(value) {
     .toLowerCase();
 }
 
-function formatPercent(value) {
-  const numericValue = Number(value);
+/**
+ * Whether a statistic was calculated at all.
+ *
+ * A question still being hand-graded comes back with its statistics null, and
+ * null cannot be put through Number() to find that out: Number(null) is 0,
+ * which is finite, so a question nobody had graded yet read as the hardest and
+ * least discriminating one on the paper.
+ */
+function hasStatistic(value) {
+  return (
+    value !== null &&
+    value !== undefined &&
+    Number.isFinite(Number(value))
+  );
+}
 
-  if (!Number.isFinite(numericValue)) {
+const AWAITING_GRADING_LABEL = "Awaiting grading";
+
+function formatPercent(value) {
+  if (!hasStatistic(value)) {
     return "N/A";
   }
 
-  return `${Math.round(numericValue * 100)}%`;
+  return `${Math.round(Number(value) * 100)}%`;
 }
 
 function formatScore(value) {
@@ -126,13 +142,11 @@ function formatScore(value) {
 }
 
 function formatStatistic(value) {
-  const numericValue = Number(value);
-
-  if (!Number.isFinite(numericValue)) {
+  if (!hasStatistic(value)) {
     return "N/A";
   }
 
-  return numericValue.toFixed(3);
+  return Number(value).toFixed(3);
 }
 
 function describeQuestionFeedback(question) {
@@ -152,6 +166,10 @@ function describeQuestionFeedback(question) {
 }
 
 function getDifficultyLabel(difficulty) {
+  if (!hasStatistic(difficulty)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericDifficulty = Number(difficulty);
 
   if (numericDifficulty >= 0.8) {
@@ -166,6 +184,10 @@ function getDifficultyLabel(difficulty) {
 }
 
 function getDifficultyClass(difficulty) {
+  if (!hasStatistic(difficulty)) {
+    return styles.statusNeutral;
+  }
+
   const numericDifficulty = Number(difficulty);
 
   if (numericDifficulty >= 0.8) {
@@ -180,6 +202,10 @@ function getDifficultyClass(difficulty) {
 }
 
 function getDiscriminationLabel(value) {
+  if (!hasStatistic(value)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.4) {
@@ -198,6 +224,10 @@ function getDiscriminationLabel(value) {
 }
 
 function getDiscriminationClass(value) {
+  if (!hasStatistic(value)) {
+    return styles.statusNeutral;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.4) {
@@ -212,6 +242,10 @@ function getDiscriminationClass(value) {
 }
 
 function getPointBiserialLabel(value) {
+  if (!hasStatistic(value)) {
+    return AWAITING_GRADING_LABEL;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.3) {
@@ -230,6 +264,10 @@ function getPointBiserialLabel(value) {
 }
 
 function getPointBiserialClass(value) {
+  if (!hasStatistic(value)) {
+    return styles.statusNeutral;
+  }
+
   const numericValue = Number(value);
 
   if (numericValue >= 0.3) {
@@ -426,10 +464,15 @@ export default function ExamAnalysisPage() {
   const scoreDistribution =
     summary?.score_distribution ?? [];
 
+  // A question still being hand-graded has no statistics to judge it by, so it
+  // is not counted here. Left in, its null statistics read as zero and every
+  // ungraded question was reported as one needing review.
   const questionsToReview = questions.filter(
     (question) =>
-      Number(question.point_biserial) < 0.1 ||
-      Number(question.discrimination_index) < 0.2
+      hasStatistic(question.point_biserial) &&
+      hasStatistic(question.discrimination_index) &&
+      (Number(question.point_biserial) < 0.1 ||
+        Number(question.discrimination_index) < 0.2)
   ).length;
 
   const hasResults =
@@ -1162,9 +1205,9 @@ export default function ExamAnalysisPage() {
                       </p>
                       <p>
                         Questions that are not
-                        fully graded are left
-                        out of the statistics
-                        below.
+                        fully graded are marked
+                        below and left out of
+                        the totals.
                       </p>
                     </div>
                     <button
