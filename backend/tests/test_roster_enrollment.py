@@ -174,6 +174,8 @@ class ReversedReturningRosterDb:
     async def fetchrow(self, query, *args):
         if "FROM course_offering" in query and "FOR UPDATE" in query:
             return {"offering_id": args[0]}
+        if "pii_scrubbed_at IS NOT NULL" in query:
+            return None
         raise AssertionError(f"Unexpected fetchrow: {query}")
 
     async def fetch(self, query, *args):
@@ -315,3 +317,37 @@ def test_roster_mutations_lock_student_rows_for_retention_serialization():
     assert service.count("async with db.transaction()") >= 2
     assert "pii_scrubbed_at" in service
     assert "course_offering WHERE offering_id = $1 FOR UPDATE" in service
+
+
+@pytest.mark.asyncio
+async def test_csv_import_rechecks_scrubbed_roster_after_offering_lock_before_insert():
+    db = AsyncMock()
+    db.fetchrow.side_effect = [
+        {"offering_id": 11},
+        {"student_id": 7},
+    ]
+
+    with pytest.raises(RosterEnrollmentConflictError) as exc_info:
+        await import_enrollment_rows(
+            db,
+            offering_id=11,
+            rows=[
+                (
+                    2,
+                    {
+                        "student_number": "12345678",
+                        "first_name": "Ada",
+                        "last_name": "Lovelace",
+                        "email": "ada@example.com",
+                    },
+                )
+            ],
+        )
+
+    assert "PII has been scrubbed" in exc_info.value.detail
+    queries = [call.args[0] for call in db.fetchrow.await_args_list]
+    assert "course_offering" in queries[0]
+    assert "FOR UPDATE" in queries[0]
+    assert "pii_scrubbed_at IS NOT NULL" in queries[1]
+    db.fetch.assert_not_awaited()
+    db.execute.assert_not_awaited()

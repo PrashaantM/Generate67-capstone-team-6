@@ -1005,6 +1005,40 @@ class TestImportRosterCsv:
         assert body["added"] == 2
         assert body["errors"] == []
 
+    def test_import_blocks_reenrollment_when_roster_contains_scrubbed_identity(self, client):
+        mock_db = AsyncMock()
+        _install_transaction_mock(mock_db)
+
+        async def fetchrow_side(query, *args):
+            if "created_by_user_id" in query:
+                requested_user_id = args[1] if len(args) > 1 else None
+                if requested_user_id != 2:
+                    return None
+                return {
+                    "offering_id": args[0],
+                    "course_id": 1,
+                    "offering_status": "active",
+                    "course_status": "active",
+                    "created_by_user_id": 2,
+                }
+            if "pii_scrubbed_at IS NOT NULL" in query:
+                return {"student_id": 77}
+            return None
+
+        mock_db.fetchrow.side_effect = fetchrow_side
+
+        with db_override(mock_db):
+            response = client.post(
+                "/api/v1/offerings/10/roster/import",
+                headers=INSTRUCTOR_HEADERS,
+                files={"file": ("roster.csv", VALID_CSV, "text/csv")},
+            )
+
+        assert response.status_code == 409
+        assert "PII has been scrubbed" in response.json()["detail"]
+        assert "duplicate" in response.json()["detail"].lower()
+        mock_db.execute.assert_not_awaited()
+
     def test_import_rejects_archived_course(self, client):
         mock_db = AsyncMock()
         _install_transaction_mock(mock_db)

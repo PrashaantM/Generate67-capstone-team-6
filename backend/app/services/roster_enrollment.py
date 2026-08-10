@@ -24,11 +24,43 @@ class StudentEnrollmentInput:
 
 
 class RosterEnrollmentConflictError(Exception):
-    """Raised when a single-student add violates roster rules."""
+    """Raised when a roster enrollment mutation violates identity rules."""
 
     def __init__(self, detail: str):
         self.detail = detail
         super().__init__(detail)
+
+
+_SCRUBBED_ROSTER_ENROLLMENT_CONFLICT = (
+    "This roster contains a student whose PII has been scrubbed. "
+    "New identifying enrollment data is blocked to prevent duplicate "
+    "or re-identified student identities."
+)
+
+
+async def _ensure_offering_accepts_identifying_enrollment(
+    db: Any,
+    offering_id: int,
+) -> None:
+    # Retention intentionally removes student_number/email. Once a retained
+    # roster identity is scrubbed, later identifying input cannot be safely
+    # distinguished from a re-identification attempt without retaining PII.
+    scrubbed = await db.fetchrow(
+        """
+        SELECT s.student_id
+        FROM student s
+        JOIN offering_roster r ON r.student_id = s.student_id
+        WHERE r.offering_id = $1
+          AND s.pii_scrubbed_at IS NOT NULL
+        ORDER BY s.student_id
+        LIMIT 1
+        """,
+        offering_id,
+    )
+    if scrubbed is not None:
+        raise RosterEnrollmentConflictError(
+            _SCRUBBED_ROSTER_ENROLLMENT_CONFLICT,
+        )
 
 
 async def validate_enrollment_rows(
@@ -278,6 +310,12 @@ async def import_enrollment_rows(
     )
     if offering is None:
         raise RosterEnrollmentConflictError("Offering not found")
+
+    # Authoritative post-lock recheck immediately before any identity insert.
+    await _ensure_offering_accepts_identifying_enrollment(
+        db,
+        offering_id,
+    )
 
     existing_students = await db.fetch(
         "SELECT student_id, student_number FROM student WHERE student_number = ANY($1::text[]) ORDER BY student_id FOR UPDATE",

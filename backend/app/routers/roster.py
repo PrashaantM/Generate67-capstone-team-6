@@ -480,21 +480,24 @@ async def import_roster_csv(
         )
 
     async with db.transaction():
-        enrollment_errors = await _validate_enrollment(
-            db,
-            offering_id,
-            rows,
-        )
-        if enrollment_errors:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=RosterImportResponse(
-                    added=0,
-                    errors=enrollment_errors,
-                ).model_dump(),
+        try:
+            enrollment_errors = await _validate_enrollment(
+                db,
+                offering_id,
+                rows,
             )
+            if enrollment_errors:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=RosterImportResponse(
+                        added=0,
+                        errors=enrollment_errors,
+                    ).model_dump(),
+                )
 
-        added = await _import_rows(db, offering_id, rows)
+            added = await _import_rows(db, offering_id, rows)
+        except RosterEnrollmentConflictError as exc:
+            raise enrollment_conflict_http(exc) from exc
 
     await write_audit_log(
         db,
