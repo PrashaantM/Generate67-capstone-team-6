@@ -58,6 +58,9 @@ vi.mock('../api/courses', () => ({
 vi.mock('../api/client', () => ({
   fetchExams: vi.fn(),
   updateExam: vi.fn(),
+  // Reached through the Exams tab's "Other Offerings" rows; the section's own
+  // suite (OtherOfferingsSection.test.jsx) covers the duplicate flow itself.
+  duplicateExam: vi.fn(),
   getBackendErrorMessage: vi.fn((error, fallback) => fallback),
 }))
 
@@ -123,6 +126,21 @@ vi.mock('../pages/StudentReportsPage', () => ({
           },
           'Switch report context (stub)'
         ),
+      // Same-course variant: the report filter moving between offerings of
+      // the course already open is just a filter, not a context switch.
+      props.onContextChange &&
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () =>
+              props.onContextChange({
+                courseId: 1,
+                offeringId: 11,
+              }),
+          },
+          'Switch report offering only (stub)'
+        ),
       props.onOpenStudent &&
         !props.selectedStudent &&
         React.createElement(
@@ -175,6 +193,20 @@ const courses = [
   },
 ]
 
+// Every exam row from GET /exams carries its offering's identity and the
+// name of whoever created it -- the Exams tab needs both to tell "this
+// offering's exams" apart from the other-offering ones beneath them.
+const DEFAULT_OFFERING_FIELDS = {
+  offering_id: 10,
+  offering_status: 'active',
+  offering_section: '001',
+  offering_term: 'Fall',
+  offering_year: 2026,
+  created_by_user_id: 1,
+  created_by_first_name: 'Alex',
+  created_by_last_name: 'Owner',
+}
+
 const COURSE_1_EXAMS = [
   {
     exam_id: 501,
@@ -184,6 +216,7 @@ const COURSE_1_EXAMS = [
     status: 'draft',
     question_count: 30,
     variant_count: 2,
+    ...DEFAULT_OFFERING_FIELDS,
   },
   {
     exam_id: 502,
@@ -193,6 +226,7 @@ const COURSE_1_EXAMS = [
     status: 'ready',
     question_count: 20,
     variant_count: 1,
+    ...DEFAULT_OFFERING_FIELDS,
   },
   {
     exam_id: 503,
@@ -202,6 +236,7 @@ const COURSE_1_EXAMS = [
     status: 'analytics_available',
     question_count: 30,
     variant_count: 2,
+    ...DEFAULT_OFFERING_FIELDS,
   },
 ]
 
@@ -213,6 +248,8 @@ const OTHER_COURSE_EXAM = {
   status: 'draft',
   question_count: 10,
   variant_count: 1,
+  ...DEFAULT_OFFERING_FIELDS,
+  offering_id: 30,
 }
 
 // Exposes the router's current search string so tests can assert on the URL
@@ -234,6 +271,23 @@ function renderDashboard(initialEntries = ['/']) {
   )
 }
 
+// The Offering picker starts with nothing selected and never auto-selects,
+// so any test that needs an offering current has to open the dropdown and
+// pick one. Clicking an already-selected row would toggle it off, so this is
+// a no-op when the trigger already shows the target. The row is looked up
+// with findByText because opening the panel before offerings resolve shows
+// the "No offerings yet." hint until the request lands.
+async function selectOffering(user, label) {
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  if (within(trigger).queryByText(label)) return
+  if (trigger.getAttribute('aria-expanded') !== 'true') {
+    await user.click(trigger)
+  }
+  const listbox = await screen.findByRole('listbox')
+  const option = await within(listbox).findByText(label)
+  await user.click(option.closest('button'))
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('confirm', vi.fn(() => true))
@@ -241,7 +295,7 @@ beforeEach(() => {
   currentUser = { user_id: 1, email: 'owner@example.com', role: 'instructor' }
   fetchCourses.mockResolvedValue({ data: courses })
   fetchCourseOfferings.mockResolvedValue({
-    data: [{ offering_id: 10, term: 'Fall', year: 2026, status: 'active' }],
+    data: [{ offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' }],
   })
   fetchCourse.mockResolvedValue({
     data: {
@@ -363,6 +417,7 @@ it('shows a Back to Course Details breadcrumb when a big card switches the works
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
@@ -395,6 +450,10 @@ it('shows a TA only the workflow tabs granted for the selected offering', async 
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+
+  // A TA's tabs come from the grants on whichever offering is current, and
+  // nothing is current until it is picked -- so the tabs follow the pick.
+  await selectOffering(user, 'Fall 2026')
 
   expect(await screen.findByRole('button', { name: 'Student Roster' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Question Banks' })).not.toBeInTheDocument()
@@ -884,6 +943,7 @@ it('embeds the existing Student Roster component with the selected course and it
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
@@ -902,6 +962,7 @@ it('embeds the existing Student Reports & Export page when Student Reports is op
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
 
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
@@ -925,6 +986,7 @@ it('keeps an individual report inside Courses and returns through the Student Re
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
   await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
   await screen.findByTestId('offering-roster-stub')
   await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
@@ -952,6 +1014,198 @@ it('keeps an individual report inside Courses and returns through the Student Re
   expect(stub).toHaveAttribute('data-selected-student', '')
   expect(screen.queryByText('Internal report for Fatima Ali')).not.toBeInTheDocument()
   expect(screen.getByTestId('student-reports-stub')).toBeInTheDocument()
+})
+
+// Regression: the report tab's own course/year/offering filter used to write
+// straight to selectedOfferingId, silently relocating the sidebar selector --
+// and with it the Roster and Create Exam context -- out from under the user.
+it('moves only the report view when the report filter picks another offering of the same course', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+  const stub = await screen.findByTestId('student-reports-stub')
+  expect(stub).toHaveAttribute('data-offering-id', '10')
+
+  await user.click(screen.getByRole('button', { name: 'Switch report offering only (stub)' }))
+
+  // The report view follows the filter...
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '11')
+  })
+  // ...while the sidebar selector stays exactly where the user left it.
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  // And so does the Roster, which reads the same main selection.
+  await user.click(screen.getByRole('button', { name: 'Student Roster' }))
+  expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '10')
+})
+
+it('drops the report offering when the course changes so it cannot leak into the new course', async () => {
+  const user = userEvent.setup()
+  fetchCourseOfferings.mockImplementation((courseId) =>
+    Promise.resolve({
+      data:
+        String(courseId) === '1'
+          ? [
+              { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+              { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+            ]
+          : [{ offering_id: 20, term: 'Fall', year: 2026, section: '001', status: 'active' }],
+    })
+  )
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
+  await screen.findByTestId('offering-roster-stub')
+  await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
+  await screen.findByTestId('student-reports-stub')
+  await user.click(screen.getByRole('button', { name: 'Switch report offering only (stub)' }))
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '11')
+  })
+
+  // Course 1's report offering (11) must not survive into course 2, whose
+  // offerings it doesn't even belong to.
+  await user.click(screen.getByRole('button', { name: 'Switch report context (stub)' }))
+
+  await waitFor(() => {
+    expect(screen.getByTestId('student-reports-stub')).toHaveAttribute('data-offering-id', '20')
+  })
+})
+
+it('splits the Exams tab into this offering\'s exams and an Other Offerings section', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      // A sibling section of the same course, taught by someone else.
+      {
+        ...COURSE_1_EXAMS[1],
+        offering_id: 11,
+        offering_section: '002',
+        offering_term: 'Winter Term 1',
+        offering_year: 2027,
+        created_by_first_name: 'Jordan',
+        created_by_last_name: 'Lee',
+      },
+      // A past term of the same course.
+      {
+        ...COURSE_1_EXAMS[2],
+        offering_id: 12,
+        offering_status: 'archived',
+        offering_section: '001',
+        offering_term: 'Fall',
+        offering_year: 2024,
+      },
+      OTHER_COURSE_EXAM,
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // The selected offering's exam stays a full card; the other two drop into
+  // the compact section beneath it, under their respective headings.
+  expect(screen.getByText('Midterm 1').closest('div[class^="_card_"]')).toBeInTheDocument()
+  expect(screen.getByText('Quiz 3').closest('div[class^="_card_"]')).toBeNull()
+
+  expect(screen.getByText('Other Offerings')).toBeInTheDocument()
+  expect(screen.getByText('Other Sections')).toBeInTheDocument()
+  expect(screen.getByText('Section 002')).toBeInTheDocument()
+  expect(screen.getByText('Jordan Lee')).toBeInTheDocument()
+  expect(screen.getByText('Archived Offerings')).toBeInTheDocument()
+  expect(screen.getByText('Fall 2024 · Section 001')).toBeInTheDocument()
+
+  // Another course's exams are still filtered out entirely.
+  expect(screen.queryByText('Other Course Exam')).not.toBeInTheDocument()
+})
+
+it('still shows the Other Offerings section, with an empty message, when every exam belongs to the selected offering', async () => {
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  expect(screen.getByText('Other Offerings')).toBeInTheDocument()
+  expect(
+    screen.getByText('Exams from archived offerings or other sections will show up here.')
+  ).toBeInTheDocument()
+})
+
+it('never shows a TA the Other Offerings section, even when the course has exams in other offerings', async () => {
+  currentUser = { user_id: 44, email: 'ta@example.com', role: 'ta' }
+  fetchCourseOfferings.mockResolvedValue({
+    data: [{
+      offering_id: 10,
+      term: 'Fall',
+      year: 2026,
+      section: '001',
+      status: 'active',
+      can_view_exams: true,
+      can_view_roster: false,
+      can_view_results: false,
+      can_view_analytics: false,
+    }],
+  })
+  fetchExams.mockResolvedValue({
+    data: [
+      COURSE_1_EXAMS[0],
+      {
+        ...COURSE_1_EXAMS[1],
+        offering_id: 12,
+        offering_status: 'archived',
+        offering_section: '001',
+        offering_term: 'Fall',
+        offering_year: 2024,
+      },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByText('Midterm 1')
+
+  // A TA's grants are per offering, so exams from offerings they were never
+  // assigned to must not leak in through the secondary section.
+  expect(screen.queryByText('Other Offerings')).not.toBeInTheDocument()
+  expect(screen.queryByText('Archived Offerings')).not.toBeInTheDocument()
+  expect(screen.queryByText('Quiz 3')).not.toBeInTheDocument()
 })
 
 it('keeps Student Reports on the explicitly requested archived offering when report filters switch course context', async () => {
@@ -1012,6 +1266,7 @@ it('keeps Student Reports on the explicitly requested archived offering when rep
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
   await user.click(await screen.findByRole('button', { name: 'Student Roster' }))
   await screen.findByTestId('offering-roster-stub')
   await user.click(screen.getByRole('button', { name: 'Open Student Reports (stub)' }))
@@ -1098,6 +1353,7 @@ it('clears the analytics view param when leaving Analytics for another workspace
     '?course=1&view=analytics'
   )
 
+  await selectOffering(user, 'Fall 2026')
   const rosterBtn = await screen.findByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
 
@@ -1116,7 +1372,7 @@ it('creates a course offering from the offering row and selects it', async () =>
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'New Offering' })
 
   await user.click(screen.getByRole('button', { name: 'New Offering' }))
 
@@ -1204,7 +1460,7 @@ it('offers a New Offering action from the Student Roster empty state when the co
   expect(screen.getByRole('heading', { name: 'Create Course Offering' })).toBeInTheDocument()
 })
 
-it('shows offering cards and lets the user pick between multiple offerings', async () => {
+it('never auto-selects an offering, and lets the user pick one from the dropdown', async () => {
   fetchCourseOfferings.mockResolvedValue({
     data: [
       { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
@@ -1216,24 +1472,89 @@ it('shows offering cards and lets the user pick between multiple offerings', asy
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // pickCurrentOffering prefers the latest year among active offerings, so
-  // the 2027 offering (id 11) is selected by default. Locate cards by their
-  // term/year text (not accessible name) since a course card in the
-  // sidebar also carries the current offering's label as a substring.
-  await screen.findByText('Fall 2026')
-  const fallCard = screen.getByText('Fall 2026').closest('button')
-  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
-  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
-  expect(fallCard).toHaveAttribute('aria-pressed', 'false')
+  const trigger = await screen.findByRole('button', { name: 'Course offering' })
+  await user.click(trigger)
+  const listbox = await screen.findByRole('listbox')
+  // Waiting for the row proves the offerings resolved, so the placeholder on
+  // the trigger is the settled state and not the pre-load one: Winter Term 1
+  // 2027 is the most recent active offering and still nothing is picked.
+  await within(listbox).findByText('Winter Term 1 2027')
+  expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
 
-  await user.click(fallCard)
-  expect(fallCard).toHaveAttribute('aria-pressed', 'true')
+  await user.click(within(listbox).getByText('Winter Term 1 2027').closest('button'))
+  expect(within(trigger).getByText('Winter Term 1 2027')).toBeInTheDocument()
 
   const rosterBtn = screen.getByRole('button', { name: 'Student Roster' })
   await user.click(rosterBtn)
 
   const stub = await screen.findByTestId('offering-roster-stub')
-  expect(stub).toHaveAttribute('data-offering-id', '10')
+  expect(stub).toHaveAttribute('data-offering-id', '11')
+
+  // Switching offerings from the dropdown updates the trigger and re-scopes
+  // the already-open Roster view to the newly picked offering.
+  await selectOffering(user, 'Fall 2026')
+
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+  expect(await screen.findByTestId('offering-roster-stub')).toHaveAttribute('data-offering-id', '10')
+})
+
+it('keeps the offering dropdown open after picking so the user can keep managing offerings, and lets them deselect by clicking the selected row again', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      { offering_id: 10, term: 'Fall', year: 2026, section: '001', status: 'active' },
+      { offering_id: 11, term: 'Winter Term 1', year: 2027, section: '002', status: 'active' },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  const trigger = await screen.findByRole('button', { name: 'Course offering' })
+  await user.click(trigger)
+  await user.click((await screen.findByText('Fall 2026')).closest('button'))
+
+  // The panel is still open -- both offerings remain visible instead of
+  // the dropdown snapping shut after the pick.
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('Winter Term 1 2027')).toBeInTheDocument()
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+
+  // Clicking the already-selected row again deselects it.
+  const listbox = screen.getByRole('listbox')
+  await user.click(within(listbox).getByText('Fall 2026').closest('button'))
+  expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+})
+
+it('mentions the offering\'s year range on its card, derived from start/end date', async () => {
+  fetchCourseOfferings.mockResolvedValue({
+    data: [
+      {
+        offering_id: 10,
+        term: 'Winter Term 1',
+        year: 2026,
+        section: '001',
+        status: 'active',
+        start_date: '2026-09-05',
+        end_date: '2027-04-20',
+      },
+    ],
+  })
+  const user = userEvent.setup()
+  renderDashboard()
+  await screen.findByText('COSC111')
+  await user.click(screen.getByText('COSC111'))
+
+  await selectOffering(user, 'Winter Term 1 2026')
+
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  await within(trigger).findByText(/2026-2027/)
+
+  // The panel stays open after a pick, so the row is still on screen and
+  // carries the same range as the trigger.
+  const listbox = screen.getByRole('listbox')
+  const option = within(listbox).getByText('Winter Term 1 2026').closest('button')
+  expect(within(option).getByText(/2026-2027/)).toBeInTheDocument()
 })
 
 it('edits the selected offering via the offering actions menu', async () => {
@@ -1241,9 +1562,13 @@ it('edits the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  // Once Fall 2026 is picked its actions menu is reachable on the closed
+  // trigger, without reopening the dropdown.
+  await selectOffering(user, 'Fall 2026')
+  await user.click(screen.getByRole('button', { name: 'Course offering' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Edit Offering' }))
 
   expect(screen.getByRole('heading', { name: 'Edit Course Offering' })).toBeInTheDocument()
@@ -1254,15 +1579,17 @@ it('archives the selected offering via the offering actions menu', async () => {
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
 
-  await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
+  await selectOffering(user, 'Fall 2026')
+  await user.click(screen.getByRole('button', { name: 'Course offering' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
 
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
 })
 
-it('falls back to another active offering when the selected offering is archived, and offering-scoped actions follow it', async () => {
+it('clears the offering selection when the selected offering is archived, without sliding over to a sibling', async () => {
   // A stateful fake backend: fetchCourseOfferings always reflects the
   // current state of `offeringsData`, and archiveCourseOffering mutates it
   // -- this way every caller of fetchCourseOfferings (both the per-course
@@ -1284,24 +1611,36 @@ it('falls back to another active offering when the selected offering is archived
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
 
-  // pickCurrentOffering prefers the latest year, so the 2027 offering is
-  // selected by default.
-  await screen.findByText('Fall 2026')
-  const winterCard = screen.getByText('Winter Term 1 2027').closest('button')
-  expect(winterCard).toHaveAttribute('aria-pressed', 'true')
+  await selectOffering(user, 'Winter Term 1 2027')
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  await user.click(trigger)
 
+  // The selected offering's own actions menu (the three dots on the closed
+  // trigger) is reachable without reopening the offering dropdown.
   await user.click(screen.getByRole('button', { name: 'Winter Term 1 2027 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 11))
 
-  // The only remaining active offering (Fall 2026) is now selected instead.
+  // Fall 2026 is still active and would be the obvious substitute, but the
+  // picker empties out instead of moving the workspace somewhere the user
+  // never asked for.
   await waitFor(() => {
-    expect(screen.getByText('Fall 2026').closest('button')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
   })
-  expect(screen.queryByText('Winter Term 1 2027')).not.toBeInTheDocument()
 
   const workspace = screen.getByLabelText('Course workspace')
-  await user.click(within(workspace).getByRole('button', { name: 'Create Exam' }))
+  await waitFor(() =>
+    expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
+  )
+  expect(
+    within(workspace).getByText('Select a course offering above to add exams.')
+  ).toBeInTheDocument()
+
+  // Picking the survivor by hand brings the offering-scoped actions back,
+  // now pointed at it.
+  await selectOffering(user, 'Fall 2026')
+  await user.click(trigger)
+  await user.click(await within(workspace).findByRole('button', { name: 'Create Exam' }))
   expect(mockNavigate).toHaveBeenCalledWith(
     '/exams/new',
     expect.objectContaining({ state: expect.objectContaining({ offeringId: 10 }) })
@@ -1323,13 +1662,15 @@ it('clears the offering selection when the only active offering is archived, and
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await selectOffering(user, 'Fall 2026')
+
+  const workspace = screen.getByLabelText('Course workspace')
+  await within(workspace).findByRole('button', { name: 'Create Exam' })
 
   await user.click(screen.getByRole('button', { name: 'Fall 2026 offering actions' }))
   await user.click(screen.getByRole('menuitem', { name: 'Archive Offering' }))
   await waitFor(() => expect(archiveCourseOffering).toHaveBeenCalledWith('1', 10))
 
-  const workspace = screen.getByLabelText('Course workspace')
   await waitFor(() =>
     expect(within(workspace).queryByRole('button', { name: 'Create Exam' })).not.toBeInTheDocument()
   )
@@ -1350,9 +1691,10 @@ it('lists archived offerings in a compact dropdown next to New Offering, and una
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Archived (1)' })
 
-  // The archived offering isn't rendered as its own card.
+  // The archived offering isn't rendered as its own card, nor as an option
+  // in the main offering dropdown.
   expect(screen.queryByText('Winter Term 1 2025')).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Archived (1)' }))
@@ -1375,7 +1717,7 @@ it('opens the collaborator History popover sized to fit the Course Details panel
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'History' }))
   const historyDialog = await screen.findByRole('dialog')
@@ -1413,7 +1755,7 @@ it('shrinks the collaborator History popover by dragging its west edge, without 
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'History' }))
   const historyDialog = await screen.findByRole('dialog')
@@ -1446,7 +1788,7 @@ it('shifts the History popover left instead of overflowing the panel when the an
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'History' }))
   const historyDialog = await screen.findByRole('dialog')
@@ -1480,7 +1822,7 @@ it('keeps the History popover from overflowing the panel when resizing east on a
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'History' }))
   const historyDialog = await screen.findByRole('dialog')
@@ -1518,7 +1860,7 @@ it('keeps the History popover from overflowing the panel when resizing west on a
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'History' }))
   const historyDialog = await screen.findByRole('dialog')
@@ -1547,6 +1889,7 @@ it('creates an exam scoped to the selected course and its current offering', asy
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
+  await selectOffering(user, 'Fall 2026')
 
   const workspace = screen.getByLabelText('Course workspace')
   await within(workspace).findByRole('button', { name: 'Create Exam' })
@@ -1590,7 +1933,7 @@ it('archives the selected course from the course actions icon and clears the sel
   renderDashboard()
   await screen.findByText('COSC111')
   await user.click(screen.getByText('COSC111'))
-  await screen.findByText('Fall 2026')
+  await screen.findByRole('button', { name: 'Course offering' })
 
   await user.click(screen.getByRole('button', { name: 'Archive Course' }))
 
@@ -1653,14 +1996,23 @@ it('immediately reflects a course and its restored offerings as active after una
   await user.click(screen.getByText('COSC305'))
   await screen.findByRole('button', { name: 'Unarchive Course' })
 
-  // Archived offerings don't render as their own card.
-  expect(screen.queryByText('Fall 2026')).not.toBeInTheDocument()
+  // Archived offerings aren't selectable -- the picker still reports none
+  // available.
+  const trigger = screen.getByRole('button', { name: 'Course offering' })
+  expect(within(trigger).getByText('No offerings yet')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Unarchive Course' }))
   await waitFor(() => expect(unarchiveCourse).toHaveBeenCalledWith('3'))
 
-  // The restored offering shows up as an active card right away...
-  await screen.findByText('Fall 2026')
+  // The restored offering becomes pickable right away, without needing to
+  // deselect and reselect the course (it stays unpicked until asked for)...
+  await waitFor(() => {
+    expect(within(trigger).getByText('Select a Course Offering')).toBeInTheDocument()
+  })
+  await selectOffering(user, 'Fall 2026')
+  expect(within(trigger).getByText('Fall 2026')).toBeInTheDocument()
+  await user.click(trigger)
+
   // ...and the course itself is no longer treated as archived.
   expect(screen.getByRole('button', { name: 'Archive Course' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Unarchive Course' })).not.toBeInTheDocument()

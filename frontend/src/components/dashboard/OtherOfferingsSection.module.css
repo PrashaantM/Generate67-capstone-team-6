@@ -1,0 +1,175 @@
+/* Rows here follow CourseExamCards' .card/.cardMain pattern, but collapsed
+   to a single compact line -- these are secondary context (past terms, other
+   sections) sitting under the real exam grid, so they shouldn't compete with
+   it for vertical space. */
+.section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.group + .group {
+  margin-top: 14px;
+}
+
+.groupTitle {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding-right: 6px;
+}
+
+.rowMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 8px;
+  cursor: pointer;
+  font-family: var(--font);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.rowMain:hover {
+  background: var(--surface-hover);
+}
+
+.rowTitle {
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* The bullet separator lives on the meta spans rather than between them so
+   the row can wrap at any point without leaving a dangling separator. */
+.rowMeta {
+  font-size: 0.72rem;
+  color: var(--text-2);
+}
+
+.rowMeta::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--text-3);
+}
+
+.archivedPill {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2, var(--surface-hover));
+  color: var(--text-2);
+}
+
+.error {
+  margin: 0 0 10px;
+  color: var(--red);
+  font-size: 0.8rem;
+}
+
+.emptyMessage {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+
+/* Smaller than IconButton's 30px default -- these sit inline in a thin
+   secondary row and shouldn't compete visually with the main exam grid's
+   actions. */
+.duplicateButton {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.duplicateButton svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Modal footer buttons -- same shape as ExamListView's, since this renders
+   the same Keep/Discard Variants dialog. */
+.primary,
+.secondary {
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 700;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+
+.primary {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.primary:hover {
+  background: var(--primary-h);
+  box-shadow: var(--shadow);
+}
+
+.primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.secondary:hover {
+  background: var(--surface-hover);
+  box-shadow: var(--shadow-sm);
+}
+
+.duplicateVariantsList {
+  margin: 10px 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
