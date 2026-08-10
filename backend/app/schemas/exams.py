@@ -41,6 +41,11 @@ class ExamDuplicateRequest(BaseModel):
     #: variant generation or wouldn't have variants worth keeping.
     keep_variants: bool = False
     exam_title: Optional[str] = Field(default=None, max_length=100)
+    #: Lands the copy in a different offering of the same course — used by
+    #: the dashboard's "Other Offerings" section to pull an exam from an
+    #: archived term or a sibling section into the one you're working in.
+    #: NULL keeps the copy alongside its source.
+    target_offering_id: Optional[int] = Field(default=None, gt=0)
 
     @field_validator("exam_title")
     @classmethod
@@ -94,7 +99,12 @@ class ExamListItemResponse(ExamResponse):
     course_name: str
     course_code: str
     course_status: str
+    offering_section: str
+    offering_term: str
+    offering_year: int
     offering_status: str
+    created_by_first_name: str
+    created_by_last_name: str
     question_count: int
     variant_count: int = 0
     banks: list[ExamBankSummary] = Field(default_factory=list)

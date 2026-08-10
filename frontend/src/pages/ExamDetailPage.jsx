@@ -29,6 +29,7 @@ import { isIncludedQuestion } from '../components/exams/autoGenerationUtils'
 import { useSetPageMeta } from '../components/Layout'
 import { useAuth } from '../context/AuthContext'
 import { getTomorrowDateString } from '../utils/examDates'
+import { unarchiveBlockedReason } from '../utils/examUnarchive'
 import styles from './ExamDetailPage.module.css'
 import { checkDisplayName } from '../utils/nameValidation'
 
@@ -69,8 +70,9 @@ export default function ExamDetailPage () {
   const { examId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { role } = useAuth() || {}
+  const { role, user } = useAuth() || {}
   const canManageExam = role !== 'ta'
+  const currentUserId = user?.user_id != null ? Number(user.user_id) : null
 
   useSetPageMeta({ hideSidebar: true })
 
@@ -961,6 +963,9 @@ export default function ExamDetailPage () {
     return <div className={styles.alertError}>{loadError || 'Exam not found.'}</div>
   }
 
+  const isArchived = exam.status === 'archived'
+  const blockedReason = unarchiveBlockedReason(exam, currentUserId)
+
   const offeringLabel = [
     exam.course_name,
     exam.offering_section ? `Section ${exam.offering_section}` : null,
@@ -986,24 +991,13 @@ export default function ExamDetailPage () {
               onClick={handleDuplicateClick}
             />
             {/* One slot, not two: an archived exam offers the way back out
-                rather than a second archive. Same wording and same blocking
-                rules as the exam list's row action. */}
-            {exam.status === 'archived' ? (
+                rather than a second archive. */}
+            {isArchived ? (
               <IconButton
                 icon="unarchive"
-                label={
-                  exam.course_status === 'archived'
-                    ? 'Course is archived — unarchive the course first'
-                    : exam.offering_status === 'archived'
-                      ? 'Course offering is archived — unarchive the offering first'
-                      : 'Unarchive'
-                }
+                label={blockedReason || 'Unarchive'}
                 className={styles.headerIconButton}
-                disabled={
-                  examActionBusy ||
-                  exam.course_status === 'archived' ||
-                  exam.offering_status === 'archived'
-                }
+                disabled={examActionBusy || Boolean(blockedReason)}
                 onClick={handleUnarchiveExam}
               />
             ) : (

@@ -55,6 +55,17 @@ vi.mock('../api/client', () => ({
   previewExamSelection: vi.fn(),
 }))
 
+// TA-only branches (canManageExam) need the role to be steerable per test.
+// Defaults to an instructor who is DRAFT_EXAM's own creator, the ordinary
+// case for every other test here.
+const auth = vi.hoisted(() => ({
+  current: { role: 'instructor', user: { user_id: 2 } },
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => auth.current,
+}))
+
 vi.mock('../api/question_bank', () => ({
   fetchQuestionBanks: vi.fn(() => Promise.resolve({ data: [] })),
   fetchQuestionBank: vi.fn(),
@@ -106,7 +117,6 @@ const DRAFT_EXAM = {
 }
 
 const READY_EXAM = { ...DRAFT_EXAM, status: 'ready', variant_count: 1 }
-const ARCHIVED_EXAM = { ...DRAFT_EXAM, status: 'archived', variant_count: 1 }
 const ANALYTICS_EXAM = { ...DRAFT_EXAM, status: 'analytics_available', variant_count: 1, can_view_analytics: true }
 
 const BANK = { bank_id: 1, bank_name: 'Question1' }
@@ -188,6 +198,7 @@ function renderPage (initialPath = '/exams/5', locationState) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  auth.current = { role: 'instructor', user: { user_id: 2 } }
   fetchExamById.mockResolvedValue({ data: DRAFT_EXAM })
   fetchAvailableExamQuestions.mockResolvedValue({ data: [AVAILABLE_QUESTION] })
   fetchExamQuestions.mockResolvedValue({ data: [ATTACHED_QUESTION] })
@@ -1565,39 +1576,69 @@ describe('ExamDetailPage', () => {
       expect(updateExam).not.toHaveBeenCalled()
     })
 
-    /**
-     * The one header slot offers the way back out of the archive rather than a
-     * second archive, matching the exam list's row action: same wording, and
-     * blocked by the same archived parents the unarchive endpoint refuses for.
-     */
-    describe('on an archived exam', () => {
-      it('offers Unarchive in place of Archive', async () => {
-        fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
-        unarchiveExam.mockResolvedValue({ data: { ...ARCHIVED_EXAM, status: 'ready' } })
-        renderPage()
+    // An archived exam swaps Archive for Unarchive. Whether that Unarchive is
+    // usable depends on the same rule the backend enforces: anyone with course
+    // access may restore it, whatever the offering's state, and only an
+    // archived course blocks it outright.
+    const ARCHIVED_EXAM = { ...DRAFT_EXAM, status: 'archived' }
 
-        await screen.findByRole('heading', { name: 'Midterm A Details' })
-        expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    it('replaces Archive with Unarchive for an archived exam', async () => {
+      fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
+      renderPage()
 
-        fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }))
+      expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
+    })
 
-        await waitFor(() => expect(unarchiveExam).toHaveBeenCalledWith('5'))
-        expect(await screen.findByText('Exam unarchived successfully.')).toBeInTheDocument()
+    it('unarchives the exam and reports success', async () => {
+      fetchExamById.mockResolvedValue({ data: ARCHIVED_EXAM })
+      unarchiveExam.mockResolvedValue({ data: { ...DRAFT_EXAM, status: 'draft' } })
+      renderPage()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Unarchive' }))
+
+      await waitFor(() => {
+        expect(unarchiveExam).toHaveBeenCalledWith('5')
       })
+      expect(await screen.findByText('Exam unarchived successfully.')).toBeInTheDocument()
+    })
 
-      it.each([
-        ['course_status', 'Course is archived — unarchive the course first'],
-        ['offering_status', 'Course offering is archived — unarchive the offering first'],
-      ])('says why it cannot be unarchived while %s is archived', async (field, label) => {
-        fetchExamById.mockResolvedValue({
-          data: { ...ARCHIVED_EXAM, [field]: 'archived' },
-        })
-        renderPage()
-
-        await screen.findByRole('heading', { name: 'Midterm A Details' })
-        expect(screen.getByRole('button', { name: label })).toBeDisabled()
-        expect(unarchiveExam).not.toHaveBeenCalled()
+    it('enables Unarchive for an exam whose offering is archived, whoever created it', async () => {
+      fetchExamById.mockResolvedValue({
+        data: { ...ARCHIVED_EXAM, offering_status: 'archived', created_by_user_id: 99 },
       })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeEnabled()
+    })
+
+    it('disables Unarchive for another instructor\'s exam in an active offering', async () => {
+      fetchExamById.mockResolvedValue({
+        data: {
+          ...ARCHIVED_EXAM,
+          created_by_user_id: 99,
+          offering_status: 'active',
+        },
+      })
+      renderPage()
+
+      const button = await screen.findByRole('button', {
+        name: 'Only the creating instructor can unarchive this exam',
+      })
+      expect(button).toBeDisabled()
+      expect(unarchiveExam).not.toHaveBeenCalled()
+    })
+
+    it('disables Unarchive when the course itself is archived', async () => {
+      fetchExamById.mockResolvedValue({
+        data: { ...ARCHIVED_EXAM, course_status: 'archived' },
+      })
+      renderPage()
+
+      const button = await screen.findByRole('button', {
+        name: 'Course is archived — unarchive the course first',
+      })
+      expect(button).toBeDisabled()
     })
 
     it('shows Upload Results alongside Generate Variants and Export Variants for a ready exam, and navigates to the upload page', async () => {
