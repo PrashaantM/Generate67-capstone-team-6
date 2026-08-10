@@ -346,6 +346,105 @@ describe('ManualGradingPanel', () => {
     )
   })
 
+  it('asks before feedback is saved over another grader\'s mark', async () => {
+    /**
+     * The confirmation used to sit on the judgement circles alone. A row
+     * graded earlier reopens with its choice already selected, so the feedback
+     * box and the partial marks box were both reachable without pressing a
+     * circle, and leaving either one wrote over somebody else's mark without
+     * ever asking.
+     */
+    grading.getQuestionResponses.mockResolvedValue(
+      questionResponses({
+        responses: [
+          response({
+            grading_status: 'graded',
+            marks_awarded: 4,
+            graded_by_user_id: 3,
+            graded_by_name: 'Sam Okafor'
+          })
+        ]
+      })
+    )
+    renderPanel()
+    await openQuestion()
+
+    await userEvent.type(
+      screen.getByLabelText('Feedback for student S001'),
+      'see me'
+    )
+    await userEvent.tab()
+
+    expect(
+      await screen.findByText('This answer was graded by Sam Okafor. Change it?')
+    ).toBeInTheDocument()
+    expect(grading.saveResponseMarks).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+
+    await waitFor(() => expect(grading.saveResponseMarks).toHaveBeenCalled())
+  })
+
+  it('leaves a regraded cloze unfilled rather than showing it all zero', async () => {
+    /**
+     * A regrade entered as one figure deletes the per-blank breakdown and
+     * keeps the total, so the response comes back graded with no blanks.
+     * Filling those in as zeros showed a settled response as every blank
+     * incorrect, then saved the zeros over the student's real mark as soon as
+     * the row was touched at all.
+     */
+    grading.getQuestionResponses.mockResolvedValue(
+      questionResponses({
+        question_type: 'cloze',
+        blank_keys: ['a', 'b'],
+        responses: [
+          response({
+            grading_status: 'graded',
+            marks_awarded: 3,
+            blanks: [],
+            graded_by_user_id: 2,
+            graded_by_name: 'Instructor User'
+          })
+        ]
+      })
+    )
+    renderPanel()
+    await openQuestion()
+
+    const blankA = screen.getByRole('radiogroup', { name: 'Blank (a) for S001' })
+    expect(
+      within(blankA).getByRole('radio', { name: 'Incorrect' })
+    ).not.toBeChecked()
+
+    await userEvent.type(
+      screen.getByLabelText('Feedback for student S001'),
+      'checked again'
+    )
+    await userEvent.tab()
+
+    expect(grading.saveResponseMarks).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the analysis once the question is closed, not per response', async () => {
+    /**
+     * Refreshing per response rebuilt the exam's statistics on every circle
+     * pressed -- the write clears the cache, so nothing was reused -- put the
+     * page into its busy state each time, and reset the variant the analysis
+     * had been filtered down to.
+     */
+    const onGraded = vi.fn()
+    render(<ManualGradingPanel examId="10" onGraded={onGraded} />)
+    await openQuestion()
+
+    await choose('Grade', 'S001', 'Correct')
+    await waitFor(() => expect(grading.saveResponseMarks).toHaveBeenCalled())
+    expect(onGraded).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    await waitFor(() => expect(onGraded).toHaveBeenCalled())
+  })
+
   it('asks only once for the same row', async () => {
     grading.getQuestionResponses.mockResolvedValue(
       questionResponses({
@@ -620,6 +719,52 @@ describe('ManualGradingPanel', () => {
     await screen.findByText('Q2')
     expect(
       screen.queryByRole('button', { name: 'Record remaining as 0' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not report a saved regrade as failed when the search box is empty', async () => {
+    /**
+     * The results stay on screen after the box is cleared, so a regrade can be
+     * started with no term left to search on. Searching on an empty one
+     * answers 422, and that was reported as a regrade that had failed to save
+     * when it had already been written.
+     */
+    grading.searchGradingResponses.mockResolvedValue([
+      {
+        student_question_response_id: 101,
+        student_number: 'S001',
+        first_name: 'Asha',
+        last_name: 'Patel',
+        question_number: 2,
+        marks_awarded: 1,
+        marks: 4
+      }
+    ])
+    grading.regradeResponse.mockResolvedValue({
+      exam_question_id: 55,
+      graded_count: 1,
+      awaiting_count: 1,
+      is_fully_graded: false
+    })
+    grading.getResponseGradeHistory.mockResolvedValue({ entries: [] })
+    renderPanel()
+
+    const box = await screen.findByRole('searchbox')
+    await userEvent.type(box, 'S001{enter}')
+    await userEvent.click(await screen.findByRole('button', { name: 'Regrade' }))
+
+    await userEvent.clear(box)
+    grading.searchGradingResponses.mockClear()
+
+    await userEvent.type(screen.getByLabelText('Reason for change'), 'Remarked')
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Regrade' })
+    )
+
+    await waitFor(() => expect(grading.regradeResponse).toHaveBeenCalled())
+    expect(grading.searchGradingResponses).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText('Unable to save the marks')
     ).not.toBeInTheDocument()
   })
 

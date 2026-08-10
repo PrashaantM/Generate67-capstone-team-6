@@ -375,9 +375,11 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
    * would present settled rows as untouched and invite them to be graded twice.
    */
   const draftsFromResponses = (question, responses) => {
+    const blankKeys = question.blank_keys ?? []
+    const isPerBlank = blankKeys.length > 0
     const slots = draftSlots(question)
-    const worth = slots.length > 1
-      ? Math.floor((question.marks / slots.length) * 100) / 100
+    const worth = isPerBlank
+      ? Math.floor((question.marks / blankKeys.length) * 100) / 100
       : question.marks
 
     return Object.fromEntries(
@@ -389,11 +391,27 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         const byKey = Object.fromEntries(
           (response.blanks ?? []).map(blank => [blank.blank_key, blank.marks_awarded])
         )
+
+        /**
+         * A regrade entered as a single figure deletes the breakdown and keeps
+         * the total, so a cloze response can come back graded with no blanks
+         * recorded. That total cannot be split back over the blanks, and
+         * filling them in as zeros showed a settled response as every blank
+         * incorrect, then wrote those zeros over the student's real mark as
+         * soon as the row was touched at all. Left unfilled, the row still
+         * names the grader who settled it, and it settles again only once
+         * every blank has been graded afresh.
+         */
+        if (isPerBlank && blankKeys.some(slot => byKey[slot] === undefined)) {
+          return [
+            response.student_question_response_id,
+            { ...emptyDraft(), comment: response.grader_comment ?? '' }
+          ]
+        }
+
         const draft = { judgements: {}, marks: {}, comment: response.grader_comment ?? '' }
         for (const slot of slots) {
-          const marks = slots.length > 1
-            ? (byKey[slot] ?? 0)
-            : response.marks_awarded
+          const marks = isPerBlank ? byKey[slot] : response.marks_awarded
           draft.judgements[slot] = judgementFromMarks(marks, worth)
           draft.marks[slot] = String(marks)
         }
@@ -520,8 +538,14 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
             : response
         )
       }))
+      // The queue only: the progress on this screen has to keep up with every
+      // mark, but the analysis behind it does not, and refreshing that per
+      // response cost a full statistics rebuild each time -- the write clears
+      // the cache, so nothing was reused -- put the whole page into its busy
+      // state on every circle pressed, and reset the variant an instructor had
+      // filtered the analysis down to. It is refreshed on the way out of the
+      // question instead, in closeQuestion.
       await loadQueue()
-      onGraded?.()
     } catch (error) {
       markRow(responseId, {
         saving: false,
@@ -575,7 +599,12 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
         reason: regradeDraft.reason.trim()
       })
       setRegradeTarget(null)
-      setSearchResults(await searchGradingResponses(examId, searchTerm.trim()))
+      // Only when there is still something to search for. The results stay on
+      // screen after the box is cleared, so a regrade could be started with an
+      // empty term, and searching on it answers 422: a regrade that had
+      // already been written reported itself as a failure to save.
+      const term = searchTerm.trim()
+      if (term) setSearchResults(await searchGradingResponses(examId, term))
       await loadQueue()
       onGraded?.()
     } catch (error) {
@@ -604,7 +633,9 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
   // entered.
   const saveOnBlur = responseId => {
     if (!rowState[responseId]?.dirty) return
-    settleIfComplete(responseId, drafts[responseId] ?? emptyDraft())
+    guardRow(responseId, () =>
+      settleIfComplete(responseId, drafts[responseId] ?? emptyDraft())
+    )
   }
 
   /**
@@ -644,11 +675,13 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
    * circle for the row above is a few pixels away. Once per row, since a
    * grader who meant the first change means the ones after it too.
    *
-   * Only judgements pass through here. Reaching the partial marks box means
-   * having chosen Partial already, and feedback on its own does not move a
-   * mark.
+   * Every write to a row goes through here rather than the judgements alone.
+   * A row that was graded earlier reopens with its choice already selected, so
+   * the partial marks box and the feedback box are both reachable without
+   * pressing a circle first, and leaving either one saved the row over
+   * somebody else's mark without ever asking.
    */
-  const setJudgement = (responseId, slot, judgement) => {
+  const guardRow = (responseId, write) => {
     const response = openQuestion?.responses.find(
       entry => entry.student_question_response_id === responseId
     )
@@ -658,19 +691,23 @@ export default function ManualGradingPanel ({ examId, onGraded }) {
       response.graded_by_user_id !== currentUserId
 
     if (gradedByAnother && !rowState[responseId]?.confirmed) {
-      setChangeTarget({ responseId, slot, judgement, response })
+      setChangeTarget({ responseId, response, write })
       return
     }
 
-    applyJudgement(responseId, slot, judgement)
+    write()
+  }
+
+  const setJudgement = (responseId, slot, judgement) => {
+    guardRow(responseId, () => applyJudgement(responseId, slot, judgement))
   }
 
   const confirmChange = () => {
     if (!changeTarget) return
-    const { responseId, slot, judgement } = changeTarget
+    const { responseId, write } = changeTarget
     markRow(responseId, { confirmed: true })
     setChangeTarget(null)
-    applyJudgement(responseId, slot, judgement)
+    write()
   }
 
   const slots = openQuestion ? draftSlots(openQuestion) : []
