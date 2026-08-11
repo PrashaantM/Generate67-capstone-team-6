@@ -2,6 +2,175 @@
 
 **Project:** 499-capstone-team6
 
+# Weekly Team Log
+
+**Project:** 499-capstone-team6
+
+---
+
+## Date Range
+
+August 4th, 2026 - August 9th, 2026
+
+---
+
+## Testing Reports
+
+[Backend Testing Report](./Testing_Report/backend-ci-summary1.md)
+
+[Frontend Testing Report](./Testing_Report/frontend-ci-summary1.md)
+
+---
+
+## Features in the Project Plan Cycle
+
+This final development cycle focused on completing the remaining Functional Requirement and User Requirement gaps, stabilizing the integrated application, resolving final security and privacy concerns, improving instructor workflows, completing manual grading and analytics functionality, strengthening performance and scalability, and preparing the project for final submission and presentation. Development increasingly shifted from isolated feature implementation toward application-wide regression testing, pull-request review, documentation verification, and final delivery preparation.
+
+| Team Work Area                                          | Main Contributor / Owner | Focus During This Cycle                                                                                                                                                                                     |
+| ------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Analysis & Visualization                                | Khushi Lakshmi Kishan    | Analysis workflow redesign, Course Analytics navigation, Student Reports integration, course-performance visualization, PDF export, Course Offering automation, regression testing, and final documentation |
+| Workflow Verification, Permissions & Integration        | Gabriel Sofekun          | Simplified exam workflow, granular TA permissions, collaborator workflows, export fixes, privacy/security review, course-offering verification, and end-to-end regression testing                           |
+| Question Bank & Written-Question Workflows              | Kohei Sawabe             | Respondus feedback/points, multi-format import, printable Question Bank export, duplicate detection, manual grading for written questions, validation fixes, and extensive PR review                        |
+| Student Reporting, Privacy & Final Verification         | Ishaan Singh Yadav       | Student Reports workflow, analytics PDF export, privacy/anonymization requirements, Courses Dashboard improvements, final report evidence, architecture/DFD verification, and regression testing            |
+| Instructor Workspace, Performance & Scalability         | Prashaant Mudgala        | Exam workflow redesign, theme system, course-scoped Question Banks, worker scalability, performance hardening, exports redesign, codebase health, navigation, and final UI polish                           |
+| Administration, Authentication & Remaining Requirements | Thanmay Gopal            | Admin audit functionality, password-reset security, collaborator history, course-code validation, demo data, final PR reviews, and final delivery preparation                                               |
+
+---
+
+## Remaining Work / Next Steps
+
+With the primary implementation work completed, the remaining work centers on final presentation delivery, outstanding pull-request verification, repository cleanup, final regression testing, and resolving the small number of changes still under review.
+
+| Area                               | Remaining Work                                                                                                                    | Assigned To                     |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Final presentation                 | Rehearse the final presentation, refine timing and team handoffs, and complete the final project demonstration                    | All members                     |
+| Final regression testing           | Perform final end-to-end verification against the latest `dev` branch and confirm release readiness                               | All members                     |
+| Course Offering rules              | Complete final verification of PR #698 after requested duplication, selection, and course-scoping corrections                     | Gabriel Sofekun / Thanmay Gopal |
+| Demo data & course validation      | Complete review and integration of PR #690 covering demo seed data, course-code validation, and multi-account demonstration flows | Thanmay Gopal                   |
+| Instructor workspace               | Finish the Course Offering dropdown / Other Offerings workflow and remaining Exports import-page work                             | Prashaant Mudgala               |
+| Documentation & repository cleanup | Complete any remaining documentation, testing-report, diagram, repository, and handover corrections                               | All members                     |
+| Final delivery                     | Complete presentation preparation and address any final issues discovered after submission verification                           | All members                     |
+
+---
+
+## Times for Team / Individual
+
+| Team Member           | Logged Hours |
+| --------------------- | -----------: |
+| Gabriel Sofekun       |     46:15:00 |
+| Ishaan Singh Yadav    |     40:39:00 |
+| Kohei Sawabe          |     39:53:07 |
+| Prashaant Mudgala     |    ~76:08:24 |
+| Khushi Lakshmi Kishan |     35:25:28 |
+| Thanmay Gopal         |     26:00:32 |
+
+---
+
+## Completed Tasks
+
+| Task / PR                      | Description                                                                                                                                                                                                                                     | Completed By          |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Issue #633 / PR #664           | Implemented automatic sequential Course Offering section generation, backend concurrency protection, generated-section preview, read-only creation behavior, and regression tests                                                               | Khushi Lakshmi Kishan |
+| Issue #624 / PR #667           | Redesigned the Analysis workflow into a consolidated dashboard, added direct Course Analytics → Exam Analysis navigation, embedded Student Reports, improved breadcrumbs, updated PDF export, and preserved filtering and asynchronous behavior | Khushi Lakshmi Kishan |
+| Analytics regression testing   | Updated analysis, chart, dashboard, Student Report, navigation, and export tests and completed the full frontend regression suite with 76 test files and 1,316 tests passing                                                                    | Khushi Lakshmi Kishan |
+| Simplified exam workflow       | Refined exam metadata, generation configuration, preview/finalization flow, question selection, and validation while preserving the complete instructor workflow                                                                                | Gabriel Sofekun       |
+| PR #613                        | Implemented granular TA offering permissions across exams, variants, rosters, results, reports, and analytics while preserving instructor-only operations                                                                                       | Gabriel Sofekun       |
+| PR #660 / PR #671              | Improved exam export, answer-key behavior, multi-question-bank linking, exam selection, and related frontend workflows                                                                                                                          | Gabriel Sofekun       |
+| PR #696                        | Completed owner-managed collaborator invitation, activation, add/remove behavior, authorization hardening, and account-creation handling                                                                                                        | Gabriel Sofekun       |
+| PR #697                        | Enforced read-only TA behavior in Course and Exam interfaces and improved resource-access guidance                                                                                                                                              | Gabriel Sofekun       |
+| Security/privacy reviews       | Reviewed legal-notice acceptance, privacy/retention controls, authorization, API bypass risks, persistence, anonymization, and post-scrub behavior across PRs #673 and #695                                                                     | Gabriel Sofekun       |
+| Issue #519 / PR #625           | Carried Respondus feedback and points through parsing, schemas, Question Bank workflows, exports, reports, and exam mark calculation                                                                                                            | Kohei Sawabe          |
+| Issue #574 / PR #594           | Completed AIKEN, Blackboard, and Respondus import support for existing Question Banks and resolved final integration conflicts                                                                                                                  | Kohei Sawabe          |
+| Issue #632 / PR #647           | Added printable PDF/DOCX Question Bank export for all question types with separate answer keys and hardened special-character handling                                                                                                          | Kohei Sawabe          |
+| Issue #630 / PR #655           | Removed exam-export blank pages, removed random seeds from parameter history, corrected timestamp handling, and resolved migration/test issues                                                                                                  | Kohei Sawabe          |
+| Issue #658 / PR #662           | Added site footer attribution, MIT licence and repository links, team-member links, and corrected Question Bank scrolling behavior                                                                                                              | Kohei Sawabe          |
+| Issue #663 / PR #670           | Unified CSV Question Bank importing, added duplicate warnings and selective exclusion, and improved partial-import behavior                                                                                                                     | Kohei Sawabe          |
+| Issue #674 / PR #680           | Improved exam-title validation with precise inline error reporting and shared frontend/backend validation behavior                                                                                                                              | Kohei Sawabe          |
+| Issue #681 / PR #700           | Implemented manual grading for Short Answer and Cloze questions, including written-response printing, grading history, statistics integration, and granular TA grading permission                                                               | Kohei Sawabe          |
+| Issue #634 / PR #635           | Improved the Courses Dashboard and instructor workspace navigation                                                                                                                                                                              | Ishaan Singh Yadav    |
+| Issue #638 / PR #645           | Completed major Student Reports workflow improvements, embedded reporting behavior, labels, export previews, and frontend testing                                                                                                               | Ishaan Singh Yadav    |
+| Analytics PDF export           | Developed and manually verified improved analytics PDF export behavior for final reporting workflows                                                                                                                                            | Ishaan Singh Yadav    |
+| FR12.1 / PR #695               | Implemented and verified privacy, anonymization, retention, and student-data handling requirements                                                                                                                                              | Ishaan Singh Yadav    |
+| Final report evidence          | Collected architecture, testing, UX, database, requirements, implementation, UML, DFD, and use-case evidence from the final application                                                                                                         | Ishaan Singh Yadav    |
+| Dark/grey theme system         | Implemented dark and grey themes, consolidated design tokens, fixed contrast and accessibility issues, and expanded theme coverage to authentication and instructor workflows                                                                   | Prashaant Mudgala     |
+| Course-scoped Question Banks   | Removed offering-specific Question Bank assignment and refactored question pools to operate at the course level across backend and frontend workflows                                                                                           | Prashaant Mudgala     |
+| Exam workflow redesign         | Consolidated draft actions, introduced autosaving, improved finalization and status controls, refined question management, and routed variant generation through the worker                                                                     | Prashaant Mudgala     |
+| Performance & hardening        | Added CSV upload limits, batching, concurrent worker draining, asynchronous document rendering, analytics caching, pagination, N+1 fixes, linting, and CI coverage protections                                                                  | Prashaant Mudgala     |
+| PR #682                        | Completed a codebase-health audit covering migrations, JWT configuration, frontend bundle size, unused components/assets, memoization, code splitting, and regression testing                                                                   | Prashaant Mudgala     |
+| PR #683                        | Added production worker lease/retry behavior and scalability improvements for asynchronous processing                                                                                                                                           | Prashaant Mudgala     |
+| Generate67 rebrand & UI polish | Updated application branding, editable exam instructions, preview behavior, export workflows, accessibility, and final instructor-interface polish                                                                                              | Prashaant Mudgala     |
+| FR3.5 / PR #587                | Completed the lettered Short Answer and Cloze question-authoring interface                                                                                                                                                                      | Thanmay Gopal         |
+| FR1.4 / PR #588                | Added administrator audit-log pagination and filtering behavior beyond the previous result limit                                                                                                                                                | Thanmay Gopal         |
+| UR2.20 / PR #589               | Added collaborator membership history to the Courses Dashboard                                                                                                                                                                                  | Thanmay Gopal         |
+| PR #643 / PR #644              | Completed administrator Overview improvements, live usage statistics, and Audit Log filtering by actor, result, and time                                                                                                                        | Thanmay Gopal         |
+| PR #646                        | Hardened password-reset handling so OTP values are not exposed through URLs and added cross-account OTP and security regression tests                                                                                                           | Thanmay Gopal         |
+| MIT licence / PR #642          | Added the project's selected MIT licence to the repository                                                                                                                                                                                      | Thanmay Gopal         |
+| Final project deliverables     | Completed major Final Design and Analysis Report work, presentation preparation, video preparation, requirements verification, and final system documentation                                                                                   | All members           |
+| Pull-request reviews           | Performed extensive cross-team reviews and re-reviews against current `dev`, including automated tests, Docker verification, browser/API testing, security review, migration review, and regression analysis                                    | All members           |
+
+---
+
+## In Progress Tasks / To Do
+
+| Area                               | Description                                                                                                                                                               | Assigned To                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Course Offering rules / PR #698    | Re-verify archived-source duplication, same-course target enforcement, manual offering selection, stale offering context, unarchive behavior, and final requested changes | Gabriel Sofekun / Thanmay Gopal |
+| Demo seed & course codes / PR #690 | Complete review and integration of idempotent demo data, shared course-code validation, TA demo membership, and multi-account demonstration helpers                       | Thanmay Gopal                   |
+| Course Offering dashboard          | Finish Course Offering dropdown behavior and the Other Offerings dashboard section                                                                                        | Prashaant Mudgala               |
+| Exports workflow                   | Complete remaining import-page work associated with the redesigned Exports workspace                                                                                      | Prashaant Mudgala               |
+| Final regression testing           | Perform final application-wide checks across Courses, Offerings, Question Banks, Exams, Variants, Results, Analytics, Reports, permissions, and retention workflows       | All members                     |
+| Final presentation                 | Rehearse presentation timing, speaking transitions, demonstrations, and final project narrative                                                                           | All members                     |
+| Repository & documentation cleanup | Complete remaining documentation, testing evidence, repository cleanup, and final handover preparation                                                                    | All members                     |
+
+---
+
+## Test Report / Testing Status
+
+This cycle involved extensive application-wide verification as the project transitioned from feature development into final stabilization and release preparation. Testing combined focused automated suites, complete regression runs, CI/build verification, Docker-based integration testing, browser/API checks, security review, manual workflow testing, and final requirements verification.
+
+| Area                            | Evidence                                                                                                                                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Analysis & Visualization        | Completed navigation, dashboard, Student Report embedding, variant filtering, course-performance, PDF export, responsive-layout, and asynchronous-request testing; full frontend suite completed with 76/76 files and 1,316/1,316 tests passing |
+| Course Offering automation      | Tested sequential section generation, archived-section preservation, concurrency protection, generated-section preview, read-only creation behavior, stale-request handling, and Course Dashboard integration                                   |
+| Question Bank workflows         | Verified AIKEN/Blackboard/Respondus imports, feedback/points round-trip behavior, printable PDF/DOCX exports, duplicate warnings, selective import, history, question validation, and written-question workflows                                |
+| Manual grading                  | Tested Short Answer and Cloze exam eligibility, printed responses, result upload handling, manual grading, partial marks, regrading history, analytics/statistics behavior, and TA grading permissions                                          |
+| Student Reports                 | Performed focused frontend/backend testing for report labels, embedded workflows, export previews, offering context, PDF behavior, and report calculations                                                                                      |
+| Privacy & retention             | Verified anonymization, retention locking, fail-closed eligibility, scrubbed roster/report/export behavior, duplicate identity handling, and post-scrub enrollment scenarios                                                                    |
+| Security & authorization        | Reviewed password reset, OTP handling, legal-notice enforcement, collaborator authorization, TA scoped access, answer-key exposure, cross-course behavior, and API authorization paths                                                          |
+| Worker & scalability            | Tested worker execution, job queuing, SKIP LOCKED draining, job leases/retries, caching, batching, CSV limits, asynchronous document rendering, and failure recovery                                                                            |
+| Admin functionality             | Verified audit-log pagination, filtering, live usage statistics, account-management behavior, admin navigation, and related database/index changes                                                                                              |
+| UI & accessibility              | Verified theme contrast, keyboard behavior, semantic links, breadcrumb consistency, responsive dashboard behavior, scrolling, navigation, and final Generate67 interface polish                                                                 |
+| Pull-request verification       | Reviews consistently compared exact PR heads against current `dev` and combined diff inspection with focused tests, full regression suites, Docker/API/browser testing, CI verification, and manual workflow checks                             |
+| Final requirements verification | Re-checked implemented User Requirements and Functional Requirements against the final application and collected supporting evidence for the Final Design and Analysis Report                                                                   |
+
+---
+
+## Overview
+
+This final development cycle represented the transition from active feature development into full-system stabilization, requirements closure, final verification, and project delivery. While several substantial features were still completed, the team's work increasingly focused on integrating those features safely into the rapidly changing `dev` branch, identifying regressions through cross-team review, validating the final application against requirements, and preparing the system and documentation for final submission.
+
+Khushi completed the remaining Course Offering and Analysis and Visualization work. The Course Offering workflow was changed so section identifiers are generated automatically by the backend using sequential three-digit values while preserving historical sections and preventing concurrent requests from generating duplicates. After the original branch became difficult to reconcile with the rapidly changing `dev` branch, the implementation was rebuilt cleanly and merged through PR #664. She also completed PR #667, redesigning Exam Analysis into a consolidated dashboard and connecting Course Analytics directly to exam-level analysis. Student Reports were embedded into the Analysis workspace, course-performance visualization and PDF export were preserved, navigation was simplified, and the complete frontend regression suite passed with 1,316 tests.
+
+Gabriel concentrated on application-wide workflow refinement, authorization, collaboration, and final integration verification. His implementation work included the simplified exam workflow, granular TA offering permissions, export and Question Bank corrections, collaborator invitation and activation workflows, and read-only TA interface behavior. His review work also identified significant security, privacy, and workflow issues involving legal-notice enforcement, retention and anonymization, cross-course duplication, archived offerings, and automatic offering selection. Reviews combined automated tests with manual browser, API, and Docker verification to identify behavior that was not always visible from the code diff alone.
+
+Kohei completed the remaining Question Bank and written-question feature set. Respondus feedback and point values were carried throughout the complete question lifecycle, existing-bank imports were expanded and stabilized, printable Question Bank PDF/DOCX export was added, and duplicate detection with selective import was implemented. He also completed manual grading support for Short Answer and Cloze questions, extending these question types through exam generation, printing, results upload, grading, statistics, regrading history, and TA permissions. In addition to his own implementations, he performed extensive teammate PR review and repeatedly identified integration issues through hands-on application testing.
+
+Ishaan focused on Student Reports, privacy, analytics export, final verification, and project documentation. He completed major Student Reports workflow improvements, including embedded report behavior and export previews, developed and manually verified Analytics PDF export improvements, and implemented privacy/anonymization requirements through PR #695. He also performed repeated PR-head, regression-suite, CI, production-build, and manual verification. During the final days, a significant portion of his work shifted toward collecting implementation evidence and ensuring that the Final Design and Analysis Report's architecture, UML, DFD, use-case, UX, testing, and requirements material accurately reflected the completed application.
+
+Prashaant completed a broad instructor-workspace, performance, and codebase-hardening cycle. His work included a dark/grey theme system and design-token cleanup, administrator and security improvements, course-scoped Question Banks, a substantial exam workflow redesign, asynchronous worker-based variant generation, performance improvements, and a redesigned export experience. He also completed a formal codebase-health audit and production worker-scalability improvements involving job leases, retries, concurrent draining, batching, caching, code splitting, and CI protections. The cycle also included extensive UI polish, accessibility improvements, editable exam instructions, final Generate67 branding, and a large volume of teammate PR review.
+
+Thanmay completed several remaining administrator, authentication, collaboration, validation, and demonstration requirements. His merged work included lettered Short Answer/Cloze authoring, audit-log pagination, collaborator history, administrator Overview and Audit Log improvements, password-reset security hardening, and repository licensing. During the final day he also worked on demo seed data, shared course-code validation, multi-account demonstration flows, and final review of Course Offering and manual-grading changes. His review work continued to focus on authorization boundaries, migration safety, denial paths, worker behavior, and merge readiness against the latest `dev` state.
+
+Across the team, pull-request review became a major part of final-cycle development. Members routinely checked exact branch heads against the latest `dev`, ran focused and full automated suites, performed Docker and browser/API verification, and re-reviewed changes after fixes. This process identified several issues that were not apparent through isolated unit tests, including stale analytics data, worker failures, offering substitution, question-number drift, cross-course duplication, authorization gaps, migration collisions, and privacy edge cases.
+
+By the end of the cycle, the major project functionality and assigned requirement areas were substantially complete. The team's focus had shifted almost entirely toward regression prevention, final documentation, presentation rehearsal, repository cleanup, and verification of the few remaining pull requests. The final development period reinforced the importance of short-lived branches, current-`dev` verification, cross-feature regression testing, and keeping implementation documentation synchronized with a system that continued evolving until the final stages of the project.
+
+---
+
+## Burn-up Chart (Velocity)
+
+![Burn-up Chart](./Burn_Up_Charts/burn-up-chart-11.png)
+
 ---
 
 ## Date Range
