@@ -194,7 +194,15 @@ export function AppRoutes() {
 /* ------------------------------------------------------------------ */
 export default function App() {
   return (
-    <BrowserRouter>
+    // Original line, kept for reference:
+    // <BrowserRouter>
+    // Replaced with a basename so this also works when served from a
+    // non-root path (e.g. the GitHub Pages demo build, which is published
+    // under /capstone-team-6/ instead of /). import.meta.env.BASE_URL is
+    // "/" for every other build (local dev, Docker, production), so this is
+    // a no-op everywhere except that one deploy target -- see
+    // vite.config.gh-pages.js and README.md's GitHub Pages section.
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <ThemeProvider>
         <NotificationProvider>
           <AuthProvider>
