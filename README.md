@@ -1,6 +1,8 @@
 # MCQ Exam Management Platform
 
-A web platform for instructors who build paper exams from question banks, generate randomized variants, export print-ready papers, upload OMR / scanner results, grade written answers by hand, and review exam analytics — without asking students to log in.
+> **Note:** This repository is forked from [UBCO-COSC499-S2026/capstone-team-6](https://github.com/UBCO-COSC499-S2026/capstone-team-6). The project was originally built for UBC Okanagan under that organization's GitHub account.
+
+A web platform for instructors who build paper exams from question banks, generate randomized variants, export print-ready papers, upload OMR / scanner results, grade written answers by hand, and review exam analytics — without asking students to log in. Randomized variants help prevent cheating during in-person exams, and make it easier for instructors to identify it when it happens.
 
 Built as a UBCO COSC 499 capstone (Team 6). Default development branch: [`dev`](https://github.com/UBCO-COSC499-S2026/capstone-team-6/tree/dev).
 
