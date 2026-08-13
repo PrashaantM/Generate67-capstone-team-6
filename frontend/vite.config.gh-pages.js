@@ -13,7 +13,7 @@ import { existsSync, renameSync } from 'node:fs'
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 // Must match the GitHub repo this is published from: https://<owner>.github.io/<repo>/
-const REPO_NAME = 'capstone-team-6'
+const REPO_NAME = 'Generate67-capstone-team-6'
 const OUT_DIR = 'dist-gh-pages'
 
 // Rollup emits the built HTML under the same name as its source entry file
