@@ -28,6 +28,10 @@ Sign in with any of the seeded demo accounts (also shown in the "Demo logins" ba
 
 How it's built: `frontend/src/demo/` (new files only) contains seed data and a fake backend that intercepts axios requests in-place of the real API client; `frontend/vite.config.gh-pages.js` + `frontend/index.gh-pages.html` build that variant with `base: /Generate67-capstone-team-6/`; `frontend/public/404.html` implements the standard [spa-github-pages](https://github.com/rafgraph/spa-github-pages) redirect trick so deep links and refreshes still work; `.github/workflows/deploy-pages.yml` builds and publishes it on every push to `dev`. One line of existing code *was* changed to make this possible: `src/App.jsx`'s `<BrowserRouter>` now takes `basename={import.meta.env.BASE_URL}`, which is a no-op (`"/"`) for local dev, Docker, and a real production deploy, and only does something on this GitHub Pages build — without it, react-router can't tell it's being served from a subpath and every in-app link breaks after the first page. The original line is left commented out just above it for reference.
 
+### Switch to the real backend and database locally
+
+The demo above never talks to a real server — everything is answered from mock data in your browser. To run the actual app against the real FastAPI backend and a real PostgreSQL database, follow **[Quick start](#quick-start)** below: `docker compose --profile dev up -d --build` brings up the real stack, seeded with real accounts (`admin@example.com` / `password123`, etc.), no mocking involved.
+
 ---
 
 ## What it does
